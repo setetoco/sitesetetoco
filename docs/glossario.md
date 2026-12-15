@@ -40,6 +40,8 @@ Cada termo diz onde ele vive no código (arquivo + símbolo). Termo novo entra a
 | Termo | Significado |
 | --- | --- |
 | Convidado | Cliente sem login. O carrinho dele é lido com um segredo. |
+| Conta por confirmar | Conta criada pelo cadastro da loja cujo e-mail ainda não foi confirmado (`emailUnconfirmed`). Não entra nem paga até o código (D-0047). |
+| Código do e-mail | 6 dígitos que vão ao e-mail no cadastro e confirmam a conta, digitados com a senha dela (`src/lib/auth/emailCode.ts`, `confirmCode` em `src/lib/auth/account.ts`). |
 | Segredo do carrinho | Senha do carrinho de convidado. Vai no cabeçalho `X-Cart-Secret`, nunca na URL; o servidor o lê em `cartSecretFromHeader` (`src/collections/Carts/cartSecretFromHeader.ts`). |
 | Carrinho comprado | Carrinho com `purchasedAt` gravado. Não aceita mudança nem novo pagamento (`src/collections/Carts/lockCart.ts`). |
 | Foto da compra | Itens, preços, frete e total gravados na tentativa de pagamento quando ela nasce. É o que o pedido leva; o que entrou no carrinho depois vai para um carrinho novo da conta (D-0049, `settleCart` em `src/payments/mercadopago/settle.ts`). |

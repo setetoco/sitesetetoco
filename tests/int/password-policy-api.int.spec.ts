@@ -8,7 +8,7 @@ import config from '@/payload.config'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 
 /**
- * A regra da senha pela API REST de verdade (o caminho do site e do painel): cadastro, troca de
+ * A regra da senha pela API REST de verdade (o caminho do site e do painel): conta criada pelo admin, troca de
  * senha da própria conta e nova senha do "esqueci a senha". A regra em si:
  * tests/int/password-policy.int.spec.ts.
  */
@@ -60,23 +60,26 @@ beforeAll(async () => {
 afterAll(() => deleteDocsCreatedSince(startedAt))
 
 describe('regra da senha pela API REST', () => {
-  test('cadastro: curta e comum recusadas, nada criado; 8 caracteres bons passam', async () => {
+  test('conta de cliente criada pelo admin (POST /api/users): curta e comum recusadas, nada criado; 8 caracteres bons passam', async () => {
+    // O cadastro da cliente é a rota da loja (tests/int/account-signup.int.spec.ts); pela API, só o admin.
+    const login = await call('POST', '/login', { email: adminEmail, password: GOOD })
+    const { token } = (await login.json()) as { token: string }
     const short = freshEmail()
     await expectRefused(
-      await call('POST', '', { email: short, password: 'curta' }),
+      await call('POST', '', { email: short, password: 'curta' }, token),
       PASSWORD_MESSAGES.tooShort(8),
     )
     expect(await countByEmail(short)).toBe(0)
 
     const common = freshEmail()
     await expectRefused(
-      await call('POST', '', { email: common, password: '12345678' }),
+      await call('POST', '', { email: common, password: '12345678' }, token),
       PASSWORD_MESSAGES.common,
     )
     expect(await countByEmail(common)).toBe(0)
 
     const ok = freshEmail()
-    expect((await call('POST', '', { email: ok, password: 'vela-azul' })).status).toBe(201)
+    expect((await call('POST', '', { email: ok, password: 'vela-azul' }, token)).status).toBe(201)
     expect(await countByEmail(ok)).toBe(1)
   })
 

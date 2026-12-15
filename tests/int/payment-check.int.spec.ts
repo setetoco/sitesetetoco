@@ -398,16 +398,13 @@ describe('a tarefa na fila', () => {
   test('a tarefa confere com o MP que recebe, marcando a origem "conferencia"', async () => {
     const { tx, paymentId, payment } = await attempt()
     payments.set(paymentId!, payment({ status: 'approved', status_detail: 'accredited' }))
-    // Sem escopo, a tarefa lê uma página do rodízio: as tentativas abertas dos testes de cima
-    // (mais de uma página) ficam fora, para a página ser sempre a desta.
+    // Sem escopo, a tarefa lê uma página do rodízio, a mais velha primeiro: as outras tentativas
+    // abertas (as dos testes de cima e as que rodadas anteriores deixaram no banco de teste,
+    // P-2040) ficam fora, para a página ser sempre a desta.
     await payload.db.updateMany({
       collection: 'transactions',
       where: {
-        and: [
-          { status: { equals: 'pending' } },
-          { createdAt: { greater_than_equal: startedAt.toISOString() } },
-          { id: { not_equals: tx.id } },
-        ],
+        and: [{ status: { equals: 'pending' } }, { id: { not_equals: tx.id } }],
       },
       data: { status: 'failed' },
     })

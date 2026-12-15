@@ -38,13 +38,14 @@ const LATE = 'Não foi possível iniciar o pagamento. Tente de novo.'
 
 /**
  * Compra só com conta (D-0036, R1): quem paga é a cliente logada (papel `customer`), e o
- * carrinho é o da conta dela. Sem login → 401 `login`; conta sem o papel de cliente (o admin)
+ * carrinho é o da conta dela. Sem login ou com o e-mail por confirmar → 401 `login`; conta sem o papel de cliente (o admin)
  * ou carrinho de outra pessoa ou de convidado (o plugin acha o de convidado pelo segredo) → 403
  * `conta`. Antes do anti-robô, do frete e do Mercado Pago. Devolve a cliente.
  */
 export async function buyerOf(req: PayloadRequest, cartID: number | string): Promise<User> {
   const user = req.user as User | null | undefined
-  if (!user) throw new PaymentError(LOGIN, 401, { code: 'login' })
+  // A conta com o e-mail por confirmar não entra (D-0047); se uma sessão escapasse, nem paga.
+  if (!user || user.emailUnconfirmed) throw new PaymentError(LOGIN, 401, { code: 'login' })
   if (!checkRole(['customer'], user)) throw new PaymentError(NOT_YOURS, 403, { code: 'conta' })
   const own = await req.payload.db.findOne<Cart>({
     collection: 'carts',

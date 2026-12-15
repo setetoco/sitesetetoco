@@ -7,10 +7,13 @@ export const testUser = {
 }
 
 /**
- * Creates (or recreates) an admin user in the test database via the Local API.
- * The REST API ignores `roles` for unauthenticated requests, so it cannot create admins.
+ * Cria (ou recria) uma conta pela Local API: `POST /api/users` é só do admin, e a cliente se
+ * cadastra pela rota da loja, com o código no e-mail (`/conta/cadastro`). Conta confirmada.
  */
-export async function seedAdminUser(user: { email: string; password: string }): Promise<void> {
+export async function seedUser(
+  user: { email: string; password: string },
+  roles: ('admin' | 'customer')[],
+): Promise<void> {
   const payload = await getPayload({ config })
 
   await payload.delete({
@@ -24,7 +27,7 @@ export async function seedAdminUser(user: { email: string; password: string }): 
 
   await payload.create({
     collection: 'users',
-    data: { ...user, roles: ['admin'] },
+    data: { ...user, roles },
   })
 }
 
@@ -32,7 +35,7 @@ export async function seedAdminUser(user: { email: string; password: string }): 
  * Seeds a test user for e2e admin tests.
  */
 export async function seedTestUser(): Promise<void> {
-  await seedAdminUser(testUser)
+  await seedUser(testUser, ['admin'])
 }
 
 /**

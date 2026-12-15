@@ -214,6 +214,18 @@ export interface User {
   id: number;
   name?: string | null;
   roles?: ('admin' | 'customer')[] | null;
+  /**
+   * A cliente ainda não digitou o código que confirma o e-mail. Não entra na conta.
+   */
+  emailUnconfirmed?: boolean | null;
+  emailCode?: {
+    hash?: string | null;
+    expiresAt?: string | null;
+    attempts?: number | null;
+    sentAt?: string | null;
+    windowStartedAt?: string | null;
+    sentInWindow?: number | null;
+  };
   orders?: {
     docs?: (number | Order)[];
     hasNextPage?: boolean;
@@ -1717,6 +1729,17 @@ export interface PayloadMigration {
 export interface UsersSelect<T extends boolean = true> {
   name?: T;
   roles?: T;
+  emailUnconfirmed?: T;
+  emailCode?:
+    | T
+    | {
+        hash?: T;
+        expiresAt?: T;
+        attempts?: T;
+        sentAt?: T;
+        windowStartedAt?: T;
+        sentInWindow?: T;
+      };
   orders?: T;
   cart?: T;
   addresses?: T;

@@ -7,9 +7,9 @@ import { ensureFirstUserIsAdmin } from '@/collections/Users/hooks/ensureFirstUse
  * O primeiro usuário do banco vira admin. A contagem roda na transação do `req` (a mesma do
  * cadastro), para não ver um banco diferente do que o cadastro grava.
  */
-const fakeReq = (totalDocs: number) => {
+const fakeReq = (totalDocs: number, context: Record<string, unknown> = {}) => {
   const count = vi.fn().mockResolvedValue({ totalDocs })
-  return { req: { payload: { count } } as unknown as PayloadRequest, count }
+  return { req: { payload: { count }, context } as unknown as PayloadRequest, count }
 }
 
 const run = (operation: 'create' | 'update', value: unknown, req: PayloadRequest) =>
@@ -28,6 +28,12 @@ describe('ensureFirstUserIsAdmin', () => {
 
   test('já com usuário: o papel fica como veio', async () => {
     expect(await run('create', ['customer'], fakeReq(1).req)).toEqual(['customer'])
+  })
+
+  test('cadastro público da loja: nunca vira admin, nem no banco vazio', async () => {
+    const { req, count } = fakeReq(0, { publicSignup: true })
+    expect(await run('create', ['customer'], req)).toEqual(['customer'])
+    expect(count).not.toHaveBeenCalled()
   })
 
   test('na edição nada muda e nada é contado', async () => {

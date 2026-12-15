@@ -3,10 +3,21 @@ import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
 import { getPayload, handleEndpoints, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
+import { POST as signupRoute } from '@/app/(app)/conta/cadastro/route'
 import { LIMITS, resetRateLimiters, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
 import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+
+/** O cadastro da cliente: a rota da loja (`POST /api/users` é só do admin). */
+const signup = (body: unknown, ip: string) =>
+  signupRoute(
+    new Request('http://localhost:3000/conta/cadastro', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': ip },
+      body: JSON.stringify(body),
+    }),
+  )
 
 /**
  * Login, cadastro e "esqueci a senha" com limite por IP (e, no login, por IP + e-mail). A
@@ -33,7 +44,9 @@ const post = (path: string, body: unknown, ip: string) =>
 const expectTooMany = async (response: Response) => {
   expect(response.status).toBe(429)
   expect(Number(response.headers.get('retry-after'))).toBeGreaterThan(0)
-  expect((await response.json()).errors[0].message).toBe(TOO_MANY_REQUESTS)
+  const body = await response.json()
+  // A API do Payload responde `errors[]`; as rotas da loja, `error`.
+  expect(body.errors?.[0].message ?? body.error).toBe(TOO_MANY_REQUESTS)
 }
 
 beforeAll(async () => {
@@ -56,6 +69,7 @@ beforeAll(async () => {
   })
 })
 afterEach(async () => {
+  vi.restoreAllMocks()
   resetRateLimiters()
   await (payload.db as unknown as PostgresAdapter).drizzle.execute(sql`delete from rate_limits`)
 })
@@ -101,32 +115,56 @@ describe('login', () => {
 
 describe('cadastro e "esqueci a senha"', () => {
   test('cadastros demais do mesmo IP → 429', async () => {
+    vi.spyOn(payload, 'sendEmail').mockResolvedValue(undefined)
     const ip = freshIp()
     for (let i = 0; i < LIMITS.signup.points; i++) {
-      const res = await post(
-        '',
-        { email: `novo-${i}-${Date.now()}@exemplo.com.br`, password: PASSWORD },
+      const res = await signup(
+        { name: 'Ana', email: `novo-${i}-${Date.now()}@exemplo.com.br`, password: PASSWORD },
         ip,
       )
-      expect(res.status).toBe(201)
+      expect(res.status).toBe(200)
     }
     await expectTooMany(
-      await post('', { email: `novo-x-${Date.now()}@exemplo.com.br`, password: PASSWORD }, ip),
+      await signup(
+        { name: 'Ana', email: `novo-x-${Date.now()}@exemplo.com.br`, password: PASSWORD },
+        ip,
+      ),
     )
   })
 
   test('senha recusada pela regra (D-0034) não gasta o limite de cadastros do IP', async () => {
+    vi.spyOn(payload, 'sendEmail').mockResolvedValue(undefined)
     const ip = freshIp()
     for (const password of ['12345678', 'senha123', 'curta', 'password1', 'qwerty123', '1234']) {
-      const res = await post('', { email: `fraca-${Date.now()}@exemplo.com.br`, password }, ip)
+      const res = await signup(
+        { name: 'Ana', email: `fraca-${Date.now()}@exemplo.com.br`, password },
+        ip,
+      )
       expect(res.status).toBe(400)
     }
-    const res = await post(
-      '',
-      { email: `boa-${Date.now()}@exemplo.com.br`, password: PASSWORD },
+    const res = await signup(
+      { name: 'Ana', email: `boa-${Date.now()}@exemplo.com.br`, password: PASSWORD },
       ip,
     )
-    expect(res.status).toBe(201)
+    expect(res.status).toBe(200)
+  })
+
+  test('POST /api/users anônimo: 403 e não gasta o limite de cadastros', async () => {
+    vi.spyOn(payload, 'sendEmail').mockResolvedValue(undefined)
+    const ip = freshIp()
+    for (let i = 0; i < LIMITS.signup.points + 1; i++) {
+      const res = await post(
+        '',
+        { email: `api-${i}-${Date.now()}@exemplo.com.br`, password: PASSWORD },
+        ip,
+      )
+      expect(res.status).toBe(403)
+    }
+    const res = await signup(
+      { name: 'Ana', email: `depois-${Date.now()}@exemplo.com.br`, password: PASSWORD },
+      ip,
+    )
+    expect(res.status).toBe(200)
   })
 
   test('"esqueci a senha" demais do mesmo IP → 429', async () => {

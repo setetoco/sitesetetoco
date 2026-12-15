@@ -4,7 +4,7 @@ import { fileURLToPath } from 'url'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { refreshDevCache, refreshProductPage } from '../helpers/devCache'
-import { seedAdminUser } from '../helpers/seedUser'
+import { seedUser } from '../helpers/seedUser'
 import { shippingData } from '../helpers/shippingData'
 import { STORE_URL } from '../helpers/storeUrl'
 import { expectHydrated } from '../helpers/hydration'
@@ -353,16 +353,8 @@ test.describe('Frontend', () => {
       password,
     }
 
-    if (isAdmin) {
-      // The REST API ignores `roles` for unauthenticated requests; create admins via the Local API.
-      await seedAdminUser({ email, password })
-    } else {
-      const response = await request.post(`${baseURL}/api/users`, {
-        data,
-      })
-
-      console.log({ response })
-    }
+    // `POST /api/users` é só do admin; a conta nasce pela Local API (já confirmada).
+    await seedUser(data, isAdmin ? ['admin'] : ['customer'])
 
     const login = await request.post(`${baseURL}/api/users/login`, {
       data: {

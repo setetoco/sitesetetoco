@@ -1,0 +1,339 @@
+import { after } from 'next/server'
+import type { Payload, Where } from 'payload'
+
+import { brand } from '@/lib/brand'
+import { safeErrorFields } from '@/lib/safeErrorFields'
+import type { User } from '@/payload-types'
+
+import {
+  ACCOUNT_EMAIL_WINDOW_MS,
+  ACCOUNT_EMAILS_PER_DAY,
+  CODE_MAX_ATTEMPTS,
+  CODE_RESEND_INTERVAL_MS,
+  CODE_TTL_MS,
+  codeHash,
+  codeMatches,
+  newCode,
+} from './emailCode'
+import { equalWork, hashPassword, passwordMatches } from './password'
+
+/** O e-mail como o Payload o guarda e procura. */
+export const normalizeEmail = (email: string) => email.toLowerCase().trim()
+
+type EmailCode = NonNullable<User['emailCode']>
+
+/** A conta com os campos internos (lidos direto no banco; a API nunca os mostra). */
+type Account = Pick<User, 'id' | 'email' | 'emailUnconfirmed' | 'emailCode'> & {
+  hash?: string | null
+  salt?: string | null
+}
+
+async function accountByEmail(payload: Payload, email: string): Promise<Account | null> {
+  return payload.db.findOne<Account>({
+    collection: 'users',
+    where: { email: { equals: normalizeEmail(email) } },
+  })
+}
+
+/**
+ * Trabalho da conta depois da resposta (o `after` do Next): a resposta sai antes de saber se o
+ * e-mail tem conta, e o tempo dela não conta nada. É melhor esforço (o guia do Next): se o
+ * processo cair no meio, a cliente pede de novo ("reenviar" ou o cadastro) e nada fica pela
+ * metade que a impeça. Fora de um pedido do Next (testes, scripts), roda na hora.
+ */
+export async function afterResponse(work: () => Promise<void>): Promise<void> {
+  try {
+    after(work)
+  } catch {
+    // Em produção a hospedagem tem de dar o `after` (P-1162): sem ele, o tempo volta a contar.
+    if (process.env.NODE_ENV === 'production')
+      console.error('Conta: sem o `after` do Next; o trabalho roda antes da resposta')
+    await work()
+  }
+}
+
+/**
+ * Reserva o envio de um e-mail da conta para este endereço: no máximo um por minuto e
+ * `ACCOUNT_EMAILS_PER_DAY` em 24 horas (código ou "já tem conta"). A reserva é uma troca atômica
+ * do `sentAt`: dois pedidos ao mesmo tempo (o clique duplo no "reenviar") mandam um e-mail só, e
+ * o código que chega é o que vale. Devolve o grupo gravado, ou `null` (não manda).
+ */
+async function reserveEmail(
+  payload: Payload,
+  account: Account,
+  now: number,
+): Promise<EmailCode | null> {
+  const current = account.emailCode ?? {}
+  if (current.sentAt && now - Date.parse(current.sentAt) < CODE_RESEND_INTERVAL_MS) return null
+  const newWindow =
+    !current.windowStartedAt || now - Date.parse(current.windowStartedAt) >= ACCOUNT_EMAIL_WINDOW_MS
+  const sentInWindow = newWindow ? 0 : (current.sentInWindow ?? 0)
+  if (sentInWindow >= ACCOUNT_EMAILS_PER_DAY) return null
+  const next: EmailCode = {
+    ...current,
+    sentAt: new Date(now).toISOString(),
+    windowStartedAt: newWindow ? new Date(now).toISOString() : current.windowStartedAt,
+    sentInWindow: sentInWindow + 1,
+  }
+  const reserved = await payload.db.updateOne({
+    collection: 'users',
+    where: {
+      and: [
+        { id: { equals: account.id } },
+        current.sentAt
+          ? { 'emailCode.sentAt': { equals: current.sentAt } }
+          : { 'emailCode.sentAt': { exists: false } },
+      ],
+    },
+    data: { emailCode: next },
+  })
+  return reserved ? next : null
+}
+
+const CODE_MINUTES = CODE_TTL_MS / 60_000
+
+/**
+ * Textos dos e-mails da conta: texto puro e nada do que a pessoa digitou (nem o nome), para o
+ * cadastro não servir de envio de texto de terceiros pela loja.
+ */
+const ACCOUNT_EMAILS = {
+  code: (code: string) => ({
+    subject: `${brand.name}: código para confirmar o seu e-mail`,
+    text: [
+      'Olá.',
+      '',
+      `Seu código para confirmar o e-mail na ${brand.name} é:`,
+      '',
+      code,
+      '',
+      `Ele vale por ${CODE_MINUTES} minutos. Se não foi você que criou a conta, ignore este e-mail.`,
+    ].join('\n'),
+  }),
+  alreadyHasAccount: (serverURL: string) => ({
+    subject: `${brand.name}: você já tem conta`,
+    text: [
+      'Olá.',
+      '',
+      `Alguém tentou criar uma conta na ${brand.name} com este e-mail, que já tem conta.`,
+      '',
+      `Se foi você, entre com a sua senha: ${serverURL}/login`,
+      `Esqueceu a senha? Crie uma nova: ${serverURL}/forgot-password`,
+      '',
+      'Se não foi você, ignore este e-mail. A sua conta continua como está.',
+    ].join('\n'),
+  }),
+} as const
+
+/**
+ * Manda um e-mail da conta dentro de uma reserva (`reserveEmail`). Falhou no meio (o envio, o
+ * banco): devolve só o minuto, para a cliente poder pedir de novo na hora; a cota do dia fica
+ * gasta, para quem faz o envio falhar de propósito não ganhar códigos sem fim. O erro sobe.
+ * `false`: sem reserva, nada foi feito.
+ */
+async function withReservedEmail(
+  payload: Payload,
+  account: Account,
+  now: number,
+  send: (reserved: EmailCode) => Promise<void>,
+): Promise<boolean> {
+  const reserved = await reserveEmail(payload, account, now)
+  if (!reserved) return false
+  try {
+    await send(reserved)
+  } catch (error) {
+    await payload.db.updateOne({
+      collection: 'users',
+      where: {
+        and: [{ id: { equals: account.id } }, { 'emailCode.sentAt': { equals: reserved.sentAt } }],
+      },
+      data: { emailCode: { sentAt: account.emailCode?.sentAt ?? null } },
+    })
+    throw error
+  }
+  return true
+}
+
+/** Só enquanto a conta não confirmou: a troca atômica não escreve numa conta que acabou de confirmar. */
+const stillUnconfirmed = (id: Account['id']): { and: Where[] } => ({
+  and: [{ id: { equals: id } }, { emailUnconfirmed: { equals: true } }],
+})
+
+/**
+ * Grava um código novo na reserva (só o resumo, validade e tentativas zeradas) e o manda, só se a
+ * conta ainda não confirmou. Devolve o resumo gravado, ou `null`.
+ */
+async function issueCode(
+  payload: Payload,
+  account: Account,
+  reserved: EmailCode,
+  now: number,
+): Promise<string | null> {
+  const code = newCode()
+  const hash = codeHash(payload.secret, account.id, code)
+  const written = await payload.db.updateOne({
+    collection: 'users',
+    where: stillUnconfirmed(account.id),
+    data: {
+      emailCode: {
+        ...reserved,
+        hash,
+        expiresAt: new Date(now + CODE_TTL_MS).toISOString(),
+        attempts: 0,
+      },
+    },
+  })
+  if (!written) return null
+  await payload.sendEmail({ to: account.email, ...ACCOUNT_EMAILS.code(code) })
+  return hash
+}
+
+/** Um código novo, se o envio couber na reserva. O código anterior deixa de valer. */
+const sendCode = (payload: Payload, account: Account, now: number) =>
+  withReservedEmail(payload, account, now, async (reserved) => {
+    await issueCode(payload, account, reserved, now)
+  })
+
+export type SignUpInput = { name: string; email: string; password: string }
+
+/**
+ * Cadastro da cliente (P-1144, P-1208, D-0047), depois da resposta: quem pede não fica sabendo,
+ * nem pelo tempo, se o e-mail já tem conta.
+ * - E-mail novo: cria a conta, ainda não confirmada (não entra antes do código), e manda o código.
+ * - Conta que ninguém confirmou: troca o nome e a senha só depois de um código novo sair (dentro
+ *   do minuto e da cota do dia, ou se o envio falha, nada muda). O código confirma só com a senha atual da conta
+ *   (`confirmCode`): quem trocou a senha não recebe o código, e quem recebe o código não sabe a
+ *   senha nova; o último cadastro, com o último código, é o que vale. Quem entrou depois de um
+ *   cadastro alheio no seu e-mail fica com a conta: a senha passa a ser a dela.
+ * - Conta confirmada: manda à dona o aviso "você já tem conta", sem mudar nada.
+ * A senha já passou pela regra (D-0034) em quem chama.
+ */
+export async function signUp(payload: Payload, input: SignUpInput, now = Date.now()) {
+  const email = normalizeEmail(input.email)
+  let userID: Account['id'] | undefined
+  try {
+    const existing = await accountByEmail(payload, email)
+    userID = existing?.id
+    if (!existing) {
+      const created = await payload.create({
+        collection: 'users',
+        data: { name: input.name, email, password: input.password, emailUnconfirmed: true },
+        context: { publicSignup: true },
+        disableVerificationEmail: true,
+        overrideAccess: true,
+      })
+      userID = created.id
+      await sendCode(payload, { id: created.id, email, emailCode: undefined }, now)
+      return
+    }
+    if (existing.emailUnconfirmed) {
+      await withReservedEmail(payload, existing, now, async (reserved) => {
+        const hash = await issueCode(payload, existing, reserved, now)
+        if (!hash) return
+        // Depois do envio (um envio que falhou não troca nada) e numa troca atômica: só a conta
+        // ainda por confirmar, com o código que acabou de sair; nunca a conta que confirmou no meio.
+        await payload.db.updateOne({
+          collection: 'users',
+          where: {
+            and: [...stillUnconfirmed(existing.id).and, { 'emailCode.hash': { equals: hash } }],
+          },
+          data: { name: input.name, ...(await hashPassword(payload, input.password)) },
+        })
+      })
+      return
+    }
+    await withReservedEmail(payload, existing, now, async () => {
+      await payload.sendEmail({
+        to: email,
+        ...ACCOUNT_EMAILS.alreadyHasAccount(payload.config.serverURL),
+      })
+    })
+  } catch (error) {
+    // Duas vezes ao mesmo tempo (o e-mail único recusa a 2ª), banco ou e-mail fora: a cliente pede
+    // de novo. O log leva só o id, nunca o e-mail.
+    payload.logger.error({ msg: 'Conta: falha no cadastro', userID, ...safeErrorFields(error) })
+  }
+}
+
+/**
+ * Um código novo para a conta que ainda não confirmou o e-mail. Para os outros e-mails (sem conta,
+ * já confirmada) não faz nada; quem chama responde igual.
+ */
+export async function resendCode(payload: Payload, rawEmail: string, now = Date.now()) {
+  let userID: Account['id'] | undefined
+  try {
+    const account = await accountByEmail(payload, rawEmail)
+    if (!account?.emailUnconfirmed) return
+    userID = account.id
+    await sendCode(payload, account, now)
+  } catch (error) {
+    payload.logger.error({
+      msg: 'Conta: falha ao reenviar o código',
+      userID,
+      ...safeErrorFields(error),
+    })
+  }
+}
+
+/**
+ * Confere o código com a senha da conta e confirma o e-mail. `false` para código errado, vencido,
+ * já gasto, sem tentativas, senha que não é a atual ou e-mail sem conta pendente: quem chama dá a
+ * mesma resposta a todos.
+ * - A senha vem antes: quem não sabe a senha não gasta as tentativas do código da dona.
+ * - Com a senha certa, cada pedido gasta uma tentativa antes de comparar o código, numa troca
+ *   atômica (pedidos ao mesmo tempo não ganham palpites a mais).
+ * - O PBKDF2 roda em todo caminho, e a senha errada faz a mesma troca atômica (que não acha a
+ *   linha). O caminho com conta pendente tem uma busca a mais que o sem conta: o tempo pode dizer
+ *   só que o e-mail tem cadastro por confirmar (aceito; nunca se ele tem conta confirmada).
+ */
+export async function confirmCode(
+  payload: Payload,
+  rawEmail: string,
+  code: string,
+  password: string,
+  now = Date.now(),
+): Promise<boolean> {
+  const account = await accountByEmail(payload, rawEmail)
+  const stored = account?.emailCode
+  const attempts = stored?.attempts ?? 0
+  const usable =
+    account?.emailUnconfirmed &&
+    stored?.expiresAt &&
+    attempts < CODE_MAX_ATTEMPTS &&
+    Date.parse(stored.expiresAt) > now
+  if (!account || !stored?.hash || !usable) {
+    await equalWork(payload, password)
+    return false
+  }
+  if (!(await passwordMatches(account, password))) {
+    // A mesma troca atômica, que nunca acha a linha: a senha errada leva o tempo da certa.
+    await payload.db.updateOne({
+      collection: 'users',
+      where: { and: [{ id: { equals: account.id } }, { 'emailCode.attempts': { equals: -1 } }] },
+      data: { emailCode: { attempts: attempts + 1 } },
+    })
+    return false
+  }
+  const spent = await payload.db.updateOne({
+    collection: 'users',
+    where: {
+      and: [
+        { id: { equals: account.id } },
+        { 'emailCode.hash': { equals: stored.hash } },
+        { 'emailCode.attempts': { equals: attempts } },
+      ],
+    },
+    data: { emailCode: { ...stored, attempts: attempts + 1 } },
+  })
+  if (!spent || !codeMatches(payload.secret, account.id, code, stored.hash)) return false
+  const confirmed = await payload.db.updateOne({
+    collection: 'users',
+    where: {
+      and: [{ id: { equals: account.id } }, { 'emailCode.hash': { equals: stored.hash } }],
+    },
+    data: {
+      emailUnconfirmed: false,
+      emailCode: { ...stored, hash: null, expiresAt: null, attempts: null },
+    },
+  })
+  return !!confirmed
+}

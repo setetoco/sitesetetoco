@@ -12,7 +12,9 @@ export const ensureFirstUserIsAdmin: FieldHook<User, User['roles']> = async ({
   req,
   value,
 }) => {
-  if (operation !== 'create') return value
+  // O cadastro público da loja nunca cria admin, nem no banco vazio (o dono cria a conta dele
+  // pelo painel antes de abrir a loja, P-2407).
+  if (operation !== 'create' || req.context.publicSignup) return value
   const { totalDocs } = await req.payload.count({ collection: 'users', req })
   const roles = value ?? []
   return totalDocs === 0 && !roles.includes('admin') ? [...roles, 'admin'] : value

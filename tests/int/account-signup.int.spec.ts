@@ -1,0 +1,645 @@
+// @vitest-environment node
+import { AuthenticationError, getPayload, handleEndpoints, type Payload } from 'payload'
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+
+import { POST as signupRoute } from '@/app/(app)/conta/cadastro/route'
+import { POST as codeRoute } from '@/app/(app)/conta/codigo/route'
+import { POST as resendRoute } from '@/app/(app)/conta/reenviar/route'
+import { ACCOUNT_MESSAGES } from '@/lib/auth/accountRoute'
+import {
+  ACCOUNT_EMAIL_WINDOW_MS,
+  ACCOUNT_EMAILS_PER_DAY,
+  CODE_MAX_ATTEMPTS,
+  CODE_RESEND_INTERVAL_MS,
+  CODE_TTL_MS,
+} from '@/lib/auth/emailCode'
+import { PASSWORD_MESSAGES } from '@/lib/auth/passwordPolicy'
+import { EMAIL_CHANGE_BLOCKED } from '@/collections/Users/hooks/keepEmail'
+import { refuseUnconfirmedEmail } from '@/collections/Users/hooks/refuseUnconfirmedEmail'
+import config from '@/payload.config'
+
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+
+// Conta cada comparação de código e cada PBKDF2 de equalWork (o resto dos módulos é o de verdade).
+const compared = vi.hoisted(() => ({ count: 0, equalWork: 0 }))
+vi.mock('@/lib/auth/password', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/auth/password')>()
+  return {
+    ...real,
+    equalWork: (...args: Parameters<typeof real.equalWork>) => {
+      compared.equalWork++
+      return real.equalWork(...args)
+    },
+  }
+})
+// O `after` do Next: fora de um pedido ele lança (o trabalho roda na hora); um teste o troca para
+// guardar o trabalho e rodar depois da resposta.
+const outsideRequest = (_work: () => Promise<void>): void => {
+  throw new Error('fora de um pedido')
+}
+const afterSpy = vi.hoisted(() => ({ run: null as null | ((work: () => Promise<void>) => void) }))
+vi.mock('next/server', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/server')>()),
+  after: (work: () => Promise<void>) => (afterSpy.run ?? outsideRequest)(work),
+}))
+vi.mock('@/lib/auth/emailCode', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/auth/emailCode')>()
+  return {
+    ...real,
+    codeMatches: (...args: Parameters<typeof real.codeMatches>) => {
+      compared.count++
+      return real.codeMatches(...args)
+    },
+  }
+})
+
+/**
+ * Parte 3.1 do checkout: cadastro da cliente pela rota da loja, com o e-mail confirmado por
+ * código (D-0047). A resposta nunca diz se o e-mail tem conta (P-1144, S2; P-1208).
+ */
+let payload: Payload
+const startedAt = new Date()
+const PASSWORD = 'senha-da-cliente-123'
+let n = 0
+const freshEmail = () => `cadastro-${Date.now()}-${++n}@exemplo.com.br`
+
+const call = (route: (r: Request) => Promise<Response>, path: string, body: unknown) =>
+  route(
+    new Request(`http://localhost:3000/conta/${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    }),
+  )
+const signup = (body: unknown) => call(signupRoute, 'cadastro', body)
+const confirm = (email: string, code: string, password = PASSWORD) =>
+  call(codeRoute, 'codigo', { email, code, password })
+const resend = (email: string) => call(resendRoute, 'reenviar', { email })
+
+const api = (method: string, path: string, body: unknown, token?: string) =>
+  handleEndpoints({
+    config,
+    request: new Request(`http://localhost:3000/api/users${path}`, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `JWT ${token}` } : {}),
+      },
+      body: JSON.stringify(body),
+    }),
+  })
+const login = (email: string, password: string) => api('POST', '/login', { email, password })
+/** O corpo da senha errada: toda recusa do login tem de ser igual a ele. */
+const wrongPasswordBody = async () => {
+  const email = freshEmail()
+  await payload.create({ collection: 'users', data: { email, password: PASSWORD } })
+  return (await login(email, 'senha-errada-000')).json()
+}
+
+type Mail = { to: string; subject: string; text: string }
+let mails: Mail[]
+const codeIn = (mail: Mail | undefined) => mail?.text.match(/^\d{6}$/m)?.[0]
+const account = (email: string) =>
+  payload.db.findOne<{
+    id: number
+    name?: string
+    emailUnconfirmed?: boolean | null
+    roles?: string[]
+    emailCode?: {
+      hash?: string | null
+      attempts?: number | null
+      sentAt?: string | null
+      sentInWindow?: number | null
+    }
+  }>({ collection: 'users', where: { email: { equals: email } } })
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  // Banco nunca vazio: o 1º usuário de um banco vazio vira admin (o cadastro público não).
+  await payload.create({
+    collection: 'users',
+    data: {
+      email: `cadastro-admin-${Date.now()}@exemplo.com.br`,
+      password: PASSWORD,
+      roles: ['admin'],
+    },
+  })
+})
+afterEach(() => vi.restoreAllMocks())
+afterAll(() => deleteDocsCreatedSince(startedAt))
+
+/** Espia o envio: guarda os e-mails em vez de mandar. */
+function catchMail() {
+  mails = []
+  vi.spyOn(payload, 'sendEmail').mockImplementation(async (message) => {
+    mails.push(message as Mail)
+  })
+}
+
+describe('cadastro (POST /conta/cadastro)', () => {
+  test('e-mail novo: cria a conta não confirmada, cliente, e manda o código; a resposta é só "ok"', async () => {
+    catchMail()
+    const email = freshEmail()
+    const res = await signup({ name: 'Maria', email: email.toUpperCase(), password: PASSWORD })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true })
+    const user = await account(email)
+    expect(user).toMatchObject({ name: 'Maria', emailUnconfirmed: true, roles: ['customer'] })
+    expect(mails).toHaveLength(1)
+    expect(mails[0]!.to).toBe(email)
+    const code = codeIn(mails[0])
+    expect(code).toMatch(/^\d{6}$/)
+    // O código fora do assunto (fica no painel do Resend e na prévia) e nada do que a pessoa
+    // digitou no e-mail (o cadastro não manda texto de terceiros pela loja).
+    expect(mails[0]!.subject).not.toContain(code)
+    expect(JSON.stringify(mails[0])).not.toContain('Maria')
+    // Só o resumo no banco, nunca o código.
+    expect(user!.emailCode?.hash).toBeTruthy()
+    expect(JSON.stringify(user)).not.toContain(`"${code}"`)
+  })
+
+  test('e-mail de conta confirmada: a mesma resposta, nada muda e a dona recebe "você já tem conta"', async () => {
+    const email = freshEmail()
+    const { id } = await payload.create({
+      collection: 'users',
+      data: { name: 'Dona', email, password: PASSWORD },
+    })
+    catchMail()
+    const res = await signup({ name: 'Outra', email, password: 'outra-senha-456' })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true })
+    expect(await account(email)).toMatchObject({ id, name: 'Dona' })
+    expect(mails).toHaveLength(1)
+    expect(mails[0]!.subject).toBe('Loja 7 Toco: você já tem conta')
+    expect(codeIn(mails[0])).toBeUndefined()
+    // A senha não mudou: a dona entra com a dela.
+    expect((await login(email, PASSWORD)).status).toBe(200)
+    expect((await login(email, 'outra-senha-456')).status).toBe(401)
+  })
+
+  test('conta que ninguém confirmou: troca nome e senha e manda um código novo', async () => {
+    const email = freshEmail()
+    catchMail()
+    await signup({ name: 'Primeira', email, password: PASSWORD })
+    const first = codeIn(mails[0])
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + CODE_RESEND_INTERVAL_MS + 1_000)
+    await signup({ name: 'Segunda', email, password: 'nova-senha-789' })
+    expect(mails).toHaveLength(2)
+    const second = codeIn(mails[1])
+    expect((await account(email))?.name).toBe('Segunda')
+    vi.mocked(Date.now).mockRestore()
+    // O código antigo não vale mais; o novo confirma com a senha nova, e ela entra.
+    if (first !== second) expect((await confirm(email, first!, 'nova-senha-789')).status).toBe(400)
+    expect((await confirm(email, second!, 'nova-senha-789')).status).toBe(200)
+    expect((await login(email, 'nova-senha-789')).status).toBe(200)
+  })
+
+  test('dois cadastros seguidos do mesmo e-mail: um e-mail só dentro do intervalo', async () => {
+    const email = freshEmail()
+    catchMail()
+    await signup({ name: 'Ana', email, password: PASSWORD })
+    await signup({ name: 'Ana', email, password: PASSWORD })
+    expect(mails).toHaveLength(1)
+  })
+
+  test('outra pessoa cadastra o mesmo e-mail dentro do minuto: nada muda, e a dona confirma com o código e a senha dela', async () => {
+    const email = freshEmail()
+    catchMail()
+    await signup({ name: 'Dona', email, password: PASSWORD })
+    const code = codeIn(mails[0])!
+    await signup({ name: 'Intrusa', email, password: 'senha-da-intrusa-1' })
+    expect(mails).toHaveLength(1)
+    expect((await account(email))?.name).toBe('Dona')
+    expect((await confirm(email, code)).status).toBe(200)
+    expect((await login(email, PASSWORD)).status).toBe(200)
+    expect((await login(email, 'senha-da-intrusa-1')).status).toBe(401)
+  })
+
+  test('depois do minuto, o cadastro alheio troca a senha só com um código novo, que vai para a dona: sem a senha nova, ninguém confirma; ela cadastra de novo e confirma', async () => {
+    const email = freshEmail()
+    catchMail()
+    await signup({ name: 'Dona', email, password: PASSWORD })
+    const later = (n: number) =>
+      vi.spyOn(Date, 'now').mockReturnValue(Date.now() + n * (CODE_RESEND_INTERVAL_MS + 1_000))
+    later(1)
+    await signup({ name: 'Intrusa', email, password: 'senha-da-intrusa-1' })
+    vi.mocked(Date.now).mockRestore()
+    expect(mails).toHaveLength(2)
+    // O código novo foi para a dona; com a senha dela, não confirma.
+    expect((await confirm(email, codeIn(mails[1])!)).status).toBe(400)
+    expect((await account(email))?.emailUnconfirmed).toBe(true)
+    // Quem trocou a senha não entra (não tem o código).
+    expect((await login(email, 'senha-da-intrusa-1')).status).toBe(401)
+    later(2)
+    await signup({ name: 'Dona', email, password: PASSWORD })
+    vi.mocked(Date.now).mockRestore()
+    expect((await confirm(email, codeIn(mails[2])!)).status).toBe(200)
+    expect((await login(email, PASSWORD)).status).toBe(200)
+  })
+
+  test('o código novo não saiu (envio falhou): a senha e o nome da conta pendente não mudam', async () => {
+    const email = freshEmail()
+    catchMail()
+    await signup({ name: 'Dona', email, password: PASSWORD })
+    const stored = () =>
+      payload.db.findOne<{ id: number; hash?: string; name?: string }>({
+        collection: 'users',
+        where: { email: { equals: email } },
+      })
+    const before = await stored()
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + CODE_RESEND_INTERVAL_MS + 1_000)
+    vi.spyOn(payload, 'sendEmail').mockRejectedValueOnce(new Error('Resend fora'))
+    await signup({ name: 'Intrusa', email, password: 'senha-da-intrusa-1' })
+    vi.mocked(Date.now).mockRestore()
+    const after = await stored()
+    expect(after?.hash).toBe(before?.hash)
+    expect(after?.name).toBe('Dona')
+  })
+
+  test('a dona confirma no meio de um cadastro alheio: a senha alheia nunca entra na conta confirmada', async () => {
+    const email = freshEmail()
+    catchMail()
+    await signup({ name: 'Dona', email, password: PASSWORD })
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + CODE_RESEND_INTERVAL_MS + 1_000)
+    // O cadastro alheio leu a conta por confirmar; enquanto o código dele sai, a dona confirma.
+    vi.spyOn(payload, 'sendEmail').mockImplementationOnce(async () => {
+      const user = await account(email)
+      await payload.db.updateOne({
+        collection: 'users',
+        id: user!.id,
+        data: { emailUnconfirmed: false },
+      })
+    })
+    await signup({ name: 'Intrusa', email, password: 'senha-da-intrusa-1' })
+    vi.mocked(Date.now).mockRestore()
+    expect((await account(email))?.name).toBe('Dona')
+    expect((await login(email, PASSWORD)).status).toBe(200)
+    expect((await login(email, 'senha-da-intrusa-1')).status).toBe(401)
+  })
+
+  test(`no máximo ${ACCOUNT_EMAILS_PER_DAY} e-mails por endereço em 24 horas; depois, de novo`, async () => {
+    const email = freshEmail()
+    const { id } = await payload.create({
+      collection: 'users',
+      data: { email, password: PASSWORD },
+    })
+    catchMail()
+    const start = Date.now()
+    const at = (ms: number) => vi.spyOn(Date, 'now').mockReturnValue(start + ms)
+    for (let i = 0; i <= ACCOUNT_EMAILS_PER_DAY; i++) {
+      at(i * (CODE_RESEND_INTERVAL_MS + 1_000))
+      await signup({ name: 'Outra', email, password: PASSWORD })
+    }
+    expect(mails).toHaveLength(ACCOUNT_EMAILS_PER_DAY)
+    at(ACCOUNT_EMAIL_WINDOW_MS + 1_000)
+    await signup({ name: 'Outra', email, password: PASSWORD })
+    expect(mails).toHaveLength(ACCOUNT_EMAILS_PER_DAY + 1)
+    expect((await account(email))?.id).toBe(id)
+  })
+
+  test('a resposta sai antes do trabalho: sem conta nem e-mail até o `after` rodar', async () => {
+    const works: (() => Promise<void>)[] = []
+    afterSpy.run = (work) => void works.push(work)
+    try {
+      catchMail()
+      const email = freshEmail()
+      const res = await signup({ name: 'Ana', email, password: PASSWORD })
+      expect(res.status).toBe(200)
+      expect(works).toHaveLength(1)
+      expect(await account(email)).toBeNull()
+      expect(mails).toHaveLength(0)
+      await works[0]!()
+      expect((await account(email))?.emailUnconfirmed).toBe(true)
+      expect(mails).toHaveLength(1)
+    } finally {
+      afterSpy.run = null
+    }
+  })
+
+  test('senha fora da regra: 400 com a frase da regra, sem criar nada nem mandar e-mail', async () => {
+    const email = freshEmail()
+    catchMail()
+    const res = await signup({ name: 'Ana', email, password: 'curta' })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: PASSWORD_MESSAGES.tooShort(8), field: 'password' })
+    expect(await account(email)).toBeNull()
+    expect(mails).toHaveLength(0)
+  })
+
+  test.each([
+    ['sem nome', { email: 'a@exemplo.com.br', password: PASSWORD }],
+    ['e-mail inválido', { name: 'Ana', email: 'nao-e-email', password: PASSWORD }],
+    [
+      'nome comprido demais',
+      { name: 'x'.repeat(101), email: 'a@exemplo.com.br', password: PASSWORD },
+    ],
+    [
+      'papel de admin no corpo',
+      { name: 'Ana', email: 'a@exemplo.com.br', password: PASSWORD, roles: ['admin'] },
+    ],
+  ])('%s: 400 ou ignorado, nunca admin', async (_name, body) => {
+    catchMail()
+    const res = await signup(body)
+    if (res.status === 200) {
+      expect((await account('a@exemplo.com.br'))?.roles).toEqual(['customer'])
+    } else {
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error: ACCOUNT_MESSAGES.invalid })
+    }
+  })
+
+  test('corpo ilegível: 400', async () => {
+    expect((await signup('{nao é json')).status).toBe(400)
+  })
+
+  test('o envio do e-mail falha: a resposta é a mesma, e o log não leva o e-mail', async () => {
+    vi.spyOn(payload, 'sendEmail').mockRejectedValue(new Error('Resend fora'))
+    const error = vi.spyOn(payload.logger, 'error')
+    const email = freshEmail()
+    const res = await signup({ name: 'Ana', email, password: PASSWORD })
+    expect(res.status).toBe(200)
+    expect(error).toHaveBeenCalled()
+    expect(JSON.stringify(error.mock.calls)).not.toContain(email)
+  })
+
+  test('o envio falhou: devolve o minuto (o "reenviar" manda na hora), mas a cota do dia fica gasta', async () => {
+    vi.spyOn(payload, 'sendEmail').mockRejectedValueOnce(new Error('Resend fora'))
+    const email = freshEmail()
+    await signup({ name: 'Ana', email, password: PASSWORD })
+    const after = await account(email)
+    expect(after?.emailCode?.sentAt ?? null).toBeNull()
+    expect(after?.emailCode?.sentInWindow).toBe(1)
+    catchMail()
+    await resend(email)
+    expect(mails).toHaveLength(1)
+    expect((await confirm(email, codeIn(mails[0])!)).status).toBe(200)
+  })
+
+  test('o cadastro público não passa pela API do Payload (POST /api/users só o admin)', async () => {
+    const res = await handleEndpoints({
+      config,
+      request: new Request('http://localhost:3000/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: freshEmail(), password: PASSWORD }),
+      }),
+    })
+    expect(res.status).toBe(403)
+  })
+})
+
+describe('código (POST /conta/codigo) e entrada', () => {
+  async function pending() {
+    const email = freshEmail()
+    catchMail()
+    await signup({ name: 'Ana', email, password: PASSWORD })
+    return { email, code: codeIn(mails.at(-1))! }
+  }
+
+  test('antes do código a conta não entra, nem com a senha certa: o mesmo erro da senha errada; depois, entra', async () => {
+    const { email, code } = await pending()
+    const wrong = await wrongPasswordBody()
+    for (const password of [PASSWORD, 'senha-errada-000']) {
+      compared.equalWork = 0
+      const before = await login(email, password)
+      expect(before.status).toBe(401)
+      expect(await before.json()).toEqual(wrong)
+      // Recusado antes da senha (`guardLogin`), com o mesmo PBKDF2 da senha conferida.
+      expect(compared.equalWork).toBe(1)
+    }
+    const res = await confirm(email.toUpperCase(), code)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true })
+    expect((await account(email))?.emailUnconfirmed).toBe(false)
+    expect((await login(email, PASSWORD)).status).toBe(200)
+  })
+
+  test('outra senha não gasta as tentativas da dona: muitos erros, e o código dela ainda confirma', async () => {
+    const { email, code } = await pending()
+    for (let i = 0; i < CODE_MAX_ATTEMPTS + 2; i++) {
+      expect((await confirm(email, code, `outra-senha-${i}`)).status).toBe(400)
+    }
+    expect((await account(email))?.emailCode?.attempts).toBe(0)
+    expect((await account(email))?.emailUnconfirmed).toBe(true)
+    expect((await confirm(email, code)).status).toBe(200)
+  })
+
+  test('código certo duas vezes: a 2ª é recusada (o código é gasto)', async () => {
+    const { email, code } = await pending()
+    expect((await confirm(email, code)).status).toBe(200)
+    expect((await confirm(email, code)).status).toBe(400)
+  })
+
+  test(`código errado: o mesmo 400; depois de ${CODE_MAX_ATTEMPTS} erros nem o certo vale`, async () => {
+    const { email, code } = await pending()
+    const wrong = code === '000000' ? '111111' : '000000'
+    for (let i = 0; i < CODE_MAX_ATTEMPTS; i++) {
+      const res = await confirm(email, wrong)
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error: ACCOUNT_MESSAGES.wrongCode })
+    }
+    expect((await confirm(email, code)).status).toBe(400)
+  })
+
+  test('muitos códigos ao mesmo tempo: cada comparação gasta uma tentativa, nunca mais que o limite', async () => {
+    const { email, code } = await pending()
+    const wrong = code === '000000' ? '111111' : '000000'
+    compared.count = 0
+    const results = await Promise.all(Array.from({ length: 12 }, () => confirm(email, wrong)))
+    expect(results.every((r) => r.status === 400)).toBe(true)
+    const attempts = (await account(email))?.emailCode?.attempts ?? 0
+    expect(compared.count).toBe(attempts)
+    expect(attempts).toBeLessThanOrEqual(CODE_MAX_ATTEMPTS)
+  })
+
+  test('código vencido: recusado', async () => {
+    const { email, code } = await pending()
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + CODE_TTL_MS + 1_000)
+    expect((await confirm(email, code)).status).toBe(400)
+  })
+
+  test('e-mail sem conta e conta já confirmada: o mesmo 400', async () => {
+    expect(await (await confirm(freshEmail(), '123456')).json()).toEqual({
+      error: ACCOUNT_MESSAGES.wrongCode,
+    })
+    const email = freshEmail()
+    await payload.create({ collection: 'users', data: { email, password: PASSWORD } })
+    expect((await confirm(email, '123456')).status).toBe(400)
+  })
+
+  test('código fora do formato: 400 sem gastar tentativa', async () => {
+    const { email } = await pending()
+    expect((await confirm(email, '12a456')).status).toBe(400)
+    expect((await account(email))?.emailCode?.attempts).toBe(0)
+  })
+
+  test('o código de uma conta não confirma outra', async () => {
+    const a = await pending()
+    const b = await pending()
+    if (a.code !== b.code) expect((await confirm(b.email, a.code)).status).toBe(400)
+    expect((await confirm(b.email, b.code)).status).toBe(200)
+  })
+})
+
+describe('reenviar (POST /conta/reenviar)', () => {
+  test('conta pendente: código novo depois do intervalo; sempre "ok", com ou sem conta', async () => {
+    const email = freshEmail()
+    catchMail()
+    await signup({ name: 'Ana', email, password: PASSWORD })
+    expect(await (await resend(email)).json()).toEqual({ ok: true })
+    expect(mails).toHaveLength(1)
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + CODE_RESEND_INTERVAL_MS + 1_000)
+    await resend(email)
+    expect(mails).toHaveLength(2)
+    vi.mocked(Date.now).mockRestore()
+    expect((await confirm(email, codeIn(mails[1])!)).status).toBe(200)
+  })
+
+  test('e-mail sem conta ou já confirmado: "ok" e nenhum e-mail', async () => {
+    catchMail()
+    expect((await resend(freshEmail())).status).toBe(200)
+    const email = freshEmail()
+    await payload.create({ collection: 'users', data: { email, password: PASSWORD } })
+    expect((await resend(email)).status).toBe(200)
+    expect(mails).toHaveLength(0)
+  })
+})
+
+describe('reenviar ao mesmo tempo', () => {
+  test('dois "reenviar" juntos (o clique duplo): um e-mail só, e o código dele vale', async () => {
+    const email = freshEmail()
+    catchMail()
+    await signup({ name: 'Ana', email, password: PASSWORD })
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + CODE_RESEND_INTERVAL_MS + 1_000)
+    await Promise.all([resend(email), resend(email), resend(email)])
+    vi.mocked(Date.now).mockRestore()
+    expect(mails).toHaveLength(2)
+    expect((await confirm(email, codeIn(mails[1])!)).status).toBe(200)
+  })
+})
+
+describe('login', () => {
+  test('e-mail sem conta: o mesmo erro da senha errada, com o mesmo trabalho da senha', async () => {
+    const wrong = await wrongPasswordBody()
+    compared.equalWork = 0
+    const res = await login(freshEmail(), PASSWORD)
+    expect(res.status).toBe(401)
+    expect(await res.json()).toEqual(wrong)
+    expect(compared.equalWork).toBe(1)
+  })
+
+  test('sem senha: a mesma resposta para e-mail com conta e sem conta (a validação do Payload)', async () => {
+    const email = freshEmail()
+    await payload.create({ collection: 'users', data: { email, password: PASSWORD } })
+    const known = await api('POST', '/login', { email })
+    const unknown = await api('POST', '/login', { email: freshEmail() })
+    const blank = await api('POST', '/login', { email, password: '   ' })
+    expect(known.status).toBe(unknown.status)
+    expect(blank.status).toBe(unknown.status)
+    const body = await unknown.json()
+    expect(await known.json()).toEqual(body)
+    expect(await blank.json()).toEqual(body)
+  })
+
+  test('conta confirmada: entra, sem trabalho a mais', async () => {
+    const email = freshEmail()
+    await payload.create({ collection: 'users', data: { email, password: PASSWORD } })
+    compared.equalWork = 0
+    expect((await login(` ${email.toUpperCase()} `, PASSWORD)).status).toBe(200)
+    expect(compared.equalWork).toBe(0)
+  })
+})
+
+describe('"esqueci a senha" na conta pendente', () => {
+  test('a senha nova pelo link do e-mail confirma o e-mail, e ela entra', async () => {
+    const email = freshEmail()
+    catchMail()
+    await signup({ name: 'Ana', email, password: PASSWORD })
+    const token = await payload.forgotPassword({
+      collection: 'users',
+      data: { email },
+      disableEmail: true,
+    })
+    const res = await api('POST', '/reset-password', { token, password: 'senha-nova-do-link-1' })
+    expect(res.status).toBe(200)
+    const user = await account(email)
+    expect(user?.emailUnconfirmed).toBe(false)
+    expect(user?.emailCode?.hash).toBeNull()
+    expect((await login(email, 'senha-nova-do-link-1')).status).toBe(200)
+  })
+})
+
+describe('troca do e-mail da conta', () => {
+  async function customer() {
+    const email = freshEmail()
+    const { id } = await payload.create({
+      collection: 'users',
+      data: { name: 'Ana', email, password: PASSWORD },
+    })
+    const { token } = await (await login(email, PASSWORD)).json()
+    return { id, email, token: token as string }
+  }
+
+  test('a cliente não troca o próprio e-mail (403); o resto da conta, sim', async () => {
+    const { id, email, token } = await customer()
+    const res = await api('PATCH', `/${id}`, { email: freshEmail() }, token)
+    expect(res.status).toBe(403)
+    expect(JSON.stringify(await res.json())).toContain(EMAIL_CHANGE_BLOCKED)
+    expect((await account(email))?.id).toBe(id)
+    const same = await api(
+      'PATCH',
+      `/${id}`,
+      { name: 'Ana Maria', email: email.toUpperCase() },
+      token,
+    )
+    expect(same.status).toBe(200)
+    expect((await account(email))?.name).toBe('Ana Maria')
+  })
+
+  test('a cliente não escreve o grupo do código (`emailCode`)', async () => {
+    const { id, email, token } = await customer()
+    const res = await api('PATCH', `/${id}`, { emailCode: { sentInWindow: 0, hash: 'x' } }, token)
+    expect(res.status).toBeLessThan(500)
+    expect((await account(email))?.emailCode?.hash ?? null).toBeNull()
+  })
+
+  test('o admin troca', async () => {
+    const { id } = await customer()
+    const adminEmail = freshEmail()
+    await payload.create({
+      collection: 'users',
+      data: { email: adminEmail, password: 'senha-do-admin-123456', roles: ['admin'] },
+    })
+    const { token } = await (await login(adminEmail, 'senha-do-admin-123456')).json()
+    const other = freshEmail()
+    expect((await api('PATCH', `/${id}`, { email: other }, token)).status).toBe(200)
+    expect((await account(other))?.id).toBe(id)
+  })
+})
+
+describe('a barreira depois da senha (refuseUnconfirmedEmail)', () => {
+  const user = { id: 1, emailUnconfirmed: true } as unknown as Parameters<
+    typeof refuseUnconfirmedEmail
+  >[0]['user']
+  const req = (context: Record<string, unknown>) =>
+    ({ context, payload, t: ((key: string) => key) as unknown }) as unknown as Parameters<
+      typeof refuseUnconfirmedEmail
+    >[0]['req']
+
+  test('conta por confirmar que chegasse ao login: o mesmo erro da senha errada', async () => {
+    await expect(
+      refuseUnconfirmedEmail({ req: req({}), user } as Parameters<
+        typeof refuseUnconfirmedEmail
+      >[0]),
+    ).rejects.toBeInstanceOf(AuthenticationError)
+  })
+
+  test('conta confirmada: passa como veio', async () => {
+    const confirmed = { ...user, emailUnconfirmed: false }
+    expect(
+      await refuseUnconfirmedEmail({ req: req({}), user: confirmed } as Parameters<
+        typeof refuseUnconfirmedEmail
+      >[0]),
+    ).toBe(confirmed)
+  })
+})

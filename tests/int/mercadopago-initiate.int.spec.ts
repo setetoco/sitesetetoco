@@ -803,6 +803,20 @@ describe('iniciar pagamento no Mercado Pago', () => {
       nothingDone(txs)
     })
 
+    test('conta com o e-mail ainda não confirmado (D-0047), com o carrinho dela → 401 `login`', async () => {
+      // Ela não entra antes do código; se uma sessão escapasse, o pagamento recusa mesmo assim.
+      const pending = await person(['customer'])
+      await payload.db.updateOne({
+        collection: 'users',
+        id: pending.id,
+        data: { emailUnconfirmed: true },
+      })
+      const user = await payload.findByID({ collection: 'users', id: pending.id })
+      const { result, txs } = await initiateOn(await cartOf(pending.id), PIX, {}, {}, user)
+      expect(result).toEqual({ error: true, status: 401, message: LOGIN, code: 'login' })
+      nothingDone(txs)
+    })
+
     test('admin sem o papel de cliente, com o carrinho dele → 403 `conta`', async () => {
       // `admin` só: o 1º usuário do banco já existe (a compradora), então o papel fica o pedido.
       const admin = await person(['admin'])

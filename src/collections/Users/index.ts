@@ -1,19 +1,23 @@
 import type { CollectionConfig } from 'payload'
 
 import { isAdmin } from '@/access/isAdmin'
-import { publicAccess } from '@/access/publicAccess'
 import { adminOrSelf } from '@/access/adminOrSelf'
 
 import { enforcePasswordPolicy } from './hooks/enforcePasswordPolicy'
 import { ensureFirstUserIsAdmin } from './hooks/ensureFirstUserIsAdmin'
+import { guardLogin } from './hooks/guardLogin'
+import { keepEmail } from './hooks/keepEmail'
 import { limitAuth } from './hooks/limitAuth'
+import { refuseUnconfirmedEmail } from './hooks/refuseUnconfirmedEmail'
 
 export const Users: CollectionConfig = {
   slug: 'users',
   labels: { singular: 'Usuário', plural: 'Usuários' },
   access: {
     admin: isAdmin,
-    create: publicAccess,
+    // A cliente se cadastra pela rota da loja (`/conta/cadastro`, src/lib/auth/account.ts): a
+    // resposta é igual para e-mail novo ou com conta, e o e-mail é confirmado por código.
+    create: isAdmin,
     delete: isAdmin,
     read: adminOrSelf,
     unlock: isAdmin,
@@ -33,10 +37,12 @@ export const Users: CollectionConfig = {
     cookies: { secure: process.env.NODE_ENV === 'production', sameSite: 'Lax' },
   },
   hooks: {
-    // A regra da senha antes do limite: senha recusada não gasta a cota de cadastros do IP (a
-    // cliente que tenta 5 senhas fracas não fica 1 hora sem conseguir criar a conta). A regra não
-    // cria nada nem conta se um e-mail existe; o limite de toda escrita na `/api` vale antes dos dois.
-    beforeOperation: [enforcePasswordPolicy, limitAuth],
+    // A regra da senha (não cria nada nem conta se um e-mail existe), o limite do login e do
+    // "esqueci a senha" e, depois do limite, o login sem conta ou por confirmar igual à senha
+    // errada (`guardLogin`). O limite de toda escrita na `/api` vale antes de todos.
+    beforeOperation: [enforcePasswordPolicy, limitAuth, guardLogin],
+    beforeChange: [keepEmail],
+    beforeLogin: [refuseUnconfirmedEmail],
   },
   fields: [
     {
@@ -67,6 +73,38 @@ export const Users: CollectionConfig = {
           label: 'Cliente',
           value: 'customer',
         },
+      ],
+    },
+    {
+      // Só a conta criada pelo cadastro da loja nasce `true`; o código confirmado a desliga. Vazio
+      // (contas de antes, criadas no painel ou pelo seed) vale como confirmada.
+      name: 'emailUnconfirmed',
+      type: 'checkbox',
+      label: 'E-mail ainda não confirmado',
+      defaultValue: false,
+      access: { create: () => false, read: isAdmin, update: () => false },
+      admin: {
+        position: 'sidebar',
+        readOnly: true,
+        description:
+          'A cliente ainda não digitou o código que confirma o e-mail. Não entra na conta.',
+      },
+    },
+    {
+      // O código da confirmação (src/lib/auth/emailCode.ts): só o resumo, nunca o código, e a
+      // contagem dos e-mails da conta para o endereço. Fora da API e do painel.
+      name: 'emailCode',
+      type: 'group',
+      label: 'Código de confirmação',
+      hidden: true,
+      access: { create: () => false, update: () => false },
+      fields: [
+        { name: 'hash', type: 'text', label: 'Resumo do código' },
+        { name: 'expiresAt', type: 'date', label: 'Vale até' },
+        { name: 'attempts', type: 'number', label: 'Tentativas' },
+        { name: 'sentAt', type: 'date', label: 'Último e-mail da conta' },
+        { name: 'windowStartedAt', type: 'date', label: 'Início das 24 horas dos e-mails' },
+        { name: 'sentInWindow', type: 'number', label: 'E-mails nas 24 horas' },
       ],
     },
     {

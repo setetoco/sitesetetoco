@@ -26,6 +26,11 @@ export const LIMITS = {
   loginEmail: { points: 5, duration: 15 * MINUTE },
   signup: { points: 5, duration: 60 * MINUTE },
   forgotPassword: { points: 5, duration: 60 * MINUTE },
+  // A conta: cada reenvio custa um envio (um e-mail por endereço por minuto, em
+  // src/lib/auth/account.ts); o código tem 1 milhão de valores, e cada conta aceita 5 tentativas
+  // por código (src/lib/auth/emailCode.ts).
+  accountResend: { points: 10, duration: 60 * MINUTE },
+  accountCode: { points: 20, duration: 15 * MINUTE },
   contact: { points: 5, duration: 10 * MINUTE },
   orderAccess: { points: 5, duration: 10 * MINUTE },
   shipping: { points: 30, duration: MINUTE },

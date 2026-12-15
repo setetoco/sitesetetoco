@@ -20,14 +20,14 @@ As regras ficam em `src/access/`: `isAdmin` é a única conferência de "é o do
 
 A loja tem um só admin, a conta do dono; ninguém é promovido de cliente a admin (D-0035). É decisão, não trava de código: o campo `roles` aceita `admin` quando quem grava é o admin. Por isso a promoção fica proibida: uma conta de cliente pode ter senha de 8 a 14 caracteres, e a regra da senha só confere a senha que é definida, não a que já existe ([segurança](seguranca.md)).
 
-O 1º admin nasce no banco vazio: o primeiro usuário criado vira admin (`ensureFirstUserIsAdmin` em `src/collections/Users/hooks/ensureFirstUserIsAdmin.ts`, que conta os usuários na transação do cadastro). O caminho é a tela de primeiro acesso do painel (`/admin/create-first-user`), e a senha segue a regra do painel (15 caracteres). Num banco vazio, o cadastro da loja (`/create-account`) também criaria o admin (com a regra de 15), e dois cadastros ao mesmo tempo não veem um ao outro: os dois viram admin. Por isso a produção ganha o admin antes de o cadastro abrir ([P-2407](../02-planejamento/lancamento.md)).
+O 1º admin nasce no banco vazio: o primeiro usuário criado vira admin (`ensureFirstUserIsAdmin` em `src/collections/Users/hooks/ensureFirstUserIsAdmin.ts`, que conta os usuários na transação do cadastro). O caminho é a tela de primeiro acesso do painel (`/admin/create-first-user`), e a senha segue a regra do painel (15 caracteres). O cadastro da loja (`/conta/cadastro`) nunca cria admin, nem no banco vazio (o hook pula o cadastro público, `context.publicSignup`). Mesmo assim a produção ganha o admin antes de o cadastro abrir ([P-2407](../02-planejamento/lancamento.md)).
 
 ## O que a cliente pode e não pode
 
 | Pode | Não pode |
 | --- | --- |
-| Criar conta (`/create-account`) | Entrar no painel (`access.admin: isAdmin` em `users`) |
-| Ler e mudar a própria conta: nome, e-mail, senha (`adminOrSelf`) | Ler ou mudar outra conta; mudar o próprio papel (`roles` só o admin) |
+| Criar conta pela loja (`POST /conta/cadastro`), confirmada pelo código que vai ao e-mail, digitado com a senha (D-0047). Antes do código ela não entra nem paga | Criar conta pela API (`POST /api/users` só o admin); entrar no painel (`access.admin: isAdmin` em `users`) |
+| Ler e mudar a própria conta: nome e senha (`adminOrSelf`) | Ler ou mudar outra conta; mudar o próprio papel (`roles` só o admin); trocar o próprio e-mail (`keepEmail`: só o admin, até a troca com código do passo 3.2) |
 | Ler os próprios pedidos e carrinhos; criar, ler, mudar e apagar os próprios endereços | Ler as tentativas (`transactions`), o CPF (`contact.cpf`), as versões e as travas de edição do painel |
 | — | Apagar a própria conta ou destravar uma conta (`delete` e `unlock` só o admin) |
 
@@ -37,7 +37,7 @@ O 1º admin nasce no banco vazio: o primeiro usuário criado vira admin (`ensure
 | --- | --- |
 | Troca da própria senha | `PATCH /api/users/<id>`; só o admin ou a dona da conta. Um estranho leva 403 do acesso, sem saber nada da regra |
 | Troca em lote (`PATCH /api/users` sem id) | Vale a regra do painel (15) para quem for; a cliente só alcança a própria conta (`adminOrSelf`) |
-| "Esqueci a senha" | Tela `/forgot-password`, limite por IP (`forgotPassword`). O link do e-mail é o padrão do Payload, a tela de nova senha do painel (`/admin/reset/<token>`), também para a cliente (P-1320). O e-mail sai pelo Resend; sem domínio verificado, só chega ao e-mail da conta do Resend ([Resend](../06-integracoes/resend.md)) |
+| "Esqueci a senha" | Tela `/forgot-password`, limite por IP (`forgotPassword`). O link do e-mail é o padrão do Payload, a tela de nova senha do painel (`/admin/reset/<token>`), também para a cliente (P-1320). O e-mail sai pelo Resend; sem domínio verificado, só chega ao e-mail da conta do Resend ([Resend](../06-integracoes/resend.md)). A senha nova pelo link confirma o e-mail da conta por confirmar (o link chegou ao e-mail; `refuseUnconfirmedEmail`) |
 
 As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta estão em [segurança](seguranca.md).
 
