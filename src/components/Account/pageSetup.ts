@@ -52,3 +52,14 @@ export async function leaveIfSignedIn(redirect: string): Promise<void> {
   const { user } = await payload.auth({ headers: await getHeaders() })
   if (user) goTo(destinationFor(user, redirect))
 }
+
+/**
+ * A conta de quem abriu uma página da conta, lida do login no servidor (nunca da URL). Sem login,
+ * vai a "Entrar", que volta a esta página (`back`: o caminho dela, com a busca).
+ */
+export async function signedInOrLogin(back: string) {
+  const payload = await getPayload({ config: configPromise })
+  const { user } = await payload.auth({ headers: await getHeaders() })
+  if (!user) goTo(`/login?redirect=${encodeURIComponent(back)}`)
+  return { payload, user }
+}

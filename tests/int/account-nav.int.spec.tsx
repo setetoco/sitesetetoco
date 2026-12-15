@@ -47,6 +47,38 @@ describe('AccountNav', () => {
     expect(takeSignOutRequest()).toBe(true)
   })
 
+  test.each([
+    ['/account', 'Minha conta'],
+    ['/account/addresses', 'Endereços'],
+    ['/orders', 'Meus pedidos'],
+    ['/orders/K7P-2Q9M', 'Meus pedidos'],
+  ])('em %s, o item aberto leva aria-current="page" (e só ele)', (pathname, label) => {
+    nav.pathname = pathname
+    render(<AccountNav />)
+    const current = screen.getAllByRole('link').filter((a) => a.getAttribute('aria-current'))
+    expect(current.map((a) => [a.textContent, a.getAttribute('aria-current')])).toEqual([
+      [label, 'page'],
+    ])
+    nav.pathname = '/account'
+  })
+
+  test('"/ordersx" não é Meus pedidos', () => {
+    nav.pathname = '/ordersx'
+    render(<AccountNav />)
+    expect(screen.getAllByRole('link').some((a) => a.hasAttribute('aria-current'))).toBe(false)
+    nav.pathname = '/account'
+  })
+
+  test('no celular (fileira): os 3 caminhos e "Sair" na mesma lista, num menu com nome', () => {
+    render(<AccountNav layout="row" />)
+    const menu = screen.getByRole('navigation', { name: 'Minha conta' })
+    const items = screen.getAllByRole('listitem').map((li) => li.textContent)
+    expect(items).toEqual(['Minha conta', 'Endereços', 'Meus pedidos', 'Sair'])
+    expect(menu.querySelector('hr')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: ACCOUNT_NAV_COPY.signOut }))
+    expect(nav.push).toHaveBeenCalledExactlyOnceWith('/logout')
+  })
+
   test('acessibilidade (axe)', async () => {
     const { container } = render(<AccountNav />)
     expect(await axeViolations(container)).toEqual([])

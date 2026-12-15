@@ -1,69 +1,83 @@
-import type { Order } from '@/payload-types'
 import type { Metadata } from 'next'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
 
-import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
+import { signedInOrLogin } from '@/components/Account/pageSetup'
+import { Pagination } from '@/components/catalog/Pagination'
+import { ORDERS_COPY } from '@/components/Orders/copy'
+import { OrderCard } from '@/components/Orders/OrderCard'
+import { EmptyState } from '@/components/store/EmptyState'
+import { Button } from '@/components/ui/button'
+import { listMyOrders } from '@/lib/order/read'
 
-import { OrderItem } from '@/components/OrderItem'
-import { headers as getHeaders } from 'next/headers'
-import configPromise from '@payload-config'
-import { getPayload } from 'payload'
-import { redirect } from 'next/navigation'
+/** O número da página no endereço (`?pagina=2`); ausente ou torto, a 1ª. */
+const PAGE_PARAM = 'pagina'
 
-export default async function Orders() {
-  const headers = await getHeaders()
-  const payload = await getPayload({ config: configPromise })
-  const { user } = await payload.auth({ headers })
+function pageOf(value: string | string[] | undefined): number | null {
+  if (value === undefined) return 1
+  return typeof value === 'string' && /^[1-9]\d{0,5}$/.test(value) ? Number(value) : null
+}
 
-  let orders: Order[] | null = null
+const hrefFor = (page: number) => (page === 1 ? '/orders' : `/orders?${PAGE_PARAM}=${page}`)
 
-  if (!user) {
-    redirect(`/login?warning=${encodeURIComponent('Please login to access your orders.')}`)
-  }
-
-  try {
-    const ordersResult = await payload.find({
-      collection: 'orders',
-      limit: 0,
-      pagination: false,
-      user,
-      overrideAccess: false,
-      where: {
-        customer: {
-          equals: user?.id,
-        },
-      },
-    })
-
-    orders = ordersResult?.docs || []
-  } catch (error) {}
+/**
+ * Meus pedidos (parte 5 do checkout, passo 7): os pedidos da conta, do mais novo para o mais
+ * antigo, 10 por página, lidos por `listMyOrders` (filtro pela conta, dado pronto). Sem login,
+ * "Entrar" e volta. Falha do banco sobe para a tela de erro (`error.tsx`), nunca "sem pedidos"
+ * (P-1303). Página que não existe: 404.
+ */
+export default async function OrdersPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const page = pageOf((await searchParams)[PAGE_PARAM])
+  const { payload, user } = await signedInOrLogin(page && page > 1 ? hrefFor(page) : '/orders')
+  if (page === null) notFound()
+  const result = await listMyOrders(payload, user.id, page)
+  if (page > result.totalPages) notFound()
 
   return (
-    <>
-      <div className="border p-8 rounded-lg bg-primary-foreground w-full">
-        <h1 className="text-3xl font-medium mb-8">Orders</h1>
-        {(!orders || !Array.isArray(orders) || orders?.length === 0) && (
-          <p className="">You have no orders.</p>
-        )}
-
-        {orders && orders.length > 0 && (
-          <ul className="flex flex-col gap-6">
-            {orders?.map((order, index) => (
-              <li key={order.id}>
-                <OrderItem order={order} />
-              </li>
-            ))}
-          </ul>
-        )}
+    <section aria-labelledby="meus-pedidos" className="flex flex-col gap-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h1
+          id="meus-pedidos"
+          className="font-display text-2xl font-semiforte leading-titulo text-texto-primario sm:text-3xl"
+        >
+          {ORDERS_COPY.title}
+        </h1>
+        {result.totalPages > 1 ? (
+          <p className="text-sm text-texto-secundario">
+            {ORDERS_COPY.pageOf(result.page, result.totalPages)}
+          </p>
+        ) : null}
       </div>
-    </>
+
+      {result.pedidos.length === 0 ? (
+        <EmptyState
+          title={ORDERS_COPY.empty.title}
+          action={
+            <Button asChild variant="primary" size="md">
+              <Link href="/shop">{ORDERS_COPY.empty.action}</Link>
+            </Button>
+          }
+        >
+          {ORDERS_COPY.empty.text}
+        </EmptyState>
+      ) : (
+        <ul className="flex flex-col gap-4">
+          {result.pedidos.map((order) => (
+            <li key={order.ref}>
+              <OrderCard order={order} />
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <Pagination page={result.page} pageCount={result.totalPages} hrefFor={hrefFor} />
+    </section>
   )
 }
 
-export const metadata: Metadata = {
-  description: 'Your orders.',
-  openGraph: mergeOpenGraph({
-    title: 'Orders',
-    url: '/orders',
-  }),
-  title: 'Orders',
-}
+// Fora do Google pelo layout da conta (NOINDEX).
+export const metadata: Metadata = { title: ORDERS_COPY.title }

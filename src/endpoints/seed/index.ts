@@ -20,6 +20,7 @@ import { imageHatData } from './image-hat'
 import { imageTshirtBlackData } from './image-tshirt-black'
 import { imageTshirtWhiteData } from './image-tshirt-white'
 import { DEFAULT_PRICE_LIMITS } from '@/lib/catalog/settings'
+import { orderTotals } from '@/lib/payment'
 import { Address, Catalog, Transaction, VariantOption } from '@/payload-types'
 import { seedHome } from './seedHome'
 import { shippingSettingsData } from './shippingSettings'
@@ -391,18 +392,6 @@ export const seed = async ({
     },
   })
 
-  const succeededTransaction = await payload.create({
-    collection: 'transactions',
-    data: {
-      currency: 'BRL',
-      customer: customer.id,
-      paymentMethod: 'mercadopago',
-      mercadopago: { paymentId: 'exemplo-seed-2' },
-      status: 'succeeded',
-      billingAddress: baseAddressBRData,
-    },
-  })
-
   payload.logger.info(`— Seeding carts...`)
 
   // This cart is open as it's created now
@@ -463,53 +452,96 @@ export const seed = async ({
 
   payload.logger.info(`— Seeding orders...`)
 
-  await payload.create({
-    collection: 'orders',
-    data: {
-      amount: 7499,
-      currency: 'BRL',
-      customer: customer.id,
-      shippingAddress: baseAddressBRData,
-      items: [
-        {
-          product: productGuia.id,
-          variant: guiaBrancaVariant.id,
-          quantity: 1,
-        },
-        {
-          product: productGuia.id,
-          variant: guiaPretaVariant.id,
-          quantity: 1,
-        },
-      ],
-      status: 'completed',
-      transactions: [succeededTransaction.id],
+  // Como a compra os grava (P-1303): o retrato dos itens (nome, variação e preço de tabela), a
+  // entrega, o frete e o contato do checkout, e uma tentativa paga para cada pedido (a forma e as
+  // parcelas que Meus pedidos mostra vêm dela). O código do pedido nasce sozinho.
+  const guiaItems = [
+    {
+      product: productGuia.id,
+      variant: guiaBrancaVariant.id,
+      quantity: 1,
+      title: 'Guia de miçangas',
+      variantTitle: 'Cor: Branca',
+      unitPrice: 3490,
     },
-  })
-
-  await payload.create({
-    collection: 'orders',
-    data: {
-      amount: 7499,
-      currency: 'BRL',
-      customer: customer.id,
-      shippingAddress: baseAddressBRData,
-      items: [
-        {
-          product: productGuia.id,
-          variant: guiaBrancaVariant.id,
-          quantity: 1,
-        },
-        {
-          product: productGuia.id,
-          variant: guiaPretaVariant.id,
-          quantity: 1,
-        },
-      ],
-      status: 'processing',
-      transactions: [succeededTransaction.id],
+    {
+      product: productGuia.id,
+      variant: guiaPretaVariant.id,
+      quantity: 1,
+      title: 'Guia de miçangas',
+      variantTitle: 'Cor: Preta',
+      unitPrice: 3490,
     },
-  })
+  ]
+  const guiaSubtotal = guiaItems.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0)
+  const seedCheckout = {
+    delivery: {
+      postalCode: '01310100',
+      street: 'Avenida Paulista',
+      number: '1000',
+      complement: 'Sala 100',
+      district: 'Bela Vista',
+      city: 'São Paulo',
+      state: 'SP' as const,
+      recipient: 'João Silva',
+    },
+    shipping: { service: 'sedex' as const, cents: 2350, minDays: 2, maxDays: 4 },
+    contact: { name: 'João Silva', phone: '11987654321' },
+  }
+  const totals = orderTotals(guiaSubtotal, seedCheckout.shipping.cents)
+  const paidOrders = [
+    {
+      status: 'completed' as const,
+      amount: totals.totalCents,
+      mercadopago: {
+        paymentId: 'exemplo-seed-2',
+        paymentMethodId: 'master',
+        installments: 2,
+        paidAmount: totals.totalCents,
+      },
+    },
+    {
+      status: 'processing' as const,
+      amount: totals.pixCents,
+      mercadopago: {
+        paymentId: 'exemplo-seed-3',
+        paymentMethodId: 'pix',
+        paidAmount: totals.pixCents,
+      },
+    },
+  ]
+  for (const paid of paidOrders) {
+    const transaction = await payload.create({
+      collection: 'transactions',
+      data: {
+        currency: 'BRL',
+        customer: customer.id,
+        paymentMethod: 'mercadopago',
+        mercadopago: paid.mercadopago,
+        status: 'succeeded',
+        amount: paid.amount,
+        items: guiaItems,
+        ...seedCheckout,
+      },
+    })
+    const order = await payload.create({
+      collection: 'orders',
+      data: {
+        amount: paid.amount,
+        currency: 'BRL',
+        customer: customer.id,
+        items: guiaItems,
+        ...seedCheckout,
+        status: paid.status,
+        transactions: [transaction.id],
+      },
+    })
+    await payload.update({
+      collection: 'transactions',
+      id: transaction.id,
+      data: { order: order.id },
+    })
+  }
 
   payload.logger.info('Seeded database successfully!')
 }

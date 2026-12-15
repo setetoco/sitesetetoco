@@ -22,10 +22,12 @@ export default async function AccountLayout({ children }: { children: ReactNode 
         <RenderParams className="" />
       </div>
 
-      <div className="container mt-16 pb-8 flex gap-8">
-        {user && <AccountNav className="max-w-62 grow flex-col items-start gap-4 hidden md:flex" />}
+      <div className="container mt-8 pb-8 flex flex-col gap-6 md:mt-16 md:flex-row md:gap-8">
+        {/* No celular, o menu da conta numa fileira acima do conteúdo; a partir de `md`, ao lado. */}
+        {user && <AccountNav layout="row" className="md:hidden" />}
+        {user && <AccountNav className="hidden max-w-62 shrink-0 grow md:block" />}
 
-        <div className="flex flex-col gap-12 grow">{children}</div>
+        <div className="flex min-w-0 grow flex-col gap-12">{children}</div>
       </div>
     </div>
   )
