@@ -291,6 +291,29 @@ describe('initiateCheckoutPayment', () => {
     }
   })
 
+  // D-0039: o banco pede a confirmação da compra (3DS); a tela abre a página do desafio, só se
+  // for uma página https do Mercado Pago (a mesma regra do servidor, `challengeUrl`).
+  test('desafio do 3DS: `challengeUrl` com a URL do Mercado Pago; outra coisa, nada', async () => {
+    const url = 'https://www.mercadopago.com.br/auth/card/validation/pages/remedies/abc'
+    json({ reference: REF, status: 'pending', desafio: { url } })
+    expect(await initiateCheckoutPayment(pixInput)).toEqual({
+      ok: true,
+      reference: REF,
+      status: 'pending',
+      challengeUrl: url,
+    })
+    for (const desafio of [
+      { url: 'https://example.com/x' },
+      { url: 'javascript:alert(1)' },
+      { url: 7 },
+      url,
+      null,
+    ]) {
+      json({ reference: REF, status: 'pending', desafio })
+      expect(await initiateCheckoutPayment(pixInput)).not.toHaveProperty('challengeUrl')
+    }
+  })
+
   test.each([
     ['frete_mudou', 'O valor do frete mudou para R$ 27,90. Confira e confirme de novo.', 2790],
     [

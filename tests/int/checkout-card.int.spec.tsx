@@ -2844,6 +2844,206 @@ describe('CardPanel — envio', () => {
     })
   })
 
+  describe('o desafio do 3DS (D-0039)', () => {
+    const CHALLENGE_URL = 'https://www.mercadopago.com.br/3ds/desafio?id=abc'
+    const BANK_ORIGIN = 'https://www.mercadopago.com.br'
+    const CHALLENGE =
+      'Seu banco pediu uma confirmação desta compra. Siga os passos abaixo para concluir o pagamento.'
+    const TITLE = 'Confirmação da compra no seu banco'
+    const OTHER_CARD = 'Usar outro cartão'
+    const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo.'
+    const LOST = 'Não conseguimos confirmar se o pagamento passou. Não pague de novo.'
+    const NOT_CHARGED =
+      'Não encontramos cobrança deste pagamento. Você pode tentar de novo com o cartão ou pagar com Pix.'
+    /** O `initiate` do cartão com o desafio: a order à espera da cliente, com a página do banco. */
+    const challenged = () => ({ ...charged('pending'), challengeUrl: CHALLENGE_URL })
+    const frame = () => cardPanel()?.querySelector<HTMLIFrameElement>('iframe') ?? null
+    const actions = () =>
+      within(cardPanel()!)
+        .queryAllByRole('button')
+        .map((element) => element.textContent)
+    const message = () => cardPanel()!.querySelector('p[tabindex="-1"]')?.textContent
+    const checked = () => api.status.mock.calls.map(([reference]) => reference)
+    /** A mensagem que a página do banco manda à loja (doc "3DS 2.0" da API de Orders). */
+    const post = (
+      data: unknown = { status: 'COMPLETE' },
+      origin = BANK_ORIGIN,
+      source: Window | null = frame()!.contentWindow,
+    ) => act(() => void window.dispatchEvent(new MessageEvent('message', { data, origin, source })))
+
+    test('o banco pede a confirmação → a página dele no painel, sem o formulário, com a mensagem em foco e "Usar outro cartão"', async () => {
+      api.initiate.mockResolvedValueOnce(challenged())
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      expect(focusedText()).toBe(CHALLENGE)
+      expect(frame()?.getAttribute('src')).toBe(CHALLENGE_URL)
+      expect(frame()?.title).toBe(TITLE)
+      expect(brickPlace()).toBeNull()
+      expect(actions()).toEqual([OTHER_CARD])
+      expect(router.replace).not.toHaveBeenCalled()
+      // a página do banco pode concluir a compra: o carrinho comprado não tira a cliente dali
+      expect(guard.paying.at(-1)).toBe(true)
+      const shown = cardPanel()!.querySelector('p[tabindex="-1"]')!
+      expect(shown.className).toContain('text-feedback-aviso-texto')
+      expect(await axeViolations(cardPanel()!)).toEqual([])
+    })
+
+    test('"Usar outro cartão" → o formulário volta, sem a página do banco; a guarda solta o carrinho', async () => {
+      api.initiate.mockResolvedValueOnce(challenged())
+      await renderStep()
+      await choose('Cartão de crédito')
+      await pay()
+      act(() => fireEvent.click(within(cardPanel()!).getByRole('button', { name: OTHER_CARD })))
+      await settle()
+      expect(frame()).toBeNull()
+      expect(brickPlace()).not.toBeNull()
+      expect(cardPanel()!.textContent).not.toContain(CHALLENGE)
+      expect(guard.paying.at(-1)).toBe(false)
+    })
+
+    test('com o desafio na tela, o Pix segue: trocar para Pix mostra "Gerar código Pix" (o servidor cancela o desafio)', async () => {
+      api.initiate.mockResolvedValueOnce(challenged())
+      await renderStep()
+      await choose('Cartão de crédito')
+      await pay()
+      await choose('Pix')
+      expect(screen.getByRole('button', { name: 'Gerar código Pix' })).toBeTruthy()
+    })
+
+    test('a página do banco conclui (COMPLETE) → ela sai e a tela confere a tentativa, sem botão; paga → a Confirmação', async () => {
+      api.initiate.mockResolvedValueOnce(challenged())
+      await renderStep()
+      await choose('Cartão de crédito')
+      await pay()
+      let answer!: (reply: unknown) => void
+      api.status.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+      post()
+      await settle()
+      expect(frame()).toBeNull()
+      expect(message()).toBe(CONFIRMING)
+      expect(focusedText()).toBe(CONFIRMING)
+      expect(actions()).toEqual([])
+      expect(brickPlace()).toBeNull()
+      expect(checked()).toEqual(['ref-1'])
+      await act(async () => answer({ ok: true, status: { estado: 'pago' } }))
+      await settle()
+      expect(router.replace).toHaveBeenCalledWith('/checkout/confirmacao/ref-1')
+    })
+
+    test.each([
+      ['de outra origem', () => post({ status: 'COMPLETE' }, 'https://golpe.example')],
+      ['de http', () => post({ status: 'COMPLETE' }, 'http://www.mercadopago.com.br')],
+      ['de outra janela', () => post({ status: 'COMPLETE' }, BANK_ORIGIN, window)],
+      ['sem o COMPLETE', () => post({ status: 'PENDING' })],
+      ['em texto', () => post('COMPLETE')],
+      ['vazia', () => post(null)],
+    ])('a mensagem %s não muda nada: a página do banco segue', async (_, send) => {
+      api.initiate.mockResolvedValueOnce(challenged())
+      await renderStep()
+      await choose('Cartão de crédito')
+      await pay()
+      await send()
+      await settle()
+      expect(frame()).not.toBeNull()
+      expect(message()).toBe(CHALLENGE)
+      expect(api.status).not.toHaveBeenCalled()
+    })
+
+    describe('a espera do desafio (temporizador falso)', () => {
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+      })
+      afterEach(() => {
+        vi.useRealTimers()
+      })
+      const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+      async function challengedOnFakeClock() {
+        api.initiate.mockResolvedValueOnce(challenged())
+        render(tree())
+        act(() => checkout.save({ cpf: CPF }))
+        await advance(0)
+        act(() => fireEvent.click(radio('Cartão de crédito')))
+        await advance(0)
+        await act(
+          async () =>
+            void lastBrick()
+              .settings.callbacks.onSubmit(FORM)
+              .catch(() => {}),
+        )
+        await advance(0)
+        expect(focusedText()).toBe(CHALLENGE)
+      }
+      const attemptState = (status: Record<string, unknown>) =>
+        api.status.mockResolvedValue({ ok: true, status })
+
+      test('sem a mensagem da página, a tela confere a cada 5 s: paga → a Confirmação', async () => {
+        await challengedOnFakeClock()
+        await advance(4_999)
+        expect(checked()).toEqual([])
+        await advance(1)
+        expect(checked()).toEqual(['ref-1'])
+        expect(frame()).not.toBeNull()
+        attemptState({ estado: 'em_analise' })
+        await advance(5_000)
+        expect(router.replace).toHaveBeenCalledWith('/checkout/confirmacao/ref-1')
+      })
+
+      test('recusada no banco → a recusa da autenticação com o foco, e o formulário de volta', async () => {
+        await challengedOnFakeClock()
+        attemptState({ estado: 'recusado', recusa: 'autenticacao', forma: 'card' })
+        await advance(5_000)
+        expect(frame()).toBeNull()
+        expect(focusedText()).toBe(refusalMessage('autenticacao'))
+        expect(brickPlace()).not.toBeNull()
+        expect(guard.paying.at(-1)).toBe(false)
+      })
+
+      test.each(['cancelado', 'expirado', 'sem_cobranca'])(
+        '%s → "não encontramos cobrança", e o formulário de volta',
+        async (estado) => {
+          await challengedOnFakeClock()
+          attemptState({ estado })
+          await advance(5_000)
+          expect(frame()).toBeNull()
+          expect(focusedText()).toBe(NOT_CHARGED)
+          expect(brickPlace()).not.toBeNull()
+        },
+      )
+
+      test('41 min sem notícia → a resposta perdida e "Conferir" (pode ter cobrado), sem o formulário', async () => {
+        await challengedOnFakeClock()
+        await advance(41 * 60_000 - 1)
+        expect(frame()).not.toBeNull()
+        expect(message()).toBe(CHALLENGE)
+        await advance(1)
+        expect(frame()).toBeNull()
+        expect(focusedText()).toBe(LOST)
+        expect(actions()).toEqual(['Conferir'])
+        expect(brickPlace()).toBeNull()
+        expect(new Set(checked())).toEqual(new Set(['ref-1']))
+        expect(guard.paying.at(-1)).toBe(true)
+      })
+
+      test('41 min e a última consulta diz paga → a Confirmação', async () => {
+        await challengedOnFakeClock()
+        await advance(41 * 60_000 - 1)
+        attemptState({ estado: 'pago' })
+        await advance(1)
+        expect(router.replace).toHaveBeenCalledWith('/checkout/confirmacao/ref-1')
+      })
+
+      test('referência que o servidor não conhece (404) → a resposta perdida e "Conferir"', async () => {
+        await challengedOnFakeClock()
+        api.status.mockResolvedValue({ ok: false, httpStatus: 404 })
+        await advance(5_000)
+        expect(frame()).toBeNull()
+        expect(focusedText()).toBe(LOST)
+        expect(actions()).toEqual(['Conferir'])
+      })
+    })
+  })
+
   test('nenhum dado do cartão nem CPF do titular no armazenamento nem em log', async () => {
     const written: string[] = []
     for (const name of ['sessionStorage', 'localStorage']) {

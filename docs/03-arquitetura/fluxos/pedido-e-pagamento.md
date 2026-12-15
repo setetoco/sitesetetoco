@@ -98,10 +98,13 @@ Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code
 | Tentativa anterior sem resposta do Mercado Pago, ou aprovada lá sem pedido aqui | 503 | — |
 | Sem o token de acesso do Mercado Pago, ou passou de `ATTEMPT_CUTOFF_MS` antes de criar a tentativa | 503 | — |
 | Pix anterior não pôde ser cancelado | 503 | `pix_cancelamento` |
+| Cartão anterior com o desafio do 3DS aberto não pôde ser cancelado | 503 | `desafio_cancelamento` |
 | Cartão enviado sem resposta definitiva | 502 | `confirmando` (a tela espera, nunca "tente de novo") |
 | Pix sem resposta, ou erro antes do Mercado Pago | 502 | — (pode tentar de novo) |
 
 O teto de recusas do cartão (D-0044, números provisórios em `LIMITS.cardRefusals` e `CARD_PAUSE_SECONDS`, `src/lib/rateLimit/index.ts`) conta só o que o Mercado Pago recusou no cartão: a order `rejected` e o 402 que o gateway não conseguiu ler. Aprovado, cancelado na resposta, outro 4xx, falta de resposta e o Pix não contam. A chave é a conta e o IP; sem IP, só a conta (a chave única `sem-ip` pausaria todos). A recusa que atinge o teto pausa a chave por 1 h a partir dela e responde `cartaoPausado: true` junto com o `recusa` (no 402, já o `cartao_pausado`). Falha ao contar ou ao ler o contador: segue sem pausar, com o registro sem a chave.
+
+O desafio do 3DS (D-0039; corpo e status em [Mercado Pago](../../06-integracoes/mercado-pago.md)): o cartão que o banco quer confirmar volta `pending`, sem cobrar, com `desafio: { url }` (a página do banco, só https do Mercado Pago) e a tentativa guarda o `pending_challenge`; sem a URL, o alerta no log (a cliente não vê o desafio, e a order vence sozinha). A tela mostra a página num iframe e confere o estado da compra (`aguardando` enquanto o desafio está aberto) até a order fechar ou os 40 min passarem. Um pagamento novo do mesmo carrinho (outro cartão ou o Pix) cancela antes o desafio aberto (`settlePreviousAttempts`): cancelado ou fechado sem cobrar, segue; concluído no meio (pago), 409 de carrinho comprado; aprovado sem pedido, 503; ainda aberto, 503 `desafio_cancelamento`, e nada é cobrado de novo.
 
 As mensagens ficam no código, em pt-BR. O erro esperado volta como dado (`{ error: true, message }`), porque o endpoint do plugin trocaria qualquer exceção por uma mensagem genérica em inglês.
 
@@ -244,6 +247,7 @@ O aviso entra na mesma transação do que o causou (o pedido, a marca, o detalhe
 | Espera por notícia de uma tentativa sem id | 2 min | `PREVIOUS_ATTEMPT_GRACE_MS` em `src/payments/mercadopago/settle.ts` |
 | Folga depois da validade do Pix | 2 min | `PIX_EXPIRY_MARGIN_MS` |
 | Validade do Pix | 60 min | `PAYMENT.pixExpirationMinutes` em `src/lib/payment.ts` |
+| Desafio do 3DS (o Mercado Pago o vence); a tela o confere por mais 1 min | 40 min | `CHALLENGE_MINUTES` em `src/lib/checkout/challenge.ts`, `CHALLENGE_WAIT_MS` em `src/components/Checkout/CardPanel.tsx` |
 | Conferência periódica: intervalo; idade mínima da tentativa com id; da sem id | 10 min; 10 min; 60 min + folga | `CHECK_EVERY_MS`, `CHECK_AFTER_MS`, `CHECK_UNANSWERED_AFTER_MS` em `src/payments/jobs/paymentCheck.ts` |
 | Conferência periódica: até quando relê a fechada; a paga | 7 dias; 120 dias | `RECHECK_CLOSED_MS`, `RECHECK_PAID_MS` |
 | Cartão em análise até virar "análise longa" | 48 h | `LONG_REVIEW_MS` |

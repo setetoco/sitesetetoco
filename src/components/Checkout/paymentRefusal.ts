@@ -45,6 +45,12 @@ export const EARLIER_NOT_DONE =
  */
 export const EARLIER_NOT_DONE_PIX =
   'O pagamento anterior não foi concluído. Você pode gerar um código Pix ou pagar com o cartão.'
+/**
+ * O banco pediu a confirmação da compra (o desafio do 3DS, D-0039): a página dele vem logo
+ * abaixo. Rascunho para o lote de textos do dono (parte 4).
+ */
+export const CHALLENGE =
+  'Seu banco pediu uma confirmação desta compra. Siga os passos abaixo para concluir o pagamento.'
 /** O envio que passa de `SLOW_SEND_MS`, e o "Conferir" com o pedido ainda em andamento. */
 export const STILL_PROCESSING = 'Ainda processando. Não feche esta página.'
 /** Quando o envio sem resposta passa a mostrar o `STILL_PROCESSING`. */

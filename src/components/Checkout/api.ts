@@ -8,6 +8,7 @@ import {
   type CheckoutStatus,
 } from '@/lib/checkout/contract'
 import { isRefusalKind, type RefusalKind } from '@/lib/checkout/cardMessages'
+import { challengeUrl } from '@/lib/checkout/challenge'
 import { PAYMENT_DEADLINE_MS } from '@/lib/checkout/deadline'
 import type { ShippingServiceKey } from '@/lib/shipping/services'
 
@@ -81,6 +82,11 @@ export type InitiateOutcome =
       recusa?: RefusalKind
       /** Esta recusa atingiu o teto e pausou o cartão (D-0044): só Pix por um tempo. */
       cardPaused?: true
+      /**
+       * O banco pede a confirmação da compra (3DS, D-0039): a página do desafio, só se for uma
+       * página https do Mercado Pago (`challengeUrl`).
+       */
+      challengeUrl?: string
       pix?: Pix & { ticketUrl?: string }
       /** O prazo gravado no Pix gerado (o da recotação do servidor), quando vem inteiro. */
       days?: ShippingDays
@@ -243,12 +249,14 @@ export async function initiateCheckoutPayment(input: InitiateInput): Promise<Ini
   const pix = readPix(data.pix)
   const ticketUrl =
     isObject(data.pix) && isText(data.pix.ticketUrl) ? data.pix.ticketUrl : undefined
+  const challenge = isObject(data.desafio) ? challengeUrl(data.desafio.url) : undefined
   return {
     ok: true,
     reference,
     status,
     ...(isRefusalKind(recusa) ? { recusa } : {}),
     ...(data.cartaoPausado === true ? { cardPaused: true as const } : {}),
+    ...(challenge ? { challengeUrl: challenge } : {}),
     ...(pix ? { pix: { ...pix, ...(ticketUrl ? { ticketUrl } : {}) } } : {}),
     ...(pix ? daysOf(isObject(data.days) ? data.days : undefined) : {}),
   }

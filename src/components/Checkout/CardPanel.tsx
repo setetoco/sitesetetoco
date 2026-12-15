@@ -10,6 +10,7 @@ import { LoadingAnnouncer } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
 import type { CartLineData } from '@/lib/cart/lines'
 import { pausedMessage, refusalMessage } from '@/lib/checkout/cardMessages'
+import { CHALLENGE_MINUTES } from '@/lib/checkout/challenge'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { installmentPlan } from '@/lib/payment'
 import { cn } from '@/utilities/cn'
@@ -17,10 +18,12 @@ import { cn } from '@/utilities/cn'
 import { SCRIPT_TIMEOUT_MS } from './loadScript'
 import { watchBrickA11y } from './brickA11y'
 import { CardAlert } from './CardAlert'
+import { CardChallenge, type ChallengeEnd } from './CardChallenge'
 import { useCheckoutState } from './CheckoutState'
 import { checkAttempt } from './attemptCheck'
 import {
   CARD_SENDING,
+  CHALLENGE,
   CONFIRMING,
   EARLIER_NOT_DONE,
   GENERIC,
@@ -53,6 +56,11 @@ const TYPE_NOT_ALLOWED = 'payment_method_not_in_allowed_types'
 const CPF_ONLY = 'Use o CPF do titular do cartão.'
 /** O prazo para o Brick ficar pronto (o script e o Brick): pendurado, vira a falha. */
 const READY_TIMEOUT_MS = SCRIPT_TIMEOUT_MS
+/**
+ * Por quanto tempo a tela confere o desafio do 3DS: os 40 min dele, contados da criação da order,
+ * com 1 min de folga para o Mercado Pago fechá-la e a loja ler.
+ */
+const CHALLENGE_WAIT_MS = (CHALLENGE_MINUTES + 1) * 60_000
 
 /**
  * O tema do Brick (`customization.visual.style.customVariables`, doc "Alterar variáveis
@@ -340,11 +348,13 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
  * `cart`: "Voltar ao carrinho", sem o Brick; `check` (a resposta do "Pagar" se perdeu: não se
  * sabe se cobrou): sem o Brick, "Conferir" volta a acompanhar a tentativa esperada
  * (`reference`) ou pergunta pela do clique (`click`); `paused` (o teto de recusas, D-0044):
- * sem o Brick e sem botão, a mensagem manda ao Pix (a escolha da forma fica logo acima).
+ * sem o Brick e sem botão, a mensagem manda ao Pix (a escolha da forma fica logo acima);
+ * `challenge` (o banco pede a confirmação da compra, 3DS): sem o Brick, a página do banco
+ * (`url`) e "Usar outro cartão".
  */
 type CardProblem = {
   message: string
-  action: 'retry' | 'wait' | 'confirm' | 'cart' | 'check' | 'paused'
+  action: 'retry' | 'wait' | 'confirm' | 'cart' | 'check' | 'paused' | 'challenge'
   /** No `check`: o código do clique cuja resposta se perdeu. */
   click?: string
   /**
@@ -360,6 +370,10 @@ type CardProblem = {
   earlier?: true
   /** A espera acabou sem confirmação: a mensagem já é o que houve (um erro, não um aviso). */
   ended?: true
+  /** No `challenge`: a página do desafio do banco (https do Mercado Pago, `challengeUrl`). */
+  url?: string
+  /** No `challenge`: até quando a tela confere a tentativa à espera do desafio. */
+  until?: string
 }
 
 /** O fim de uma tentativa: cobrou, a tela saiu sem cobrar (nada a mostrar), ou o que mostrar. */
@@ -382,7 +396,10 @@ type CardAttempt = CardProblem | 'paid' | 'left'
  * - `check`: o "Conferir" (um por vez); `checking` diz se ele roda;
  * - `lost`: a resposta do último "Pagar" se perdeu e o "Conferir" ainda não concluiu;
  * - `sendingTotal`: o Total do Brick durante o envio (o valor que muda no meio dele,
- *   `frete_mudou` ou `total_mudou`, não monta um Brick novo antes do "Confirmar").
+ *   `frete_mudou` ou `total_mudou`, não monta um Brick novo antes do "Confirmar");
+ * - `raise`: o fim do desafio do 3DS sem cobrar ou sem notícia, no lugar dele, com o foco;
+ * - `challenge`: o desafio do 3DS está na tela (a página do banco pode concluir a compra: a
+ *   guarda segura o carrinho comprado, mas o Pix segue, e o servidor cancela o desafio).
  */
 export function useCardSend() {
   const [problem, setProblem] = useState<CardProblem | null>(null)
@@ -443,25 +460,44 @@ export function useCardSend() {
    * O "Conferir": o que ele concluir entra no lugar da mensagem, com o foco; a tela que saiu
    * no meio (`null`) não muda nada.
    */
-  const check = useCallback(async (run: (signal: AbortSignal) => Promise<CardProblem | null>) => {
-    const screen = screenRef.current
-    if (checkingRef.current || !screen) return
-    checkingRef.current = true
-    setChecking('sent')
-    try {
-      const found = await run(screen.signal)
-      if (!found) return
-      focusRef.current = true
-      setProblem(found)
-      setPaying(found.action === 'check')
-    } finally {
-      checkingRef.current = false
-      setChecking(null)
-    }
+  const raise = useCallback((found: CardProblem) => {
+    focusRef.current = true
+    setProblem(found)
+    setPaying(found.action === 'check')
   }, [])
+  const check = useCallback(
+    async (run: (signal: AbortSignal) => Promise<CardProblem | null>) => {
+      const screen = screenRef.current
+      if (checkingRef.current || !screen) return
+      checkingRef.current = true
+      setChecking('sent')
+      try {
+        const found = await run(screen.signal)
+        if (found) raise(found)
+      } finally {
+        checkingRef.current = false
+        setChecking(null)
+      }
+    },
+    [raise],
+  )
 
   const lost = problem?.action === 'check'
-  return { problem, sendingTotal, paying, slow, checking, lost, send, forget, takeFocus, check }
+  const challenge = problem?.action === 'challenge'
+  return {
+    problem,
+    sendingTotal,
+    paying,
+    slow,
+    checking,
+    lost,
+    challenge,
+    send,
+    forget,
+    takeFocus,
+    check,
+    raise,
+  }
 }
 
 type CardPanelProps = {
@@ -571,6 +607,16 @@ export function CardPanel({
     panelRef.current?.focus()
   }
 
+  /** A Confirmação da tentativa; o roteador falhou, ela abre numa carga nova. */
+  const toConfirmation = (reference: string) => {
+    const confirmation = `/checkout/confirmacao/${encodeURIComponent(reference)}`
+    try {
+      router.replace(confirmation)
+    } catch {
+      location.replace(confirmation)
+    }
+  }
+
   /**
    * Uma tentativa: `paid` se cobrou (a tela vai à Confirmação); `left` se nada foi cobrado
    * e não há o que mostrar (a tela saiu para a Entrega, ou o painel saiu da tela no meio da
@@ -602,14 +648,18 @@ export function CardPanel({
           ? { message: pausedMessage(recusa), action: 'paused' }
           : { message: refusalMessage(recusa), action: 'retry' }
       }
-      // Cobrado: daqui em diante nenhum erro vira "tente de novo" (o `catch` do envio). O
-      // roteador falhou, a Confirmação abre numa carga nova.
-      const confirmation = `/checkout/confirmacao/${encodeURIComponent(reference)}`
-      try {
-        router.replace(confirmation)
-      } catch {
-        location.replace(confirmation)
+      // O banco pede a confirmação da compra (3DS): nada cobrado ainda, a página dele na tela.
+      if (end.outcome.challengeUrl) {
+        return {
+          message: CHALLENGE,
+          action: 'challenge',
+          url: end.outcome.challengeUrl,
+          reference,
+          until: new Date(Date.now() + CHALLENGE_WAIT_MS).toISOString(),
+        }
       }
+      // Cobrado: daqui em diante nenhum erro vira "tente de novo" (o `catch` do envio).
+      toConfirmation(reference)
       return 'paid'
     }
     const { message, productsCents: cents } = end
@@ -782,7 +832,10 @@ export function CardPanel({
             view.message === NOT_CHARGED ||
             view.message === EARLIER_NOT_DONE ||
             (!view.ended &&
-              (view.action === 'confirm' || view.action === 'wait' || view.action === 'check'))
+              (view.action === 'confirm' ||
+                view.action === 'wait' ||
+                view.action === 'check' ||
+                view.action === 'challenge'))
               ? 'warning'
               : 'error'
           }
@@ -790,6 +843,23 @@ export function CardPanel({
         >
           {view.message}
         </CardAlert>
+      ) : null}
+      {view?.action === 'challenge' && view.url && view.reference && view.until ? (
+        <>
+          <CardChallenge
+            // Outro desafio (outro "Pagar"): outra página e outra espera.
+            key={view.reference}
+            url={view.url}
+            reference={view.reference}
+            until={view.until}
+            onComplete={() => void confer({ reference: view.reference })}
+            onPaid={toConfirmation}
+            onEnd={(found: ChallengeEnd) => card.raise(found)}
+          />
+          <Button variant="secondary" size="md" onClick={showBrick} className="justify-self-start">
+            Usar outro cartão
+          </Button>
+        </>
       ) : null}
       {brickBack ? (
         <Button

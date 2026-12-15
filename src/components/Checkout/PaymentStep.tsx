@@ -292,9 +292,12 @@ export function PaymentStep({
   // O cartão sem notícia: a resposta perdida, ou a espera da tentativa dele que acabou sem
   // notícia (pode ter cobrado). Até o "Conferir" concluir, o Pix não gera e a guarda segura.
   const cardLost = card.lost || (!!card.problem?.awaited && pix.unconfirmed === 'unchecked')
+  // O desafio do 3DS na tela: a página do banco pode concluir a compra, e a espera dele leva à
+  // Confirmação. Só a guarda: o Pix segue (o servidor cancela o desafio antes de gerar). Também
+  // a caminho da Confirmação do Pix pago (`following`): a rota pode ter acabado de criar o pedido.
   const guard = useCheckoutGuard('pagamento', {
     pixReopen,
-    paying: pix.watching || card.paying || cardLost,
+    paying: pix.watching || card.paying || cardLost || card.challenge || following !== null,
   })
   const { lines } = guard
   // O código Pix que não bate mais com o total de agora: a marca e o cancelamento, também com o
@@ -331,6 +334,8 @@ export function PaymentStep({
         }
         // Pago ou em análise (P-1128): a Confirmação dele; a tela espera no esqueleto até lá.
         if (open.kind === 'follow') {
+          // A Confirmação pode demorar a abrir (rede lenta): o prazo não tira a tela do esqueleto.
+          clearTimeout(deadline)
           setFollowing(open.reference)
           return
         }

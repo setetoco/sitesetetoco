@@ -322,6 +322,8 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
     expect(lastReopen()).toBe('checking')
     expect(skeleton()).toBeTruthy()
     expect(methods()).toBeNull()
+    // a rota pode ter acabado de criar o pedido: a guarda segura o carrinho comprado até lá
+    expect((guard.calls.at(-1)![1] as { paying: boolean }).paying).toBe(true)
   })
 
   // P-1716: o 429 não diz se há Pix aberto. "Nenhum" mandaria à Entrega (sem CPF) ou deixaria
@@ -431,6 +433,20 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
     }
     const checked = () =>
       (within(methods()!).getAllByRole('radio') as HTMLInputElement[]).map((r) => r.checked)
+
+    test('`follow` e a Confirmação demora a abrir (rede lenta): passados os 10 s, a tela segue no esqueleto, sem as formas nem a Entrega', async () => {
+      guard.decide = (pixReopen) =>
+        pixReopen === 'checking'
+          ? { status: 'checking', lines: [] }
+          : { status: 'ready', lines: LINES }
+      const { answer } = await renderWaiting()
+      await answer({ kind: 'follow', reference: 'ref-paga' })
+      await advance(60_000)
+      expect(lastReopen()).toBe('checking')
+      expect(skeleton()).toBeTruthy()
+      expect(methods()).toBeNull()
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-paga')
+    })
 
     test('sem resposta em 10 s: a tela sai do esqueleto sem Pix aberto, o pedido é abortado e a resposta atrasada não muda nada', async () => {
       guard.current = { status: 'ready', lines: LINES }

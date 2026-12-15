@@ -1,6 +1,7 @@
 import type { CreateOrderRequest } from 'mercadopago/dist/clients/order/create/types'
 import type { PaymentCreateRequest } from 'mercadopago/dist/clients/payment/create/types'
 
+import { challengeUrl } from '@/lib/checkout/challenge'
 import { PAYMENT } from '@/lib/payment'
 
 /**
@@ -69,6 +70,12 @@ export type GatewayPayment = {
   point_of_interaction?: {
     transaction_data?: { qr_code?: string; qr_code_base64?: string; ticket_url?: string }
   }
+  /**
+   * O desafio do 3DS (D-0039): a página do Mercado Pago que a cliente abre na tela, dentro de um
+   * iframe, só com a order `action_required`/`pending_challenge` e só se for uma página https do
+   * Mercado Pago (`challengeUrl`). Vale 40 min a partir da criação.
+   */
+  challenge_url?: string
 }
 
 /** A parte de uma order que a loja lê (a resposta do Mercado Pago traz mais). */
@@ -91,6 +98,7 @@ type OrderData = {
         qr_code?: string
         qr_code_base64?: string
         ticket_url?: string
+        transaction_security?: { url?: unknown }
       }
     }>
   }
@@ -151,6 +159,12 @@ export function fromOrder(order: OrderData): GatewayPayment {
           },
         }
       : undefined
+  // O desafio do 3DS à espera da cliente (doc "3DS 2.0" da API de Orders): a URL fica no meio de
+  // pagamento. Fora desse estado ela não serve mais (aprovada, recusada ou vencida).
+  const challenge =
+    order.status === 'action_required' && detail === 'pending_challenge'
+      ? challengeUrl(method?.transaction_security?.url)
+      : undefined
   return {
     id: order.id,
     status: timedOut ? (method?.id === 'pix' ? 'cancelled' : 'rejected') : status,
@@ -168,6 +182,7 @@ export function fromOrder(order: OrderData): GatewayPayment {
     date_of_expiration: payment?.date_of_expiration,
     date_last_updated: order.last_updated_date,
     ...(pix ? { point_of_interaction: pix } : {}),
+    ...(challenge ? { challenge_url: challenge } : {}),
   }
 }
 
@@ -182,6 +197,9 @@ export function fromRefusalBody(body: unknown): GatewayPayment | null {
   if (typeof (data as OrderData).id !== 'string') return null
   return fromOrder(data as OrderData)
 }
+
+/** O 3DS do cartão (D-0039): o desafio só quando o Mercado Pago vê risco. */
+const THREE_DS = { validation: 'on_fraud_risk', liability_shift: 'required' } as const
 
 const cents = (value: number | undefined): number => Math.round((value ?? 0) * 100)
 /** 36.05 → "36.05"; 30 → "30.00" (a Orders recebe os valores como texto). */
@@ -212,6 +230,10 @@ export function toOrderBody(input: GatewayCreateInput): CreateOrderRequest {
   return {
     type: 'online',
     processing_mode: 'automatic',
+    // Cartão: captura automática, explícita (é o padrão medido no sandbox, 15/12/2026). Com o
+    // desafio do 3DS, a order fica `action_required`/`pending_challenge` até a cliente concluir;
+    // com `manual`, ficaria esperando uma captura que a loja não faz.
+    ...(isPix ? {} : { capture_mode: 'automatic_async' }),
     total_amount: total,
     external_reference: input.external_reference,
     ...(input.description ? { description: input.description } : {}),
@@ -255,18 +277,27 @@ export function toOrderBody(input: GatewayCreateInput): CreateOrderRequest {
           },
         }
       : {}),
-    // A loja paga os juros até o máximo do plano: sem isso, o MP cobraria do comprador os
-    // juros que a conta dele aplicar (SDK 3.6.1: `config.payment_method`).
-    ...(maxInstallments
-      ? {
+    ...(isPix
+      ? {}
+      : {
           config: {
-            payment_method: {
-              max_installments: maxInstallments,
-              installments: { interest_free: { type: 'range', values: [1, maxInstallments] } },
-            },
+            // 3DS quando o Mercado Pago vê risco (D-0039; doc "3DS 2.0" da API de Orders): sem o
+            // campo, o padrão é `never`. `required` é o único `liability_shift` aceito com o 3DS.
+            online: { transaction_security: THREE_DS },
+            // A loja paga os juros até o máximo do plano: sem isso, o MP cobraria do comprador os
+            // juros que a conta dele aplicar (SDK 3.6.1: `config.payment_method`).
+            ...(maxInstallments
+              ? {
+                  payment_method: {
+                    max_installments: maxInstallments,
+                    installments: {
+                      interest_free: { type: 'range', values: [1, maxInstallments] },
+                    },
+                  },
+                }
+              : {}),
           },
-        }
-      : {}),
+        }),
     transactions: {
       payments: [
         {

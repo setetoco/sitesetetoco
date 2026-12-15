@@ -75,7 +75,13 @@ let events: string[]
 const CARD_OUTCOME: Record<string, { status: string; detail: string }> = {
   tok_rejected: { status: 'rejected', detail: 'cc_rejected_other_reason' },
   tok_cancelled: { status: 'cancelled', detail: 'by_collector' },
+  // O desafio do 3DS (D-0039): a order `action_required`/`pending_challenge`, lida como pendente.
+  tok_challenge: { status: 'pending', detail: 'pending_challenge' },
+  tok_challenge_no_url: { status: 'pending', detail: 'pending_challenge' },
 }
+/** A URL do desafio que o MP falso devolve (`fromOrder` só a passa se for do Mercado Pago). */
+const CHALLENGE_URL =
+  'https://www.mercadopago.com.br/auth/card/validation/pages/remedies/teste?display_mode=self_hosted'
 
 /**
  * O id da order que o MP falso cria para cada chave de idempotência (a referência da
@@ -115,6 +121,7 @@ const fakeGateway = (): MercadoPagoGateway => ({
       status_detail: final?.detail ?? (pix ? 'pending_waiting_transfer' : 'accredited'),
       payment_method_id: body.payment_method_id,
       date_of_expiration: pix ? pixExpiry() : undefined,
+      ...(body.token === 'tok_challenge' ? { challenge_url: CHALLENGE_URL } : {}),
       point_of_interaction: pix
         ? {
             transaction_data: {
@@ -4128,5 +4135,213 @@ describe('teto de recusas do cartão (D-0044)', () => {
       await payFrom(ip, { payment: { method: 'pix' }, payer: { cpf: CPF } })
     fail = null
     expect((await payFrom(ip, CARD)).result).toMatchObject({ status: 'approved' })
+  })
+})
+
+describe('desafio do 3DS (D-0039)', () => {
+  const CARD_CHALLENGE = {
+    payment: { method: 'card', token: 'tok_challenge', paymentMethodID: 'master', installments: 1 },
+    payer: { cpf: CPF },
+  }
+  /** Cartão com o desafio aberto agora (`pending_challenge`, < 2 min); a leitura no MP é `mp`. */
+  const recentChallenge = (mp: Partial<PaymentResponse> | Error) =>
+    staleAttempt(CARD_CHALLENGE, 'master', mp, 0)
+  const CHALLENGE_OPEN = { status: 'pending', status_detail: 'pending_challenge' }
+
+  test('cartão com o desafio: resposta pendente com a URL dele; a tentativa fica aberta com o motivo, sem contar no teto de recusas', async () => {
+    const { result, txs } = await initiate(CARD_CHALLENGE)
+    expect(result).toMatchObject({ status: 'pending', desafio: { url: CHALLENGE_URL } })
+    expect(result).not.toHaveProperty('recusa')
+    expect(result).not.toHaveProperty('cartaoPausado')
+    expect(txs[0]).toMatchObject({
+      status: 'pending',
+      mercadopago: { statusDetail: 'pending_challenge' },
+    })
+  })
+
+  test('cartão aprovado sem desafio, e Pix: nada de desafio na resposta', async () => {
+    expect((await initiate(CARD)).result).not.toHaveProperty('desafio')
+    expect((await initiate(PIX)).result).not.toHaveProperty('desafio')
+  })
+
+  test('desafio sem URL que sirva: a resposta segue sem ele e o alerta vai ao log, só com o id da tentativa', async () => {
+    const logError = vi.spyOn(payload.logger, 'error')
+    const { result, txs } = await initiate({
+      ...CARD_CHALLENGE,
+      payment: { ...CARD_CHALLENGE.payment, token: 'tok_challenge_no_url' },
+    })
+    expect(result).toMatchObject({ status: 'pending' })
+    expect(result).not.toHaveProperty('desafio')
+    expect(logError).toHaveBeenCalledWith({
+      msg: 'ALERTA: desafio do 3DS sem URL do Mercado Pago: a cliente não o vê',
+      transactionID: txs[0]!.id,
+    })
+  })
+
+  test('desafio aberto agora (< 2 min) e a cliente paga com Pix → lido, cancelado no MP e só então o novo é criado', async () => {
+    const { cart, old, paymentId } = await recentChallenge(CHALLENGE_OPEN)
+    cancelPaid = async () => ({
+      ...(await getPaid(paymentId)),
+      status: 'cancelled',
+      status_detail: 'canceled',
+    })
+    events = []
+    const { result, txs } = await initiateOn(cart, PIX)
+    expect(result).toMatchObject({ status: 'pending', pix: { qrCode: 'copia-e-cola' } })
+    const fresh = txs.find((t) => t.id !== old.id)!
+    expect(events).toEqual([
+      `get:${paymentId}`,
+      `cancel:${paymentId}`,
+      `create:${fresh.mercadopago!.reference}`,
+    ])
+    expect(txs.find((t) => t.id === old.id)!.status).toBe('cancelled')
+  })
+
+  test('desafio aberto e outro cartão: o mesmo (o desafio antigo nunca segura a cliente por 40 min)', async () => {
+    const { cart, old, paymentId } = await recentChallenge(CHALLENGE_OPEN)
+    cancelPaid = async () => ({
+      ...(await getPaid(paymentId)),
+      status: 'cancelled',
+      status_detail: 'canceled',
+    })
+    const { result, txs } = await initiateOn(cart, CARD)
+    expect(result).toMatchObject({ status: 'approved' })
+    expect(txs.find((t) => t.id === old.id)!.status).toBe('cancelled')
+    expect(txs).toHaveLength(2)
+  })
+
+  test('desafio concluído no banco no meio (o MP recusa cancelar) → lido de novo, pedido criado, 409 "já comprado", nada novo', async () => {
+    const inventory = (await payload.findByID({ collection: 'products', id: productID })).inventory
+    const { cart, old, paymentId } = await recentChallenge(CHALLENGE_OPEN)
+    const readOpen = getPaid
+    cancelPaid = async () => {
+      getPaid = async (id) => ({
+        ...(await readOpen(id)),
+        status: 'approved',
+        status_detail: 'accredited',
+      })
+      throw Object.assign(new Error('cannot_cancel_order'), { status: 409 })
+    }
+    try {
+      events = []
+      const { result, txs } = await initiateOn(cart, PIX)
+      expect(result).toMatchObject({ error: true, status: 409, message: PURCHASED })
+      expect(events).toEqual([`get:${paymentId}`, `cancel:${paymentId}`, `get:${paymentId}`])
+      expect(calls).toHaveLength(1)
+      expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'succeeded']])
+    } finally {
+      await payload.update({ collection: 'products', id: productID, data: { inventory } })
+    }
+  })
+
+  test('desafio concluído no meio, com um Pix aberto que não cancela → 409 "já comprado" (nunca 503 de troca), e o Pix vai ao cancelamento do carrinho comprado', async () => {
+    const inventory = (await payload.findByID({ collection: 'products', id: productID })).inventory
+    const { cart, old, paymentId } = await recentChallenge(CHALLENGE_OPEN)
+    // Um Pix do mesmo carrinho com o QR mostrado (outra aba), e o desafio de volta a aberto.
+    const second = await initiateOn(cart, PIX)
+    const found = second.txs.find((t) => t.id !== old.id)!
+    const pixId = `${Date.now()}9`
+    const pix = await payload.update({
+      collection: 'transactions',
+      id: found.id,
+      data: { mercadopago: { ...found.mercadopago, paymentId: pixId } },
+    })
+    await payload.update({
+      collection: 'transactions',
+      id: old.id,
+      data: {
+        status: 'pending',
+        mercadopago: { ...old.mercadopago, paymentId, statusDetail: 'pending_challenge' },
+      },
+    })
+    let challengeDone = false
+    const challenge = {
+      id: paymentId,
+      transaction_amount: old.amount! / 100,
+      currency_id: 'BRL',
+      external_reference: old.mercadopago!.reference!,
+      payment_method_id: 'master',
+    }
+    getPaid = async (id) =>
+      id === paymentId
+        ? { ...challenge, ...(challengeDone ? APPROVED : CHALLENGE_OPEN) }
+        : {
+            id,
+            ...PIX_PENDING,
+            transaction_amount: pix.amount! / 100,
+            currency_id: 'BRL',
+            external_reference: pix.mercadopago!.reference!,
+            payment_method_id: 'pix',
+          }
+    cancelPaid = async (id) => {
+      if (id === paymentId) challengeDone = true
+      throw Object.assign(new Error('cannot_cancel_order'), { status: 409 })
+    }
+    vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
+    try {
+      events = []
+      const { result, txs } = await initiateOn(cart, CARD)
+      expect(result).toMatchObject({ error: true, status: 409, message: PURCHASED })
+      expect(events).toContain(`cancel:${pixId}`)
+      expect(txs.find((t) => t.id === old.id)!.status).toBe('succeeded')
+      expect(txs).toHaveLength(2)
+    } finally {
+      await payload.update({ collection: 'products', id: productID, data: { inventory } })
+    }
+  })
+
+  test('desafio concluído no meio e aprovado com outro valor (sem pedido aqui) → 503, nada novo cobrado', async () => {
+    const { cart, old } = await recentChallenge(CHALLENGE_OPEN)
+    const readOpen = getPaid
+    cancelPaid = async () => {
+      getPaid = async (id) => ({
+        ...(await readOpen(id)),
+        status: 'approved',
+        status_detail: 'accredited',
+        transaction_amount: old.amount! / 100 + 1,
+      })
+      throw Object.assign(new Error('cannot_cancel_order'), { status: 409 })
+    }
+    vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
+    const { result, txs } = await initiateOn(cart, PIX)
+    expect(result).toMatchObject({ error: true, status: 503, message: UNCONFIRMED })
+    expect(calls).toHaveLength(1)
+    expect(txs).toHaveLength(1)
+  })
+
+  test('o cancelamento falha e a nova leitura diz que o desafio segue aberto → 503, nada criado, e o aviso no log', async () => {
+    const { cart, old } = await recentChallenge(CHALLENGE_OPEN)
+    cancelPaid = async () => {
+      throw Object.assign(new Error('fetch failed'), { status: 0 })
+    }
+    const logWarn = vi.spyOn(payload.logger, 'warn')
+    const { result, txs } = await initiateOn(cart, PIX)
+    expect(result).toMatchObject({ error: true, status: 503, code: 'desafio_cancelamento' })
+    expect(calls).toHaveLength(1)
+    expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+    expect(logWarn).toHaveBeenCalledWith({
+      msg: 'Desafio do 3DS anterior não cancelado no Mercado Pago',
+      transactionID: old.id,
+    })
+  })
+
+  test('desafio concluído e em análise no cancelamento → 409 "sendo confirmado", nada novo', async () => {
+    const { cart, old } = await recentChallenge(CHALLENGE_OPEN)
+    cancelPaid = async (id) => ({
+      ...(await getPaid(id)),
+      status: 'in_process',
+      status_detail: 'in_review',
+    })
+    const { result } = await initiateOn(cart, PIX)
+    expect(result).toEqual(refusedConfirming(old.mercadopago!.reference!))
+    expect(calls).toHaveLength(1)
+  })
+
+  test('cartão anterior recente, pendente sem desafio (em análise): segue o "sendo confirmado" de antes, sem ler nem cancelar', async () => {
+    const first = await initiate(CARD)
+    const { result } = await initiateOn(first.cart, PIX)
+    expect(result).toEqual(refusedConfirming(first.txs[0]!.mercadopago!.reference!))
+    expect(gotten).toEqual([])
+    expect(events.filter((e) => e.startsWith('cancel:'))).toEqual([])
   })
 })

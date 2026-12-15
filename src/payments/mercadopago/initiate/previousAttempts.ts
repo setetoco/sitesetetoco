@@ -56,6 +56,16 @@ export const isCard = (tx: Transaction) =>
 /** Pix com QR mostrado: o cliente pode tê-lo pago agora mesmo, antes de o webhook chegar. */
 export const isPixShown = (tx: Transaction) =>
   answered(tx) && tx.mercadopago?.paymentMethodId === 'pix'
+/**
+ * Cartão com o desafio do 3DS mostrado (a resposta da criação foi `pending_challenge`, D-0039):
+ * a cliente pode desistir dele e pagar de outro jeito, em qualquer idade (o desafio vale 40 min).
+ */
+const isChallengeShown = (tx: Transaction) =>
+  answered(tx) && isCard(tx) && tx.mercadopago?.statusDetail === CHALLENGE_PENDING
+/** O desafio do 3DS à espera da cliente (`action_required`/`pending_challenge` na order). */
+const CHALLENGE_PENDING = 'pending_challenge'
+const challengeOpen = (p: PaymentResponse) =>
+  p.status === 'pending' && p.status_detail === CHALLENGE_PENDING
 
 /** Tentativas do carrinho com esses status. */
 export async function attemptsOf(
@@ -151,6 +161,54 @@ export async function cancelPix(
   }
   logOpenPix(req, tx, payment ?? known)
   return payment?.status === 'in_process' ? 'reviewing' : 'open'
+}
+
+/**
+ * Cancela no MP o cartão com o desafio do 3DS aberto (a API de Orders cancela a order
+ * `action_required`) e aplica a resposta como o webhook faria. O MP recusou ou não respondeu: lê
+ * de novo, porque a cliente pode ter concluído o desafio agora mesmo (aprovado → vira pedido).
+ * Devolve: `settled` (a resposta aplicada já não é pendente), `unsettled` (aprovado no MP e sem
+ * pedido aqui, `approvedWithoutOrder`) ou `open` (ainda pendente, ou a leitura falhou: vai ao log).
+ */
+async function cancelChallenge(
+  req: PayloadRequest,
+  client: MercadoPagoGateway,
+  tx: Transaction,
+): Promise<'settled' | 'paid' | 'unsettled' | 'open'> {
+  const paymentId = tx.mercadopago!.paymentId!
+  let payment: PaymentResponse | undefined
+  try {
+    payment = await client.cancelPayment(paymentId)
+  } catch (error) {
+    req.payload.logger.error({
+      msg: 'Falha ao cancelar o desafio do 3DS anterior no Mercado Pago',
+      transactionID: tx.id,
+      ...safeErrorFields(error),
+    })
+    try {
+      payment = await client.getPayment(paymentId)
+    } catch (rereadError) {
+      req.payload.logger.error({
+        msg: 'Falha ao ler de novo o cartão com o desafio do 3DS no Mercado Pago',
+        transactionID: tx.id,
+        ...safeErrorFields(rereadError),
+      })
+    }
+  }
+  if (payment) {
+    const applied = await settlePayment(req, payment)
+    if (approvedWithoutOrder(payment, applied)) return 'unsettled'
+    // Concluído no banco no meio e aprovado: o carrinho foi comprado agora.
+    if (applied === 'order-created') return 'paid'
+    // Cancelado, recusado, vencido, aprovado (o pedido já existia) ou em análise: aplicado, e o
+    // resto da conferência decide (o `createAttempt` responde "já comprado" ou "sendo confirmado").
+    if (payment.status !== 'pending') return 'settled'
+  }
+  req.payload.logger.warn({
+    msg: 'Desafio do 3DS anterior não cancelado no Mercado Pago',
+    transactionID: tx.id,
+  })
+  return 'open'
 }
 
 /** O alerta do Pix que o cancelamento deixou pagável (passo 3 do dono, 07/12/2026). */
@@ -266,7 +324,7 @@ export async function settlePreviousAttempts(
   client: MercadoPagoGateway,
 ): Promise<Set<number>> {
   const attempts = (await attemptsOf(req, cartID, ['pending'])).filter(
-    (tx) => isOld(tx) || isPixShown(tx),
+    (tx) => isOld(tx) || isPixShown(tx) || isChallengeShown(tx),
   )
   // Leituras em paralelo (cada QR mostrado é uma ida ao MP); as escritas, uma por vez.
   // Tudo o que foi lido é aplicado mesmo que outra leitura tenha falhado: um Pix pago
@@ -331,6 +389,33 @@ export async function settlePreviousAttempts(
       sameReference(read[i]!, r.value),
   )
   if (reviewing >= 0) throw confirming(read[reviewing]!.mercadopago?.reference)
+  // Cartão com o desafio do 3DS ainda aberto no MP: a cliente desistiu dele (outro cartão ou o
+  // Pix). Cancelado antes de cobrar de novo; sem isso, o "sendo confirmado" a seguraria por até
+  // 40 min. Só o da própria transação.
+  const openChallenges = results.flatMap((r, i) => {
+    const tx = read[i]!
+    if (r.status !== 'fulfilled' || !isCard(tx) || !challengeOpen(r.value)) return []
+    return sameReference(tx, r.value) ? [tx] : []
+  })
+  for (const tx of openChallenges) {
+    const result = await cancelChallenge(req, client, tx)
+    // Concluído no banco no meio e aprovado: virou pedido → "já comprado", com os Pix abertos
+    // cancelados (como o Pix pago no meio); sem pedido aqui, dinheiro recebido sem pedido, nada
+    // novo por cima. Os outros fins seguem: em análise → "sendo confirmado" pelo `createAttempt`
+    // (cartão pendente); fechado → o novo segue.
+    if (result === 'paid') {
+      await refusePurchased(
+        req,
+        cartID,
+        client,
+        openPix.map((open) => open.tx),
+      )
+    }
+    if (result === 'unsettled') throw new PaymentError(UNCONFIRMED, 503)
+    if (result === 'open') {
+      throw new PaymentError(SWITCH_FAILED, 503, { code: 'desafio_cancelamento' })
+    }
+  }
   // Nunca dois Pix pagáveis: o válido é cancelado antes de criar o novo (não cancelou →
   // 503 `pix_cancelamento`, nada criado). Vencido: o MP recomenda cancelar, mas ninguém
   // o paga mais; não cancelou → segue.

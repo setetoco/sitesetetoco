@@ -39,7 +39,8 @@ A etapa 24 não fecha com nenhum item aberto. IDs seguem o [registro de pendênc
 | P-2412 | Escolher o prazo de recebimento do cartão (na hora, 14 ou 30 dias) |
 | P-2413 | Conferir a conta pela API, não pelo prefixo da chave (teste e produção são `APP_USR-`): a conta de teste traz `test_user` em `GET /users/me`. Reprovar conta de teste em produção (hoje `src/lib/mercadoPagoPublicKey.ts` só exige que a chave exista; o `check:launch` não confere). O `test:net` já se recusa a rodar sem a marca (`tests/helpers/mercadopagoTestAccount.ts`) |
 | P-2414 | O centavo das parcelas: em 3x de R$ 45,34 o pagamento registrou R$ 45,33 e a order R$ 45,34 (05/12/2026). A loja confere pelo total da order; ver como aparece no painel e no repasse |
-| P-2415 | Chave Pix cadastrada na conta de produção; 3-D Secure desligado (a loja não envia 3DS): ligar se a recusa por segurança for alta |
+| P-2415 | Chave Pix cadastrada na conta de produção. (O 3DS não fica desligado: a loja o pede em `on_fraud_risk` desde o passo 4.5 do checkout, D-0039; ver P-2425) |
+| P-2425 | 3DS na conta real: confirmar se ele precisa ser liberado na conta (uma loja parceira diz que sim; a documentação não diz) e ver um desafio de verdade na tela, com usuário de teste e credenciais de produção, como a referência da API sugere, ou perguntando ao suporte. No sandbox o desafio nunca apareceu (11 e 15/12/2026); a tela foi feita pela documentação |
 | P-2416 | Rodar o checklist oficial de qualidade do Mercado Pago (MCP `quality_checklist`) com as credenciais de produção, antes da compra real |
 
 ## Turnstile (anti-robô)

@@ -253,6 +253,17 @@ export const initiatePayment =
         throw new PaymentError(PURCHASED, 409)
       }
 
+      // O desafio do 3DS (D-0039) sem uma URL do Mercado Pago que a tela possa abrir: a cliente
+      // não o vê, e a order vence em 40 min sem cobrar. Vai ao log, só com o id da tentativa.
+      // A tradução só dá a URL com a order à espera do desafio (`fromOrder`).
+      const challenge = created.challenge_url
+      if (!challenge && created.status_detail === 'pending_challenge') {
+        payload.logger.error({
+          msg: 'ALERTA: desafio do 3DS sem URL do Mercado Pago: a cliente não o vê',
+          transactionID: transaction.id,
+        })
+      }
+
       const pix = created.point_of_interaction?.transaction_data
       return {
         message: 'Pagamento iniciado.',
@@ -266,6 +277,8 @@ export const initiatePayment =
         ...(closedAs ? { recusa: refusalKindOf(created.status_detail) } : {}),
         // Esta recusa pausou o cartão: a tela tira o formulário do cartão e oferece o Pix.
         ...(pausedNow ? { cartaoPausado: true } : {}),
+        // O banco pede a confirmação da compra (3DS): a tela abre a página do desafio.
+        ...(challenge ? { desafio: { url: challenge } } : {}),
         ...(payment.method === 'pix' && pix
           ? {
               pix: {

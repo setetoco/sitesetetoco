@@ -276,6 +276,12 @@ describe('estado a partir da transação e do pedido', () => {
       { method: 'card', statusDetail: 'accredited' },
     ],
     ['cartão em análise', 'em_analise', { method: 'card', statusDetail: 'pending_review_manual' }],
+    // O desafio do 3DS à espera da cliente (D-0039): nada foi decidido ainda, não é análise.
+    [
+      'cartão com o desafio do 3DS aberto',
+      'aguardando',
+      { method: 'card', statusDetail: 'pending_challenge' },
+    ],
     [
       'cartão recusado',
       'recusado',

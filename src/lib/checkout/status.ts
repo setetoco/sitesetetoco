@@ -178,9 +178,14 @@ async function statusOf(
       return { ...status('pago'), pedido: order.id, ...(resumo ? { resumo } : {}) }
     }
     case 'pending': {
-      // Cartão enviado ao MP: aprovado espera o pedido; o resto está em análise lá.
+      // Cartão enviado ao MP: aprovado espera o pedido, e o desafio do 3DS espera a cliente
+      // (D-0039); o resto está em análise lá.
       if (tx.mercadopago?.paymentId && tx.mercadopago.paymentMethodId !== 'pix') {
-        return status(statusDetail === 'accredited' ? 'aguardando' : 'em_analise')
+        return status(
+          statusDetail === 'accredited' || statusDetail === 'pending_challenge'
+            ? 'aguardando'
+            : 'em_analise',
+        )
       }
       if (last?.expired) return status('expirado')
       // Sem o valor gravado, nenhum QR: a tela nunca mostra um Pix sem dizer quanto ele cobra.

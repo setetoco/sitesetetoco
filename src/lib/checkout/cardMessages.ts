@@ -5,8 +5,8 @@
  * um pagamento é recusado", conferida e medida no sandbox com os titulares de teste em
  * 05/12/2026; tabela aprovada pelo dono). O que houve + o que fazer (conferir os dados,
  * outro cartão ou Pix), sem culpar o cliente. Só texto, sem nada de servidor: a tela do
- * cartão usa direto. Caem no texto genérico: `3ds_challenge_expired` (a loja não usa 3DS),
- * `expired` (o cartão encerrado por tempo) e todo código desconhecido. A Confirmação
+ * cartão usa direto. Caem no texto genérico: `expired` (o cartão encerrado por tempo, sem dizer
+ * se houve desafio do 3DS) e todo código desconhecido. A Confirmação
  * (`ConfirmationView.tsx`, `refusal`) usa este mapa só para a tentativa de cartão (a `forma`
  * que o servidor manda): um Pix recusado nunca recebe texto de cartão. Lá, as categorias de
  * `PANEL_ONLY` (parcelas, pagamento duplicado) ficam com o texto geral: o texto delas é do
@@ -37,6 +37,7 @@ export const REFUSAL_KINDS = [
   'nao_aprovado',
   'valor',
   'duplicado',
+  'autenticacao',
   'geral',
 ] as const
 export type RefusalKind = (typeof REFUSAL_KINDS)[number]
@@ -64,6 +65,10 @@ const KIND_OF: Record<string, RefusalKind> = {
   // Valor acima do teto do meio de pagamento.
   amount_limit_exceeded: 'valor',
   cc_rejected_duplicated_payment: 'duplicado',
+  // O desafio do 3DS (D-0039): a cliente não passou na confirmação do banco, ou não a concluiu
+  // nos 40 min (página "Status da transação" da API de Orders).
+  cc_rejected_3ds_challenge: 'autenticacao',
+  '3ds_challenge_expired': 'autenticacao',
 }
 
 /** A categoria do `status_detail` (no servidor); desconhecido ou vazio → `geral`. */
@@ -87,6 +92,9 @@ const MESSAGES: Record<RefusalKind, string> = {
   valor: `O valor passa do limite permitido para este cartão. ${OTHER_CARD}`,
   duplicado:
     'Um pagamento igual a este acabou de ser feito. Confira no app do seu cartão se ele foi aprovado antes de tentar de novo. Se quiser pagar de novo, use outro cartão ou pague com Pix.',
+  // Rascunho para o lote de textos do dono (parte 4): nada foi cobrado, então "tente de novo" vale.
+  autenticacao:
+    'O banco não confirmou a compra com este cartão. Tente de novo, use outro cartão ou pague com Pix.',
   geral: GENERIC,
 }
 

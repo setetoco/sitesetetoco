@@ -23,6 +23,8 @@ const NOT_APPROVED =
 const NO_LIMIT =
   'O cartão não tem limite disponível para esta compra. Use outro cartão ou pague com Pix.'
 const BANK_REFUSED = 'O banco recusou o pagamento. Use outro cartão ou pague com Pix.'
+const AUTH_FAILED =
+  'O banco não confirmou a compra com este cartão. Tente de novo, use outro cartão ou pague com Pix.'
 
 describe('cardRejectionMessage: status_detail do cartão recusado → texto para o cliente', () => {
   test.each([
@@ -66,15 +68,18 @@ describe('cardRejectionMessage: status_detail do cartão recusado → texto para
       'cc_rejected_duplicated_payment',
       'Um pagamento igual a este acabou de ser feito. Confira no app do seu cartão se ele foi aprovado antes de tentar de novo. Se quiser pagar de novo, use outro cartão ou pague com Pix.',
     ],
+    // O desafio do 3DS (D-0039) recusado ou vencido: nada foi cobrado. Rascunho para o lote de
+    // textos do dono (parte 4).
+    ['cc_rejected_3ds_challenge', AUTH_FAILED],
+    ['3ds_challenge_expired', AUTH_FAILED],
   ])('%s', (statusDetail, message) => {
     expect(cardRejectionMessage(statusDetail)).toBe(message)
   })
 
-  // Sem nada que o cliente possa corrigir além de trocar de forma de pagamento: o desafio 3DS
-  // vencido (a loja não usa 3DS), o cartão encerrado por tempo e os códigos da API de
-  // Payments, que a Orders não manda.
+  // Sem nada que o cliente possa corrigir além de trocar de forma de pagamento: o cartão
+  // encerrado por tempo (sem dizer se houve desafio) e os códigos da API de Payments, que a
+  // Orders não manda.
   test.each([
-    ['3ds_challenge_expired'],
     ['expired'],
     ['cc_rejected_bad_filled_card_number'],
     ['cc_rejected_insufficient_amount'],

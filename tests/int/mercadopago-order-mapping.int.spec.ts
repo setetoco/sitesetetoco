@@ -8,6 +8,9 @@ import { fromOrder, fromRefusalBody, toOrderBody } from '@/payments/mercadopago/
  * de respostas reais da conta de teste (05/12/2026, plano da migração, seção 7).
  */
 
+/** O 3DS do cartão (D-0039): o desafio só quando o Mercado Pago vê risco. */
+const THREE_DS = { validation: 'on_fraud_risk', liability_shift: 'required' }
+
 /** Uma order como o Mercado Pago a devolve; `change` troca o que o caso precisa. */
 const order = (change: Record<string, unknown> = {}, payment: Record<string, unknown> = {}) => ({
   id: 'ORDTST01M92WB9JP51KS4237KPQ2S0JM',
@@ -324,6 +327,70 @@ describe('order do Mercado Pago → pagamento que a loja lê (fromOrder)', () =>
     })
   })
 
+  describe('desafio do 3DS (D-0039; doc "3DS 2.0" da API de Orders, 15/12/2026)', () => {
+    /** A URL do desafio no formato da documentação (a de teste é do Mercado Pago argentino). */
+    const URL_AR =
+      'https://www.mercadopago.com.ar/auth/card/validation/pages/remedies/019ada0a-fe1f-7a82-ba1a-1ccb4e0232e7?display_mode=self_hosted&guest_token=0661345a-e0e1-4c09-aff9-b7929ca9a24a'
+    const challenged = (url: unknown, change: Record<string, unknown> = {}) =>
+      order(
+        {
+          status: 'action_required',
+          status_detail: 'pending_challenge',
+          total_paid_amount: '0.00',
+          ...change,
+        },
+        {
+          status: 'action_required',
+          status_detail: 'pending_challenge',
+          paid_amount: null,
+          payment_method: {
+            id: 'master',
+            type: 'credit_card',
+            installments: 1,
+            transaction_security: { url, validation: 'on_fraud_risk', liability_shift: 'required' },
+          },
+        },
+      )
+
+    test('`action_required`/`pending_challenge`: pendente, com a URL do desafio', () => {
+      expect(fromOrder(challenged(URL_AR))).toMatchObject({
+        status: 'pending',
+        status_detail: 'pending_challenge',
+        challenge_url: URL_AR,
+      })
+      const br = 'https://www.mercadopago.com.br/auth/card/validation/pages/remedies/abc'
+      expect(fromOrder(challenged(br)).challenge_url).toBe(br)
+    })
+
+    test.each([
+      ['sem URL', undefined],
+      ['vazia', ''],
+      ['sem https', 'http://www.mercadopago.com.br/auth/card/validation'],
+      ['outro site com o nome no começo', 'https://www.mercadopago.com.br.example.com/x'],
+      ['outro site com o nome no caminho', 'https://example.com/www.mercadopago.com.br'],
+      ['parecido', 'https://www.fakemercadopago.com.br/x'],
+      ['com usuário', 'https://x@www.mercadopago.com.br/x'],
+      ['com porta', 'https://www.mercadopago.com.br:8443/x'],
+      ['script', 'javascript:alert(1)'],
+      ['não é texto', 42],
+    ])('URL do desafio %s: não vai à tela (só uma página https do Mercado Pago)', (_, url) => {
+      const payment = fromOrder(challenged(url))
+      expect(payment).toMatchObject({ status: 'pending', status_detail: 'pending_challenge' })
+      expect(payment).not.toHaveProperty('challenge_url')
+    })
+
+    test('a URL só vale com o desafio pendente: aprovada ou recusada depois dele, nada de desafio', () => {
+      for (const [status, detail] of [
+        ['processed', 'accredited'],
+        ['failed', 'cc_rejected_3ds_challenge'],
+        ['canceled', 'expired'],
+      ]) {
+        const payment = fromOrder(challenged(URL_AR, { status, status_detail: detail }))
+        expect(payment).not.toHaveProperty('challenge_url')
+      }
+    })
+  })
+
   test('cartão não traz dados de Pix', () => {
     expect(fromOrder(order()).point_of_interaction).toBeUndefined()
   })
@@ -412,6 +479,7 @@ describe('corpo de ida: do formato da loja para a API de Orders (toOrderBody)', 
     expect(toOrderBody(cardBody())).toEqual({
       type: 'online',
       processing_mode: 'automatic',
+      capture_mode: 'automatic_async',
       total_amount: '36.05',
       external_reference: 'ref-1',
       description: 'Compra na 7 Toco',
@@ -448,6 +516,7 @@ describe('corpo de ida: do formato da loja para a API de Orders (toOrderBody)', 
           state: 'SP',
         },
       },
+      config: { online: { transaction_security: THREE_DS } },
       transactions: {
         payments: [
           {
@@ -467,17 +536,32 @@ describe('corpo de ida: do formato da loja para a API de Orders (toOrderBody)', 
 
   test('cartão: o máximo de parcelas e o "sem juros" vão na order (a loja paga os juros até o máximo, P-1125)', () => {
     expect(toOrderBody({ ...cardBody(), max_installments: 3 }).config).toEqual({
+      online: { transaction_security: THREE_DS },
       payment_method: {
         max_installments: 3,
         installments: { interest_free: { type: 'range', values: [1, 3] } },
       },
     })
-    // Sem o máximo (quem chama sempre o manda no cartão), nada de configuração.
-    expect(toOrderBody(cardBody())).not.toHaveProperty('config')
+    // Sem o máximo (quem chama sempre o manda no cartão), só o 3DS.
+    expect(toOrderBody(cardBody()).config).toEqual({ online: { transaction_security: THREE_DS } })
   })
 
-  test('Pix: sem parcelas, sem a configuração delas, mesmo se o máximo vier', () => {
-    expect(toOrderBody(pixBody({ max_installments: 3 }))).not.toHaveProperty('config')
+  test('cartão: 3DS quando o Mercado Pago vê risco e captura automática (D-0039; doc "3DS 2.0" da API de Orders)', () => {
+    const body = toOrderBody(cardBody())
+    // `liability_shift` só vai com o 3DS ligado, e `required` é o único valor aceito.
+    expect(body.config?.online?.transaction_security).toEqual({
+      validation: 'on_fraud_risk',
+      liability_shift: 'required',
+    })
+    // Com o desafio, a order fica `action_required`/`pending_challenge`; aprovada, `processed`
+    // (com `manual`, ficaria esperando a captura).
+    expect(body.capture_mode).toBe('automatic_async')
+  })
+
+  test('Pix: sem parcelas, sem 3DS e sem captura, mesmo se o máximo vier', () => {
+    const body = toOrderBody(pixBody({ max_installments: 3 }))
+    expect(body).not.toHaveProperty('config')
+    expect(body).not.toHaveProperty('capture_mode')
   })
 
   test('Pix: transferência, validade como duração (a do PAYMENT), sem token nem parcelas', () => {
