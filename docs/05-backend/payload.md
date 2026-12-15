@@ -11,7 +11,7 @@ Versão: Payload 3.94.2 com Next.js 16.5.0 (`package.json`). Todos os pacotes `@
 
 | Item | Valor |
 | --- | --- |
-| Coleções da loja | `users`, `pages`, `categories`, `orixas`, `purposes`, `materials`, `media`, `paymentEvents` (histórico do pagamento) |
+| Coleções da loja | `users`, `pages`, `categories`, `orixas`, `purposes`, `materials`, `media`, `paymentEvents` (histórico do pagamento), `stockMovements` (histórico do estoque, só de acréscimo) |
 | Globais | `header`, `footer`, `catalog`, `shipping` |
 | Banco | Postgres (`@payloadcms/db-postgres`), extensão `pg_trgm`, índice da busca em `afterSchemaInit`, tabela `rate_limits` do limite por IP em `beforeSchemaInit` (`src/lib/rateLimit/table.ts`), até 10 conexões com prazo de 10 s para conseguir uma |
 | Editor | Lexical, com tabela e links internos só para páginas |
@@ -46,12 +46,12 @@ Tudo em `ecommercePlugin` (`src/plugins/index.ts`), salvo indicação.
 
 | Coleção | Mudança |
 | --- | --- |
-| `products` | Coleção própria (`src/collections/Products/index.ts`): campos da loja, listas, peso e medidas, revalidação da vitrine. A validação de preço e estoque do plugin é desligada (`validation: () => {}`): a de verdade é `cartCharge` |
-| `variants` | Preço, SKU, peso e medidas validados ao publicar; opções coerentes com os tipos do produto; revalidação da vitrine; versões só para o admin (`readVersions`) |
+| `products` | Coleção própria (`src/collections/Products/index.ts`): campos da loja, listas, peso e medidas, revalidação da vitrine (também depois da venda e do ajuste), estoque real em todo salvar (`keepRealStock`), `GET`/`POST /:id/estoque` (`stockEndpoints`) e o campo do estoque do painel (`withStockField`). A validação de preço e estoque do plugin é desligada (`validation: () => {}`): a de verdade é `cartCharge` |
+| `variants` | Preço, SKU, peso e medidas validados ao publicar; o mesmo estoque real, os mesmos endpoints e o mesmo campo dos produtos; opções coerentes com os tipos do produto; revalidação da vitrine; versões só para o admin (`readVersions`) |
 | `variantTypes`, `variantOptions` | Revalidação do catálogo; valor da opção único por tipo |
 | `carts` | Endpoints envelopados (`lockCartEdits`) e o `/:id/merge` do plugin tirado (`withoutPluginMerge`; a junção do login é a rota `/conta/carrinho`); hooks `cartSecretFromHeader`, `limitWrites('cart', { onUpdate: true })` (limite por IP ao criar e ao editar), `lockCartUpdate` e `guardCartItems` (escrita pela API: trava, comprado não muda, itens só pelas rotas travadas), `guardCartStock`, `cartSubtotal` (troca o `beforeChange` do plugin: lê o preço com o `req`), `refuseDeleteWithTransactions`; `purchasedAt` só pelo servidor e pelo admin, `customer` também pela conta logada pondo a si mesma (`src/fields/cartServerFields.ts`). Ver [carrinho](../03-arquitetura/fluxos/carrinho.md) |
 | `transactions` | Retrato dos itens, entrega, frete, contato, `checkoutFingerprint`, `checkoutClick`; `billingAddress` escondido; hooks do histórico (`recordTransactionChange`, `refuseDeleteWithHistory`) |
-| `orders` | `stockIssue` e `paymentIssue` com alerta, retrato dos itens, entrega, frete, contato, `accessToken`; `shippingAddress` escondido |
+| `orders` | `code` (o código curto, sorteado quando o pedido nasce), `stockIssue`, `paymentIssue` e a desistência (`withdrawalRequestedAt`, `withdrawalReason`) com alerta, só o servidor grava (`keepServerMarks` relê as marcas ao salvar); retrato dos itens com `variantTitle`, entrega, frete, contato, `accessToken`; `shippingAddress` escondido; coluna da cliente (`customer`) |
 | Pagamento | Só o adaptador do Mercado Pago (`mercadoPagoAdapter`); ver [Mercado Pago](../06-integracoes/mercado-pago.md) |
 | Moeda | Só BRL (`currenciesConfig` em `src/lib/locale.ts`) |
 

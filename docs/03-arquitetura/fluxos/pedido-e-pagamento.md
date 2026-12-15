@@ -164,7 +164,7 @@ Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como
 3. Trava o carrinho (`lockCart`) e o compra inteiro (`settleCart`, D-0049). O que ele tem além da foto da tentativa (o que entrou depois) vai para um carrinho novo da mesma conta.
 4. Baixa o estoque item a item, sem nunca ficar negativo, na ordem (coleção, id) para não travar o Postgres (`takeStock`, pela `incStock` de `src/lib/stock/stockWrite.ts`, que leva o número também à última versão do item). Depois do commit, a vitrine, a home e o catálogo são revalidados (`revalidateStock`, P-1406; fora de um pedido do Next, como na conferência periódica, não: P-1193).
 5. Cria o pedido com os itens (nome, variação e preço da compra), a entrega, o frete e o contato da tentativa, e um código sorteado que a cliente vê (`code`, único; na colisão rara a liquidação é desfeita e o reenvio do MP sorteia outro), fecha a tentativa como `succeeded` e enfileira a tarefa `outrosPix` (carrinho e tentativa paga), tudo na mesma transação: com o pedido, a tarefa existe; sem ele, não. O pagamento em dobro não enfileira: a compra que vale já enfileirou a do carrinho.
-6. A fila do pagamento (`src/payments/jobs/`) roda a tarefa: os outros Pix com QR mostrado e ainda `pending` do mesmo carrinho são lidos e, se a leitura é da mesma referência e ainda pendente, cancelados no Mercado Pago; o que já mudou é aplicado como o webhook (pago vira o pedido em dobro; em análise no MP fica aberto, com o alerta) (`cancelOtherPix`, P-1127). O webhook e o estado da compra não esperam: respondem e adiantam a fila depois da resposta (`kickPaymentQueue`, o `after` do Next, que é só pressa; roda só as tarefas curtas, `outrosPix` e `avisoAoDono`, nunca a conferência periódica); o `autoRun` roda a fila a cada minuto. Falha (busca, cancelamento ou gravação; Pix que segue aberto no MP) vai ao log e a tarefa tenta de novo, até 5 vezes, com espera crescente a partir de 30 s; nunca desfaz o pedido. O Pix de outro carrinho da conta é outra compra e fica.
+6. A fila do pagamento (`src/payments/jobs/`) roda a tarefa: os outros Pix com QR mostrado e ainda `pending` do mesmo carrinho são lidos e, se a leitura é da mesma referência e ainda pendente, cancelados no Mercado Pago; o que já mudou é aplicado como o webhook (pago vira o pedido em dobro; em análise no MP fica aberto, com o alerta) (`cancelOtherPix`, P-1127). O webhook e o estado da compra não esperam: respondem e adiantam a fila depois da resposta (`kickPaymentQueue`, o `after` do Next, que é só pressa; roda só as tarefas curtas, `outrosPix`, `avisoAoDono` e `confirmarDesistencia`, nunca a conferência periódica); o `autoRun` roda a fila a cada minuto. Falha (busca, cancelamento ou gravação; Pix que segue aberto no MP) vai ao log e a tarefa tenta de novo, até 5 vezes, com espera crescente a partir de 30 s; nunca desfaz o pedido. O Pix de outro carrinho da conta é outra compra e fica.
 
 | Caso | O que acontece | Marca no pedido |
 | --- | --- | --- |
@@ -199,7 +199,7 @@ O Mercado Pago estorna (tudo ou parte) ou contesta um pagamento depois do pedido
 | Aprovado com estorno parcial | Pendente | Nunca vira pedido cheio: fica pendente, com o alerta |
 | Qualquer um | Fechada sem pedido | Nada muda; o alerta vai ao log |
 
-A marca aparece no topo do pedido no painel (`src/components/admin/PaymentIssueAlert.tsx`), e o dono recebe o aviso por e-mail (abaixo) uma vez por leitura nova; a tela da compra da cliente ainda mostra "pago" (telas, parte 4).
+A marca aparece no topo do pedido no painel (`src/components/admin/PaymentIssueAlert.tsx`), e o dono recebe o aviso por e-mail (abaixo) uma vez por leitura nova; a Confirmação do checkout ainda mostra "pago"; Meus pedidos e a tela do pedido mostram a situação ("Pagamento devolvido", "Parte do pagamento devolvida", "Pagamento contestado").
 
 ## Situação do pedido para a cliente
 
@@ -226,6 +226,7 @@ Todo alerta de dinheiro vai também por e-mail a todas as contas de admin, pela 
 | --- | --- |
 | `sem-estoque`, `pagamento-em-dobro` | Pedido criado com a marca (na mesma transação do pedido) |
 | `desistencia` | A cliente desistiu da compra pela loja (na mesma transação da desistência) |
+| `desistencia-sem-email` | A fila desistiu de mandar à cliente a confirmação da desistência (5 tentativas): o dono confirma por fora |
 | `estornado`, `estorno-parcial`, `contestado` | Marca nova no pedido pago, ou detalhe novo da contestação (na mesma transação da marca) |
 | `estorno-sem-pedido` | Estorno ou contestação de pagamento sem pedido na loja |
 | `aprovado-sem-pedido`, `valor-diferente` | Marca gravada na tentativa; ou aprovado sem tentativa livre na loja (um aviso por notificação do MP, só com o id do pagamento) |

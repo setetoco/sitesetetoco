@@ -61,8 +61,7 @@ export async function lockStock(req: PayloadRequest, ref: StockRef): Promise<num
 
 /**
  * Grava o estoque na última versão do item (só a coluna do estoque; o resto da versão, datas
- * inclusive, fica). Sem
- * versão (coleção sem rascunho ou item antigo), não faz nada.
+ * inclusive, fica). Sem versão (coleção sem rascunho ou item antigo), não faz nada.
  */
 async function syncLatestVersion(
   req: PayloadRequest,
@@ -72,8 +71,8 @@ async function syncLatestVersion(
   const { docs } = await req.payload.db.findVersions({
     collection,
     where: { and: [{ parent: { equals: id } }, { latest: { equals: true } }] },
-    // A mesma ordem com que o painel acha o rascunho (`queryDrafts`).
-    sort: '-createdAt',
+    // A mesma ordem com que o salvar do painel lê a última versão (`getLatestCollectionVersion`).
+    sort: '-updatedAt',
     limit: 1,
     pagination: false,
     req,

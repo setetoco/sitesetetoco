@@ -15,7 +15,7 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 | 11.1 Organização do checkout e checkout novo | 84 (38 feitas, descartadas ou em parte) | 1 (P-1156) |
 | 12 E-mails de pedido | 8 | 1 (P-1201) |
 | 13 Conta do cliente | 20 (15 feitas ou em parte) | — |
-| 14 Admin | 16 (5 feitas) | — |
+| 14 Admin | 17 (5 feitas) | — |
 | 15 Estorno e reembolso | 6 (3 feitas ou em parte) | — |
 | 16 Migrações do banco | 7 | 1 (P-1601) |
 | 17 Segurança | 20 (9 feitas, 3 em parte) | 1 (P-1701) |
@@ -197,6 +197,7 @@ Objetivo da etapa: refazer as telas de conta e pedidos do template. As telas de 
 | P-1413 | ~~A tela de pedidos do admin mostra endereço, frete e contato do pedido (grupos `delivery`, `shipping`, `contact`) para comprar a etiqueta~~ **feito** (conferido em 15/12/2026, passo 11 da parte 5): os 3 grupos estão no pedido, só leitura e em pt-BR (`tests/int/checkout-data.int.spec.ts`, "admin vê os grupos"), a liquidação os copia da tentativa (`tests/int/mercadopago-webhook.int.spec.ts`, "copia delivery, shipping e contact") e o admin lê o CPF pela API (`checkout-data`, "o admin recebe"). A lista dos pedidos mostra a cliente (`customer`), não o `customerEmail` vazio | `src/fields/checkoutData.ts` | etapa 11 |
 | P-1415 | Mensagem do link inválido no texto rico: o Lexical mostra só "The following fields are invalid: url" em inglês, sem dizer qual link nem por quê (o campo de link fora do texto rico mostra a frase em português). Texto rico com link antigo sem `https://` nem `/` (ex.: `www.site.com`) passa a ser recusado ao salvar. Os links gravados hoje no dev são todos válidos (conferido em 08/12/2026); a mensagem no painel não foi conferida | `src/payload.config.ts` (LinkFeature), `src/fields/link.ts` | `/code-review` da camada de dados (08/12/2026) |
 | P-1416 | Formulário do painel com confirmação "Redirecionar" para uma página do painel (não endereço): a tela só segue o endereço digitado; depois do envio fica a caixa vazia. Hoje nenhum formulário usa (o de contato mostra mensagem). Resolver no painel: ler a página escolhida ou tirar a opção | `src/blocks/Form/Component.tsx`, `src/blocks/Form/publicForm.ts` | `/code-review` da camada 5 (09/12/2026) |
+| P-1417 | A desistência não tem desfecho no painel: recusada (fora dos 7 dias) ou resolvida fora do Mercado Pago com o pedido cancelado, a cliente segue vendo "Desistência recebida" (em `orderSituation` a desistência vem antes de "Cancelado"), e o dono não pode mexer na marca, que é só do servidor. Um desfecho gravado pelo dono (aceita, recusada, concluída) com o texto da situação para a cliente | `src/lib/order/situation.ts`, `src/plugins/index.ts` | revisão da parte 5 do checkout (15/12/2026) |
 | P-1414 | ~~Feito no passo 1.6 (P-1127), 11/12/2026.~~ O webhook que aprova o Pix A não cancela outro Pix B pendente do mesmo carrinho (só o `initiatePayment` cancela os outros). Só acontece se o cancelamento perdeu a corrida; pago B, nasce "pagamento em dobro" | `src/payments/mercadopago/settle.ts`, `src/payments/mercadopago/initiatePayment.ts` | etapa 11, Tarefa 7 |
 
 ## 15 — Estorno e reembolso

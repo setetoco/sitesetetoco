@@ -262,7 +262,7 @@ export async function initiateCheckoutPayment(input: InitiateInput): Promise<Ini
   }
 }
 
-/** Inteiro de `min` para cima (centavos, quantidade, dias, número do pedido). */
+/** Inteiro de `min` para cima (centavos, quantidade, dias). */
 const isCount = (value: unknown, min: number): value is number =>
   Number.isSafeInteger(value) && (value as number) >= min
 

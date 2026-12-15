@@ -10,7 +10,8 @@ import { deleteDocsCreatedSince } from '../helpers/cleanup'
 
 /**
  * Marcas internas do pedido (parte 5 do checkout, passo 1): "pago sem estoque" ou "em dobro"
- * (`stockIssue`) e estorno ou contestação (`paymentIssue`) são do dono. A cliente dona do pedido
+ * (`stockIssue`), estorno ou contestação (`paymentIssue`) e a desistência (`withdrawalRequestedAt`,
+ * `withdrawalReason`; a cliente a vê pela leitura segura) são do dono. A cliente dona do pedido
  * nunca as recebe, por nenhum caminho da API; ninguém as grava pela API nem pelo painel, só o
  * servidor (Local API, `settle.ts`). Sem a regra de leitura, `GET /api/orders` entregava as duas
  * (e a chave antiga `accessToken`) à cliente.
@@ -18,7 +19,14 @@ import { deleteDocsCreatedSince } from '../helpers/cleanup'
 let payload: Payload
 const startedAt = new Date()
 const PASSWORD = 'senha-de-teste-longa'
-const INTERNAL = ['stockIssue', 'paymentIssue', 'accessToken'] as const
+const INTERNAL = [
+  'stockIssue',
+  'paymentIssue',
+  'withdrawalRequestedAt',
+  'withdrawalReason',
+  'accessToken',
+] as const
+const WITHDRAWN_AT = '2026-12-15T14:32:00.000Z'
 
 let admin: User
 let customer: User
@@ -65,6 +73,8 @@ beforeAll(async () => {
       currency: 'BRL',
       stockIssue: STOCK_ISSUE,
       paymentIssue: PAYMENT_ISSUES.chargedBack,
+      withdrawalRequestedAt: WITHDRAWN_AT,
+      withdrawalReason: 'comprei-errado',
     },
   })
 })
@@ -74,6 +84,7 @@ describe('marcas internas do pedido: só o admin lê; só o servidor grava', () 
   test('o servidor grava as marcas (Local API)', () => {
     expect(order.stockIssue).toBe(STOCK_ISSUE)
     expect(order.paymentIssue).toBe(PAYMENT_ISSUES.chargedBack)
+    expect(order.withdrawalRequestedAt).toBe(WITHDRAWN_AT)
     expect(order.accessToken).toBeTruthy()
   })
 
@@ -96,13 +107,19 @@ describe('marcas internas do pedido: só o admin lê; só o servidor grava', () 
     // O pedido veio, inteiro (com o valor); as marcas e a chave, não.
     const found = ordersIn(JSON.parse(mine.text) as Body).find((o) => o.id === order.id)
     expect(found?.amount).toBe(5000)
-    for (const value of [STOCK_ISSUE, PAYMENT_ISSUES.chargedBack, order.accessToken!]) {
+    for (const value of [
+      STOCK_ISSUE,
+      PAYMENT_ISSUES.chargedBack,
+      WITHDRAWN_AT,
+      'comprei-errado',
+      order.accessToken!,
+    ]) {
       expect(mine.text).not.toContain(value)
     }
     for (const field of INTERNAL) expect(mine.text).not.toContain(`"${field}"`)
   })
 
-  test.each(['stockIssue', 'paymentIssue', 'accessToken'])(
+  test.each(INTERNAL)(
     'API REST, cliente dona: filtrar ou ordenar por %s é recusado (a marca não vaza pelo filtro)',
     async (field) => {
       for (const query of [`where[${field}][exists]=true`, `sort=${field}`]) {

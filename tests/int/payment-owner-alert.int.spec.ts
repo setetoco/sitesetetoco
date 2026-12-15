@@ -2,7 +2,12 @@
 import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { OTHER_PIX_TASK, OWNER_ALERT_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
+import {
+  CUSTOMER_WITHDRAWAL_TASK,
+  OTHER_PIX_TASK,
+  OWNER_ALERT_TASK,
+  PAYMENT_QUEUE,
+} from '@/payments/jobs/names'
 import { OWNER_ALERTS, queueOwnerAlert, sendOwnerAlert } from '@/payments/jobs/ownerAlert'
 import config from '@/payload.config'
 
@@ -141,5 +146,40 @@ describe('a fila desiste de cancelar os outros Pix (P-1157)', () => {
       taskStatus: { totalTried: 2 } as never,
     })
     expect(await queuedOwnerAlerts(payload)).toEqual([])
+  })
+})
+
+describe('a fila desiste de confirmar a desistência à cliente (Decreto 7.962, art. 5º, § 4º)', () => {
+  const onFail = () => {
+    const task = payload.config.jobs.tasks?.find((t) => t.slug === CUSTOMER_WITHDRAWAL_TASK)
+    return task!.onFail!
+  }
+
+  test('na última tentativa: o aviso ao dono entra na fila, só com o número do pedido', async () => {
+    const req = await createLocalReq({}, payload)
+    await onFail()({
+      input: { order: 41 },
+      job: {} as never,
+      req,
+      taskStatus: { totalTried: 5 } as never,
+    })
+    expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'desistencia-sem-email', order: 41 }])
+  })
+
+  test('nas tentativas do meio: nada (a fila ainda tenta de novo)', async () => {
+    const req = await createLocalReq({}, payload)
+    await onFail()({
+      input: { order: 41 },
+      job: {} as never,
+      req,
+      taskStatus: { totalTried: 2 } as never,
+    })
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+  })
+
+  test('o aviso diz o que fazer: confirmar à cliente por fora', () => {
+    const { subject, body } = OWNER_ALERTS['desistencia-sem-email']
+    expect(subject).toBe('confirmação da desistência não chegou à cliente')
+    expect(body).toMatch(/confirme a ela, por e-mail, que a desistência foi recebida/)
   })
 })

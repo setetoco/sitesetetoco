@@ -27,7 +27,7 @@ O 1º admin nasce no banco vazio: o primeiro usuário criado vira admin (`ensure
 | --- | --- |
 | Criar conta pela loja (`POST /conta/cadastro`), confirmada pelo código que vai ao e-mail, digitado com a senha (D-0047). Antes do código ela não entra nem paga | Criar conta pela API (`POST /api/users` só o admin); entrar no painel (`access.admin: isAdmin` em `users`) |
 | Ler e mudar a própria conta: nome e senha, esta só com a senha atual (`adminOrSelf`, `requireCurrentPassword`); trocar o e-mail pela loja, com a senha atual e o código mandado ao endereço novo (`/conta/email`) | Ler ou mudar outra conta; mudar o próprio papel (`roles` só o admin); trocar o e-mail pela API do Payload (`keepEmail`) |
-| Ler os próprios pedidos e carrinhos; criar, ler, mudar e apagar os próprios endereços | Ler as tentativas (`transactions`), o CPF (`contact.cpf`), as marcas internas do pedido (`stockIssue`, `paymentIssue`), a chave antiga do pedido (`accessToken`), as versões e as travas de edição do painel |
+| Ler os próprios pedidos e carrinhos; criar, ler, mudar e apagar os próprios endereços | Ler as tentativas (`transactions`), o CPF (`contact.cpf`), as marcas internas do pedido (`stockIssue`, `paymentIssue`, `withdrawalRequestedAt`, `withdrawalReason`; a cliente vê a situação e a desistência já resolvidas, pela leitura segura), a chave antiga do pedido (`accessToken`), as versões e as travas de edição do painel |
 | — | Apagar a própria conta ou destravar uma conta (`delete` e `unlock` só o admin) |
 
 ## Senha

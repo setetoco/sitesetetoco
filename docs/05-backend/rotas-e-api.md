@@ -57,6 +57,7 @@ Base `/api`, servidos por `src/app/(payload)/api/[...slug]/route.ts`.
 | --- | --- | --- | --- |
 | `POST /api/carts`, `GET /api/carts/:id` | Provider do plugin | `cart` (criar) | Segredo do convidado no cabeçalho `X-Cart-Secret` |
 | `POST /api/carts/:id/add-item`, `update-item`, `remove-item`, `clear` | Provider do plugin | `cart` | Envelopados por `lockCartEdits` |
+| `GET` e `POST /api/{products,variants}/:id/estoque` | "Ajustar estoque" do painel (`src/components/admin/StockField.tsx`) | `api` (no `POST`) | Só o admin (403). `GET`: o estoque real, da tabela principal. `POST { delta, reason }`: soma ou tira por diferença (inteiro, até ±100000; motivo da lista `STOCK_REASONS`), sem deixar negativo (409), e grava o histórico (`stockMovements`) na mesma transação; 400 corpo torto, 404 item que não existe (`src/collections/Products/stockEndpoints.ts`) |
 | `POST /api/payments/mercadopago/initiate` | Tela de pagamento (`src/components/Checkout/api.ts`) | `payment`, antes de ler o corpo (`guardInitiate`) | Cliente logada, com o carrinho da conta (D-0036). Ver [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md) |
 | `POST /api/payments/mercadopago/confirm-order` | Ninguém | `api` | Nunca cria pedido: o adaptador lança `PaymentError` 409, mas o endpoint do plugin troca por 500 "Error confirming order." (antes disso, 400 ou 404 nas conferências do plugin) |
 | `POST /api/payments/mercadopago/webhooks` | Mercado Pago | Nenhum (assinatura e janela de tempo próprias) | Ver [Mercado Pago](../06-integracoes/mercado-pago.md) |

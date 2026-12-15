@@ -1,4 +1,4 @@
-import type { PayloadRequest, TaskConfig } from 'payload'
+import { createLocalReq, type PayloadRequest, type TaskConfig } from 'payload'
 
 import { brand } from '@/lib/brand'
 import { orderRefOf } from '@/lib/order/ref'
@@ -6,6 +6,7 @@ import { withdrawalDateTime } from '@/lib/order/withdrawalTime'
 import type { Order, User } from '@/payload-types'
 
 import { CUSTOMER_WITHDRAWAL_TASK } from './names'
+import { queueOwnerAlert } from './ownerAlert'
 
 /**
  * A confirmação da desistência por e-mail à cliente (P-1185; Decreto 7.962, art. 5º, § 4º:
@@ -13,7 +14,7 @@ import { CUSTOMER_WITHDRAWAL_TASK } from './names'
  * novas tentativas, gravada na mesma transação da desistência (`requestWithdrawal`). A fila leva
  * só o número do pedido; o endereço é lido da conta na hora do envio. O assunto e o texto não
  * levam o nome dos produtos (o histórico de compra pode revelar a religião: dado sensível,
- * LGPD, art. 5º, II). Textos provisórios: entram no lote do passo 12.
+ * LGPD, art. 5º, II). Textos aprovados no lote da parte 5 (D-0056).
  */
 export type CustomerWithdrawalInput = { order: number }
 
@@ -25,7 +26,7 @@ export const CUSTOMER_WITHDRAWAL_EMAIL = {
       '',
       `Recebemos a sua desistência do pedido ${ref} em ${withdrawalDateTime(at)} (horário de Brasília).`,
       '',
-      'A loja vai responder por este e-mail para combinar a devolução. Se a desistência estiver dentro dos 7 dias do recebimento do pedido, devolvemos todo o valor pago, com o frete, pelo mesmo meio de pagamento.',
+      'Vamos responder por este e-mail para combinar a devolução. Se a desistência estiver dentro dos 7 dias do recebimento do pedido, devolvemos todo o valor pago, com o frete, pelo mesmo meio de pagamento.',
       '',
       'Guarde este e-mail: ele é a confirmação da sua desistência.',
       '',
@@ -81,12 +82,18 @@ export const customerWithdrawalTask: TaskConfig<typeof CUSTOMER_WITHDRAWAL_TASK>
     await sendCustomerWithdrawal(req, input as CustomerWithdrawalInput)
     return { output: {} }
   },
-  // A última falha: a cliente ficou sem a confirmação. O log avisa, só com o número do pedido.
-  onFail: ({ input, req, taskStatus }) => {
+  // A última falha: a cliente ficou sem a confirmação que a lei pede. O log avisa e o aviso ao
+  // dono entra na fila (com um `req` novo, como em `outrosPix`), só com o número do pedido.
+  onFail: async ({ input, req, taskStatus }) => {
     if ((taskStatus?.totalTried ?? 0) < ATTEMPTS) return
+    const { order } = input as CustomerWithdrawalInput
     req.payload.logger.error({
       msg: 'ALERTA: a confirmação da desistência por e-mail falhou de vez: avisar a cliente',
-      order: (input as CustomerWithdrawalInput).order,
+      order,
+    })
+    await queueOwnerAlert(await createLocalReq({}, req.payload), {
+      kind: 'desistencia-sem-email',
+      order,
     })
   },
 }
