@@ -201,6 +201,10 @@ O Mercado Pago estorna (tudo ou parte) ou contesta um pagamento depois do pedido
 
 A marca aparece no topo do pedido no painel (`src/components/admin/PaymentIssueAlert.tsx`), e o dono recebe o aviso por e-mail (abaixo) uma vez por leitura nova; a tela da compra da cliente ainda mostra "pago" (telas, parte 4).
 
+## Situação do pedido para a cliente
+
+A cliente nunca recebe as marcas (`stockIssue`, `paymentIssue`). A situação que as telas mostram sai de uma regra só, no servidor: `orderSituation` em `src/lib/order/situation.ts` (passo 5 da parte 5). Da mais forte para a mais fraca: dinheiro devolvido inteiro; contestação e estorno parcial (sem o botão de desistir, com o contato); problema interno ("Em análise pela loja", decisão 6); desistência já pedida; cancelado; pago ou concluído (com o botão, decisão 1). Os textos são provisórios até o lote do passo 12.
+
 ## Aviso ao dono por e-mail
 
 Todo alerta de dinheiro vai também por e-mail a todas as contas de admin, pela tarefa `avisoAoDono` da fila do pagamento (`src/payments/jobs/ownerAlert.ts`, D-0045). O e-mail diz o que houve e o que fazer, com os números e links do painel (pedido, tentativa, carrinho) e o id do pagamento no MP; nunca dado do cliente. Sem admin, ou com o Resend fora, a fila tenta de novo, até 5 vezes, com espera crescente a partir de 1 min; na última falha, o alerta "o aviso ao dono por e-mail falhou de vez" vai ao log.

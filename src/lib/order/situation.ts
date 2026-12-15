@@ -1,0 +1,85 @@
+import { PAYMENT_ISSUES } from '@/lib/orderIssue'
+import type { Order } from '@/payload-types'
+
+/**
+ * O que a regra lê do pedido: o status e as marcas, que só o servidor tem (a cliente nunca as
+ * recebe: passo 1 da parte 5). `withdrawalRequestedAt` é a desistência pela loja (passo 9).
+ */
+export type SituationInput = Pick<Order, 'status' | 'stockIssue' | 'paymentIssue'> & {
+  withdrawalRequestedAt?: string | null
+}
+
+export type SituationKey =
+  | 'paid'
+  | 'completed'
+  | 'cancelled'
+  | 'refunded'
+  | 'partiallyRefunded'
+  | 'chargedBack'
+  | 'inReview'
+  | 'withdrawalRequested'
+
+/** A situação que a tela mostra, já resolvida no servidor. */
+export type Situation = {
+  key: SituationKey
+  /** O texto para a cliente (lote de textos do passo 12). */
+  label: string
+  /** O botão "Desistir da compra" aparece (decisão 1). */
+  canWithdraw: boolean
+  /** A tela mostra o contato da loja no lugar do botão (estorno parcial, contestação). */
+  showContact: boolean
+}
+
+/** Textos provisórios: entram no lote do passo 12 para o dono aprovar. */
+export const SITUATION_LABELS: Record<SituationKey, string> = {
+  paid: 'Pagamento aprovado',
+  completed: 'Concluído',
+  cancelled: 'Cancelado',
+  refunded: 'Pagamento devolvido',
+  partiallyRefunded: 'Parte do pagamento devolvida',
+  chargedBack: 'Pagamento contestado',
+  inReview: 'Em análise pela loja',
+  withdrawalRequested: 'Desistência recebida',
+}
+
+const situation = (
+  key: SituationKey,
+  flags: { canWithdraw?: boolean; showContact?: boolean } = {},
+): Situation => ({
+  key,
+  label: SITUATION_LABELS[key],
+  canWithdraw: flags.canWithdraw ?? false,
+  showContact: flags.showContact ?? false,
+})
+
+/**
+ * A situação do pedido, numa regra só (passo 5 da parte 5). Sai das marcas, nunca só do status
+ * cru: o estorno e a contestação não mudam o status, só gravam a marca (D-0038). Da mais forte
+ * para a mais fraca:
+ * 1. dinheiro devolvido inteiro (marca ou status `refunded`): nada a fazer;
+ * 2. contestação e estorno parcial: sem o botão, com o contato (decisão 1);
+ * 3. problema interno (pago sem estoque, em dobro): "Em análise pela loja", sem o botão
+ *    (decisão 6); o termo interno nunca chega à cliente;
+ * 4. desistência já pedida: sem o botão (repetir mostra a mesma confirmação);
+ * 5. cancelado;
+ * 6. pago ou concluído: o botão aparece; o prazo da lei o dono confere (decisão 1).
+ */
+export function orderSituation(order: SituationInput): Situation {
+  if (order.paymentIssue === PAYMENT_ISSUES.refunded || order.status === 'refunded') {
+    return situation('refunded')
+  }
+  if (order.paymentIssue === PAYMENT_ISSUES.chargedBack) {
+    return situation('chargedBack', { showContact: true })
+  }
+  if (order.paymentIssue === PAYMENT_ISSUES.partiallyRefunded) {
+    return situation('partiallyRefunded', { showContact: true })
+  }
+  // Qualquer marca de problema interno (`STOCK_ISSUE`, `DOUBLE_PAYMENT` ou outra que venha).
+  if (order.stockIssue) {
+    return situation('inReview')
+  }
+  if (order.withdrawalRequestedAt) return situation('withdrawalRequested')
+  if (order.status === 'cancelled') return situation('cancelled')
+  if (order.status === 'completed') return situation('completed', { canWithdraw: true })
+  return situation('paid', { canWithdraw: true })
+}
