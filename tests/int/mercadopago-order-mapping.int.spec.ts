@@ -360,6 +360,8 @@ describe('order do Mercado Pago → pagamento que a loja lê (fromOrder)', () =>
       })
       const br = 'https://www.mercadopago.com.br/auth/card/validation/pages/remedies/abc'
       expect(fromOrder(challenged(br)).challenge_url).toBe(br)
+      const com = 'https://www.mercadopago.com/auth/card/validation/pages/remedies/abc'
+      expect(fromOrder(challenged(com)).challenge_url).toBe(com)
     })
 
     test.each([
@@ -369,6 +371,9 @@ describe('order do Mercado Pago → pagamento que a loja lê (fromOrder)', () =>
       ['outro site com o nome no começo', 'https://www.mercadopago.com.br.example.com/x'],
       ['outro site com o nome no caminho', 'https://example.com/www.mercadopago.com.br'],
       ['parecido', 'https://www.fakemercadopago.com.br/x'],
+      // só os países que a loja usa ou a documentação mostra (o Brasil, o .com e o argentino)
+      ['de outro país', 'https://www.mercadopago.com.mx/x'],
+      ['de um país sem o Mercado Pago', 'https://www.mercadopago.com.zz/x'],
       ['com usuário', 'https://x@www.mercadopago.com.br/x'],
       ['com porta', 'https://www.mercadopago.com.br:8443/x'],
       ['script', 'javascript:alert(1)'],

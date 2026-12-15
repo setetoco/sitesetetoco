@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { CheckoutStateProvider, useCheckoutState } from '@/components/Checkout/CheckoutState'
 import { PaymentStep } from '@/components/Checkout/PaymentStep'
+import { CONFIRMING_WAIT_MS } from '@/components/Checkout/paymentRefusal'
 import type { CardPaymentSettings } from '@/components/Checkout/useMercadoPago'
 import type { CartLineData } from '@/lib/cart/lines'
 import {
@@ -2855,6 +2856,11 @@ describe('CardPanel — envio', () => {
     const LOST = 'Não conseguimos confirmar se o pagamento passou. Não pague de novo.'
     const NOT_CHARGED =
       'Não encontramos cobrança deste pagamento. Você pode tentar de novo com o cartão ou pagar com Pix.'
+    const AUTH_FAILED =
+      'A confirmação no seu banco não foi concluída. Tente de novo, use outro cartão ou pague com Pix.'
+    const NO_LIMIT =
+      'O cartão não tem limite disponível para esta compra. Use outro cartão ou pague com Pix.'
+    const GENERIC_CARD = 'Não foi possível aprovar o pagamento. Use outro cartão ou pague com Pix.'
     /** O `initiate` do cartão com o desafio: a order à espera da cliente, com a página do banco. */
     const challenged = () => ({ ...charged('pending'), challengeUrl: CHALLENGE_URL })
     const frame = () => cardPanel()?.querySelector<HTMLIFrameElement>('iframe') ?? null
@@ -2932,6 +2938,27 @@ describe('CardPanel — envio', () => {
     })
 
     test.each([
+      ['recusa', { estado: 'recusado', recusa: 'autenticacao' }, AUTH_FAILED],
+      ['tempo esgotado', { estado: 'recusado', recusa: 'autenticacao' }, AUTH_FAILED],
+      ['outra recusa', { estado: 'recusado', recusa: 'limite' }, NO_LIMIT],
+      ['recusa sem categoria', { estado: 'recusado' }, GENERIC_CARD],
+    ])(
+      'a página do banco conclui (COMPLETE) e o banco não aprova (%s) → o texto da recusa',
+      async (_case, status, text) => {
+        api.initiate.mockResolvedValueOnce(challenged())
+        await renderStep()
+        await choose('Cartão de crédito')
+        await pay()
+        api.status.mockResolvedValueOnce({ ok: true, status })
+        post()
+        await settle()
+        expect(frame()).toBeNull()
+        expect(message()).toBe(text)
+        expect(router.replace).not.toHaveBeenCalled()
+      },
+    )
+
+    test.each([
       ['de outra origem', () => post({ status: 'COMPLETE' }, 'https://golpe.example')],
       ['de http', () => post({ status: 'COMPLETE' }, 'http://www.mercadopago.com.br')],
       ['de outra janela', () => post({ status: 'COMPLETE' }, BANK_ORIGIN, window)],
@@ -2997,6 +3024,26 @@ describe('CardPanel — envio', () => {
         expect(focusedText()).toBe(refusalMessage('autenticacao'))
         expect(brickPlace()).not.toBeNull()
         expect(guard.paying.at(-1)).toBe(false)
+      })
+
+      test('COMPLETE com a aba escondida: a última consulta, no fim da espera, traz a recusa → o texto dela', async () => {
+        await challengedOnFakeClock()
+        attemptState({ estado: 'aguardando' })
+        await post()
+        await advance(0)
+        expect(message()).toBe(CONFIRMING)
+        // escondida, a tela não pergunta mais a cada 5 s: só a última consulta, no prazo
+        const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+        try {
+          // a consulta já marcada ainda sai (sem resposta) e não marca outra
+          api.status.mockResolvedValueOnce({ ok: false, httpStatus: 503 })
+          await advance(5_000)
+          attemptState({ estado: 'recusado', recusa: 'autenticacao', forma: 'card' })
+          await advance(CONFIRMING_WAIT_MS)
+          expect(message()).toBe(refusalMessage('autenticacao'))
+        } finally {
+          hidden.mockRestore()
+        }
       })
 
       test.each(['cancelado', 'expirado', 'sem_cobranca'])(

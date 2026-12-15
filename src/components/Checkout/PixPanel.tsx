@@ -9,6 +9,7 @@ import { openCartFresh } from '@/components/Cart/purchasedCart'
 import { Button } from '@/components/ui/button'
 import { cartSummary, type CartLineData } from '@/lib/cart/lines'
 import { orderTotals } from '@/lib/payment'
+import type { RefusalKind } from '@/lib/checkout/cardMessages'
 import type { Cart } from '@/payload-types'
 
 import { fetchOpenPix, type InitiateOutcome } from './api'
@@ -72,9 +73,17 @@ const UNCHECKED = 'Não foi possível conferir o pagamento. Tente de novo.'
  */
 type Unconfirmed = keyof typeof ENDED | 'unchecked'
 /** A tentativa em curso: a mensagem do `confirmando` (o `em_andamento` não tem) e o fim da espera. */
-type Ongoing = { reference: string; until: string; message: string | null; end: Unconfirmed | null }
+type Ongoing = {
+  reference: string
+  until: string
+  message: string | null
+  end: Unconfirmed | null
+  /** No `recusado`, a categoria do motivo que o servidor mandou (o texto do Cartão). */
+  refusal?: RefusalKind
+}
 /** A espera da tentativa em curso acabou sem confirmação. */
-const finished = (end: Unconfirmed) => (ongoing: Ongoing | null) => ongoing && { ...ongoing, end }
+const finished = (end: Unconfirmed, refusal?: RefusalKind) => (ongoing: Ongoing | null) =>
+  ongoing && { ...ongoing, end, ...(refusal ? { refusal } : {}) }
 
 /** O botão de gerar pelo que houve antes (`cart` é o link do carrinho; `wait` não tem botão). */
 const GENERATE_LABEL = {
@@ -102,18 +111,18 @@ function usePaymentWatch(
   round: number,
   on: {
     paid: (reference: string) => void
-    ended: (state: keyof typeof ENDED | null) => void
+    ended: (state: keyof typeof ENDED | null, refusal?: RefusalKind) => void
     lost: () => void
   },
 ) {
   useStatusWatch(watch, round, {
-    status: ({ estado }, reference) => {
+    status: ({ estado, recusa }, reference) => {
       if (estado === 'pago' || estado === 'em_analise') {
         on.paid(reference)
         return true
       }
       if (estado === 'aguardando') return false
-      on.ended(estado)
+      on.ended(estado, recusa)
       return true
     },
     expired: (status, reference) => {
@@ -126,6 +135,7 @@ function usePaymentWatch(
           estado === 'sem_cobranca'
           ? estado
           : null,
+        status?.recusa,
       )
     },
     lost: on.lost,
@@ -214,7 +224,7 @@ export function usePixWatch() {
     0,
     {
       paid,
-      ended: (state) => setOngoing(finished(state ?? 'unchecked')),
+      ended: (state, refusal) => setOngoing(finished(state ?? 'unchecked', refusal)),
       lost: () => setOngoing(finished('unchecked')),
     },
   )
@@ -308,6 +318,8 @@ export function usePixWatch() {
     ended: ended?.message ?? null,
     confirming: awaited?.message ?? null,
     unconfirmed: ongoing?.end ?? null,
+    /** A categoria da recusa em que a espera acabou (`unconfirmed` = `recusado`). */
+    unconfirmedRefusal: ongoing?.end ? ongoing.refusal : undefined,
     lost,
     /** O "Gerar" em envio, e a recusa do último (o painel sai da tela com o Cartão marcado). */
     sending,

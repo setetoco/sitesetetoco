@@ -7,8 +7,11 @@
 /** O prazo do desafio, contado da criação da order: depois dele o banco recusa a compra. */
 export const CHALLENGE_MINUTES = 40
 
-/** O domínio do Mercado Pago, de qualquer país (a URL de teste da documentação é do argentino). */
-const MERCADO_PAGO_HOST = /^(?:[a-z0-9-]+\.)*mercadopago\.com(?:\.[a-z]{2})?$/
+/**
+ * O domínio do Mercado Pago do Brasil, o `.com` e o argentino (a URL de teste da documentação é
+ * dele): os mesmos da CSP antes do `frame-src https:`. Outro país não serve a esta loja.
+ */
+const MERCADO_PAGO_HOST = /^(?:[a-z0-9-]+\.)*mercadopago\.com(?:\.br|\.ar)?$/
 
 /**
  * A URL do desafio, se for uma página https do Mercado Pago, sem usuário nem porta. Ela vira o

@@ -5,8 +5,7 @@
  * um pagamento é recusado", conferida e medida no sandbox com os titulares de teste em
  * 05/12/2026; tabela aprovada pelo dono). O que houve + o que fazer (conferir os dados,
  * outro cartão ou Pix), sem culpar o cliente. Só texto, sem nada de servidor: a tela do
- * cartão usa direto. Caem no texto genérico: `expired` (o cartão encerrado por tempo, sem dizer
- * se houve desafio do 3DS) e todo código desconhecido. A Confirmação
+ * cartão usa direto. Cai no texto genérico todo código desconhecido. A Confirmação
  * (`ConfirmationView.tsx`, `refusal`) usa este mapa só para a tentativa de cartão (a `forma`
  * que o servidor manda): um Pix recusado nunca recebe texto de cartão. Lá, as categorias de
  * `PANEL_ONLY` (parcelas, pagamento duplicado) ficam com o texto geral: o texto delas é do
@@ -69,6 +68,9 @@ const KIND_OF: Record<string, RefusalKind> = {
   // nos 40 min (página "Status da transação" da API de Orders).
   cc_rejected_3ds_challenge: 'autenticacao',
   '3ds_challenge_expired': 'autenticacao',
+  // O cartão encerrado por tempo (`fromOrder`): só o desafio do 3DS deixa a order do cartão à
+  // espera da cliente; o texto serve à recusa e ao tempo esgotado (D-0054).
+  expired: 'autenticacao',
 }
 
 /** A categoria do `status_detail` (no servidor); desconhecido ou vazio → `geral`. */

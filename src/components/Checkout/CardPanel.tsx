@@ -766,7 +766,8 @@ export function CardPanel({
           : // a tentativa anterior acabou sem cobrar: este cartão nunca foi recusado (dono, 07/12/2026)
             problem.earlier
             ? EARLIER_NOT_DONE
-            : refusalMessage(undefined)
+            : // o motivo que o servidor mandou (o banco recusou depois do desafio do 3DS, P-1132)
+              refusalMessage(watch.unconfirmedRefusal)
       : null
   /**
    * A tentativa sendo confirmada vem antes de tudo (só a mensagem dela); acabada a espera

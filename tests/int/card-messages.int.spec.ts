@@ -72,15 +72,16 @@ describe('cardRejectionMessage: status_detail do cartão recusado → texto para
     // textos do dono (parte 4).
     ['cc_rejected_3ds_challenge', AUTH_FAILED],
     ['3ds_challenge_expired', AUTH_FAILED],
+    // o cartão encerrado por tempo: só acontece no desafio do 3DS (o único `action_required` do
+    // cartão); o texto aprovado serve à recusa e ao tempo esgotado (D-0054)
+    ['expired', AUTH_FAILED],
   ])('%s', (statusDetail, message) => {
     expect(cardRejectionMessage(statusDetail)).toBe(message)
   })
 
-  // Sem nada que o cliente possa corrigir além de trocar de forma de pagamento: o cartão
-  // encerrado por tempo (sem dizer se houve desafio) e os códigos da API de Payments, que a
-  // Orders não manda.
+  // Sem nada que o cliente possa corrigir além de trocar de forma de pagamento: os códigos da
+  // API de Payments, que a Orders não manda.
   test.each([
-    ['expired'],
     ['cc_rejected_bad_filled_card_number'],
     ['cc_rejected_insufficient_amount'],
     ['rejected_by_bank'],
