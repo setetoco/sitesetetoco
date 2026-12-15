@@ -203,6 +203,17 @@ describe('pedidos no painel: a coluna da cliente', () => {
       'status',
       'stockIssue',
       'paymentIssue',
+      'withdrawalRequestedAt',
     ])
+  })
+
+  test('a desistência: coluna da lista e alerta no topo do pedido (passo 11 da parte 5)', async () => {
+    const orders = (await config).collections.find((c) => c.slug === 'orders')!
+    const field = orders.fields.find((f) => 'name' in f && f.name === 'withdrawalRequestedAt')
+    expect(field?.admin).toMatchObject({
+      readOnly: true,
+      components: { Field: '@/components/admin/WithdrawalAlert#WithdrawalAlert' },
+    })
+    expect(field?.admin).not.toHaveProperty('position')
   })
 })

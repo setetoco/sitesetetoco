@@ -204,6 +204,7 @@ export const plugins: Plugin[] = [
             'status',
             'stockIssue',
             'paymentIssue',
+            'withdrawalRequestedAt',
           ],
         },
         fields: [
@@ -233,7 +234,8 @@ export const plugins: Plugin[] = [
             },
           },
           // A desistência da compra pela loja (P-1185): gravada só por `requestWithdrawal`
-          // (src/lib/order/withdrawal.ts), com a data e a hora do servidor e o motivo opcional.
+          // (src/lib/order/withdrawal.ts), com a data e a hora do servidor e o motivo opcional;
+          // o alerta aparece no topo do pedido, com o que fazer (passo 11 da parte 5).
           {
             name: 'withdrawalRequestedAt',
             type: 'date',
@@ -242,8 +244,8 @@ export const plugins: Plugin[] = [
             access: SERVER_ONLY_FIELD,
             admin: {
               readOnly: true,
-              position: 'sidebar',
               date: { pickerAppearance: 'dayAndTime', displayFormat: 'dd/MM/yyyy HH:mm' },
+              components: { Field: '@/components/admin/WithdrawalAlert#WithdrawalAlert' },
             },
           },
           {

@@ -40,6 +40,7 @@ Variações, tipos e opções ficam fora do menu lateral (o plugin põe `group: 
 | Boas-vindas e botão de dados de exemplo | Painel inicial; o botão só fora de produção | `src/components/BeforeDashboard/index.tsx` (botão chama `POST /next/seed`) |
 | Alerta de problema no pedido | Topo do pedido com `STOCK_ISSUE` ou `DOUBLE_PAYMENT` | `src/components/admin/StockIssueAlert.tsx` |
 | Alerta de problema no pagamento | Topo do pedido estornado, estornado em parte ou contestado no Mercado Pago (`PAYMENT_ISSUES`), e da tentativa aprovada no MP sem pedido (`ATTEMPT_ISSUES`) | `src/components/admin/PaymentIssueAlert.tsx` |
+| Alerta de desistência | Topo do pedido de que a cliente desistiu pela loja (`withdrawalRequestedAt`, P-1185): quando, o motivo e o que fazer (prazo, devolução, reembolso no MP, estoque); a data também é coluna da lista e filtro | `src/components/admin/WithdrawalAlert.tsx` |
 | Datas de criação e mudança | Listas e topo de todo documento | `src/components/admin/AdminDates.tsx`, ligado por `adminDatesPlugin` |
 
 ## O que o dono configura
