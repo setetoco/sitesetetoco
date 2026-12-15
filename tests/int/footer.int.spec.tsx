@@ -346,6 +346,18 @@ describe('FooterContent: rodapé do protótipo', () => {
       expect(email.getAttribute('href')).toBe(`mailto:${COMPANY.email}`)
     })
 
+    test('o e-mail é alvo de toque de 44 px e o telefone não quebra no meio (320 px)', () => {
+      renderFooter({ ...PROTOTYPE, legal: COMPANY }, true)
+      const contact = line().querySelector('[data-slot="legal-contact"]') as HTMLElement
+      const email = within(contact).getByRole('link', { name: COMPANY.email! })
+      expect(email.className.split(' ')).toEqual(
+        expect.arrayContaining(['inline-flex', 'min-h-11', 'items-center']),
+      )
+      expect(within(contact).getByText(COMPANY.phone!).className.split(' ')).toContain(
+        'whitespace-nowrap',
+      )
+    })
+
     test('de exemplo: aparecem em dev e somem em produção', () => {
       const example = { ...PROTOTYPE, legal: { ...COMPANY, isExample: true } }
       renderFooter(example, false)

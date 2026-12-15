@@ -224,6 +224,43 @@ describe('checkout: o foco vai ao título da tela nova (spec "Telas" 11)', () =>
     }
   })
 
+  /**
+   * A carga nova pelo tipo de navegação do navegador (`PerformanceNavigationTiming.type`) e
+   * pelo `document.referrer` (a origem, na política padrão do navegador).
+   */
+  const loadedBy = (type: NavigationTimingType, referrer: string) => {
+    const getEntries = vi
+      .spyOn(performance, 'getEntriesByType')
+      .mockImplementation((kind) =>
+        kind === 'navigation' ? ([{ type }] as unknown as PerformanceEntryList) : [],
+      )
+    const getReferrer = vi.spyOn(document, 'referrer', 'get').mockReturnValue(referrer)
+    onTestFinished(() => {
+      getEntries.mockRestore()
+      getReferrer.mockRestore()
+    })
+  }
+
+  // O "Finalizar compra" é um `<a>` (a CSP rígida do checkout pede a carga nova, D-0053).
+  test('carga nova por um link do próprio site (o "Finalizar compra"): o h1 da Entrega', async () => {
+    loadedBy('navigate', `${location.origin}/carrinho`)
+    hydrate('entrega')
+    await settle()
+    expect(document.activeElement).toBe(heading('Entrega'))
+  })
+
+  test.each([
+    ['F5', 'reload', `${location.origin}/carrinho`],
+    ['voltar do navegador', 'back_forward', `${location.origin}/carrinho`],
+    ['endereço digitado', 'navigate', ''],
+    ['link de outro site', 'navigate', 'https://outro.exemplo.com/'],
+  ] as const)('carga nova pelo %s: nenhum foco', async (_, type, referrer) => {
+    loadedBy(type, referrer)
+    hydrate('entrega')
+    await settle()
+    expect(document.activeElement).toBe(document.body)
+  })
+
   // O estado do checkout nasce com a tela (o layout monta junto): não é ele quem diz de onde ela veio.
   test('chegada por navegação dentro do site (o "Finalizar compra" do carrinho): o h1 da Entrega', async () => {
     render(tree('entrega'))

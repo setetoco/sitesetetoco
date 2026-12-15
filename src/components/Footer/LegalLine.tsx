@@ -49,12 +49,23 @@ export function LegalLine({ legal, isProduction, sealClassName, className }: Pro
         <p data-slot="legal-contact" className="basis-full">
           {[
             address ? <span key="address">{address}</span> : null,
+            // Alvo de toque de 44 px (WCAG 2.5.8, regra da loja); o e-mail longo quebra
+            // em qualquer ponto em 320 px, sem rolagem lateral.
             email ? (
-              <a key="email" href={`mailto:${email}`} className="underline underline-offset-2">
+              <a
+                key="email"
+                href={`mailto:${email}`}
+                className="inline-flex min-h-11 max-w-full items-center underline underline-offset-2 wrap-anywhere"
+              >
                 {email}
               </a>
             ) : null,
-            phone ? <span key="phone">{phone}</span> : null,
+            // "(11) 3000-0000" numa linha só: o DDD não fica sozinho no fim da linha.
+            phone ? (
+              <span key="phone" className="whitespace-nowrap">
+                {phone}
+              </span>
+            ) : null,
           ]
             .filter(Boolean)
             .flatMap((part, index) => (index === 0 ? [part] : [' · ', part]))}

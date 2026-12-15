@@ -69,10 +69,11 @@ const CLASS_RULES: [string, (c: string) => boolean][] = [
     'família fora dos tokens',
     (c) => {
       const v = /^font-(.+)$/.exec(c)?.[1]
-      // `font-size`/`font-weight` são nomes de namespace no código (tokenScales, cn), não classes
+      // `font-size`/`font-weight` são nomes de namespace no código (tokenScales, cn), e
+      // `font-src` é diretiva da CSP (src/lib/csp.ts): nenhum dos 3 é classe
       return (
         !!v &&
-        !/^(?:size|weight)$/.test(v) &&
+        !/^(?:size|weight|src)$/.test(v) &&
         !WEIGHT_WORD.test(v) &&
         !/^\[\d+\]$/.test(v) &&
         !FAMILY.has(v) &&
@@ -225,6 +226,7 @@ describe('o guarda de escala reconhece', () => {
     'letter-spacing: var(--tracking-marcador);',
     'className="text-texto-primario/50 bg-acao-primaria/90"',
     "className={cn('rounded-cartao', open && 'shadow-sobreposto')}",
+    "'font-src': [\"'self'\", 'data:'],",
   ])('token em %s', (line) => {
     expect(violations(line)).toEqual([])
   })

@@ -849,10 +849,14 @@ describe('CartPage — resumo do pedido e barra do celular', () => {
     expect(fakeTotal.className).toBe(total.className)
     expect([...fakeTotal.children].map(letter)).toEqual([...total.children].map(letter))
     expect([...fakeTotal.children].every(isOneTextLine)).toBe(true)
-    for (const index of [0, 1, 3, 4]) {
+    for (const index of [0, 1, 3]) {
       expect(isOneTextLine(fakeRows[index]!)).toBe(true)
       expect(letter(fakeRows[index]!)).toEqual(letter(rows[index]!))
     }
+    // as parcelas: 2 linhas reservadas (com o total ao lado, D-0054, o texto quebra), 2 no esqueleto
+    expect(rows[4]!.className.split(' ')).toContain('min-h-[2lh]')
+    expect([...fakeRows[4]!.children].map(isOneTextLine)).toEqual([true, true])
+    expect([...fakeRows[4]!.children].map(letter)).toEqual([letter(rows[4]!), letter(rows[4]!)])
 
     // os botões: a mesma margem e a mesma altura mínima; o dourado só a partir de `lg`
     expect(buttonBox(checkout!)).toEqual(['max-lg:hidden', 'min-h-12', 'mt-4'])

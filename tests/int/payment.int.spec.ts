@@ -35,19 +35,30 @@ describe('installmentPlan: parcelas sem juros', () => {
     expect(installmentPlan(9000)).toEqual({ count: 3, installmentCents: 3000 })
   })
 
-  test('parcela que não fecha arredonda para baixo: "sem juros" nunca soma mais que o preço', () => {
+  // A parcela que o Mercado Pago mostra no formulário do cartão e devolve em
+  // `installment_amount` (medido no sandbox, 15/12/2026; decisão do dono: igualar).
+  test('parcela que não fecha: o centavo mais próximo, como o Mercado Pago', () => {
     expect(installmentPlan(1000)).toEqual({ count: 2, installmentCents: 500 })
+    expect(installmentPlan(1001)).toEqual({ count: 2, installmentCents: 501 })
+    // o meio centavo em 2x: para cima, menos em R$ 10,03 (a conta do MP em reais, não em
+    // centavos: 5,015 vira um tiquinho menos). Medidos no sandbox, 44 de 44.
+    expect(installmentPlan(1003)).toEqual({ count: 2, installmentCents: 501 })
+    expect(installmentPlan(1005)).toEqual({ count: 2, installmentCents: 503 })
+    expect(installmentPlan(1499)).toEqual({ count: 2, installmentCents: 750 })
+    expect(installmentPlan(3290)).toEqual({ count: 3, installmentCents: 1097 })
+    expect(installmentPlan(5780)).toEqual({ count: 3, installmentCents: 1927 })
     expect(installmentPlan(10000)).toEqual({ count: 3, installmentCents: 3333 })
-    expect(installmentPlan(10001)).toEqual({ count: 3, installmentCents: 3333 })
+    expect(installmentPlan(10001)).toEqual({ count: 3, installmentCents: 3334 })
     expect(installmentPlan(10002)).toEqual({ count: 3, installmentCents: 3334 })
+    // a soma das parcelas fica a menos de 1 centavo por parcela do total
     for (let cents = 1000; cents < 20000; cents += 13) {
       const plan = installmentPlan(cents)!
-      expect(plan.installmentCents * plan.count).toBeLessThanOrEqual(cents)
+      expect(Math.abs(plan.installmentCents * plan.count - cents)).toBeLessThan(plan.count)
     }
   })
 
   test('só oferece o número de parcelas que respeita o mínimo de R$ 5,00', () => {
-    expect(installmentPlan(1499)).toEqual({ count: 2, installmentCents: 749 })
+    expect(installmentPlan(1499)?.count).toBe(2)
     expect(installmentPlan(1500)).toEqual({ count: 3, installmentCents: 500 })
   })
 
@@ -75,7 +86,7 @@ describe('orderTotals: Total e Pix com frete (regra única do carrinho e do paga
     expect(installmentPlan(900)).toBeNull()
     expect(installmentPlan(orderTotals(900, 2000).totalCents)).toEqual({
       count: 3,
-      installmentCents: 966,
+      installmentCents: 967,
     })
   })
 

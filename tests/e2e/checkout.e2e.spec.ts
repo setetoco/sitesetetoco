@@ -806,7 +806,10 @@ test.describe('fluxos da compra', () => {
     await expectHydrated(finish)
     await firstTab('/carrinho')
     await tabTo(finish, '"Finalizar compra"')
-    await press('Enter', '"Finalizar compra"')
+    // O checkout abre numa carga nova (`<a>`: a CSP rígida dele, D-0053). O documento sai
+    // com o Enter: o foco só se confere de novo na Entrega carregada (o h1, logo abaixo).
+    await focusOffBody('antes de Enter em "Finalizar compra"')
+    await page.keyboard.press('Enter')
     await expect(page).toHaveURL(entrega)
     await expectDeliveryReady(page)
     await expect(page.getByRole('heading', { level: 1, name: 'Entrega' })).toBeFocused()

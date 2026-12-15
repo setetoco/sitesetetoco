@@ -101,6 +101,19 @@ describe('CartSummary — resumo do pedido', () => {
     expect(box.getByText(priceText({ cents: 7470, variant: 'installments' }))).toBeTruthy()
   })
 
+  test('as parcelas reservam 2 linhas, e o esqueleto também (sem salto quando o resumo chega)', () => {
+    // Com o total ao lado (D-0054), o texto quebra em 2 na largura do resumo.
+    render(<CartSummary subtotalCents={7470} canCheckout />)
+    const installments = within(summary()).getByText(
+      priceText({ cents: 7470, variant: 'installments' }),
+    )
+    expect(installments.className.split(' ')).toContain('min-h-[2lh]')
+    const { container } = render(<CartSummarySkeleton />)
+    // Os valores do esqueleto: Subtotal, Entrega, Total, Pix e as parcelas (2 linhas)
+    const values = container.firstElementChild!.children[2]!
+    expect(values.lastElementChild!.children).toHaveLength(2)
+  })
+
   // Decisão 7 do dono (07/12/2026): só linhas acima do estoque (fora do subtotal) → nada
   // a pagar no Pix; "R$ 0,00 no Pix" sai. O Subtotal e o Total continuam em R$ 0,00.
   test('subtotal R$ 0,00 → sem a linha do Pix; Subtotal e Total continuam', () => {

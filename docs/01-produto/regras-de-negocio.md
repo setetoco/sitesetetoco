@@ -14,7 +14,7 @@ O código é a fonte dos números. Esta página diz o que cada um significa e on
 | Publicar produto ou variação | Preço ativo, inteiro e maior que zero; rascunho pode ficar sem preço | `withPriceValidation` |
 | Produto com variações | Também tem preço: é o "a partir de" quando nenhuma variação está à venda; com alguma à venda, vale a menor | `withPriceValidation`; `lowestPriceCents` em `src/lib/productPrice.ts` |
 | Desconto no Pix | 5%, só nos produtos; o frete entra cheio; meio centavo arredonda para cima | `PAYMENT.pixDiscountPercent`, `pixPrice`, `orderTotals` em `src/lib/payment.ts` |
-| Parcelas | Até 3x sem juros, parcela mínima R$ 5,00; a parcela mostrada arredonda para baixo e os centavos que sobram vão numa parcela | `PAYMENT.maxInstallments`, `PAYMENT.minInstallmentCents`, `installmentPlan` |
+| Parcelas | Até 3x sem juros, parcela mínima R$ 5,00; a parcela mostrada é a do Mercado Pago, no centavo mais próximo (R$ 32,90 em 3x: R$ 10,97; decisão do dono, 15/12/2026), com o total exato ao lado | `PAYMENT.maxInstallments`, `PAYMENT.minInstallmentCents`, `installmentPlan` |
 | Total do pedido | Produtos + frete; total no Pix = produtos com desconto + frete | `orderTotals` |
 | Validade do Pix | 60 minutos | `PAYMENT.pixExpirationMinutes` |
 | Boleto | Não há (depois da 1ª venda) | [escopo](escopo.md) |

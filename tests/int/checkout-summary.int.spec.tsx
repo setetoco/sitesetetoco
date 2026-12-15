@@ -203,17 +203,18 @@ describe('CheckoutSummary — sem salto de layout', () => {
   })
 
   test('Pix e cartão têm a mesma altura: a reserva do Pix desconta a linha do desconto (acima do Total)', () => {
-    // sem forma e cartão: 2 linhas para o Pix (pixTotal quebra em 2) + o vão + 1 para as parcelas
+    // sem forma e cartão: 2 linhas para o Pix (pixTotal quebra em 2) + o vão + 2 para as
+    // parcelas (com o total ao lado, D-0054, quebram em 2 na largura do resumo)
     for (const method of [null, 'card'] as const) {
       const { unmount } = render(
         <CheckoutSummary lines={LINES} shipping={PAC} method={method} ready />,
       )
-      expect(notes().className.split(' ')).toContain('min-h-[calc(3lh+--spacing(2))]')
+      expect(notes().className.split(' ')).toContain('min-h-[calc(4lh+--spacing(2))]')
       unmount()
     }
     // Pix: a linha do desconto (1 linha + o vão da grade) entra acima do Total
     render(<CheckoutSummary lines={LINES} shipping={PAC} method="pix" ready />)
-    expect(notes().className.split(' ')).toContain('min-h-[2lh]')
+    expect(notes().className.split(' ')).toContain('min-h-[3lh]')
   })
 })
 

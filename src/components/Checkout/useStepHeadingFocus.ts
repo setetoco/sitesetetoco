@@ -21,13 +21,34 @@ function useHydrating() {
 }
 
 /**
+ * A carga nova do documento aberta por um link do próprio site: o "Finalizar compra" é um
+ * `<a>` (o checkout abre numa carga nova, com a CSP rígida dele, D-0053), e a volta do login
+ * no checkout e a ida de reserva à Confirmação também carregam a página inteira. Quem diz é
+ * o navegador: o tipo `navigate` (o F5 é `reload`; o voltar, `back_forward`) e o `referrer`
+ * da mesma origem (o endereço digitado não tem; o link de outro site traz a origem dele).
+ * Depende da política de `referrer` padrão do navegador (`strict-origin-when-cross-origin`,
+ * a loja não manda outra): com `no-referrer`, a carga nova voltaria a deixar o foco onde está.
+ */
+function loadedByLinkFromSite(): boolean {
+  if (typeof window === 'undefined') return false
+  const [entry] = performance.getEntriesByType?.('navigation') ?? []
+  if ((entry as PerformanceNavigationTiming | undefined)?.type !== 'navigate') return false
+  try {
+    return new URL(document.referrer).origin === location.origin
+  } catch {
+    return false
+  }
+}
+
+/**
  * O foco no `h1` da tela que chega por navegação dentro do site (spec "Telas" 11): o
  * "Finalizar compra" do carrinho, o "Continuar" da Entrega, o "Alterar" do Pagamento, o
  * "voltar" do navegador ou a guarda que manda de uma tela à outra (o Next não move o
  * foco, que cairia no `body`). Na carga nova do documento (`useHydrating`) o foco fica
- * onde está. Na Entrega, um pedido de foco pendente (`peekFocusRequest`: o CPF ou o CEP
- * que o Pagamento mandou corrigir) vale mais que o `h1`; nas outras telas ele não vale
- * (é para um campo da Entrega: se sobrou sem uso, o foco não pode cair no `body`).
+ * onde está, menos na que um link do site abriu (`loadedByLinkFromSite`). Na Entrega, um
+ * pedido de foco pendente (`peekFocusRequest`: o CPF ou o CEP que o Pagamento mandou
+ * corrigir) vale mais que o `h1`; nas outras telas ele não vale (é para um campo da
+ * Entrega: se sobrou sem uso, o foco não pode cair no `body`).
  *
  * Se a hidratação falhar (uma extensão mexeu no HTML), o React desenha a tela de novo no
  * navegador e a carga nova passa por chegada de dentro do site: o `h1` recebe o foco.
@@ -48,7 +69,8 @@ export function useStepHeadingFocus(step: 'entrega' | 'pagamento' | 'confirmacao
   const heading = useRef<HTMLHeadingElement>(null)
   const hydrating = useHydrating()
   const [focusHeading] = useState(
-    () => !hydrating && (step !== 'entrega' || peekFocusRequest() === null),
+    () =>
+      (!hydrating || loadedByLinkFromSite()) && (step !== 'entrega' || peekFocusRequest() === null),
   )
 
   useEffect(() => {

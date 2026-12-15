@@ -358,11 +358,13 @@ export function CartSummary({
               className="text-right text-texto-secundario"
             />
           ) : null}
+          {/* 2 linhas sempre: com o total ao lado (D-0054) o texto quebra na largura do
+              resumo, e o esqueleto reserva as mesmas 2 */}
           <Price
             as="p"
             variant="installments"
             cents={totalCents}
-            className="text-right text-texto-secundario"
+            className="min-h-[2lh] text-right text-texto-secundario"
           />
         </div>
 
@@ -438,7 +440,11 @@ export function CartSummarySkeleton() {
           <SkeletonText className={BOX.totalValue} bar="h-5 w-24" />
         </div>
         <SkeletonText className="justify-end" bar="h-3 w-3/5" />
-        <SkeletonText className="justify-end" bar="h-3 w-1/2" />
+        {/* as parcelas: 2 linhas, como no resumo pronto */}
+        <div>
+          <SkeletonText className="justify-end" bar="h-3 w-full" />
+          <SkeletonText className="justify-end" bar="h-3 w-1/3" />
+        </div>
       </div>
       <div className={cn('esqueleto min-h-12 rounded-controle', BOX.checkout)} />
       <div className={cn('flex min-h-11 items-center justify-center', BOX.keepShopping)}>

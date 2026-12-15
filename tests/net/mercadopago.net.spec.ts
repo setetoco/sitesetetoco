@@ -2,6 +2,7 @@ import { CardToken, MercadoPagoConfig, Order } from 'mercadopago'
 import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
+import { installmentPlan } from '@/lib/payment'
 import { quoteCart } from '@/lib/shipping/quote'
 import { turnstileEnv } from '@/lib/turnstile'
 import { shippingSettingsData } from '@/endpoints/seed'
@@ -403,6 +404,32 @@ describe('Mercado Pago no sandbox', () => {
     expect(found[0]!.external_reference).toBe(reference)
     expect(elapsed).toBeLessThan(120_000)
   }, 150_000)
+
+  // A vitrine mostra a parcela do Mercado Pago (decisão do dono, 15/12/2026): o
+  // `installment_amount` que o formulário do cartão também mostra, no número de parcelas da
+  // loja. Os valores medidos no sandbox (com os meios centavos de 2x, R$ 10,03 o que vai
+  // para baixo) e um que não divide em 3 (R$ 45,34, P-2414).
+  test('a parcela da vitrine é a que o Mercado Pago mostra', async () => {
+    for (const cents of [3290, 5780, 10000, 1001, 1003, 1499, 4534]) {
+      const plan = installmentPlan(cents)!
+      const url = new URL('https://api.mercadopago.com/v1/payment_methods/installments')
+      url.searchParams.set('amount', (cents / 100).toFixed(2))
+      url.searchParams.set('payment_method_id', CARD.brand)
+      url.searchParams.set('bin', CARD.number.slice(0, 6))
+      const res = await fetch(url, {
+        headers: { Authorization: `Bearer ${process.env.MERCADOPAGO_ACCESS_TOKEN!.trim()}` },
+      })
+      expect(res.status).toBe(200)
+      const body = (await res.json()) as {
+        payer_costs?: { installments: number; installment_amount: number }[]
+      }[]
+      const cost = body[0]?.payer_costs?.find((c) => c.installments === plan.count)
+      expect([cents, Math.round((cost?.installment_amount ?? NaN) * 100)]).toEqual([
+        cents,
+        plan.installmentCents,
+      ])
+    }
+  }, 60_000)
 
   // Só relatório, nunca reprova: as parcelas sem juros que a conta de teste oferece hoje para
   // o total com frete (a loja promete até `PAYMENT.maxInstallments` sem juros).

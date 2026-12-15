@@ -22,13 +22,20 @@ export type InstallmentPlan = { count: number; installmentCents: number }
 
 /**
  * Maior número de parcelas sem juros que respeita a parcela mínima. A parcela
- * mostrada arredonda para baixo: "sem juros" nunca soma mais que o preço (os
- * centavos que sobram vão numa parcela). Menos de 2 parcelas: sem parcelamento.
+ * mostrada é a do Mercado Pago, no centavo mais próximo: a mesma do formulário
+ * do cartão e do `installment_amount` (R$ 32,90 em 3x: R$ 10,97; medido no
+ * sandbox em 15/12/2026, decisão do dono). A conta é a do MP, em reais com
+ * casas decimais: o meio centavo vai para cima, menos onde a fração binária
+ * fica um tiquinho abaixo (R$ 10,03 em 2x = R$ 5,01; em centavos inteiros
+ * daria R$ 5,02). Bateu nos 44 valores medidos; a documentação não diz a
+ * regra, e o teste de rede compara com o MP. Em 3x não há meio centavo. A
+ * soma pode passar ou faltar centavos; o total escrito ao lado (`Price`) é o
+ * exato. Menos de 2 parcelas: sem parcelamento.
  */
 export function installmentPlan(cents: number): InstallmentPlan | null {
   for (let count: number = PAYMENT.maxInstallments; count >= 2; count--) {
     if (cents / count >= PAYMENT.minInstallmentCents) {
-      return { count, installmentCents: Math.floor(cents / count) }
+      return { count, installmentCents: Math.round((cents / 100 / count) * 100) }
     }
   }
   return null
