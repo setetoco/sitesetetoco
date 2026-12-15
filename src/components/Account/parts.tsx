@@ -17,10 +17,15 @@ const TITLE_CLASS = {
 /** Título do formulário da conta; recebe o foco quando a tela troca (o leitor o lê). */
 export const AccountTitle = forwardRef<
   HTMLHeadingElement,
-  { as: TitleLevel; children: React.ReactNode; className?: string }
->(function AccountTitle({ as: Tag, children, className }, ref) {
+  { as: TitleLevel; children: React.ReactNode; className?: string; id?: string }
+>(function AccountTitle({ as: Tag, children, className, id }, ref) {
   return (
-    <Tag ref={ref} tabIndex={-1} className={cn(TITLE_CLASS[Tag], 'outline-none', className)}>
+    <Tag
+      ref={ref}
+      id={id}
+      tabIndex={-1}
+      className={cn(TITLE_CLASS[Tag], 'outline-none', className)}
+    >
       {children}
     </Tag>
   )

@@ -61,7 +61,12 @@ export function ForgotPasswordForm({ titleAs, links, idPrefix = 'esqueci' }: Pro
 
   const onSubmit = async ({ email }: { email: string }) => {
     setFailure('')
-    const outcome = await postAccount('/api/users/forgot-password', { email: email.trim() })
+    // A única recusa do endpoint é o e-mail vazio (400).
+    const outcome = await postAccount(
+      '/api/users/forgot-password',
+      { email: email.trim() },
+      { refused: FORGOT_COPY.emailRequired },
+    )
     if (outcome.ok) setSentTo(email.trim())
     else setFailure(outcome.message)
   }

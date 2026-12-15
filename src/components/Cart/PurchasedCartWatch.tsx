@@ -53,7 +53,7 @@ const FORM_PAGES: ReadonlySet<string> = new Set([
   '/account',
 ])
 /** Uma página com formulário: as de `FORM_PAGES` e tudo abaixo de `/account` (os endereços). */
-const isFormPage = (pathname: string) =>
+export const isFormPage = (pathname: string) =>
   FORM_PAGES.has(pathname) || pathname.startsWith('/account/')
 
 const subscribeNothing = () => () => {}

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, test } from 'vitest'
 
+import { destinationFor } from '@/components/Account/destination'
 import { redirectOf, withRedirect } from '@/components/Account/pageSetup'
 
 /**
@@ -52,4 +53,11 @@ test('withRedirect leva o destino, codificado; a conta é o padrão e não vai',
   expect(withRedirect('/create-account', '/busca?q=vela')).toBe(
     '/create-account?redirect=%2Fbusca%3Fq%3Dvela',
   )
+})
+
+test('destinationFor: o admin sem destino pedido vai ao painel; o resto, ao destino', () => {
+  expect(destinationFor({ roles: ['admin'] }, '/account')).toBe('/admin')
+  expect(destinationFor({ roles: ['admin'] }, '/busca?q=vela')).toBe('/busca?q=vela')
+  expect(destinationFor({ roles: ['customer'] }, '/account')).toBe('/account')
+  expect(destinationFor({}, '/account')).toBe('/account')
 })

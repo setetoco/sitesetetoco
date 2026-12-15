@@ -61,9 +61,6 @@ function tokenStore() {
 }
 const beforeHydration = () => undefined
 
-/** Para onde a conta vai depois da nova senha: o painel, para o admin; a conta, para a cliente. */
-const destinationOf = (user: User) => (user.roles?.includes('admin') ? '/admin' : '/account')
-
 /**
  * Nova senha pelo link do "esqueci a senha" (`POST /api/users/reset-password`). Certo, o Payload
  * já entra na conta (o cookie vem na resposta), e a tela segue como no "Entrar".
@@ -108,7 +105,7 @@ export function ResetPasswordForm() {
     if (outcome.ok) {
       setUser(outcome.data)
       setLeaving(true)
-      return finish(outcome.data, destinationOf(outcome.data))
+      return finish(outcome.data, '/account')
     }
     if (outcome.field === 'password') return setError('password', { message: outcome.message })
     // O token que não vale (403) não volta a valer: a tela pede um link novo.

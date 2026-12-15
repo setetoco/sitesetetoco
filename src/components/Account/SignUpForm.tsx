@@ -39,7 +39,9 @@ export const SIGN_UP_COPY = {
   codeFormat: 'O código tem 6 números.',
   confirm: 'Confirmar e entrar',
   resend: 'Enviar outro código',
-  resent: 'Enviamos um código novo. Só o último vale.',
+  // Neutro: dentro de 1 minuto do último envio, nada sai (a resposta é a mesma).
+  resent:
+    'Se já passou 1 minuto do último envio, um código novo chega em instantes, e só ele vale.',
   changeEmail: 'Trocar o e-mail',
   wrongCode: 'Código incorreto ou vencido. Confira o código ou peça outro.',
 } as const

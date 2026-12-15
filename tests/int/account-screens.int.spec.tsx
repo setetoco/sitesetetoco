@@ -1,14 +1,16 @@
 import { StrictMode } from 'react'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { SETTINGS_COPY, AccountSettings } from '@/components/Account/AccountSettings'
 import { ACCOUNT_API_COPY, postAccount } from '@/components/Account/accountApi'
 import { FORGOT_COPY, ForgotPasswordForm } from '@/components/Account/ForgotPasswordForm'
 import { RESET_COPY, ResetPasswordForm } from '@/components/Account/ResetPasswordForm'
 import { SIGN_IN_COPY, SignInForm } from '@/components/Account/SignInForm'
 import { SIGN_UP_COPY, SignUpForm } from '@/components/Account/SignUpForm'
 import { TOO_MANY_REQUESTS } from '@/lib/rateLimit/messages'
-import { AuthProvider, LOGIN_REFUSED } from '@/providers/Auth'
+import { axeViolations } from '../helpers/axe'
+import { AuthProvider, LOGIN_REFUSED, useAuth } from '@/providers/Auth'
 
 /**
  * Passo 3.6.1: as telas da conta em português (entrar, criar conta com o código, esqueci a senha
@@ -120,10 +122,36 @@ describe('postAccount: a resposta vira a mensagem da tela', () => {
       'Curta.',
       'password',
     ],
+    [
+      'senha atual errada na troca de senha (ValidationError do currentPassword)',
+      {
+        status: 400,
+        body: {
+          errors: [
+            {
+              message: 'x',
+              data: {
+                errors: [{ path: 'currentPassword', message: 'A senha atual não confere.' }],
+              },
+            },
+          ],
+        },
+      },
+      400,
+      'A senha atual não confere.',
+      'currentPassword',
+    ],
   ])('%s', async (_, reply, httpStatus, message, field) => {
     replies['/rota'] = reply
     const outcome = await postAccount('/rota', {}, { refused: 'Recusada.' })
     expect(outcome).toEqual({ ok: false, status: httpStatus, message, ...(field ? { field } : {}) })
+  })
+
+  test('PATCH quando pedido (mudar a conta pelo Payload)', async () => {
+    const fetchMock = vi.mocked(fetch)
+    replies['/rota'] = { body: { doc: { id: 9 } } }
+    expect(await postAccount('/rota', { name: 'Ana' }, { method: 'PATCH' })).toEqual({ ok: true })
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: 'PATCH', credentials: 'include' })
   })
 
   test('manda JSON com o cookie e sem cache', async () => {
@@ -176,6 +204,24 @@ describe('Entrar', () => {
     expect(flow.join).toHaveBeenCalledWith(9)
     expect(flow.order).toEqual(['junção', 'página /checkout/entrega'])
     expect(sessionStorage.getItem('cart_join_notice')).toBe('adjusted')
+  })
+
+  test.each([
+    ['/account', '/admin'],
+    ['/checkout/entrega', '/checkout/entrega'],
+  ])('admin, destino %s: vai a %s, sem a junção do carrinho', async (redirect, expected) => {
+    replies['/api/users/login'] = { body: { user: { ...ACCOUNT, roles: ['admin'] } } }
+    withAuth(
+      <SignInForm
+        titleAs="h1"
+        redirect={redirect}
+        links={{ signUp: { href: '/x' }, forgot: { href: '/x' } }}
+      />,
+    )
+    fill()
+    await click(SIGN_IN_COPY.submit)
+    await waitFor(() => expect(flow.reload).toHaveBeenCalledWith(expected))
+    expect(flow.join).not.toHaveBeenCalled()
   })
 
   test('a junção lança: a conta já entrou, o aviso é de falha e a página segue', async () => {
@@ -340,6 +386,17 @@ describe('Esqueci a senha', () => {
   const renderForgot = () =>
     render(<ForgotPasswordForm titleAs="h1" links={{ signIn: { href: '/login' } }} />)
 
+  test('e-mail vazio que passou da tela (400 do servidor): pede o e-mail, não "tente de novo"', async () => {
+    replies['/api/users/forgot-password'] = {
+      status: 400,
+      body: { errors: [{ message: 'Informe o seu e-mail.' }] },
+    }
+    renderForgot()
+    type(FORGOT_COPY.email, 'ana@exemplo.com.br')
+    await click(FORGOT_COPY.submit)
+    expect(status()).toEqual([FORGOT_COPY.emailRequired])
+  })
+
   test('manda o e-mail e diz o mesmo com ou sem conta, com o foco no título novo', async () => {
     replies['/api/users/forgot-password'] = { body: { message: 'ok' } }
     renderForgot()
@@ -445,5 +502,230 @@ describe('Nova senha (link do e-mail)', () => {
     await click(RESET_COPY.submit)
     expect(screen.getByLabelText(/^Nova senha/).getAttribute('aria-invalid')).toBe('true')
     expect(screen.getByRole('button', { name: RESET_COPY.submit })).toBeTruthy()
+  })
+})
+
+describe('Minha conta (passo 3.6.2)', () => {
+  const ANA = { id: 9, name: 'Ana Souza', email: 'ana@exemplo.com.br' }
+  const openSettings = () => withAuth(<AccountSettings account={ANA} />)
+  const region = (name: string) => within(screen.getByRole('region', { name }))
+  const typeIn = (part: ReturnType<typeof region>, label: string | RegExp, value: string) =>
+    fireEvent.change(part.getByLabelText(label), { target: { value } })
+  const clickIn = (part: ReturnType<typeof region>, name: string) =>
+    act(async () => fireEvent.click(part.getByRole('button', { name })))
+  const patches = () => sent('/api/users/9')
+
+  test('abre pronta com a conta do servidor: o título, o nome e o e-mail', () => {
+    openSettings()
+    expect(screen.getByRole('heading', { level: 1, name: SETTINGS_COPY.title })).toBeTruthy()
+    expect((screen.getByLabelText(SETTINGS_COPY.name) as HTMLInputElement).value).toBe('Ana Souza')
+    expect(screen.getByText(SETTINGS_COPY.currentEmail(ANA.email))).toBeTruthy()
+  })
+
+  describe('nome', () => {
+    test('salva só o nome, pelo PATCH da conta, e diz que salvou', async () => {
+      replies['/api/users/9'] = { body: { doc: { ...ANA, name: 'Ana Maria' } } }
+      openSettings()
+      const part = region(SETTINGS_COPY.nameTitle)
+      typeIn(part, SETTINGS_COPY.name, '  Ana Maria ')
+      await clickIn(part, SETTINGS_COPY.saveName)
+      expect(patches()).toEqual([{ name: 'Ana Maria' }])
+      expect(part.getByRole('status').textContent).toBe(SETTINGS_COPY.nameSaved)
+    })
+
+    test('a conta lida antes segue com o que a resposta não traz (o papel)', async () => {
+      replies['/api/users/me'] = { body: { user: { ...ANA, roles: ['admin'] } } }
+      replies['/api/users/9'] = { body: { doc: { ...ANA, name: 'Ana Maria' } } }
+      const seen: unknown[] = []
+      const Spy = () => {
+        seen.push(useAuth().user)
+        return null
+      }
+      withAuth(
+        <>
+          <AccountSettings account={ANA} />
+          <Spy />
+        </>,
+      )
+      await waitFor(() => expect(seen.at(-1)).toMatchObject({ roles: ['admin'] }))
+      const part = region(SETTINGS_COPY.nameTitle)
+      typeIn(part, SETTINGS_COPY.name, 'Ana Maria')
+      await clickIn(part, SETTINGS_COPY.saveName)
+      expect(seen.at(-1)).toMatchObject({ name: 'Ana Maria', roles: ['admin'] })
+    })
+
+    test('vazio: o erro no campo, e nada sai', async () => {
+      openSettings()
+      const part = region(SETTINGS_COPY.nameTitle)
+      typeIn(part, SETTINGS_COPY.name, '   ')
+      await clickIn(part, SETTINGS_COPY.saveName)
+      expect(part.getByLabelText(SETTINGS_COPY.name).getAttribute('aria-invalid')).toBe('true')
+      expect(part.getAllByText(SETTINGS_COPY.nameRequired).length).toBeGreaterThan(0)
+      expect(patches()).toEqual([])
+    })
+  })
+
+  describe('senha', () => {
+    const fillPassword = (part: ReturnType<typeof region>) => {
+      typeIn(part, SETTINGS_COPY.currentPassword, 'senha-de-agora')
+      typeIn(part, /^Nova senha/, 'senha-nova-123')
+    }
+
+    test('troca com a senha atual; os campos se esvaziam', async () => {
+      replies['/api/users/9'] = { body: { doc: ANA } }
+      openSettings()
+      const part = region(SETTINGS_COPY.passwordTitle)
+      fillPassword(part)
+      await clickIn(part, SETTINGS_COPY.savePassword)
+      expect(patches()).toEqual([{ currentPassword: 'senha-de-agora', password: 'senha-nova-123' }])
+      expect(part.getByRole('status').textContent).toBe(SETTINGS_COPY.passwordSaved)
+      expect((part.getByLabelText(SETTINGS_COPY.currentPassword) as HTMLInputElement).value).toBe(
+        '',
+      )
+      expect((part.getByLabelText(/^Nova senha/) as HTMLInputElement).value).toBe('')
+    })
+
+    test.each([
+      ['a senha atual errada', 'currentPassword', SETTINGS_COPY.currentPassword],
+      ['a nova fora da regra', 'password', /^Nova senha/],
+    ] as const)('%s: a frase do servidor no campo', async (_, path, label) => {
+      replies['/api/users/9'] = {
+        status: 400,
+        body: { errors: [{ message: 'x', data: { errors: [{ path, message: 'Frase.' }] } }] },
+      }
+      openSettings()
+      const part = region(SETTINGS_COPY.passwordTitle)
+      fillPassword(part)
+      await clickIn(part, SETTINGS_COPY.savePassword)
+      expect(part.getByLabelText(label).getAttribute('aria-invalid')).toBe('true')
+      expect(part.getAllByText('Frase.').length).toBeGreaterThan(0)
+    })
+
+    test('sem a senha atual: o erro no campo, e nada sai', async () => {
+      openSettings()
+      const part = region(SETTINGS_COPY.passwordTitle)
+      typeIn(part, /^Nova senha/, 'senha-nova-123')
+      await clickIn(part, SETTINGS_COPY.savePassword)
+      expect(part.getAllByText(SETTINGS_COPY.currentPasswordRequired).length).toBeGreaterThan(0)
+      expect(patches()).toEqual([])
+    })
+  })
+
+  describe('e-mail', () => {
+    const NEW = 'ana.nova@exemplo.com.br'
+    const ask = async () => {
+      openSettings()
+      await clickIn(region(SETTINGS_COPY.emailTitle), SETTINGS_COPY.changeEmail)
+      const part = region(SETTINGS_COPY.emailTitle)
+      typeIn(part, SETTINGS_COPY.newEmail, ` ${NEW} `)
+      typeIn(part, SETTINGS_COPY.currentPassword, 'senha-de-agora')
+      await clickIn(part, SETTINGS_COPY.sendCode)
+    }
+
+    test('pede com a senha atual; o código vem do endereço novo e só ele troca o e-mail', async () => {
+      replies['/conta/email'] = { body: { ok: true } }
+      replies['/conta/email/codigo'] = { body: { ok: true } }
+      replies['/api/users/me'] = [
+        { body: { user: null } },
+        { body: { user: { ...ANA, email: NEW } } },
+      ]
+      await ask()
+      expect(sent('/conta/email')).toEqual([{ email: NEW, password: 'senha-de-agora' }])
+      const title = screen.getByRole('heading', { name: SETTINGS_COPY.codeTitle })
+      expect(document.activeElement).toBe(title)
+      expect(screen.getByText(SETTINGS_COPY.codeIntro(NEW))).toBeTruthy()
+      const part = region(SETTINGS_COPY.codeTitle)
+      typeIn(part, SETTINGS_COPY.code, ' 123456 ')
+      await clickIn(part, SETTINGS_COPY.confirmCode)
+      expect(sent('/conta/email/codigo')).toEqual([{ code: '123456' }])
+      await waitFor(() => expect(screen.getByText(SETTINGS_COPY.currentEmail(NEW))).toBeTruthy())
+      expect(region(SETTINGS_COPY.emailTitle).getByRole('status').textContent).toBe(
+        SETTINGS_COPY.emailChanged(NEW),
+      )
+    })
+
+    test('o mesmo e-mail da conta: o erro no campo, e nada sai', async () => {
+      openSettings()
+      await clickIn(region(SETTINGS_COPY.emailTitle), SETTINGS_COPY.changeEmail)
+      const part = region(SETTINGS_COPY.emailTitle)
+      typeIn(part, SETTINGS_COPY.newEmail, 'ANA@exemplo.com.br')
+      typeIn(part, SETTINGS_COPY.currentPassword, 'senha-de-agora')
+      await clickIn(part, SETTINGS_COPY.sendCode)
+      expect(part.getAllByText(SETTINGS_COPY.sameEmail).length).toBeGreaterThan(0)
+      expect(sent('/conta/email')).toEqual([])
+    })
+
+    test('senha atual errada: a frase no campo da senha', async () => {
+      replies['/conta/email'] = {
+        status: 400,
+        body: { error: 'A senha atual não confere.', field: 'password' },
+      }
+      await ask()
+      const part = region(SETTINGS_COPY.emailTitle)
+      expect(part.getByLabelText(SETTINGS_COPY.currentPassword).getAttribute('aria-invalid')).toBe(
+        'true',
+      )
+      expect(part.getAllByText('A senha atual não confere.').length).toBeGreaterThan(0)
+    })
+
+    test('código errado: a frase da rota; "Pedir outro código" volta com o endereço', async () => {
+      replies['/conta/email'] = { body: { ok: true } }
+      replies['/conta/email/codigo'] = { status: 400, body: { error: 'Código incorreto.' } }
+      await ask()
+      const part = region(SETTINGS_COPY.codeTitle)
+      typeIn(part, SETTINGS_COPY.code, '000000')
+      await clickIn(part, SETTINGS_COPY.confirmCode)
+      expect(part.getByRole('status').textContent).toBe('Código incorreto.')
+      await clickIn(part, SETTINGS_COPY.askAgain)
+      expect(
+        (
+          region(SETTINGS_COPY.emailTitle).getByLabelText(
+            SETTINGS_COPY.newEmail,
+          ) as HTMLInputElement
+        ).value,
+      ).toBe(NEW)
+    })
+  })
+})
+
+describe('acessibilidade (axe), com os erros à mostra', () => {
+  const LINKS = { href: '/x' }
+  test.each([
+    [
+      'Entrar',
+      () => (
+        <SignInForm titleAs="h1" redirect="/account" links={{ signUp: LINKS, forgot: LINKS }} />
+      ),
+      SIGN_IN_COPY.submit,
+    ],
+    [
+      'Criar conta',
+      () => <SignUpForm titleAs="h1" redirect="/account" links={{ signIn: LINKS }} />,
+      SIGN_UP_COPY.submit,
+    ],
+    [
+      'Esqueci a senha',
+      () => <ForgotPasswordForm titleAs="h1" links={{ signIn: LINKS }} />,
+      FORGOT_COPY.submit,
+    ],
+    [
+      'Minha conta',
+      () => <AccountSettings account={{ id: 9, name: '', email: 'ana@exemplo.com.br' }} />,
+      SETTINGS_COPY.saveName,
+    ],
+  ] as const)('%s', async (_, node, submit) => {
+    const { container } = withAuth(node())
+    expect(await axeViolations(container)).toEqual([])
+    await click(submit)
+    expect(await axeViolations(container)).toEqual([])
+  })
+
+  test('Nova senha', async () => {
+    window.history.replaceState(null, '', '/reset-password#token=abc')
+    const { container } = withAuth(<ResetPasswordForm />)
+    await waitFor(() => expect(window.location.hash).toBe(''))
+    await click(RESET_COPY.submit)
+    expect(await axeViolations(container)).toEqual([])
+    window.history.replaceState(null, '', '/')
   })
 })

@@ -66,11 +66,11 @@ const product = async (inventory = 10) =>
     })
   ).id
 
-async function customer() {
+async function customer(roles: ('admin' | 'customer')[] = ['customer']) {
   const email = `carrinho-${Date.now()}-${++n}@exemplo.com.br`
   const { id } = await payload.create({
     collection: 'users',
-    data: { email, password: PASSWORD, roles: ['customer'] },
+    data: { email, password: PASSWORD, roles },
   })
   const res = await handleEndpoints({
     config,
@@ -147,6 +147,13 @@ describe('junção do carrinho no login (POST /conta/carrinho)', () => {
     expect((await join('não é json', token)).status).toBe(400)
     expect((await join({ cartID: guest.id }, token)).status).toBe(400)
     expect(await read(guest.id)).toMatchObject({ customer: null })
+  })
+
+  test('conta de admin (não compra): o mesmo 404, e o convidado fica como estava', async () => {
+    const { guest, secret } = await guestCart([{ product: await product(), quantity: 1 }])
+    const { token } = await customer(['admin'])
+    expect((await join({ cartID: guest.id, secret }, token)).status).toBe(404)
+    expect(await read(guest.id)).toMatchObject({ customer: null, secret })
   })
 
   test('conta sem carrinho aberto: o de convidado passa para a conta, e o segredo sai', async () => {

@@ -15,14 +15,18 @@ import {
  */
 const shell = vi.hoisted(() => ({
   user: undefined as { id: number } | null | undefined,
-  refreshCart: vi.fn(),
+  reload: vi.fn(),
   success: vi.fn(),
   error: vi.fn(),
 }))
+vi.mock('next/navigation', () => ({ usePathname: () => window.location.pathname }))
 vi.mock('@/providers/Auth', () => ({ useAuth: () => ({ user: shell.user }) }))
 vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
-  useCart: () => ({ refreshCart: shell.refreshCart }),
   useEcommerce: () => ({ clearSession: () => {} }),
+}))
+vi.mock('@/components/Cart/useJoinGuestCart', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/Cart/useJoinGuestCart')>()),
+  reloadTo: (url: string) => shell.reload(url),
 }))
 vi.mock('@/components/ui/sonner', () => ({
   toast: { success: shell.success, error: shell.error },
@@ -44,7 +48,8 @@ beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()
   shell.user = undefined
-  shell.refreshCart.mockReset().mockResolvedValue(undefined)
+  shell.reload.mockReset()
+  window.history.replaceState(null, '', '/busca?q=vela')
   shell.success.mockReset()
   shell.error.mockReset()
   fetchMock = vi.fn()
@@ -111,22 +116,70 @@ describe('a junção guardada, de novo ao abrir a loja já com a conta (P-1163)'
     expect(JSON.parse(localStorage.getItem(PENDING_JOIN_KEY)!)).toMatchObject([{ cartID: '52' }])
   })
 
-  test('entrou: relê o carrinho da conta e avisa', async () => {
+  // O provider do carrinho não troca de carrinho sozinho (a conta pode nem ter um aberto antes):
+  // a página abre de novo, inteira, e mostra o aviso.
+  test.each([
+    [false, 'joined'],
+    [true, 'adjusted'],
+  ] as const)(
+    'entrou (adjusted %s): a mesma página abre de novo e avisa (%s)',
+    async (adjusted, notice) => {
+      shell.user = { id: 9 }
+      pending([saved('41')])
+      answer(200, { ok: true, cartID: 7, adjusted })
+      await mount()
+      expect(shell.reload).toHaveBeenCalledExactlyOnceWith('/busca?q=vela')
+      expect(takeJoinNotice()).toBe(notice)
+      expect(shell.success).not.toHaveBeenCalled()
+      expect(localStorage.getItem(PENDING_JOIN_KEY)).toBeNull()
+    },
+  )
+
+  test('recusada (pagamento registrado): avisa, sem abrir a página de novo', async () => {
     shell.user = { id: 9 }
     pending([saved('41')])
-    answer(200, { ok: true, cartID: 7, adjusted: false })
+    answer(409, { error: 'x' })
     await mount()
-    expect(shell.refreshCart).toHaveBeenCalledTimes(1)
-    expect(shell.success).toHaveBeenCalledWith(JOIN_NOTICES.joined)
-    expect(localStorage.getItem(PENDING_JOIN_KEY)).toBeNull()
+    expect(shell.error).toHaveBeenCalledWith(JOIN_NOTICES.refused)
+    expect(shell.reload).not.toHaveBeenCalled()
   })
+
+  test('abriu numa página com formulário: a próxima página da mesma carga tenta', async () => {
+    window.history.replaceState(null, '', '/account')
+    shell.user = { id: 9 }
+    pending([saved('41')])
+    answer(503)
+    const view = await mount()
+    expect(fetchMock).not.toHaveBeenCalled()
+    window.history.replaceState(null, '', '/busca')
+    view.rerender(<CartJoinWatch />)
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    window.history.replaceState(null, '', '/produto/vela')
+    view.rerender(<CartJoinWatch />)
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  // No checkout, juntar mudaria o que está sendo comprado; nas páginas com formulário, recarregar
+  // apagaria o que foi digitado. A próxima página tenta.
+  test.each(['/checkout/entrega', '/checkout/pagamento', '/account', '/account/addresses'])(
+    'em %s: não tenta',
+    async (path) => {
+      window.history.replaceState(null, '', path)
+      shell.user = { id: 9 }
+      pending([saved('41')])
+      await mount()
+      expect(fetchMock).not.toHaveBeenCalled()
+    },
+  )
 
   test('falhou de novo: fica quieta e segue guardada', async () => {
     shell.user = { id: 9 }
     pending([saved('41')])
     answer(503)
     await mount()
-    expect(shell.refreshCart).not.toHaveBeenCalled()
+    expect(shell.reload).not.toHaveBeenCalled()
     expect(shell.error).not.toHaveBeenCalled()
     expect(localStorage.getItem(PENDING_JOIN_KEY)).not.toBeNull()
   })

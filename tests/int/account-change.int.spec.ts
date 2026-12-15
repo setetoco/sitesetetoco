@@ -158,6 +158,18 @@ describe('troca de senha pela conta (PATCH /api/users/:id)', () => {
     expect((await login(other.email, PASSWORD)).status).toBe(200)
   })
 
+  // O Payload guarda só a sessão de quem trocou (P-1164: a da senha já está resolvida).
+  test('trocada a senha, a sessão de outro aparelho sai; a de quem trocou segue', async () => {
+    const { id, email, token } = await customer()
+    const { token: other } = await (await login(email, PASSWORD)).json()
+    const me = async (t: string) => (await (await api('GET', '/me', undefined, t)).json()).user
+    expect((await me(other))?.id).toBe(id)
+    const body = { password: 'senha-nova-da-ana-1', currentPassword: PASSWORD }
+    expect((await api('PATCH', `/${id}`, body, token)).status).toBe(200)
+    expect(await me(other)).toBeNull()
+    expect((await me(token))?.id).toBe(id)
+  })
+
   test('sem trocar a senha, nada é pedido (o nome muda)', async () => {
     const { id, token } = await customer()
     expect((await api('PATCH', `/${id}`, { name: 'Ana Maria' }, token)).status).toBe(200)

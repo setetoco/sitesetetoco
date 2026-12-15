@@ -6,13 +6,16 @@ export const ACCOUNT_API_COPY = {
   offline: 'Sem conexão. Confira a internet e tente de novo.',
 } as const
 
+/** O campo de que a recusa fala: a senha (fora da regra, ou a atual nas rotas da loja) ou a atual. */
+type AccountField = 'password' | 'currentPassword'
+
 /**
  * O que a tela faz com a resposta: `ok`, ou a mensagem para mostrar. `field`: o campo de que ela
- * fala (a senha fora da regra), para a tela a mostrar nele.
+ * fala, para a tela a mostrar nele.
  */
 export type AccountOutcome<T = undefined> =
   | ({ ok: true } & (T extends undefined ? object : { data: T }))
-  | { ok: false; status: number; message: string; field?: 'password' }
+  | { ok: false; status: number; message: string; field?: AccountField }
 
 type Body = {
   error?: unknown
@@ -22,26 +25,29 @@ type Body = {
 
 const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value : undefined)
 
+const FIELDS: readonly unknown[] = ['password', 'currentPassword'] satisfies AccountField[]
+const isField = (value: unknown): value is AccountField => FIELDS.includes(value)
+
 /**
- * A mensagem da recusa: a das rotas da loja (`error`), a da regra da senha do Payload (o
- * `ValidationError` do campo `password`), ou a do limite (429). O resto (erro do Payload em
- * inglês, corpo ilegível) vira a mensagem de quem chama.
+ * A mensagem da recusa: a das rotas da loja (`error`), a dos campos de senha no Payload (o
+ * `ValidationError` da regra da senha ou da senha atual, já em português), ou a do limite (429).
+ * O resto (erro do Payload em inglês, corpo ilegível) vira a mensagem de quem chama.
  */
 function refusalOf(
   status: number,
   body: Body | null,
   fallback: string,
-): { message: string; field?: 'password' } {
+): { message: string; field?: AccountField } {
   if (status === 429) return { message: text(body?.error) ?? TOO_MANY_REQUESTS }
   const own = text(body?.error)
-  if (own) return { message: own, ...(body?.field === 'password' ? { field: 'password' } : {}) }
-  const invalid = body?.errors?.[0]?.data?.errors?.find((item) => item.path === 'password')
-  const policy = text(invalid?.message)
-  if (status === 400 && policy) return { message: policy, field: 'password' }
+  if (own) return { message: own, ...(isField(body?.field) ? { field: body.field } : {}) }
+  const invalid = body?.errors?.[0]?.data?.errors?.find((item) => isField(item.path))
+  const message = text(invalid?.message)
+  if (status === 400 && message && isField(invalid?.path)) return { message, field: invalid.path }
   return { message: fallback }
 }
 
-/** POST JSON para a loja, com o cookie da sessão. Nunca lança: a rede vira a mensagem. */
+/** JSON para a loja (POST, ou PATCH na conta), com o cookie da sessão. Nunca lança: a rede vira a mensagem. */
 export async function postAccount<T = undefined>(
   url: string,
   body: unknown,
@@ -50,12 +56,13 @@ export async function postAccount<T = undefined>(
     refused?: string
     /** Lê o corpo do 200 (ex.: a conta que entrou). */
     read?: (body: unknown) => T | undefined
+    method?: 'POST' | 'PATCH'
   } = {},
 ): Promise<AccountOutcome<T>> {
   let response: Response
   try {
     response = await fetch(url, {
-      method: 'POST',
+      method: options.method ?? 'POST',
       credentials: 'include',
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },

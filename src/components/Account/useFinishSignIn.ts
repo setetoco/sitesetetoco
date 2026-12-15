@@ -5,6 +5,8 @@ import { useCallback } from 'react'
 import { reloadTo, rememberJoinNotice, useJoinGuestCart } from '@/components/Cart/useJoinGuestCart'
 import type { User } from '@/payload-types'
 
+import { destinationFor } from './destination'
+
 /**
  * Depois de entrar (login, código do cadastro, nova senha): o carrinho de convidado deste aparelho
  * vai para a conta (`useJoinGuestCart`), o aviso dela fica para a página seguinte
@@ -20,7 +22,7 @@ export function useFinishSignIn(): (
   return useCallback(
     async (user, redirect) => {
       // O admin não compra (`buyerOf`): o carrinho do aparelho fica como está.
-      if (user.roles?.includes('admin')) return reloadTo(redirect)
+      if (user.roles?.includes('admin')) return reloadTo(destinationFor(user, redirect))
       const result = await joinGuestCart(user.id).catch(() => ({ status: 'failed' as const }))
       rememberJoinNotice(result)
       reloadTo(redirect)

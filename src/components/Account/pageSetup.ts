@@ -4,6 +4,8 @@ import { redirect as goTo } from 'next/navigation'
 import { getPayload } from 'payload'
 import { getSafeRedirect } from 'payload/shared'
 
+import { destinationFor } from './destination'
+
 /** O `?redirect=` das páginas da conta. */
 export type AccountSearch = Promise<{ redirect?: string | string[] }>
 
@@ -30,5 +32,5 @@ export const withRedirect = (path: string, redirect: string) =>
 export async function leaveIfSignedIn(redirect: string): Promise<void> {
   const payload = await getPayload({ config: configPromise })
   const { user } = await payload.auth({ headers: await getHeaders() })
-  if (user) goTo(redirect)
+  if (user) goTo(destinationFor(user, redirect))
 }

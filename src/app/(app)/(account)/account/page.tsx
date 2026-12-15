@@ -1,11 +1,10 @@
 import type { Metadata } from 'next'
 
 import { Button } from '@/components/ui/button'
-import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
 import Link from 'next/link'
 import { headers as getHeaders } from 'next/headers.js'
 import configPromise from '@payload-config'
-import { AccountForm } from '@/components/forms/AccountForm'
+import { AccountSettings } from '@/components/Account/AccountSettings'
 import { Order } from '@/payload-types'
 import { OrderItem } from '@/components/OrderItem'
 import { getPayload } from 'payload'
@@ -18,11 +17,7 @@ export default async function AccountPage() {
 
   let orders: Order[] | null = null
 
-  if (!user) {
-    redirect(
-      `/login?warning=${encodeURIComponent('Please login to access your account settings.')}`,
-    )
-  }
+  if (!user) redirect(`/login?redirect=${encodeURIComponent('/account')}`)
 
   try {
     const ordersResult = await payload.find({
@@ -39,7 +34,7 @@ export default async function AccountPage() {
     })
 
     orders = ordersResult?.docs || []
-  } catch (error) {
+  } catch {
     // when deploying this template on Payload Cloud, this page needs to build before the APIs are live
     // so swallow the error here and simply render the page with fallback data where necessary
     // in production you may want to redirect to a 404  page or at least log the error somewhere
@@ -48,10 +43,8 @@ export default async function AccountPage() {
 
   return (
     <>
-      <div className="border p-8 rounded-lg bg-primary-foreground">
-        <h1 className="text-3xl font-medium mb-8">Account settings</h1>
-        <AccountForm />
-      </div>
+      {/* Só o que a tela usa: a conta inteira iria no HTML da página. */}
+      <AccountSettings account={{ id: user.id, name: user.name, email: user.email }} />
 
       <div className=" border p-8 rounded-lg bg-primary-foreground">
         <h2 className="text-3xl font-medium mb-8">Recent Orders</h2>
@@ -69,7 +62,7 @@ export default async function AccountPage() {
 
         {orders && orders.length > 0 && (
           <ul className="flex flex-col gap-6 mb-8">
-            {orders?.map((order, index) => (
+            {orders?.map((order) => (
               <li key={order.id}>
                 <OrderItem order={order} />
               </li>
@@ -85,11 +78,5 @@ export default async function AccountPage() {
   )
 }
 
-export const metadata: Metadata = {
-  description: 'Create an account or log in to your existing account.',
-  openGraph: mergeOpenGraph({
-    title: 'Account',
-    url: '/account',
-  }),
-  title: 'Account',
-}
+// Fora do Google pelo layout da conta (NOINDEX).
+export const metadata: Metadata = { title: 'Minha conta' }
