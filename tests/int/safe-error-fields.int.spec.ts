@@ -75,11 +75,7 @@ describe('safeErrorFields', () => {
         .find({
           collection: 'orders',
           where: {
-            and: [
-              { id: { equals: '99999999999999999999' } },
-              { accessToken: { equals: TOKEN } },
-              { customerEmail: { equals: EMAIL } },
-            ],
+            and: [{ id: { equals: '99999999999999999999' } }, { customerEmail: { equals: EMAIL } }],
           },
         })
         .then(
@@ -87,7 +83,7 @@ describe('safeErrorFields', () => {
           (reason: unknown) => reason,
         )
       // Só o nome e o código: o que a mensagem do erro traga (hoje, os parâmetros da
-      // consulta, com o e-mail e o token) nunca chega ao log.
+      // consulta, com o e-mail) nunca chega ao log.
       expect(error).toBeInstanceOf(Error)
       expect(safeErrorFields(error)).toEqual({ errorName: 'Error', code: '22003' })
     })

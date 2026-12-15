@@ -14,7 +14,7 @@ import { deleteDocsCreatedSince } from '../helpers/cleanup'
  * `withdrawalReason`; a cliente a vê pela leitura segura) são do dono. A cliente dona do pedido
  * nunca as recebe, por nenhum caminho da API; ninguém as grava pela API nem pelo painel, só o
  * servidor (Local API, `settle.ts`). Sem a regra de leitura, `GET /api/orders` entregava as duas
- * (e a chave antiga `accessToken`) à cliente.
+ * à cliente. A chave antiga `accessToken` (link do pedido de convidado) saiu de vez (P-1178).
  */
 let payload: Payload
 const startedAt = new Date()
@@ -24,7 +24,6 @@ const INTERNAL = [
   'paymentIssue',
   'withdrawalRequestedAt',
   'withdrawalReason',
-  'accessToken',
 ] as const
 const WITHDRAWN_AT = '2026-12-15T14:32:00.000Z'
 
@@ -85,7 +84,14 @@ describe('marcas internas do pedido: só o admin lê; só o servidor grava', () 
     expect(order.stockIssue).toBe(STOCK_ISSUE)
     expect(order.paymentIssue).toBe(PAYMENT_ISSUES.chargedBack)
     expect(order.withdrawalRequestedAt).toBe(WITHDRAWN_AT)
-    expect(order.accessToken).toBeTruthy()
+  })
+
+  test('a chave antiga do pedido (accessToken) não existe mais: nem no pedido, nem no filtro (P-1178)', async () => {
+    const fields = payload.collections.orders.config.flattenedFields.map((field) => field.name)
+    expect(fields).not.toContain('accessToken')
+    expect(Object.keys(order)).not.toContain('accessToken')
+    const asAdmin = await rest('/orders?depth=0&where[accessToken][exists]=true', admin.email)
+    expect(asAdmin.status).toBe(400)
   })
 
   type Body = Record<string, unknown>
@@ -107,13 +113,7 @@ describe('marcas internas do pedido: só o admin lê; só o servidor grava', () 
     // O pedido veio, inteiro (com o valor); as marcas e a chave, não.
     const found = ordersIn(JSON.parse(mine.text) as Body).find((o) => o.id === order.id)
     expect(found?.amount).toBe(5000)
-    for (const value of [
-      STOCK_ISSUE,
-      PAYMENT_ISSUES.chargedBack,
-      WITHDRAWN_AT,
-      'comprei-errado',
-      order.accessToken!,
-    ]) {
+    for (const value of [STOCK_ISSUE, PAYMENT_ISSUES.chargedBack, WITHDRAWN_AT, 'comprei-errado']) {
       expect(mine.text).not.toContain(value)
     }
     for (const field of INTERNAL) expect(mine.text).not.toContain(`"${field}"`)

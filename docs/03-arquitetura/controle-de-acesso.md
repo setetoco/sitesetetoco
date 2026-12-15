@@ -27,7 +27,7 @@ O 1º admin nasce no banco vazio: o primeiro usuário criado vira admin (`ensure
 | --- | --- |
 | Criar conta pela loja (`POST /conta/cadastro`), confirmada pelo código que vai ao e-mail, digitado com a senha (D-0047). Antes do código ela não entra nem paga | Criar conta pela API (`POST /api/users` só o admin); entrar no painel (`access.admin: isAdmin` em `users`) |
 | Ler e mudar a própria conta: nome e senha, esta só com a senha atual (`adminOrSelf`, `requireCurrentPassword`); trocar o e-mail pela loja, com a senha atual e o código mandado ao endereço novo (`/conta/email`) | Ler ou mudar outra conta; mudar o próprio papel (`roles` só o admin); trocar o e-mail pela API do Payload (`keepEmail`) |
-| Ler os próprios pedidos e carrinhos; criar, ler, mudar e apagar os próprios endereços | Ler as tentativas (`transactions`), o CPF (`contact.cpf`), as marcas internas do pedido (`stockIssue`, `paymentIssue`, `withdrawalRequestedAt`, `withdrawalReason`; a cliente vê a situação e a desistência já resolvidas, pela leitura segura), a chave antiga do pedido (`accessToken`), as versões e as travas de edição do painel |
+| Ler os próprios pedidos e carrinhos; criar, ler, mudar e apagar os próprios endereços | Ler as tentativas (`transactions`), o CPF (`contact.cpf`), as marcas internas do pedido (`stockIssue`, `paymentIssue`, `withdrawalRequestedAt`, `withdrawalReason`; a cliente vê a situação e a desistência já resolvidas, pela leitura segura), as versões e as travas de edição do painel |
 | — | Apagar a própria conta ou destravar uma conta (`delete` e `unlock` só o admin) |
 
 ## Senha
@@ -75,7 +75,6 @@ As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta e
 | `purchasedAt` do carrinho | Só o admin (e o servidor, pela Local API); comprado, ninguém o muda pela API (409) | `withCartServerFields` em `src/fields/cartServerFields.ts` |
 | `stockIssue`, `paymentIssue`, `withdrawalRequestedAt` e `withdrawalReason` do pedido ("pago sem estoque", "em dobro", estorno, contestação, desistência) | Só o admin lê; ninguém grava pela API nem pelo painel: salvar o pedido mantém a marca, também a gravada entre a leitura e a gravação (trava a linha e lê de novo, `keepServerMarks`); só o servidor grava, pela Local API sem conta ou pelo `payload.db` | `SERVER_ONLY_FIELD` em `src/plugins/index.ts`, `src/lib/order/keepServerMarks.ts` |
 | `code` do pedido (o código que a cliente vê) | Quem lê o pedido lê o código; ninguém o escolhe nem troca pela API nem pelo painel: sorteado ao criar o pedido | `src/plugins/index.ts`, `src/lib/orderCode.ts` |
-| `accessToken` do pedido | Só o admin lê (sai na parte 5, P-1178) | `src/plugins/index.ts` |
 | `inventory` de produto e variação | Pela API e pelo painel (com conta), criar grava o número que vier (no painel, a tela "Criar" já grava o rascunho com 0, e o estoque inicial entra pelo ajuste); duplicar começa com 0; salvar, publicar ou restaurar versão grava o da tabela principal. Muda só pela venda e pelo "Ajustar estoque" (`GET` e `POST /api/{products,variants}/:id/estoque`, só o admin) | `keepRealStock` e `stockEndpoints` em `src/collections/Products/` |
 | `roles` do usuário | Só o admin | `src/collections/Users/index.ts` |
 | `priority` e `searchText` do índice | Só o admin lê | `src/plugins/search.ts` |

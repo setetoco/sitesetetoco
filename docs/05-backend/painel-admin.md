@@ -18,7 +18,7 @@ Endereço: `/admin` (`src/app/(payload)/admin/`). Só entra quem tem o papel `ad
 
 1. Todo texto do painel em pt-BR. O teste `tests/int/admin-pt-br.int.spec.ts` reprova rótulo, grupo ou descrição em inglês; as exceções ficam listadas nele, com o motivo.
 2. Datas no padrão brasileiro (`dd/MM/yyyy HH:mm`), no fuso de São Paulo.
-3. Campo que o servidor grava fica só leitura no painel (ex.: grupo `mercadopago` da tentativa, `accessToken`, `code`, `stockIssue`, `paymentIssue` e a desistência do pedido, o estoque). Salvar o pedido nunca apaga uma marca do servidor (`keepServerMarks`), e salvar o produto nunca muda o estoque (`keepRealStock`).
+3. Campo que o servidor grava fica só leitura no painel (ex.: grupo `mercadopago` da tentativa, `code`, `stockIssue`, `paymentIssue` e a desistência do pedido, o estoque). Salvar o pedido nunca apaga uma marca do servidor (`keepServerMarks`), e salvar o produto nunca muda o estoque (`keepRealStock`).
 4. Componente novo do painel: registrar pelo caminho em texto e rodar `pnpm generate:importmap` (o mapa fica em `src/app/(payload)/admin/importMap.js`).
 
 ## Grupos

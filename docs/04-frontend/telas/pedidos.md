@@ -1,7 +1,7 @@
 # Tela: Meus pedidos e o pedido
 
 > Objetivo: regras de Meus pedidos, do resumo na Minha conta e da tela do pedido, com a desistência. · Ler antes de: mexer em `/orders`, `/orders/<código>`, nos últimos pedidos da `/account` ou em `src/components/Orders/`. · Fonte de verdade de: as telas de pedido da cliente.
-> Conferido contra o código em: 2026-12-15, commit bff21d2 (parte 5 do checkout). Textos em `src/components/Orders/copy.ts`, aprovados no lote da parte 5 (D-0056).
+> Conferido contra o código em: 2026-12-15, commit cd431fe (parte 5 do checkout). Textos em `src/components/Orders/copy.ts`, aprovados no lote da parte 5 (D-0056).
 
 Os pedidos são só da conta: sem convidado, sem link com chave (D-0036; P-1178). As telas leem pelo servidor, por `listMyOrders` e `getMyOrder` (`src/lib/order/read.ts`), sempre com o filtro pela conta e só o dado pronto; nunca as marcas internas, o CPF, o telefone nem o e-mail (o fluxo e o acesso: [pedido e pagamento](../../03-arquitetura/fluxos/pedido-e-pagamento.md) e [controle de acesso](../../03-arquitetura/controle-de-acesso.md)). Todas ficam fora do Google (`noindex`, no layout da conta) e na zona rígida da CSP (`src/lib/csp.ts`): quem chega de fora dela usa link comum (`<a>`), não o do roteador.
 

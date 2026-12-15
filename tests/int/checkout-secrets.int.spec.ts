@@ -428,11 +428,11 @@ describe('link de acesso ao pedido fora dos logs', () => {
   })
 
   test.each([
-    // O pedido inteiro traz `customerEmail` e `accessToken`.
+    // O pedido inteiro traz `customerEmail`.
     'console.log(order)',
     'console.log(orders[0])',
     "payload.logger.info({ msg: 'x', orderResult })",
-    // Os parâmetros da URL e o filtro da consulta trazem o e-mail e o token.
+    // Os parâmetros da URL e o filtro da consulta podem trazer o e-mail.
     'console.log(await searchParams)',
     'logger.error({ where })',
     // Lista do que pode (não do que não pode): todo o resto é reprovado.

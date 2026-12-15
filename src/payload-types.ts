@@ -372,7 +372,6 @@ export interface Order {
     phone?: string | null;
     cpf?: string | null;
   };
-  accessToken?: string | null;
   updatedAt: string;
   createdAt: string;
 }
@@ -2582,7 +2581,6 @@ export interface OrdersSelect<T extends boolean = true> {
         phone?: T;
         cpf?: T;
       };
-  accessToken?: T;
   updatedAt?: T;
   createdAt?: T;
 }

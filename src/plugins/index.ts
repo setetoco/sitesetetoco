@@ -283,29 +283,6 @@ export const plugins: Plugin[] = [
           deliveryFields,
           shippingChargeFields,
           contactFields,
-          {
-            name: 'accessToken',
-            type: 'text',
-            label: 'Chave de acesso',
-            unique: true,
-            index: true,
-            // A chave do link antigo do pedido: nunca à cliente (sai na parte 5, P-1178).
-            access: { read: isAdmin },
-            admin: {
-              position: 'sidebar',
-              readOnly: true,
-            },
-            hooks: {
-              beforeValidate: [
-                ({ value, operation }) => {
-                  if (operation === 'create' || !value) {
-                    return crypto.randomUUID()
-                  }
-                  return value
-                },
-              ],
-            },
-          },
         ],
       }),
     },

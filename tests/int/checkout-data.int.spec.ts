@@ -361,11 +361,10 @@ describe('CPF do comprador (contact.cpf): só o admin lê e grava', () => {
     }
   })
 
-  test('sem login, pela chave de acesso do pedido (accessToken) → nenhum pedido, nem pela REST nem pela Local API', async () => {
+  test('sem login → nenhum pedido, nem pela REST nem pela Local API', async () => {
     const order = await orderOf()
-    expect(order.accessToken).toBeTruthy()
-    const where = { accessToken: { equals: order.accessToken } }
-    const guest = await rest(`/orders?depth=0&where[accessToken][equals]=${order.accessToken}`)
+    const where = { id: { equals: order.id } }
+    const guest = await rest(`/orders?depth=0&where[id][equals]=${order.id}`)
     expect(guest.status).toBe(403)
     expect(guest.text).not.toContain(BUYER_CPF)
     await expect(
