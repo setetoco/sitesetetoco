@@ -2706,6 +2706,8 @@ describe('DeliveryForm: onRestored (13D1)', () => {
 
   // A tela de verdade (a `DeliveryStep` com este formulário e o resumo): só a guarda é falsa.
   test('na tela: o frete salvo volta ao resumo sem anúncio do Total; a troca do cliente é anunciada', async () => {
+    // A tela só mostra o formulário com a conta (D-0036).
+    auth.user = { email: ACCOUNT_EMAIL }
     guard.lines = LINES
     local.setItem('frete', JSON.stringify({ cep: DELIVERY.postalCode, servico: 'sedex' }))
     route.mockResolvedValue(ok(BOTH))
@@ -2748,6 +2750,10 @@ describe('DeliveryForm: onRestored (13D1)', () => {
  * formulário e o resumo; só a guarda é falsa). Um anúncio certo em cada momento.
  */
 describe('Entrega: anúncios ao leitor de tela (rodada 11B)', () => {
+  // A tela só mostra o formulário com a conta (D-0036).
+  beforeEach(() => {
+    auth.user = { email: ACCOUNT_EMAIL }
+  })
   const screenTree = () => (
     <CheckoutStateProvider>
       <DeliveryStep />

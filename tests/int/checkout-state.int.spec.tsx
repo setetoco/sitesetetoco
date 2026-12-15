@@ -31,7 +31,12 @@ import { memoryStorage } from '../helpers/memoryStorage'
 vi.mock('@payloadcms/plugin-ecommerce/client/react', async () => ({
   useCart: (await import('../helpers/fakeEcommerce')).useFakeCart,
 }))
-vi.mock('@/providers/Auth', () => ({ useAuth: () => ({ user: null }) }))
+// Só compra quem tem conta (D-0036): a conta já entrou (o teste do login muda `auth.user`).
+const auth = vi.hoisted(() => ({
+  user: { id: 9, email: 'cliente@exemplo.com.br' } as
+    { id: number; email: string } | null | undefined,
+}))
+vi.mock('@/providers/Auth', () => ({ useAuth: () => auth }))
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }))
 /** O endereço da tela, para o vigia do carrinho comprado (`PurchasedCartWatch`). */
@@ -93,6 +98,7 @@ const renderState = () => renderHook(() => useCheckoutState(), { wrapper })
 const storedRaw = () => sessionStorage.getItem(KEY)
 
 beforeEach(() => {
+  auth.user = { id: 9, email: 'cliente@exemplo.com.br' }
   vi.stubGlobal('sessionStorage', memoryStorage())
   vi.stubGlobal('localStorage', memoryStorage())
 })
@@ -825,6 +831,45 @@ describe('useCheckoutGuard — o Pagamento', () => {
     rerender({ step: 'pagamento', options: {} })
     expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
     expect(result.current.checkout.takeFocusRequest()).toBeNull()
+  })
+
+  // Só compra quem tem conta (D-0036): a Entrega pede o login no lugar do formulário.
+  test('sem login, com a entrega completa e o CPF → /checkout/entrega, sem pedido de foco', () => {
+    deliverySaved()
+    const { result, rerender } = renderGuard('entrega', { cart: OK_CART })
+    act(() => result.current.checkout.save({ cpf: CPF }))
+    auth.user = null
+    rerender({ step: 'pagamento', options: {} })
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
+    expect(result.current.guard.status).toBe('checking')
+    expect(result.current.checkout.takeFocusRequest()).toBeNull()
+  })
+
+  test('sessão ainda conferida: espera (`checking`), sem redirecionar; depois abre', () => {
+    deliverySaved()
+    const { result, rerender } = renderGuard('entrega', { cart: OK_CART })
+    act(() => result.current.checkout.save({ cpf: CPF }))
+    auth.user = undefined
+    rerender({ step: 'pagamento', options: {} })
+    expect(result.current.guard.status).toBe('checking')
+    expect(router.replace).not.toHaveBeenCalled()
+    auth.user = { id: 9, email: 'cliente@exemplo.com.br' }
+    rerender({ step: 'pagamento', options: {} })
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(result.current.guard.status).toBe('ready')
+  })
+
+  test('sem login na Entrega: a guarda abre (a tela mostra o login)', () => {
+    auth.user = null
+    const { result } = renderGuard('entrega', { cart: OK_CART })
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(result.current.guard.status).toBe('ready')
+  })
+
+  test('sem login e carrinho vazio no Pagamento → /carrinho (a regra do carrinho vem antes)', () => {
+    auth.user = null
+    renderGuard('pagamento')
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
   })
 
   test('sem CPF em memória e sem Pix reabrível → /checkout/entrega com foco no CPF', () => {

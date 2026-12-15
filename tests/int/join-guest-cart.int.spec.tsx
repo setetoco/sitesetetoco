@@ -97,6 +97,13 @@ describe('junção do carrinho depois do login (useJoinGuestCart)', () => {
     expect(localStorage.getItem(PENDING_JOIN_KEY)).toBeNull()
   })
 
+  test('200 com o corpo que não chega inteiro: juntou (a rota já gravou), nada guardado', async () => {
+    guest()
+    fetchMock.mockImplementation(async () => new Response('{"ok":tr', { status: 200 }))
+    expect(await run()).toEqual({ status: 'joined', adjusted: false })
+    expect(localStorage.getItem(PENDING_JOIN_KEY)).toBeNull()
+  })
+
   test('falha (503 ou sem rede): o convidado fica guardado, e a próxima entrada da mesma conta tenta de novo', async () => {
     guest()
     answer(503, { error: 'x' })

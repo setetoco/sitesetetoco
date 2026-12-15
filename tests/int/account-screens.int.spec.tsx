@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { AccountGate, GATE_COPY } from '@/components/Account/AccountGate'
 import { SETTINGS_COPY, AccountSettings } from '@/components/Account/AccountSettings'
 import { ACCOUNT_API_COPY, postAccount } from '@/components/Account/accountApi'
 import { FORGOT_COPY, ForgotPasswordForm } from '@/components/Account/ForgotPasswordForm'
@@ -685,6 +686,113 @@ describe('Minha conta (passo 3.6.2)', () => {
         ).value,
       ).toBe(NEW)
     })
+  })
+})
+
+// Passo 3.6.3: sem login, a Entrega mostra o bloco da conta no lugar do formulário.
+describe('Bloco da conta no checkout', () => {
+  const renderGate = () =>
+    withAuth(
+      <>
+        <h1>Entrega</h1>
+        <AccountGate redirect="/checkout/entrega" />
+      </>,
+    )
+  /** O link entre as vistas é um botão comum (`type="button"`), não o envio do formulário. */
+  const go = (name: string) =>
+    act(async () => {
+      const link = screen
+        .getAllByRole('button', { name })
+        .find((button) => button.getAttribute('type') === 'button')
+      fireEvent.click(link!)
+    })
+  const title = (name: string) => screen.getByRole('heading', { level: 2, name })
+
+  test('abre no "Entrar", com a introdução, sem tirar o foco de onde está (também no StrictMode)', () => {
+    withAuth(
+      <StrictMode>
+        <h1>Entrega</h1>
+        <AccountGate redirect="/checkout/entrega" />
+      </StrictMode>,
+    )
+    expect(screen.getByText(GATE_COPY.intro)).toBeTruthy()
+    expect(title(SIGN_IN_COPY.title)).toBeTruthy()
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  test('"Criar conta", "Esqueci a senha" e a volta trocam no lugar, com o foco no título novo', async () => {
+    renderGate()
+    await go(SIGN_IN_COPY.signUp)
+    expect(document.activeElement).toBe(title(SIGN_UP_COPY.title))
+    expect(screen.queryByRole('heading', { name: SIGN_IN_COPY.title })).toBeNull()
+    await go(SIGN_UP_COPY.signIn)
+    expect(document.activeElement).toBe(title(SIGN_IN_COPY.title))
+    await go(SIGN_IN_COPY.forgot)
+    expect(document.activeElement).toBe(title(FORGOT_COPY.title))
+    await go(FORGOT_COPY.back)
+    expect(document.activeElement).toBe(title(SIGN_IN_COPY.title))
+    // a introdução fica em todas as vistas
+    expect(screen.getByText(GATE_COPY.intro)).toBeTruthy()
+  })
+
+  test('entrou: a junção e a Entrega aberta de novo', async () => {
+    replies['/api/users/login'] = { body: { user: ACCOUNT } }
+    renderGate()
+    type(SIGN_IN_COPY.email, 'ana@exemplo.com.br')
+    type(SIGN_IN_COPY.password, 'senha-da-ana')
+    await act(async () =>
+      fireEvent.click(
+        screen
+          .getAllByRole('button', { name: SIGN_IN_COPY.submit })
+          .find((button) => button.getAttribute('type') === 'submit')!,
+      ),
+    )
+    await waitFor(() => expect(flow.reload).toHaveBeenCalledWith('/checkout/entrega'))
+    expect(flow.order).toEqual(['junção', 'página /checkout/entrega'])
+  })
+
+  test('criou a conta pelo código: a Entrega aberta de novo', async () => {
+    replies['/conta/cadastro'] = { body: { ok: true } }
+    replies['/conta/codigo'] = { body: { ok: true } }
+    replies['/api/users/login'] = { body: { user: ACCOUNT } }
+    renderGate()
+    await go(SIGN_IN_COPY.signUp)
+    type(SIGN_UP_COPY.name, 'Ana Souza')
+    type(SIGN_UP_COPY.email, 'ana@exemplo.com.br')
+    type(/^Senha/, 'senha-boa-123')
+    await click(SIGN_UP_COPY.submit)
+    expect(document.activeElement).toBe(title(SIGN_UP_COPY.codeTitle))
+    type(SIGN_UP_COPY.code, '123456')
+    await click(SIGN_UP_COPY.confirm)
+    await waitFor(() => expect(flow.reload).toHaveBeenCalledWith('/checkout/entrega'))
+  })
+
+  test('esqueci a senha: o link pedido, e a volta ao "Entrar"', async () => {
+    replies['/api/users/forgot-password'] = { body: { ok: true } }
+    renderGate()
+    await go(SIGN_IN_COPY.forgot)
+    type(FORGOT_COPY.email, 'ana@exemplo.com.br')
+    await click(FORGOT_COPY.submit)
+    expect(sent('/api/users/forgot-password')).toEqual([{ email: 'ana@exemplo.com.br' }])
+    await go(FORGOT_COPY.back)
+    expect(document.activeElement).toBe(title(SIGN_IN_COPY.title))
+  })
+
+  test('acessibilidade (axe) em cada vista, com os erros à mostra', async () => {
+    const { container } = renderGate()
+    for (const [link, submit] of [
+      [null, SIGN_IN_COPY.submit],
+      [SIGN_IN_COPY.signUp, SIGN_UP_COPY.submit],
+      [SIGN_UP_COPY.signIn, null],
+      [SIGN_IN_COPY.forgot, FORGOT_COPY.submit],
+    ] as const) {
+      if (link) await go(link)
+      if (submit)
+        await act(async () =>
+          fireEvent.submit(container.querySelector('[data-slot="account-gate"] form')!),
+        )
+      expect(await axeViolations(container)).toEqual([])
+    }
   })
 })
 

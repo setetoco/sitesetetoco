@@ -76,7 +76,8 @@ async function joinOnServer(guest: GuestCart): Promise<JoinResult> {
       signal: controller.signal,
     })
     if (res.ok) {
-      const body = (await res.json()) as { adjusted?: unknown }
+      // A junção já foi gravada: o corpo que não chega inteiro não a transforma em falha.
+      const body = (await res.json().catch(() => ({}))) as { adjusted?: unknown }
       return { status: 'joined', adjusted: body.adjusted === true }
     }
     if (res.status === 409) return { status: 'refused' }

@@ -26,6 +26,20 @@ vi.mock('@/components/Checkout/useCheckoutGuard', () => ({
   },
 }))
 
+/** A sessão (D-0036): logada por padrão; `null` = sem login, `undefined` = ainda conferindo. */
+const auth = vi.hoisted(() => ({
+  user: { id: 9, email: 'cliente@exemplo.com.br' } as
+    { id: number; email: string } | null | undefined,
+}))
+vi.mock('@/providers/Auth', () => ({ useAuth: () => auth }))
+
+/** O bloco da conta falso: diz para onde a página volta depois de entrar. */
+vi.mock('@/components/Account/AccountGate', () => ({
+  AccountGate: ({ redirect }: { redirect: string }) => (
+    <section aria-label="Bloco da conta" data-redirect={redirect} />
+  ),
+}))
+
 /**
  * O que o formulário falso recebeu: as linhas de cada montagem, cada
  * `onShippingChange` e o `onQuotingChange` (a cotação de um CEP novo roda ou não).
@@ -98,6 +112,7 @@ const renderStep = () => render(<DeliveryStep />, { wrapper: CheckoutStateProvid
 const summary = () => screen.queryByRole('complementary', { name: 'Resumo do pedido' })
 const deliveryForm = () => screen.queryByRole('form', { name: 'Formulário da Entrega' })
 const skeleton = () => document.querySelector('[data-slot="delivery-skeleton"]')
+const gate = () => screen.queryByRole('region', { name: 'Bloco da conta' })
 /** "Entrega …" da linha de valores do resumo (rótulo e valor são irmãos no `p`). */
 const shippingRow = () =>
   Array.from(within(summary()!).getByText('Entrega').parentElement!.children)
@@ -105,6 +120,7 @@ const shippingRow = () =>
     .join(' ')
 
 beforeEach(() => {
+  auth.user = { id: 9, email: 'cliente@exemplo.com.br' }
   guard.current = { status: 'checking', lines: [] }
   guard.steps = []
   form.mounts = []
@@ -182,6 +198,67 @@ describe('DeliveryStep — pela guarda', () => {
     renderStep()
     const position = summary()!.compareDocumentPosition(deliveryForm()!)
     expect(position & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+// Só compra quem tem conta (D-0036, passo 3.6.3): sem login, o bloco da conta no lugar do
+// formulário; o formulário nunca monta (ele leria o e-mail e o endereço salvos da aba).
+describe('DeliveryStep — a conta', () => {
+  test('sem login: o bloco da conta (volta à Entrega) e o resumo; sem formulário', () => {
+    auth.user = null
+    guard.current = { status: 'ready', lines: LINES }
+    renderStep()
+    expect(gate()?.getAttribute('data-redirect')).toBe('/checkout/entrega')
+    expect(deliveryForm()).toBeNull()
+    expect(form.mounts).toEqual([])
+    expect(within(summary()!).getAllByRole('listitem')).toHaveLength(LINES.length)
+    expect(skeleton()).toBeNull()
+    // no DOM o resumo vem antes, como com o formulário
+    expect(
+      summary()!.compareDocumentPosition(gate()!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  test('sessão ainda conferida: o esqueleto, sem bloco da conta nem formulário', () => {
+    auth.user = undefined
+    guard.current = { status: 'ready', lines: LINES }
+    renderStep()
+    expect(skeleton()).toBeTruthy()
+    expect(gate()).toBeNull()
+    expect(deliveryForm()).toBeNull()
+    expect(summary()).toBeNull()
+  })
+
+  test('com login: o formulário, sem bloco da conta', () => {
+    guard.current = { status: 'ready', lines: LINES }
+    renderStep()
+    expect(deliveryForm()).toBeTruthy()
+    expect(gate()).toBeNull()
+  })
+
+  test('sem login, a guarda conferindo ou com erro: o esqueleto ou o aviso, sem bloco da conta', () => {
+    auth.user = null
+    renderStep()
+    expect(skeleton()).toBeTruthy()
+    expect(gate()).toBeNull()
+    cleanup()
+    guard.current = { status: 'error', lines: [] }
+    renderStep()
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
+    expect(gate()).toBeNull()
+  })
+
+  // Sem formulário não há frete a restaurar: o resumo já está pronto, e o Total que muda
+  // depois (o carrinho mudou) é dito.
+  test('sem login, o resumo está pronto: a mudança do Total é anunciada', () => {
+    auth.user = null
+    guard.current = { status: 'ready', lines: LINES }
+    const { rerender } = renderStep()
+    const announcer = document.querySelector('[data-slot="checkout-total-announcer"]')!
+    expect(announcer.textContent).toBe('')
+    guard.current = { status: 'ready', lines: [{ ...VELA, quantity: 1, lineCents: 3000 }] }
+    rerender(<DeliveryStep />)
+    expect(announcer.textContent).toMatch(/^Total: R\$\s30,00$/)
   })
 })
 

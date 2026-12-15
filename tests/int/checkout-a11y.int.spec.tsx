@@ -30,10 +30,16 @@ vi.mock('@/components/Checkout/useCheckoutGuard', () => ({
   useCheckoutGuard: (step: Step) => guard[step],
 }))
 
-vi.mock('@/providers/Auth', () => ({ useAuth: () => ({ user: null }) }))
+// Só compra quem tem conta (D-0036): a conta já entrou (o teste sem login muda `auth.user`).
+const auth = vi.hoisted(() => ({
+  user: { id: 9, email: 'cliente@exemplo.com.br' } as { id: number; email: string } | null,
+}))
+vi.mock('@/providers/Auth', () => ({ useAuth: () => auth }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
 vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
   useCart: () => ({ cart: { id: 42 }, refreshCart: async () => undefined }),
+  // o bloco da conta (sem login) junta o carrinho depois de entrar; aqui ninguém entra
+  useEcommerce: () => ({ clearSession: () => undefined }),
 }))
 vi.mock('@/components/Checkout/useTurnstile', () => ({
   useTurnstile: () => ({
@@ -95,6 +101,7 @@ const NOTICE = 'Ative o JavaScript para finalizar a compra.'
 const JS_ONLY = '[class~="noscript:hidden"]'
 
 beforeEach(() => {
+  auth.user = { id: 9, email: 'cliente@exemplo.com.br' }
   vi.stubGlobal('sessionStorage', memoryStorage())
   vi.stubGlobal('localStorage', memoryStorage())
   vi.stubGlobal('ResizeObserver', NoResizeObserver)
@@ -150,6 +157,17 @@ describe('checkout sem JavaScript (spec "Telas" 18)', () => {
       expect([status, marker.closest(JS_ONLY) !== null]).toEqual([status, true])
       cleanup()
     }
+
+    // sem login: o bloco da conta no lugar do formulário
+    auth.user = null
+    guard.entrega = { status: 'ready', lines: [] }
+    render(tree('entrega'))
+    await settle()
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Entrar' }).closest(JS_ONLY),
+    ).not.toBeNull()
+    cleanup()
+    auth.user = { id: 9, email: 'cliente@exemplo.com.br' }
 
     // o Pagamento pronto: a Entrega gravada, o resumo e a escolha da forma
     sessionStorage.setItem(

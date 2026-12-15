@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { usePurchasedCartExit } from '@/components/Cart/PurchasedCartWatch'
 import { useCartActions } from '@/components/Cart/useCartActions'
 import { cartSummary, toCartLines, type CartLineData } from '@/lib/cart/lines'
+import { useAuth } from '@/providers/Auth'
 import { contactSchema, deliverySchema, emailSchema } from '@/lib/checkout/contract'
 import type { Cart } from '@/payload-types'
 
@@ -54,7 +55,8 @@ const hasCompleteDelivery = ({ email, contact, delivery, shipping }: CheckoutDat
  * 1. carrinho vazio (sem linhas, `canCheckout` falso), com linha que não pode ser paga
  *    (o `/carrinho` mostra o motivo na linha) ou o da conta já comprado (volta pelo
  *    login, não há como esquecê-lo aqui: nota da etapa 13) → `/carrinho`;
- * 2. no Pagamento, Entrega incompleta → `/checkout/entrega`;
+ * 2. no Pagamento, sem login (a sessão ainda conferida: `checking`) ou com a Entrega
+ *    incompleta → `/checkout/entrega` (que pede o login no lugar do formulário);
  * 3. no Pagamento, sem o CPF em memória (some no F5), vale o Pix reabrível
  *    (`pixReopen`): `'none'` (o padrão) → `/checkout/entrega`, que foca o CPF
  *    (`takeFocusRequest`); `'checking'` → `checking`, sem redirecionar;
@@ -81,6 +83,7 @@ export function useCheckoutGuard(
   const checkout = useCheckoutState()
   const { requestFocus } = checkout
   const router = useRouter()
+  const account = useAuth().user
   const leaving = usePurchasedCartExit(paying)
   const current = useMemo(() => toCartLines(cart, stock), [cart, stock])
   /** O carrinho comprado que a espera do pagamento segura (ver `paying`). */
@@ -103,6 +106,11 @@ export function useCheckoutGuard(
     // pronta: a espera do pagamento leva à Confirmação
   } else if (cart?.purchasedAt || !cartSummary(current).canCheckout) {
     redirect = '/carrinho'
+  } else if (payment && account === undefined) {
+    status = 'checking'
+  } else if (payment && account === null) {
+    // Só compra quem tem conta (D-0036): a Entrega pede o login.
+    redirect = '/checkout/entrega'
   } else if (payment && !hasCompleteDelivery(checkout)) {
     redirect = '/checkout/entrega'
   } else if (payment && !checkout.cpf && pixReopen === 'checking') {

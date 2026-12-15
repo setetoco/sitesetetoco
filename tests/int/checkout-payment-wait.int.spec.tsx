@@ -29,7 +29,10 @@ import { memoryStorage } from '../helpers/memoryStorage'
 vi.mock('@payloadcms/plugin-ecommerce/client/react', async () => ({
   useCart: (await import('../helpers/fakeEcommerce')).useFakeCart,
 }))
-vi.mock('@/providers/Auth', () => ({ useAuth: () => ({ user: null }) }))
+// Só compra quem tem conta (D-0036): a conta já entrou.
+vi.mock('@/providers/Auth', () => ({
+  useAuth: () => ({ user: { id: 9, email: 'cliente@exemplo.com.br' } }),
+}))
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }))
 vi.mock('next/navigation', () => ({

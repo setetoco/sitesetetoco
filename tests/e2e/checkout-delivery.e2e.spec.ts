@@ -13,11 +13,13 @@ import {
   expectHydrated,
   expectNoAxeViolations,
   guideInCartPage,
+  newCustomer,
   openDelivery,
   seedCheckoutCatalog,
   waitForFiniteAnimations,
 } from '../helpers/checkoutE2e'
 import { refreshPage } from '../helpers/devCache'
+import { knownSignupCode } from '../helpers/emailCode'
 import { installObservers, measures, settle } from '../helpers/slowPhone'
 import { smallTouchTargets } from '../helpers/touch'
 
@@ -369,6 +371,88 @@ async function expectClsWithinBudget(page: Page, label: string) {
   test.info().annotations.push({ type: label, description: JSON.stringify({ cls, shifts }) })
   expect(cls, shifts.join('\n')).toBeLessThanOrEqual(0.1)
 }
+
+/**
+ * Só compra quem tem conta (D-0036, passo 3.6.3): sem login, a Entrega mostra o bloco da
+ * conta no lugar do formulário. Entrar (ou criar a conta pelo código) junta o carrinho do
+ * aparelho à conta e abre a Entrega de novo, com o e-mail da conta, fixo.
+ */
+test.describe('Entrega sem conta: o bloco da conta', () => {
+  const gate = (page: Page) => page.locator('[data-slot="account-gate"]')
+
+  /** Convidado, com o 13 na Pequena, na Entrega: o bloco da conta, sem o formulário. */
+  async function guestAtDelivery(page: Page) {
+    await guideInCartPage(page, { guest: true })
+    const finish = cartSummary(page).getByRole('link', { name: 'Finalizar compra' })
+    await expectHydrated(finish)
+    await finish.click()
+    await expect(page).toHaveURL(entrega)
+    await expect(gate(page).getByRole('heading', { level: 2, name: 'Entrar' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Continuar para o pagamento' })).toHaveCount(0)
+    // o resumo, com o carrinho do aparelho
+    await expect(cartSummary(page)).toContainText('R$ 32,90')
+  }
+
+  /** A Entrega aberta de novo com a conta: o formulário, o e-mail da conta fixo e o carrinho. */
+  async function expectDeliveryWithAccount(page: Page, email: string) {
+    await expect(page).toHaveURL(entrega)
+    await expectDeliveryReady(page)
+    await expect(gate(page)).toHaveCount(0)
+    await expect(field(page, 'E-mail')).toHaveValue(email)
+    await expect(field(page, 'E-mail')).toHaveAttribute('readonly', '')
+    await expect(cartSummary(page)).toContainText('R$ 32,90')
+  }
+
+  test('entrar: o carrinho vai para a conta e a Entrega segue com o e-mail dela', async ({
+    page,
+  }) => {
+    await guestAtDelivery(page)
+    const { email, password } = await newCustomer()
+    await gate(page).getByLabel('E-mail', { exact: true }).fill(email)
+    await gate(page).getByLabel('Senha', { exact: true }).fill(password)
+    await gate(page).getByRole('button', { name: 'Entrar', exact: true }).click()
+    await expectDeliveryWithAccount(page, email)
+  })
+
+  test('criar conta pelo código: o carrinho vai para a conta nova e a Entrega segue', async ({
+    page,
+  }) => {
+    await guestAtDelivery(page)
+    await gate(page).getByRole('button', { name: 'Criar conta', exact: true }).click()
+    await expect(gate(page).getByRole('heading', { level: 2, name: 'Criar conta' })).toBeFocused()
+    const email = `e2e-checkout-cadastro-${Date.now()}@example.com`
+    await gate(page).getByLabel('Nome completo').fill('Cliente do e2e')
+    await gate(page).getByLabel('E-mail', { exact: true }).fill(email)
+    await gate(page).getByLabel('Senha', { exact: true }).fill('senha-do-e2e-do-checkout')
+    await gate(page).getByRole('button', { name: 'Criar conta', exact: true }).click()
+    // O código vai por e-mail; aqui, um código conhecido no lugar do que o cadastro gravou.
+    await expect(gate(page).getByRole('heading', { name: 'Confirme o seu e-mail' })).toBeFocused()
+    const code = await knownSignupCode(email)
+    await gate(page).getByLabel('Código', { exact: true }).fill(code)
+    await gate(page).getByRole('button', { name: 'Confirmar e entrar' }).click()
+    await expectDeliveryWithAccount(page, email)
+  })
+
+  test('axe, toque de 44 px e sem rolagem lateral em cada vista (1440 e 320 px)', async ({
+    page,
+  }) => {
+    await guestAtDelivery(page)
+    for (const link of [null, 'Criar conta', 'Entrar', 'Esqueci a senha']) {
+      if (link) {
+        await gate(page).getByRole('button', { name: link, exact: true }).click()
+        await expect(gate(page).getByRole('heading', { level: 2 })).toBeFocused()
+      }
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await expectNoAxeViolations(page)
+      await page.setViewportSize({ width: 320, height: 800 })
+      await expectNoAxeViolations(page)
+      expect(await smallTouchTargets(page)).toEqual([])
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        320,
+      )
+    }
+  })
+})
 
 test.describe('Entrega do checkout', () => {
   test('o CEP e o frete do carrinho chegam à Entrega cotados', async ({ page }) => {

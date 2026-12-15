@@ -30,8 +30,12 @@ export const userOf = (body: unknown): User | undefined => {
   return user && (typeof user.id === 'number' || typeof user.id === 'string') ? user : undefined
 }
 
+/** A espera antes de cada nova leitura do `/me` que falhou (rede, limite, servidor fora). */
+export const ME_RETRY_MS = [1_000, 3_000] as const
+
 /**
- * Quem está logado, lido uma vez de `/api/users/me`. Caminhos relativos: a chamada sai da mesma
+ * Quem está logado, lido uma vez de `/api/users/me` (a leitura que falha é tentada de novo,
+ * `ME_RETRY_MS`; enquanto isso, `undefined`, "conferindo"). Caminhos relativos: a chamada sai da mesma
  * origem da página, e o cookie de login vai junto (com `www` × sem `www`, um endereço absoluto
  * mudaria a origem). As telas mostram a própria mensagem: o texto dos erros lançados aqui não
  * chega ao cliente.
@@ -71,19 +75,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     let active = true
-    const fetchMe = async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const fetchMe = async (attempt: number) => {
       try {
         const res = await fetch('/api/users/me', { credentials: 'include', method: 'GET' })
-        const me = res.ok ? ((await res.json()) as { user?: User | null }).user : null
-        if (active && !decided.current) setUserState(me ?? null)
+        if (res.ok) {
+          const me = ((await res.json()) as { user?: User | null }).user
+          if (active && !decided.current) setUserState(me ?? null)
+          return
+        }
       } catch {
-        // Sem rede: segue como visitante; nada a mostrar nem a lançar.
-        if (active && !decided.current) setUserState(null)
+        // Sem rede: tenta de novo abaixo; nada a mostrar nem a lançar.
       }
+      if (!active || decided.current) return
+      // A leitura falhou (rede, limite, servidor): quem tem conta não pode virar visitante por
+      // isso (o checkout trocaria a Entrega pelo login). Até o fim das novas tentativas, segue
+      // "conferindo"; depois, visitante.
+      const wait = ME_RETRY_MS[attempt]
+      if (wait === undefined) setUserState(null)
+      else timer = setTimeout(() => void fetchMe(attempt + 1), wait)
     }
-    void fetchMe()
+    void fetchMe(0)
     return () => {
       active = false
+      clearTimeout(timer)
     }
   }, [])
 

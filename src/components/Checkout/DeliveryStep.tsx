@@ -2,8 +2,10 @@
 
 import { useReducer, useState, type ComponentProps, type ReactNode } from 'react'
 
+import { AccountGate } from '@/components/Account/AccountGate'
 import { CartLoadError } from '@/components/Cart/CartLoadError'
 import { LoadingAnnouncer, SkeletonText } from '@/components/store/Skeleton'
+import { useAuth } from '@/providers/Auth'
 import { cn } from '@/utilities/cn'
 
 import {
@@ -130,7 +132,9 @@ function DeliverySkeleton() {
  * - `checking`: o esqueleto (o formulário não monta antes: com as linhas vazias
  *   ele esconderia os campos do endereço);
  * - `error`: o carrinho não chegou (`CartLoadError`);
- * - `ready`: o resumo e o `DeliveryForm`, com as linhas da guarda. O frete
+ * - `ready` sem login (D-0036, passo 3.6.3): o resumo e o bloco da conta (`AccountGate`) no
+ *   lugar do formulário, que não monta; com a sessão ainda conferida, o esqueleto;
+ * - `ready` com login: o resumo e o `DeliveryForm`, com as linhas da guarda. O frete
  *   marcado no formulário vai ao resumo (`null` = "A escolher", também durante
  *   a consulta de um CEP novo: o preço velho seria de outro CEP). O resumo só
  *   anuncia o Total depois de o formulário restaurar o frete salvo (`onRestored`):
@@ -142,7 +146,10 @@ function DeliverySkeleton() {
  *   são do cliente e anunciam.
  */
 export function DeliveryStep() {
-  const { status, lines } = useCheckoutGuard('entrega')
+  const { status: guard, lines } = useCheckoutGuard('entrega')
+  // Só compra quem tem conta (D-0036): sem login, o bloco da conta no lugar do formulário.
+  const { user } = useAuth()
+  const status = guard === 'ready' && user === undefined ? 'checking' : guard
   const [shipping, setShipping] = useState<Shipping>(null)
   const [restored, markRestored] = useReducer(() => true, false)
   const [quoting, setQuoting] = useState(false)
@@ -168,19 +175,24 @@ export function DeliveryStep() {
                   lines={lines}
                   shipping={shipping}
                   method={null}
-                  ready={restored}
+                  // Sem login não há o que restaurar: o Total já vale.
+                  ready={restored || user === null}
                   quoting={quoting}
                 />
               </div>
               <div className={FORM_CELL}>
-                <DeliveryForm
-                  lines={lines}
-                  onShippingChange={setShipping}
-                  onQuotingChange={setQuoting}
-                  onRestored={markRestored}
-                  // Até o `onRestored`, a espera é a da abertura, que o esqueleto já anunciou.
-                  loadingAnnounced={!restored}
-                />
+                {user === null ? (
+                  <AccountGate redirect="/checkout/entrega" />
+                ) : (
+                  <DeliveryForm
+                    lines={lines}
+                    onShippingChange={setShipping}
+                    onQuotingChange={setQuoting}
+                    onRestored={markRestored}
+                    // Até o `onRestored`, a espera é a da abertura, que o esqueleto já anunciou.
+                    loadingAnnounced={!restored}
+                  />
+                )}
               </div>
             </div>
           ) : null}

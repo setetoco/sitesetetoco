@@ -13,8 +13,10 @@ import { STORE_URL } from './storeUrl'
 
 /**
  * O carrinho e a Entrega do checkout no e2e (tests/e2e/checkout*.e2e.spec.ts): o 13
- * na Pequena (R$ 32,90) do catálogo do e2e, posto no carrinho de convidado de um
- * contexto novo, e a Entrega aberta pelo "Finalizar compra" do `/carrinho`.
+ * na Pequena (R$ 32,90) do catálogo do e2e, posto no carrinho de uma cliente com conta
+ * (só compra quem tem conta, D-0036), e a Entrega aberta pelo "Finalizar compra" do
+ * `/carrinho`. O caminho de quem chega sem conta (o bloco da conta na Entrega) tem os
+ * testes dele, com `{ guest: true }`.
  */
 export const base = STORE_URL
 export const entrega = `${base}/checkout/entrega`
@@ -115,8 +117,43 @@ export async function addToCart(page: Page) {
   await buy.click()
 }
 
-/** O 13 na Pequena no carrinho e a página `/carrinho` aberta (pelo mini-carrinho), em 1440 px. */
-export async function guideInCartPage(page: Page) {
+/**
+ * Só compra quem tem conta (D-0036): uma cliente nova (perfil `customer`), gravada pela API
+ * local e logada neste contexto (o cookie do `POST /api/users/login` vale para a página). O
+ * contexto que já tem conta fica com ela (o 2º carrinho do mesmo teste é da mesma cliente).
+ * Sai no `afterAll` (`deleteDocsCreatedSince`). Devolve o e-mail da conta.
+ */
+async function signInCustomer(page: Page): Promise<string> {
+  const me = await page.request.get(`${base}/api/users/me`)
+  const signedIn = ((await me.json()) as { user?: { email?: string } | null }).user
+  if (signedIn?.email) return signedIn.email
+  const { email, password } = await newCustomer()
+  const response = await page.request.post(`${base}/api/users/login`, {
+    data: { email, password },
+  })
+  expect(response.status(), 'login da cliente do e2e').toBe(200)
+  return email
+}
+
+/** Uma conta de cliente nova, confirmada, pela API local (sai no `afterAll`). */
+export async function newCustomer(): Promise<{ email: string; password: string }> {
+  const payload = await getPayload({ config })
+  const email = `e2e-checkout-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`
+  const password = 'senha-do-e2e-do-checkout'
+  await payload.create({
+    collection: 'users',
+    data: { email, password, name: 'Cliente do e2e', roles: ['customer'] },
+    context: { disableRevalidate: true },
+  })
+  return { email, password }
+}
+
+/**
+ * O 13 na Pequena no carrinho e a página `/carrinho` aberta (pelo mini-carrinho), em 1440 px,
+ * com a cliente já logada (`signInCustomer`); `{ guest: true }`: sem conta.
+ */
+export async function guideInCartPage(page: Page, { guest = false } = {}) {
+  if (!guest) await signInCustomer(page)
   await page.setViewportSize(DESKTOP)
   await page.goto(guideProduct)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(GUIDE.title)

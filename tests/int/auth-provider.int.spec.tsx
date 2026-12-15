@@ -1,8 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { AuthProvider, useAuth } from '@/providers/Auth'
-import { settle } from '../helpers/settle'
+import { AuthProvider, ME_RETRY_MS, useAuth } from '@/providers/Auth'
 
 afterEach(() => {
   cleanup()
@@ -31,24 +30,110 @@ describe('AuthProvider', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/users/me', expect.anything())
   })
 
+  // Quem tem conta não vira visitante por uma leitura que falhou (o checkout trocaria a
+  // Entrega pelo login): "conferindo" enquanto tenta de novo; visitante só no fim.
   test.each([
     ['429 do limite por IP', async () => json({ errors: [] }, 429)],
+    ['servidor fora (503)', async () => json({}, 503)],
     ['rede fora', async () => Promise.reject(new TypeError('Failed to fetch'))],
-  ])('%s: vira visitante, sem erro solto no navegador', async (_, reply) => {
-    vi.stubGlobal('fetch', vi.fn(reply))
-    const unhandled = vi.fn()
-    process.on('unhandledRejection', unhandled)
+  ])(
+    '%s: segue conferindo nas novas tentativas e só no fim vira visitante, sem erro solto',
+    async (_, reply) => {
+      vi.useFakeTimers()
+      const fetchMock = vi.fn(reply)
+      vi.stubGlobal('fetch', fetchMock)
+      const unhandled = vi.fn()
+      process.on('unhandledRejection', unhandled)
+      try {
+        render(
+          <AuthProvider>
+            <Who />
+          </AuthProvider>,
+        )
+        for (const wait of ME_RETRY_MS) {
+          await act(async () => vi.advanceTimersByTimeAsync(wait - 1))
+          expect(screen.getByText('conferindo')).toBeTruthy()
+          await act(async () => vi.advanceTimersByTimeAsync(1))
+        }
+        await act(async () => vi.advanceTimersByTimeAsync(0))
+        expect(screen.getByText('ninguém')).toBeTruthy()
+        expect(fetchMock).toHaveBeenCalledTimes(ME_RETRY_MS.length + 1)
+        await act(async () => vi.advanceTimersByTimeAsync(60_000))
+        expect(fetchMock).toHaveBeenCalledTimes(ME_RETRY_MS.length + 1)
+        expect(unhandled).not.toHaveBeenCalled()
+      } finally {
+        process.off('unhandledRejection', unhandled)
+        vi.useRealTimers()
+      }
+    },
+  )
+
+  test('falhou e depois respondeu: a conta, nunca visitante no meio', async () => {
+    vi.useFakeTimers()
+    const seen: string[] = []
+    function Track() {
+      const { user } = useAuth()
+      seen.push(user === undefined ? 'conferindo' : (user?.email ?? 'ninguém'))
+      return null
+    }
     try {
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+          .mockResolvedValueOnce(json({}, 503))
+          .mockResolvedValue(json({ user: { id: 1, email: 'ana@exemplo.com' } })),
+      )
       render(
+        <AuthProvider>
+          <Track />
+        </AuthProvider>,
+      )
+      await act(async () => vi.advanceTimersByTimeAsync(ME_RETRY_MS[0] + ME_RETRY_MS[1]))
+      expect(seen.at(-1)).toBe('ana@exemplo.com')
+      expect(seen).not.toContain('ninguém')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('saiu da tela no meio das tentativas: nenhuma leitura nova', async () => {
+    vi.useFakeTimers()
+    try {
+      const fetchMock = vi.fn(async () => json({}, 503))
+      vi.stubGlobal('fetch', fetchMock)
+      const { unmount } = render(
         <AuthProvider>
           <Who />
         </AuthProvider>,
       )
-      await screen.findByText('ninguém')
-      await settle(20)
-      expect(unhandled).not.toHaveBeenCalled()
+      await act(async () => vi.advanceTimersByTimeAsync(0))
+      unmount()
+      await act(async () => vi.advanceTimersByTimeAsync(60_000))
+      expect(fetchMock).toHaveBeenCalledTimes(1)
     } finally {
-      process.off('unhandledRejection', unhandled)
+      vi.useRealTimers()
+    }
+  })
+
+  test('saiu da tela com a leitura a caminho, que depois falhou: nenhuma leitura nova', async () => {
+    vi.useFakeTimers()
+    try {
+      let answer = (_: Response) => {}
+      const fetchMock = vi.fn(() => new Promise<Response>((resolve) => (answer = resolve)))
+      vi.stubGlobal('fetch', fetchMock)
+      const { unmount } = render(
+        <AuthProvider>
+          <Who />
+        </AuthProvider>,
+      )
+      unmount()
+      await act(async () => answer(json({}, 503)))
+      await act(async () => vi.advanceTimersByTimeAsync(60_000))
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
     }
   })
 

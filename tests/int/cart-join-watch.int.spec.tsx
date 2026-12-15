@@ -195,6 +195,41 @@ describe('a junção guardada, de novo ao abrir a loja já com a conta (P-1163)'
     expect(shell.success).not.toHaveBeenCalled()
   })
 
+  test('depois do aviso de falha da entrada: a próxima página da mesma carga tenta, uma vez', async () => {
+    window.history.replaceState(null, '', '/produto/vela')
+    shell.user = { id: 9 }
+    rememberJoinNotice({ status: 'failed' })
+    pending([saved('41')])
+    answer(200, { ok: true, cartID: 7, adjusted: false })
+    const view = await mount()
+    expect(fetchMock).not.toHaveBeenCalled()
+    // a mesma página de novo (o provider não monta de novo): ainda não
+    view.rerender(<CartJoinWatch />)
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(fetchMock).not.toHaveBeenCalled()
+    // o checkout levou ao /carrinho, sem recarregar
+    window.history.replaceState(null, '', '/carrinho')
+    view.rerender(<CartJoinWatch />)
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(shell.reload).toHaveBeenCalledExactlyOnceWith('/carrinho')
+    window.history.replaceState(null, '', '/busca')
+    view.rerender(<CartJoinWatch />)
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  test('depois do aviso de sucesso da entrada: nenhuma página da carga tenta', async () => {
+    shell.user = { id: 9 }
+    rememberJoinNotice({ status: 'joined', adjusted: false })
+    pending([saved('41')])
+    const view = await mount()
+    window.history.replaceState(null, '', '/carrinho')
+    view.rerender(<CartJoinWatch />)
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
   test('a loja abriu sem conta e a cliente entrou depois: não tenta (a entrada já junta)', async () => {
     shell.user = null
     pending([saved('41')])

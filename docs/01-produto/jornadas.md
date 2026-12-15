@@ -25,7 +25,7 @@ flowchart LR
 | Catálogo | `/shop`, `/categoria/<slug>` | `src/app/(app)/shop/page.tsx`, `src/app/(app)/categoria/[slug]/page.tsx` | Filtros, ordenação e busca (`/shop?q=`); sugestões em `/busca/sugestoes` |
 | Produto | `/produto/<slug>` | `src/app/(app)/produto/[slug]/page.tsx` | Variações, fotos, preço, adicionar ao carrinho (o frete é cotado no carrinho e na entrega) |
 | Carrinho | `/carrinho` (e o mini-carrinho) | `src/app/(app)/carrinho/page.tsx` | Quantidades, estoque ao vivo, cálculo do frete |
-| Entrega | `/checkout/entrega` (`/checkout` redireciona) | `src/app/(app)/checkout/entrega/page.tsx` | Contato, CPF, endereço e escolha do frete |
+| Entrega | `/checkout/entrega` (`/checkout` redireciona) | `src/app/(app)/checkout/entrega/page.tsx` | Sem login, o bloco da conta (entrar ou criar conta, passo 3.6.3); com login, contato, CPF, endereço e escolha do frete |
 | Pagamento | `/checkout/pagamento` | `src/app/(app)/checkout/pagamento/page.tsx` | Pix (QR e copia e cola) ou cartão (Brick do Mercado Pago), anti-robô |
 | Confirmação | `/checkout/confirmacao/<ref>` | `src/app/(app)/checkout/confirmacao/[ref]/page.tsx` | Estado do pagamento lido no servidor; número do pedido quando pago |
 
