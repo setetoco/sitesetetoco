@@ -54,7 +54,8 @@ vi.mock('@/components/Checkout/api', async (importOriginal) => ({
 vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
   useCart: () => ({ cart: { id: 42 }, refreshCart: async () => undefined }),
 }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
+const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
+vi.mock('next/navigation', () => ({ useRouter: () => router }))
 vi.mock('@/components/Checkout/useTurnstile', () => ({
   useTurnstile: () => ({
     getToken: async () => ({ token: null, reason: 'failed' }),
@@ -159,6 +160,8 @@ beforeEach(() => {
   guard.calls = []
   openPix.mockReset()
   openPix.mockResolvedValue(NONE)
+  router.push.mockReset()
+  router.replace.mockReset()
   deliverySaved()
 })
 
@@ -301,6 +304,24 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
     await act(async () => answer(NONE))
     expect(skeleton()).toBeNull()
     expect(methods()).toBeTruthy()
+  })
+
+  // P-1128: o Pix desta tentativa foi pago (ou está em análise) no MP, talvez no instante em que
+  // a rota o cancelava. Sem isto, a tela seguia sem Pix e o carrinho comprado saía: carrinho vazio.
+  test('Pix pago ou em análise (`follow`): vai à Confirmação dele, sem mostrar as formas nem voltar à Entrega', async () => {
+    guard.decide = (pixReopen) =>
+      pixReopen === 'checking'
+        ? { status: 'checking', lines: [] }
+        : { status: 'ready', lines: LINES }
+    openPix.mockResolvedValue({ kind: 'follow', reference: 'ref/paga' })
+    await renderStep()
+
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref%2Fpaga')
+    expect(router.push).not.toHaveBeenCalled()
+    // a guarda segue esperando (sem CPF, nada de mandar à Entrega) até a Confirmação abrir
+    expect(lastReopen()).toBe('checking')
+    expect(skeleton()).toBeTruthy()
+    expect(methods()).toBeNull()
   })
 
   // P-1716: o 429 não diz se há Pix aberto. "Nenhum" mandaria à Entrega (sem CPF) ou deixaria

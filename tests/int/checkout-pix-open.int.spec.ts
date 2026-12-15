@@ -469,7 +469,6 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
   test.each([
     ['vencido', { date_of_expiration: new Date(Date.now() - 60_000).toISOString() }],
     ['cancelado no MP', { status: 'canceled', status_detail: 'expired' }],
-    ['pago', { status: 'processed', status_detail: 'accredited' }],
     ['de outra tentativa', { external_reference: 'outra-referencia' }],
     ['sem a imagem do QR (a tela mostraria um QR quebrado)', { qr: { qr_code: 'copia-e-cola' } }],
     ['sem o código copia e cola', { qr: { qr_code_base64: 'aW1n' } }],
@@ -477,6 +476,36 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     const { body } = await pendingPix()
     const read = mpPayment
     mpPayment = (id) => ({ ...read(id), ...mp })
+    expect(await (await post(body)).json()).toEqual({ reference: null })
+  })
+
+  // P-1128: o Pix desta tentativa pago (o aviso ainda não chegou) ou em análise não deixa a tela
+  // seguir para um pagamento novo (que seria recusado): ela acompanha na Confirmação, onde o
+  // estado da compra concilia. Nada cancelado, nada liquidado aqui.
+  test.each([
+    ['pago', { status: 'processed', status_detail: 'accredited' }],
+    ['em análise', { status: 'in_review', status_detail: 'in_review' }],
+  ])('Pix %s no MP → { reference, acompanhar: true }, nada cancelado', async (_, mp) => {
+    const { body, tx, reference } = await pendingPix()
+    const read = mpPayment
+    mpPayment = (id) => ({ ...read(id), ...mp })
+    const res = await post(body)
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+    expect(await res.json()).toEqual({ reference, acompanhar: true })
+    expect(mpCancels).toEqual([])
+    const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
+    expect(stored.status).toBe('pending')
+  })
+
+  test('Pix pago de outra tentativa → { reference: null } (a referência desta nunca é dada por outra)', async () => {
+    const { body } = await pendingPix()
+    const read = mpPayment
+    mpPayment = (id) => ({
+      ...read(id),
+      status: 'processed',
+      status_detail: 'accredited',
+      external_reference: 'outra-referencia',
+    })
     expect(await (await post(body)).json()).toEqual({ reference: null })
   })
 
@@ -546,16 +575,15 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     })
   })
 
-  test('o cancelamento responde `in_review` (no sandbox, pago no instante do cancelamento) → { reference: null }, a tentativa segue aberta e o alerta de que pode ser aprovado', async () => {
-    const { body, tx } = await pendingPix()
+  test('o cancelamento responde `in_review` (no sandbox, pago no instante do cancelamento) → acompanhar, a tentativa segue aberta e o alerta de que pode ser aprovado', async () => {
+    const { body, tx, reference } = await pendingPix()
     mpCancel = (id) => ({ ...mpPayment(id), status: 'in_review', status_detail: 'in_review' })
     const error = vi.spyOn(payload.logger, 'error')
     const warn = vi.spyOn(payload.logger, 'warn')
+    // P-1128: em análise, nada a pagar de novo; a Confirmação acompanha.
     expect(
       await (await post({ ...body, contact: { ...body.contact, phone: '11912345678' } })).json(),
-    ).toEqual({
-      reference: null,
-    })
+    ).toEqual({ reference, acompanhar: true })
     const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
     expect(stored.status).toBe('pending')
     expect(error).toHaveBeenCalledWith({
@@ -567,8 +595,9 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     )
   })
 
-  test('pago no instante do cancelamento → vira pedido; { reference: null }', async () => {
-    const { body, tx } = await pendingPix()
+  // P-1128: antes, `{ reference: null }` levava a um carrinho vazio (o comprado sai do navegador).
+  test('pago no instante do cancelamento → vira pedido; a tela acompanha na Confirmação', async () => {
+    const { body, tx, reference } = await pendingPix()
     mpCancel = (id) => ({
       ...mpPayment(id),
       status: 'processed',
@@ -577,12 +606,27 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     })
     expect(
       await (await post({ ...body, contact: { ...body.contact, phone: '11912345678' } })).json(),
-    ).toEqual({
-      reference: null,
-    })
+    ).toEqual({ reference, acompanhar: true })
     const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
     expect(stored.status).toBe('succeeded')
     expect(stored.order).toBeTruthy()
+  })
+
+  // Aprovado no MP e sem pedido aqui (o valor não bate: dinheiro recebido sem pedido, marcado e
+  // avisado ao dono): nada a pagar de novo (o pagamento novo daria 503); a Confirmação acompanha.
+  test('aprovado no cancelamento com outro valor (sem pedido) → acompanhar, sem pedido criado', async () => {
+    const { body, tx, reference } = await pendingPix()
+    mpCancel = (id) => ({
+      ...mpPayment(id),
+      status: 'processed',
+      status_detail: 'accredited',
+      total_amount: '99.00',
+    })
+    expect(
+      await (await post({ ...body, contact: { ...body.contact, phone: '11912345678' } })).json(),
+    ).toEqual({ reference, acompanhar: true })
+    const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
+    expect(stored.order).toBeFalsy()
   })
 
   test('transação já fechada (cancelada) → { reference: null }, sem ler o MP', async () => {

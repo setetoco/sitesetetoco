@@ -398,6 +398,12 @@ export async function fetchCheckoutAttempt(
 export type OpenPixResult =
   /** Um Pix pendente que pode ser reaberto, com o prazo dele (`days`) quando vem inteiro. */
   | { kind: 'open'; reference: string; pix: Pix; days?: ShippingDays }
+  /**
+   * O Pix desta tentativa pago ou em análise no MP (lido agora ou no cancelamento; P-1128): a
+   * tela vai à Confirmação dele, onde o estado da compra concilia. Um pagamento novo seria
+   * recusado, e o carrinho comprado sairia do navegador: a cliente veria um carrinho vazio.
+   */
+  | { kind: 'follow'; reference: string }
   /** Nenhum, erro ou sem conexão: a tela segue para um pagamento novo. */
   | { kind: 'none' }
   /**
@@ -441,6 +447,7 @@ export async function fetchOpenPix(
     const data = await readJson(response)
     if (signal?.aborted) throw signal.reason
     if (!response.ok || !isObject(data) || !isText(data.reference)) return NO_OPEN_PIX
+    if (data.acompanhar === true) return { kind: 'follow', reference: data.reference }
     const pix = readPix(data.pix)
     if (!pix) return NO_OPEN_PIX
     return {

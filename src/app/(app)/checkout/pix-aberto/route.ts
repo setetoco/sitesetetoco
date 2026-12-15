@@ -27,8 +27,12 @@ import type { Cart } from '@/payload-types'
  * prazo máximo que a tela mostra, não maior que o gravado: o QR nunca promete um prazo menor que
  * o da tela; decisão do dono, 07/12/2026) →
  * `{ reference, pix, days }` (`pix.totalCents`: o valor desta tentativa, para o QR dizer o
- * que ele cobra; `days`: o prazo gravado nela, para o resumo mostrar o deste Pix); senão `{ reference: null }` (a tela segue para um
- * pagamento novo, que confere o frete e cancela este).
+ * que ele cobra; `days`: o prazo gravado nela, para o resumo mostrar o deste Pix); o Pix desta
+ * tentativa pago ou em análise no MP (lido agora ou no cancelamento) → `{ reference, acompanhar:
+ * true }`: a tela vai à Confirmação dele, onde o estado da compra concilia e diz o que houve
+ * (P-1128; um pagamento novo seria recusado: o carrinho foi comprado ou espera a análise);
+ * senão `{ reference: null }` (a tela segue para um pagamento novo, que confere o frete e
+ * cancela este).
  * Só a conta dona do carrinho, logada (P-1152): carrinho de convidado (mesmo com o segredo), de
  * outra conta, ou sem login → 404. O e-mail da impressão é o da conta (o que o plugin cobra); o
  * corpo não o traz. Só POST, sempre sem cache.
@@ -49,6 +53,9 @@ const requestSchema = z.object({
 
 const noStore = { 'Cache-Control': 'no-store' }
 const none = (status = 200) => Response.json({ reference: null }, { status, headers: noStore })
+/** O Pix desta tentativa pago ou em análise: a tela acompanha na Confirmação (P-1128). */
+const follow = (reference: string) =>
+  Response.json({ reference, acompanhar: true }, { headers: noStore })
 
 export async function POST(request: Request): Promise<Response> {
   const limited = await limitRoute('pixOpen', request)
@@ -130,12 +137,17 @@ export async function POST(request: Request): Promise<Response> {
         return none()
       }
       // O que ficar aberto vai ao log no `cancelPix` (o alerta, se ainda pagável).
-      await cancelPix(
+      const result = await cancelPix(
         await createLocalReq({ context: sourceContext('pix-aberto') }, payload),
         client,
         tx,
         read,
       )
+      // Pago no instante do cancelamento (virou pedido, ou aprovado sem pedido aqui) ou em
+      // análise: nada a pagar de novo; a Confirmação diz o que houve.
+      if (result === 'paid' || result === 'unsettled' || result === 'reviewing') {
+        return follow(reference)
+      }
       return none()
     }
     const seen = parsed.data.shipping
@@ -183,6 +195,13 @@ export async function POST(request: Request): Promise<Response> {
       !amountMatches(tx, payment)
     ) {
       return await stale()
+    }
+    // Pago (o aviso ainda não chegou) ou em análise: a Confirmação concilia e diz o que houve.
+    if (
+      payment.external_reference === reference &&
+      (payment.status === 'approved' || payment.status === 'in_process')
+    ) {
+      return follow(reference)
     }
     const qr = payment.point_of_interaction?.transaction_data
     const expiresAt = payment.date_of_expiration

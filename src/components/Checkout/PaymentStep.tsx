@@ -1,6 +1,7 @@
 'use client'
 
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
+import { useRouter } from 'next/navigation'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 
 import { CartLoadError } from '@/components/Cart/CartLoadError'
@@ -269,10 +270,13 @@ export function PaymentStep({
 }) {
   const { hydrated, email, contact, delivery, shipping, save, readLatest } = useCheckoutState()
   const cartID = (useCart().cart as Cart | undefined)?.id
+  const router = useRouter()
   const [method, setMethod] = useState<Method | null>(null)
   const pix = usePixWatch()
   const { show: showPix } = pix
   const [reopen, setReopen] = useState<'checking' | 'available' | 'none' | 'limited'>('checking')
+  /** O Pix desta tentativa pago ou em análise (P-1128): a Confirmação dele. */
+  const [following, setFollowing] = useState<string | null>(null)
   /** O "Tentar de novo" do limite: a resposta dele leva o foco (o botão sai da tela). */
   const retried = useRef(false)
   const choiceTitle = useRef<HTMLHeadingElement>(null)
@@ -325,6 +329,11 @@ export function PaymentStep({
           setReopen('limited')
           return
         }
+        // Pago ou em análise (P-1128): a Confirmação dele; a tela espera no esqueleto até lá.
+        if (open.kind === 'follow') {
+          setFollowing(open.reference)
+          return
+        }
         if (open.kind === 'open') {
           // O resumo mostra o prazo deste Pix, o que ele cobra, não o da cotação da Entrega
           // (decisão do dono, 07/12/2026); o serviço e o valor já são os mesmos (a rota confere).
@@ -355,6 +364,10 @@ export function PaymentStep({
     save,
     readLatest,
   ])
+  // Fora do efeito do pedido: o roteador nas dependências dele não aborta o pedido em curso.
+  useEffect(() => {
+    if (following) router.replace(`/checkout/confirmacao/${encodeURIComponent(following)}`)
+  }, [following, router])
 
   // A resposta do "Tentar de novo" do limite: o botão saiu da tela, e o foco vai ao que entrou no
   // lugar dele (a frase de novo, ou o título da escolha com as formas). A 1ª resposta, ao abrir

@@ -787,6 +787,25 @@ describe('fetchOpenPix', () => {
     expect(await fetchOpenPix(openPixInput)).toEqual(NONE)
   })
 
+  // P-1128: o Pix desta tentativa pago ou em análise: a tela acompanha na Confirmação.
+  test('{ reference, acompanhar: true } → acompanhar a referência', async () => {
+    json({ reference: REF, acompanhar: true })
+    expect(await fetchOpenPix(openPixInput)).toEqual({ kind: 'follow', reference: REF })
+  })
+
+  test.each([
+    ['acompanhar sem referência', { reference: null, acompanhar: true }],
+    ['acompanhar que não é `true`', { reference: REF, acompanhar: 'sim' }],
+  ])('%s → nenhum', async (_case, body) => {
+    json(body)
+    expect(await fetchOpenPix(openPixInput)).toEqual(NONE)
+  })
+
+  test('acompanhar com erro HTTP → nenhum', async () => {
+    json({ reference: REF, acompanhar: true }, 503)
+    expect(await fetchOpenPix(openPixInput)).toEqual(NONE)
+  })
+
   // P-1716: o 429 não diz se há Pix aberto; "nenhum" deixaria a tela gerar um Pix novo, que
   // cancela o QR que a cliente pode ter aberto no banco.
   test.each([
