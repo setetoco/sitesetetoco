@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { withItemSnapshot } from '@/fields/itemSnapshot'
 import config from '@/payload.config'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
+import { BAD_SIGNATURE_LOG_MS, resetBadSignatureLog } from '@/payments/mercadopago/webhook'
 import { cancelPix } from '@/payments/mercadopago/initiate/previousAttempts'
 import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
 import type { Cart, Transaction } from '@/payload-types'
@@ -211,6 +212,31 @@ describe('webhook do Mercado Pago: assinatura', () => {
     expect((await notify(id, { ts: ts() })).status).toBe(200)
     expect(getCalls).toBe(1)
     expect((await reload(tx.id)).status).toBe('pending')
+  })
+
+  test('avisos falsos em enxurrada: 1 linha de log por intervalo, com quantos chegaram (P-1136)', async () => {
+    resetBadSignatureLog()
+    const warn = vi.spyOn(payload.logger, 'warn')
+    const bad = () =>
+      warn.mock.calls.filter(([o]) =>
+        /assinatura inválida/.test(String((o as { msg?: string })?.msg)),
+      )
+    try {
+      const id = nextId()
+      await pending(id)
+      for (let i = 0; i < 4; i++) expect((await notify(id, { secret: 'outro' })).status).toBe(401)
+      expect((await notify(id, { ts: Date.now() - 10 * 60_000 })).status).toBe(401)
+      expect(bad()).toHaveLength(1)
+      expect(bad()[0]![0]).toMatchObject({ count: 1 })
+      vi.spyOn(Date, 'now').mockReturnValue(Date.now() + BAD_SIGNATURE_LOG_MS)
+      await notify(id, { secret: 'outro', ts: Date.now() })
+      expect(bad()).toHaveLength(2)
+      // As 4 caladas e a que abriu o intervalo novo.
+      expect(bad()[1]![0]).toMatchObject({ count: 5 })
+    } finally {
+      vi.restoreAllMocks()
+      resetBadSignatureLog()
+    }
   })
 
   test('ts velho em segundos → 401', async () => {

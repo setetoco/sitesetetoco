@@ -57,6 +57,10 @@ export const OWNER_ALERTS = {
     subject: 'confirmação da desistência não chegou à cliente',
     body: 'A loja não conseguiu enviar à cliente, depois de várias tentativas, o e-mail que confirma a desistência dela (a lei pede a confirmação na hora). Abra o pedido, veja a cliente e confirme a ela, por e-mail, que a desistência foi recebida, com a data e a hora do alerta no topo do pedido.',
   },
+  'sem-ip': {
+    subject: 'a loja está recusando pedidos sem o IP do cliente',
+    body: 'A loja recebeu pedidos sem o cabeçalho com o IP do cliente e os recusou: sem ele, os limites contra robôs não funcionam. É configuração da hospedagem: confira se o proxy põe o cabeçalho e se o TRUSTED_IP_HEADER tem o nome dele; se for isso, as clientes não conseguem comprar até a correção. Se o proxy está certo, alguém está chegando direto ao servidor, sem passar por ele: a hospedagem deve fechar esse caminho. Este aviso volta no máximo 1 vez por hora.',
+  },
   'pix-aberto': {
     subject: 'Pix de carrinho já pago ficou aberto',
     body: 'Um carrinho já foi pago, mas a loja não conseguiu cancelar outro Pix dele no Mercado Pago, depois de várias tentativas. Se esse Pix for pago, é cobrança dupla: confira no painel do Mercado Pago e reembolse se for o caso.',

@@ -17,7 +17,7 @@ import { searchRelevance } from '@/lib/search/relevance'
 import { restoreSpelling } from '@/lib/search/spelling'
 import { isSearch, searchTerms } from '@/lib/search/terms'
 import { parseDbId } from '@/lib/dbId'
-import { consumeLimit, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
+import { consumeLimit, NO_CLIENT_IP, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { mergeOpenGraph } from '@/utilities/mergeOpenGraph'
 import { categoryHref } from '@/lib/catalog/href'
@@ -93,7 +93,7 @@ export default async function ShopPage({ searchParams }: Args) {
   let loaded: Loaded
   let legacy: string | undefined
   let found: Found | undefined
-  let limited = false
+  let limited: string | null = null
   try {
     loaded = await loadShop()
     if (search.category !== undefined) legacy = await legacyCategoryTarget(loaded, search)
@@ -104,7 +104,7 @@ export default async function ShopPage({ searchParams }: Args) {
       const payload = await getPayload({ config: configPromise })
       const limit = await consumeLimit(payload, 'catalogSearch', await headers())
       if (limit.ok) found = await loadSearch(q)
-      else limited = true
+      else limited = limit.noIp ? NO_CLIENT_IP : TOO_MANY_REQUESTS
     }
   } catch (error) {
     console.error(`[catalog] não foi possível ler o catálogo de ${PATH}`, safeErrorFields(error))
@@ -113,7 +113,7 @@ export default async function ShopPage({ searchParams }: Args) {
   // Fora do `try`: o redirecionamento lança de propósito (308).
   if (legacy !== undefined) permanentRedirect(legacy)
   if (limited) {
-    return <CatalogLoadError retryHref={sameHref(PATH, search)} message={TOO_MANY_REQUESTS} />
+    return <CatalogLoadError retryHref={sameHref(PATH, search)} message={limited} />
   }
 
   const { data, settings } = loaded

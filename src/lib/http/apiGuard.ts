@@ -1,8 +1,10 @@
 import configPromise from '@payload-config'
 import { getPayload, type Payload } from 'payload'
 
-import { consumeLimit, type LimitResult, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
+import { consumeLimit, type LimitResult, NO_CLIENT_IP, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
+import { clientIp } from '@/lib/rateLimit/clientIp'
 import { safeErrorFields } from '@/lib/safeErrorFields'
+import { hasCronSecret } from '@/payments/jobs/access'
 
 /** Teto do corpo em JSON da `/api`: o maior salvamento do painel (página com muitos blocos) cabe. */
 export const MAX_API_BODY_BYTES = 1_048_576
@@ -14,7 +16,7 @@ export const MAX_UPLOAD_BYTES = 10 * 1_048_576
  */
 export const MAX_CART_BODY_BYTES = 16_384
 
-/** Sem corpo e sem escrita: seguem direto. */
+/** Sem corpo e sem escrita: só o limite de leitura (`apiRead`). */
 const READS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 /**
@@ -28,6 +30,17 @@ const OWN_GUARD = '/api/payments/mercadopago/initiate'
  */
 const METHOD_OVERRIDES = ['x-payload-http-method-override', 'x-http-method-override']
 const hasOverride = (request: Request) => METHOD_OVERRIDES.some((name) => request.headers.has(name))
+/** O `POST` que o Payload lê como `GET` (o valor exato, como em `handleEndpoints`): é leitura. */
+const isReadOverride = (request: Request) =>
+  request.method === 'POST' && METHOD_OVERRIDES.some((name) => request.headers.get(name) === 'GET')
+/**
+ * As rotas que rodam a fila. O agendador da hospedagem as chama a cada minuto com o
+ * `CRON_SECRET`: com ele, não gasta o limite de leitura (o IP do agendador pode ser o de muitos
+ * clientes). Sem ele, contam como qualquer leitura.
+ */
+const JOBS_ROUTES = new Set(['/api/payload-jobs/run', '/api/payload-jobs/handle-schedules'])
+const isCronRun = (path: string, request: Request) =>
+  JOBS_ROUTES.has(path.replace(/\/$/, '')) && hasCronSecret(request.headers)
 /** O aviso do Mercado Pago: assinatura e janela de tempo próprias; não divide o limite geral. */
 const WEBHOOK = '/api/payments/mercadopago/webhooks'
 /**
@@ -40,6 +53,13 @@ const isCart = async (args: { params: Promise<{ slug?: string[] }> }) =>
   // Pelo 1º segmento que o Next já decodificou (como o Payload acha a coleção): `/api/%63arts`
   // também é o carrinho.
   (await args.params).slug?.[0] === 'carts'
+/**
+ * A leitura de um arquivo de mídia sem o IP do cliente: é o otimizador de imagem do Next buscando
+ * a foto no próprio servidor (o pedido interno vai sem cabeçalhos). Segue sem contar e sem a
+ * recusa do pedido sem IP (P-1136); com IP, conta como qualquer leitura.
+ */
+const isInternalMediaRead = (path: string, request: Request) =>
+  path.startsWith('/api/media/file/') && !clientIp(request.headers)
 /** Só as fotos recebem upload; o teto maior não vale em outra rota. */
 const isUpload = (path: string, request: Request) =>
   (path === '/api/media' || path.startsWith('/api/media/')) &&
@@ -51,10 +71,13 @@ type RouteHandler = (
 ) => Promise<Response>
 
 /**
- * O limite da escrita (`api`, ou `cart` no carrinho). Payload sem subir (banco fora): segue sem
+ * O limite da `/api` (`api`, `apiRead` ou `cart`). Payload sem subir (banco fora): segue sem
  * contar, como no `limitRoute`.
  */
-async function consumeApiLimit(request: Request, name: 'api' | 'cart'): Promise<LimitResult> {
+async function consumeApiLimit(
+  request: Request,
+  name: 'api' | 'apiRead' | 'cart',
+): Promise<LimitResult> {
   let payload: Payload
   try {
     payload = await getPayload({ config: configPromise })
@@ -82,12 +105,15 @@ async function exceeds(request: Request, maxBytes: number): Promise<boolean> {
 }
 
 /**
- * Na frente das escritas da `/api` do Payload (src/app/(payload)/api/[...slug]/route.ts):
+ * Na frente de toda a `/api` do Payload (src/app/(payload)/api/[...slug]/route.ts):
  *
- * 1. Limite por IP: o geral (`api`, src/lib/rateLimit/), ou o do carrinho (`cart`) em
+ * 1. Limite por IP: o de leitura (`apiRead`) no GET, HEAD, OPTIONS e no `POST` que vira `GET`;
+ *    nas escritas, o geral (`api`, src/lib/rateLimit/), ou o do carrinho (`cart`) em
  *    `/api/carts`, no lugar dele. Passou do limite, 429 no formato de erro do Payload, com
- *    `Retry-After`. Os outros limites próprios (login, cadastro, contato, pagamento) ficam nos
- *    hooks e endpoints de cada um. O webhook do Mercado Pago não conta.
+ *    `Retry-After` e sem cache. Os outros limites próprios (login, cadastro, contato, pagamento)
+ *    ficam nos hooks e endpoints de cada um. O webhook do Mercado Pago e o agendador da fila
+ *    com o segredo não contam. Os tetos da leitura (`limit`, `depth`...) ficam dentro do Payload
+ *    (src/lib/http/readCaps.ts), que monta a busca do pedido.
  * 2. Teto de bytes no corpo, antes de o Payload ler: ele lê o corpo inteiro antes da rota (até
  *    num `POST` com `X-Payload-HTTP-Method-Override: GET`). Acima do teto, 413 sem corpo. O
  *    teto maior só no upload das fotos; o menor, no carrinho.
@@ -97,22 +123,29 @@ async function exceeds(request: Request, maxBytes: number): Promise<boolean> {
 export function withApiGuard(handler: RouteHandler): RouteHandler {
   return async (request, args) => {
     const path = new URL(request.url).pathname
-    if (READS.has(request.method)) return handler(request, args)
-    if (path === OWN_GUARD && !hasOverride(request)) return handler(request, args)
+    const read = READS.has(request.method)
+    if (!read && path === OWN_GUARD && !hasOverride(request)) return handler(request, args)
     const cart = await isCart(args)
-    if (path !== WEBHOOK) {
-      const limit = await consumeApiLimit(request, cart ? 'cart' : 'api')
+    // O aviso do MP (só o `POST` de verdade, sem troca de método) e o agendador com o segredo
+    // não contam.
+    const exempt = read
+      ? isCronRun(path, request) || isInternalMediaRead(path, request)
+      : path === WEBHOOK && !hasOverride(request)
+    if (!exempt) {
+      const name = read || isReadOverride(request) ? 'apiRead' : cart ? 'cart' : 'api'
+      const limit = await consumeApiLimit(request, name)
       if (!limit.ok) {
         void request.body?.cancel().catch(() => undefined)
         return Response.json(
-          { errors: [{ message: TOO_MANY_REQUESTS }] },
+          { errors: [{ message: limit.noIp ? NO_CLIENT_IP : TOO_MANY_REQUESTS }] },
           {
-            status: 429,
+            status: limit.noIp ? 503 : 429,
             headers: { 'Cache-Control': 'no-store', 'Retry-After': String(limit.retryAfter) },
           },
         )
       }
     }
+    if (read) return handler(request, args)
     const maxBytes = cart
       ? MAX_CART_BODY_BYTES
       : isUpload(path, request)

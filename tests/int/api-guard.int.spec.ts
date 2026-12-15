@@ -171,7 +171,7 @@ describe('limite geral por IP nas escritas', () => {
   })
   afterAll(() => vi.unstubAllEnvs())
 
-  test('passou do limite → 429 no formato do Payload, com Retry-After; GET não conta', async () => {
+  test('passou do limite → 429 no formato do Payload, com Retry-After; a leitura tem limite próprio', async () => {
     const ip = { 'x-forwarded-for': '198.18.1.1' }
     const { handler } = inner()
     const guarded = withApiGuard(handler)
@@ -182,6 +182,8 @@ describe('limite geral por IP nas escritas', () => {
     expect(blocked.status).toBe(429)
     expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0)
     expect(await blocked.json()).toEqual({ errors: [{ message: TOO_MANY_REQUESTS }] })
+    expect(blocked.headers.get('cache-control')).toBe('no-store')
+    // A leitura tem limite próprio (`apiRead`): as escritas gastas não a barram.
     expect((await guarded(request('GET', null, ip), args)).status).toBe(200)
     // O aviso do Mercado Pago tem assinatura própria e não divide o limite com o IP de ninguém.
     const webhook = request('POST', '{}', ip, '/api/payments/mercadopago/webhooks')
@@ -189,10 +191,90 @@ describe('limite geral por IP nas escritas', () => {
   }, 60_000)
 })
 
+describe('limite de leitura por IP (P-1137)', () => {
+  let payload: Payload
+  const rows = async () =>
+    (
+      await (payload.db as unknown as PostgresAdapter).drizzle.execute(
+        sql`select key, points from rate_limits`,
+      )
+    ).rows as { key: string; points: number }[]
+  beforeAll(async () => {
+    vi.stubEnv('RATE_LIMITS_OFF', '0')
+    payload = await getPayload({ config })
+  })
+  afterEach(async () => {
+    vi.unstubAllEnvs()
+    vi.stubEnv('RATE_LIMITS_OFF', '0')
+    resetRateLimiters()
+    await (payload.db as unknown as PostgresAdapter).drizzle.execute(sql`delete from rate_limits`)
+  })
+  afterAll(() => vi.unstubAllEnvs())
+
+  test('GET, HEAD, OPTIONS e o POST que vira GET gastam o `apiRead`; acima dele, 429 sem cache', async () => {
+    const ip = { 'x-forwarded-for': '198.18.2.1' }
+    const { handler } = inner()
+    const guarded = withApiGuard(handler)
+    const override = { ...ip, 'x-payload-http-method-override': 'GET' }
+    expect((await guarded(request('HEAD', null, ip), args)).status).toBe(200)
+    expect((await guarded(request('OPTIONS', null, ip), args)).status).toBe(200)
+    expect((await guarded(request('POST', 'limit=1', override), args)).status).toBe(200)
+    expect(await rows()).toEqual([{ key: 'apiRead:198.18.2.1', points: 3 }])
+    for (let i = 3; i < LIMITS.apiRead.points; i++) {
+      expect((await guarded(request('GET', null, ip), args)).status).toBe(200)
+    }
+    const blocked = await guarded(request('GET', null, ip), args)
+    expect(blocked.status).toBe(429)
+    expect(blocked.headers.get('cache-control')).toBe('no-store')
+    expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0)
+    expect(await blocked.json()).toEqual({ errors: [{ message: TOO_MANY_REQUESTS }] })
+    // O POST que vira GET também para, e não passa a gastar o limite das escritas.
+    expect((await guarded(request('POST', 'limit=1', override), args)).status).toBe(429)
+    // Barrada na memória depois de gasto: os pedidos recusados não vão ao banco.
+    expect(await rows()).toEqual([{ key: 'apiRead:198.18.2.1', points: LIMITS.apiRead.points }])
+    // Outro IP segue lendo; a escrita do mesmo IP também (limite próprio).
+    expect((await guarded(request('GET', null), args)).status).toBe(200)
+    expect((await guarded(request('POST', '{}', ip), args)).status).toBe(200)
+  }, 60_000)
+
+  test('o override com outro valor é escrita (o Payload só troca com `GET`)', async () => {
+    const ip = { 'x-forwarded-for': '198.18.2.2' }
+    const guarded = withApiGuard(inner().handler)
+    await guarded(request('POST', '{}', { ...ip, 'x-http-method-override': 'DELETE' }), args)
+    expect(await rows()).toEqual([{ key: 'api:198.18.2.2', points: 1 }])
+  })
+
+  test('o agendador da fila com o CRON_SECRET não gasta; sem ele, ou noutra rota, gasta', async () => {
+    vi.stubEnv('CRON_SECRET', 'segredo-do-agendador-de-teste-com-32-letras')
+    const ip = { 'x-forwarded-for': '198.18.2.3' }
+    const guarded = withApiGuard(inner().handler)
+    const bearer = { ...ip, authorization: 'Bearer segredo-do-agendador-de-teste-com-32-letras' }
+    for (const path of [
+      '/api/payload-jobs/run?queue=pagamentos',
+      '/api/payload-jobs/run/',
+      '/api/payload-jobs/handle-schedules',
+    ]) {
+      expect((await guarded(request('GET', null, bearer, path), args)).status).toBe(200)
+    }
+    expect(await rows()).toEqual([])
+    await guarded(
+      request('GET', null, { ...ip, authorization: 'Bearer errado' }, '/api/payload-jobs/run'),
+      args,
+    )
+    await guarded(request('GET', null, bearer, '/api/products'), args)
+    // O aviso do MP só não conta no POST: o GET nele é leitura como outra.
+    await guarded(request('GET', null, ip, '/api/payments/mercadopago/webhooks'), args)
+    // Nem o POST com troca para GET (o Payload o lê como leitura, com o corpo na busca).
+    const overrideHook = { ...ip, 'x-payload-http-method-override': 'GET' }
+    await guarded(request('POST', 'a=1', overrideHook, '/api/payments/mercadopago/webhooks'), args)
+    expect(await rows()).toEqual([{ key: 'apiRead:198.18.2.3', points: 4 }])
+  })
+})
+
 describe('a rota da /api usa o guarda', () => {
-  test('POST, PATCH, PUT e DELETE passam pelo withApiGuard', () => {
+  test('todos os métodos passam pelo withApiGuard', () => {
     const source = readFileSync('src/app/(payload)/api/[...slug]/route.ts', 'utf8')
-    for (const method of ['POST', 'PATCH', 'PUT', 'DELETE']) {
+    for (const method of ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS']) {
       expect(source).toContain(`export const ${method} = withApiGuard(REST_${method}(config))`)
     }
   })

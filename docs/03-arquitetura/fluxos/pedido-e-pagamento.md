@@ -227,6 +227,7 @@ Todo alerta de dinheiro vai também por e-mail a todas as contas de admin, pela 
 | `sem-estoque`, `pagamento-em-dobro` | Pedido criado com a marca (na mesma transação do pedido) |
 | `desistencia` | A cliente desistiu da compra pela loja (na mesma transação da desistência) |
 | `desistencia-sem-email` | A fila desistiu de mandar à cliente a confirmação da desistência (5 tentativas): o dono confirma por fora |
+| `sem-ip` | A loja no ar recusou pedidos sem o IP do cliente (configuração da hospedagem, P-1136); no máximo 1 por hora para todos os servidores (`src/lib/rateLimit/index.ts`) |
 | `estornado`, `estorno-parcial`, `contestado` | Marca nova no pedido pago, ou detalhe novo da contestação (na mesma transação da marca) |
 | `estorno-sem-pedido` | Estorno ou contestação de pagamento sem pedido na loja |
 | `aprovado-sem-pedido`, `valor-diferente` | Marca gravada na tentativa; ou aprovado sem tentativa livre na loja (um aviso por notificação do MP, só com o id do pagamento) |

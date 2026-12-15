@@ -277,6 +277,8 @@ export function PaymentStep({
   const pix = usePixWatch()
   const { show: showPix } = pix
   const [reopen, setReopen] = useState<'checking' | 'available' | 'none' | 'limited'>('checking')
+  /** A frase da recusa em `limited`: a do limite (429) ou a do pedido sem IP (503). */
+  const [limitMessage, setLimitMessage] = useState(TOO_MANY_REQUESTS)
   /** O Pix desta tentativa pago ou em análise (P-1128): a Confirmação dele. */
   const [following, setFollowing] = useState<string | null>(null)
   /** O "Tentar de novo" do limite: a resposta dele leva o foco (o botão sai da tela). */
@@ -331,6 +333,7 @@ export function PaymentStep({
         // Depois do prazo, a resposta atrasada não troca a tela que o cliente já usa.
         if (controller.signal.aborted) return
         if (open.kind === 'limited') {
+          setLimitMessage(open.message)
           setReopen('limited')
           return
         }
@@ -432,13 +435,13 @@ export function PaymentStep({
                     {TITLE}
                   </h2>
                   {reopen === 'limited' ? (
-                    // O limite por IP (429): não se sabe se há um Pix aberto, então nenhuma forma
+                    // O limite por IP (429) ou o pedido sem IP (503): não se sabe se há um Pix aberto, então nenhuma forma
                     // (um Pix novo cancelaria o QR que a cliente pode ter aberto no banco; P-1716).
                     // A frase entra no lugar do esqueleto sem ação do cliente: a região viva a diz.
                     <div data-slot="payment-limited" className="flex flex-col items-start gap-3">
-                      <LoadingAnnouncer label={TOO_MANY_REQUESTS} />
+                      <LoadingAnnouncer label={limitMessage} />
                       <CardAlert ref={limitAlert} focusable className="text-pretty">
-                        {TOO_MANY_REQUESTS}
+                        {limitMessage}
                       </CardAlert>
                       <Button variant="secondary" size="md" onClick={retryOpenPix}>
                         Tentar de novo

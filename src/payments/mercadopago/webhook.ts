@@ -1,5 +1,5 @@
 import { InvalidWebhookSignatureError, WebhookSignatureValidator } from 'mercadopago'
-import type { Endpoint } from 'payload'
+import type { Endpoint, Payload } from 'payload'
 
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { kickPaymentQueue } from '@/payments/jobs/kick'
@@ -39,6 +39,33 @@ function fresh(xSignature: string): boolean {
 
 const json = (body: unknown, status = 200) => Response.json(body, { status })
 
+/** De quanto em quanto tempo, no máximo, o log registra avisos com assinatura errada. */
+export const BAD_SIGNATURE_LOG_MS = 10 * 60_000
+const badSignatures = { loggedAt: -Infinity, count: 0 }
+
+/**
+ * Aviso com assinatura errada ou vencida (P-1136): 1 linha de log por intervalo e por servidor,
+ * com quantos chegaram desde a última. Uma enxurrada de avisos falsos não enche o log, e um
+ * segredo trocado (todos os avisos de verdade recusados) ainda aparece.
+ */
+function logBadSignature(payload: Payload): void {
+  badSignatures.count += 1
+  const now = Date.now()
+  if (now - badSignatures.loggedAt < BAD_SIGNATURE_LOG_MS) return
+  payload.logger.warn({
+    msg: 'Webhook do Mercado Pago: avisos com assinatura inválida ou vencida recusados',
+    count: badSignatures.count,
+  })
+  badSignatures.loggedAt = now
+  badSignatures.count = 0
+}
+
+/** Para os testes: começa a contagem do zero. */
+export function resetBadSignatureLog(): void {
+  badSignatures.loggedAt = -Infinity
+  badSignatures.count = 0
+}
+
 /**
  * `POST /api/payments/mercadopago/webhooks`: recebe a notificação do evento "Order
  * (Mercado Pago)" (`type=order`, `data.id` = id da order). Valida a assinatura (HMAC do
@@ -72,11 +99,16 @@ export const webhookEndpoint = (gateway: () => MercadoPagoGateway): Endpoint => 
         secret,
       })
     } catch (error) {
-      if (error instanceof InvalidWebhookSignatureError)
+      if (error instanceof InvalidWebhookSignatureError) {
+        logBadSignature(payload)
         return json({ message: 'Assinatura inválida.' }, 401)
+      }
       throw error
     }
-    if (!fresh(xSignature)) return json({ message: 'Assinatura vencida.' }, 401)
+    if (!fresh(xSignature)) {
+      logBadSignature(payload)
+      return json({ message: 'Assinatura vencida.' }, 401)
+    }
 
     const body = (req.data ?? (await req.json?.().catch(() => undefined))) as
       { type?: string } | undefined

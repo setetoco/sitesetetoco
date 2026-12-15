@@ -100,7 +100,8 @@ describe('marcas internas do pedido: só o admin lê; só o servidor grava', () 
   test.each([
     ['o pedido por id', () => `/orders/${order.id}?depth=0`, (b: Body) => [b]],
     ['a lista', () => '/orders?depth=0', docsOf],
-    ['a lista com depth alto', () => '/orders?depth=5', docsOf],
+    // O maior depth que a cliente pode pedir (P-1137: acima de 2, 400).
+    ['a lista com o depth mais alto', () => '/orders?depth=2', docsOf],
     [
       'a conta, com os pedidos dela (join)',
       () => `/users/${customer.id}?depth=2`,

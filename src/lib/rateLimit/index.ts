@@ -1,18 +1,20 @@
 import { createHash } from 'node:crypto'
 
 import type { PostgresAdapter } from '@payloadcms/db-postgres'
-import { APIError, type Payload, type PayloadRequest } from 'payload'
+import { APIError, createLocalReq, type Payload, type PayloadRequest } from 'payload'
 import { RateLimiterMemory, RateLimiterPostgres, RateLimiterRes } from 'rate-limiter-flexible'
 
 import type { Env } from '@/lib/envKey'
 import { safeErrorFields } from '@/lib/safeErrorFields'
+import { isStoreLive } from '@/lib/startup/readyToServe'
+import { type OwnerAlertKind, queueOwnerAlert } from '@/payments/jobs/ownerAlert'
 
 import { clientIp } from './clientIp'
 import { RATE_LIMIT_TABLE } from './table'
 
-import { TOO_MANY_REQUESTS } from './messages'
+import { NO_CLIENT_IP, TOO_MANY_REQUESTS } from './messages'
 
-export { TOO_MANY_REQUESTS }
+export { NO_CLIENT_IP, TOO_MANY_REQUESTS }
 
 const MINUTE = 60
 
@@ -52,14 +54,28 @@ export const LIMITS = {
   // a mesma não manda de novo. Folga para quem tenta de novo depois de uma falha.
   withdrawal: { points: 10, duration: 10 * MINUTE },
   api: { points: 300, duration: MINUTE },
+  // As leituras da `/api` (GET, HEAD, OPTIONS e o `POST` que vira `GET`): a loja lê a conta e o
+  // carrinho a cada tela, e o painel faz várias leituras por tela (P-1137).
+  apiRead: { points: 600, duration: MINUTE },
   // Não é limite de pedidos: conta recusas de cartão por conta e por IP (D-0044, números
   // provisórios; `countCardRefusal`). A 3ª recusa numa hora pausa o cartão (`CARD_PAUSE_SECONDS`).
   cardRefusals: { points: 3, duration: 60 * MINUTE },
+  // Não é limite de pedidos: cada alarme ao dono (`alarmOwner`) sai no máximo 1 vez por hora para
+  // todos os servidores juntos (uma chave por tipo de aviso; P-1136).
+  ownerAlarm: { points: 1, duration: 60 * MINUTE },
 } as const satisfies Record<string, { points: number; duration: number }>
 
 export type LimitName = keyof typeof LIMITS
 
 type Limiter = RateLimiterPostgres
+
+/**
+ * Limites que barram na memória depois de gastos (`inMemoryBlockOnConsumed`). O `refundLimit`
+ * (`reward`) não solta uma chave já barrada: não devolver pedidos destes limites. O `ownerAlarm`
+ * também: numa falha da hospedagem, cada pedido sem IP iria ao banco só para saber que o alarme
+ * já saiu.
+ */
+const MEMORY_BLOCK = new Set<LimitName>(['api', 'apiRead', 'cart', 'ownerAlarm'])
 type PgPool = PostgresAdapter['pool']
 
 const limiters = new Map<LimitName, Limiter>()
@@ -106,6 +122,9 @@ function limiterFor(payload: Payload, name: LimitName): Limiter {
       points,
       duration,
       insuranceLimiter: new RateLimiterMemory({ keyPrefix: name, points, duration }),
+      // Os limites gerais da `/api`: quem passou fica barrado na memória do servidor até a janela
+      // virar, sem uma ida ao banco por pedido de uma enxurrada.
+      ...(MEMORY_BLOCK.has(name) ? { inMemoryBlockOnConsumed: points } : {}),
     })
     limiters.set(name, limiter)
   }
@@ -128,14 +147,23 @@ export function rateLimitsOff(env: Env = process.env): boolean {
   return env.NODE_ENV !== 'production' && env.RATE_LIMITS_OFF === '1'
 }
 
-export type LimitResult = { ok: true } | { ok: false; retryAfter: number }
+/**
+ * `noIp`: o pedido chegou sem o IP do cliente na loja no ar e foi recusado sem contar (P-1136).
+ * Quem responde usa 503 e `NO_CLIENT_IP`, não o 429 do limite.
+ */
+export type LimitResult = { ok: true } | { ok: false; retryAfter: number; noIp?: true }
+
+/** Quanto pedir para esperar quando o pedido vem sem IP: a correção é da hospedagem. */
+export const NO_IP_RETRY_SECONDS = 60
 
 /** Limites que já avisaram de pedido sem IP: um aviso por limite e por servidor basta. */
 const warnedNoIp = new Set<LimitName>()
 
-/** O IP do pedido. Sem ele, uma chave só para todos e um aviso: é configuração da hospedagem. */
-function ipKey(name: LimitName, headers: Headers): string {
-  const ip = clientIp(headers)
+/**
+ * O IP do pedido. Sem ele (fora da loja no ar: dev, testes, perf), uma chave só para todos e um
+ * aviso: é configuração da hospedagem.
+ */
+function ipKey(name: LimitName, ip: string | null): string {
   if (ip) return ip
   if (!warnedNoIp.has(name)) {
     warnedNoIp.add(name)
@@ -144,18 +172,54 @@ function ipKey(name: LimitName, headers: Headers): string {
   return 'sem-ip'
 }
 
+/**
+ * Um alarme ao dono: o erro `msg` no log e o aviso `kind` por e-mail, no máximo 1 vez por hora
+ * para todos os servidores (a chave `ownerAlarm:<kind>` na tabela dos limites). O aviso vai num
+ * pedido próprio, fora da transação de quem chamou. Falha ao contar ou ao avisar: só o log (o
+ * alarme nunca derruba quem chamou).
+ */
+async function alarmOwner(
+  payload: Payload,
+  kind: OwnerAlertKind,
+  msg: string,
+): Promise<void> {
+  try {
+    await limiterFor(payload, 'ownerAlarm').consume(kind)
+  } catch (rejection) {
+    // Já saiu nesta hora: nada a fazer. Banco e memória falharam juntos: o log diz.
+    if (rejection instanceof RateLimiterRes) return
+    payload.logger.error({ msg, alarme: kind, ...safeErrorFields(rejection) })
+    return
+  }
+  payload.logger.error({ msg })
+  try {
+    await queueOwnerAlert(await createLocalReq({}, payload), { kind })
+  } catch (error) {
+    payload.logger.error({
+      msg: 'Alarme ao dono: falha ao avisar',
+      alarme: kind,
+      ...safeErrorFields(error),
+    })
+  }
+}
+
+const NO_IP_ALARM =
+  'Pedidos sem o IP do cliente na loja no ar: recusados (confira o TRUSTED_IP_HEADER e o proxy)'
+
 /** Resumo da chave extra (o e-mail): tamanho fixo na coluna e o e-mail fora do banco. */
 const digest = (value: string) => createHash('sha256').update(value).digest('base64url')
 
 /** A chave de um limite: o IP, mais o resumo de `extra` (o e-mail). */
 function limitKey(name: LimitName, headers: Headers, extra?: string): string {
-  const ip = ipKey(name, headers)
+  const ip = ipKey(name, clientIp(headers))
   return extra ? `${ip}|${digest(extra)}` : ip
 }
 
 /**
  * Gasta 1 pedido do limite `name` para esta chave (o IP, mais o resumo de `extra`). Passou
- * do limite: `{ ok: false, retryAfter }` em segundos, para o `Retry-After`.
+ * do limite: `{ ok: false, retryAfter }` em segundos, para o `Retry-After`. Na loja no ar, o
+ * pedido sem IP é recusado sem contar (`noIp`, decisão 3 da parte 6): numa chave só, a loja inteira dividiria
+ * cada limite.
  */
 export async function consumeLimit(
   payload: Payload,
@@ -164,6 +228,10 @@ export async function consumeLimit(
   extra?: string,
 ): Promise<LimitResult> {
   if (rateLimitsOff()) return { ok: true }
+  if (!clientIp(headers) && isStoreLive(process.env)) {
+    await alarmOwner(payload, 'sem-ip', NO_IP_ALARM)
+    return { ok: false, retryAfter: NO_IP_RETRY_SECONDS, noIp: true }
+  }
   const key = limitKey(name, headers, extra)
   try {
     await limiterFor(payload, name).consume(key)
@@ -271,12 +339,24 @@ export async function countCardRefusal(
 }
 
 /** Resposta 429 das rotas da loja, no formato `{ error }` delas, com `Retry-After`. */
-export function tooManyResponse(retryAfter: number): Response {
+function tooManyResponse(retryAfter: number): Response {
   return Response.json(
     { error: TOO_MANY_REQUESTS },
     {
       status: 429,
       headers: { 'Cache-Control': 'no-store', 'Retry-After': String(retryAfter) },
+    },
+  )
+}
+
+/** A recusa de um limite, no formato `{ error }` das rotas: 429, ou 503 no pedido sem IP. */
+export function limitedResponse(result: Extract<LimitResult, { ok: false }>): Response {
+  if (!result.noIp) return tooManyResponse(result.retryAfter)
+  return Response.json(
+    { error: NO_CLIENT_IP },
+    {
+      status: 503,
+      headers: { 'Cache-Control': 'no-store', 'Retry-After': String(result.retryAfter) },
     },
   )
 }
@@ -295,5 +375,7 @@ export async function limitPayloadRequest(
   if (result.ok) return
   req.responseHeaders ??= new Headers()
   req.responseHeaders.set('Retry-After', String(result.retryAfter))
+  req.responseHeaders.set('Cache-Control', 'no-store')
+  if (result.noIp) throw new APIError(NO_CLIENT_IP, 503, null, true)
   throw new APIError(TOO_MANY_REQUESTS, 429, null, true)
 }

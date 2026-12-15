@@ -12,7 +12,7 @@ import {
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import { MAX_JSON_BODY_BYTES } from '@/lib/http/readBody'
-import { LIMITS, resetRateLimiters, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
+import { LIMITS, NO_CLIENT_IP, resetRateLimiters, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
 import type { Cart } from '@/payload-types'
 import config from '@/payload.config'
 import { arrivalOf, guardInitiate } from '@/payments/mercadopago/initiateGuard'
@@ -20,6 +20,7 @@ import { arrivalOf, guardInitiate } from '@/payments/mercadopago/initiateGuard'
 import { BUYER_CPF, checkoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
+import { clearPaymentJobs } from '../helpers/paymentQueue'
 import { shippingData } from '../helpers/shippingData'
 
 /**
@@ -335,6 +336,32 @@ describe('POST /api/payments/mercadopago/initiate de verdade (config da loja)', 
       vi.unstubAllEnvs()
       resetRateLimiters()
       await (payload.db as unknown as PostgresAdapter).drizzle.execute(sql`delete from rate_limits`)
+    }
+  })
+
+  test('loja no ar sem o IP do cliente → 503 sem cache, antes do corpo, do Turnstile e do MP (P-1136)', async () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('TRUSTED_IP_HEADER', 'cf-connecting-ip')
+    vi.stubEnv('NEXT_PUBLIC_SERVER_URL', 'https://www.setetoco.com.br')
+    resetRateLimiters()
+    try {
+      const { fetched, created } = watch()
+      // O `x-forwarded-for` não vale quando a hospedagem diz qual é o cabeçalho confiável.
+      const blocked = await send(JSON.stringify(valid()), { 'x-forwarded-for': '192.0.2.79' })
+      expect(blocked.status).toBe(503)
+      expect(blocked.headers.get('cache-control')).toBe('no-store')
+      expect(await blocked.json()).toEqual({ error: true, status: 503, message: NO_CLIENT_IP })
+      expect(fetched).not.toHaveBeenCalled()
+      expect(created).not.toHaveBeenCalled()
+      // Com o IP, segue para o plugin.
+      const ok = await send(JSON.stringify({}), { 'cf-connecting-ip': '192.0.2.79' })
+      expect(ok.status).not.toBe(503)
+    } finally {
+      vi.unstubAllEnvs()
+      resetRateLimiters()
+      await (payload.db as unknown as PostgresAdapter).drizzle.execute(sql`delete from rate_limits`)
+      // O aviso `sem-ip` que a recusa pôs na fila: outro arquivo que rode a fila não o manda.
+      await clearPaymentJobs(payload)
     }
   })
 

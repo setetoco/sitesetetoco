@@ -1,7 +1,7 @@
 import type { Config, Endpoint, PayloadRequest } from 'payload'
 
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
-import { consumeLimit, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
+import { consumeLimit, NO_CLIENT_IP, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
 
 const PATH = '/payments/mercadopago/initiate'
 /** A mesma mensagem da entrada inválida do `initiatePayment`. */
@@ -29,7 +29,8 @@ export function markArrival(req: Pick<PayloadRequest, 'context'>, at = Date.now(
  *
  * 0. Marca a chegada do pedido (`markArrival`): o corte da tentativa conta dela.
  * 1. Limite de pedidos por IP (`payment`, src/lib/rateLimit/): passou dele, 429 no formato de
- *    erro do pagamento, com `Retry-After`, sem ler o corpo nem chamar o Turnstile ou o MP.
+ *    erro do pagamento, com `Retry-After` e sem cache, sem ler o corpo nem chamar o Turnstile ou
+ *    o MP. Sem o IP do cliente na loja no ar, 503 (P-1136).
  *    Pedido da Local API (servidor e testes) não conta.
  * 2. Teto de bytes: o handler do plugin lê o corpo inteiro (`addDataAndFileToRequest`) antes do
  *    nosso Zod. Lê uma cópia do corpo só até o teto (`readBody`: recusa pelo `Content-Length` e
@@ -45,9 +46,14 @@ const withGuard = (endpoint: Endpoint): Endpoint => ({
       const limit = await consumeLimit(req.payload, 'payment', req.headers)
       if (!limit.ok) {
         void req.body?.cancel().catch(() => undefined)
+        // Sem o IP do cliente na loja no ar (P-1136): 503, configuração da hospedagem.
+        const status = limit.noIp ? 503 : 429
         return Response.json(
-          { error: true, status: 429, message: TOO_MANY_REQUESTS },
-          { status: 429, headers: { 'Retry-After': String(limit.retryAfter) } },
+          { error: true, status, message: limit.noIp ? NO_CLIENT_IP : TOO_MANY_REQUESTS },
+          {
+            status,
+            headers: { 'Cache-Control': 'no-store', 'Retry-After': String(limit.retryAfter) },
+          },
         )
       }
     }

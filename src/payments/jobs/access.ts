@@ -11,10 +11,17 @@ import { isAdmin } from '@/access/isAdmin'
  * é de tempo constante (pelo hash, que iguala os tamanhos).
  */
 export function canRunJobs({ req }: { req: PayloadRequest }): boolean {
-  if (isAdmin({ req })) return true
+  return isAdmin({ req }) || hasCronSecret(req.headers)
+}
+
+/**
+ * O pedido traz `Authorization: Bearer <CRON_SECRET>`? Sem `CRON_SECRET`, nunca. Também na porta
+ * da `/api` (src/lib/http/apiGuard.ts): o agendador não gasta o limite de leitura por IP.
+ */
+export function hasCronSecret(headers: Headers): boolean {
   const secret = process.env.CRON_SECRET?.trim()
   if (!secret) return false
-  const given = req.headers.get('authorization') ?? ''
+  const given = headers.get('authorization') ?? ''
   return sameText(given, `Bearer ${secret}`)
 }
 

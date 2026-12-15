@@ -1,11 +1,12 @@
 import configPromise from '@payload-config'
 import { getPayload, type Payload } from 'payload'
 
-import { consumeLimit, type LimitName, tooManyResponse } from './index'
+import { consumeLimit, limitedResponse, type LimitName } from './index'
 
 // Fora do `index.ts`: a config importa as coleções, que importam o `index.ts` (os hooks do limite).
 /**
- * O limite numa rota da loja (fora de `/api`): `null` para seguir, ou a resposta 429 pronta.
+ * O limite numa rota da loja (fora de `/api`): `null` para seguir, ou a recusa pronta (429, ou
+ * 503 no pedido sem IP da loja no ar).
  * Sem o Payload (banco fora na subida), segue: a rota responde o erro dela.
  */
 export async function limitRoute(
@@ -20,5 +21,5 @@ export async function limitRoute(
     return null
   }
   const result = await consumeLimit(payload, name, request.headers, extra)
-  return result.ok ? null : tooManyResponse(result.retryAfter)
+  return result.ok ? null : limitedResponse(result)
 }

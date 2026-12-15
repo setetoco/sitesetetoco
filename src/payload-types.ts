@@ -3350,6 +3350,7 @@ export interface TaskAvisoAoDono {
       | 'cartao-em-analise'
       | 'desistencia'
       | 'desistencia-sem-email'
+      | 'sem-ip'
       | 'pix-aberto';
     order?: number | null;
     transaction?: number | null;

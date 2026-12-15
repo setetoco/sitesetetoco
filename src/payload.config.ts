@@ -36,6 +36,7 @@ import { Footer } from '@/globals/Footer'
 import { Header } from '@/globals/Header'
 import { Shipping } from '@/globals/Shipping'
 import { emailAdapter } from '@/lib/email'
+import { capRestReads } from '@/lib/http/readCaps'
 import { TIME_ZONE } from '@/lib/locale'
 import { rateLimitTable } from '@/lib/rateLimit/table'
 import { paymentJobs } from '@/payments/jobs'
@@ -147,3 +148,5 @@ export default buildConfig({
 })
   .then(adminOnlyDocumentLocks)
   .then(adminOnlyJobStats)
+  // Por último: o teto das leituras vale também para o que os plugins e o Payload criaram.
+  .then(capRestReads)

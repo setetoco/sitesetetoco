@@ -330,7 +330,7 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
   // gerar um Pix novo, que cancela o QR que a cliente pode ter aberto no banco.
   describe('limite por IP (429)', () => {
     const LIMIT = 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.'
-    const LIMITED = { kind: 'limited' } as const
+    const LIMITED = { kind: 'limited', message: LIMIT } as const
     const retry = () => screen.queryByRole('button', { name: 'Tentar de novo' })
     const choiceTitle = () =>
       screen.getByRole('heading', { level: 2, name: 'Como você quer pagar?' })
@@ -398,6 +398,21 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
       expect(lastReopen()).toBe('limited')
       expect(methods()).toBeNull()
       expect(document.activeElement?.textContent).toBe(LIMIT)
+    })
+
+    // P-1136: a recusa do pedido sem IP (503) também não diz se há Pix aberto; a frase é a dela.
+    test('a frase vem da resposta: a do pedido sem IP no lugar da do limite', async () => {
+      const NO_IP = 'Não conseguimos atender agora. Tente de novo em alguns minutos.'
+      guard.current = { status: 'ready', lines: LINES }
+      openPix.mockResolvedValue({ kind: 'limited', message: NO_IP })
+      await renderStep()
+      await settle()
+
+      expect(lastReopen()).toBe('limited')
+      expect(methods()).toBeNull()
+      expect(choiceTitle().closest('section')!.textContent).toContain(NO_IP)
+      expect(choiceTitle().closest('section')!.textContent).not.toContain(LIMIT)
+      expect(screen.getByRole('status').textContent).toBe(NO_IP)
     })
 
     test('sem o clique, o foco não vai à frase nem ao título (a 1ª resposta só é anunciada)', async () => {

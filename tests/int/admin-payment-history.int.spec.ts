@@ -171,7 +171,8 @@ describe('histórico do pagamento dentro da tentativa (P-1130)', () => {
   })
 
   test('a cliente dona lê o pedido dela, sem a tentativa nem o histórico', async () => {
-    const res = await rest(`/orders/${order.id}?depth=3`, customer.email)
+    // O maior depth que a cliente pode pedir (P-1137: acima de 2, 400).
+    const res = await rest(`/orders/${order.id}?depth=2`, customer.email)
     expect(res.status).toBe(200)
     const body = JSON.parse(res.text) as Order
     expect(body.id).toBe(order.id)

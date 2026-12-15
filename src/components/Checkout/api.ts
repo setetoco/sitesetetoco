@@ -10,6 +10,7 @@ import {
 import { isRefusalKind, type RefusalKind } from '@/lib/checkout/cardMessages'
 import { challengeUrl } from '@/lib/checkout/challenge'
 import { PAYMENT_DEADLINE_MS } from '@/lib/checkout/deadline'
+import { NO_CLIENT_IP, TOO_MANY_REQUESTS } from '@/lib/rateLimit/messages'
 import type { ShippingServiceKey } from '@/lib/shipping/services'
 
 import { daysOf, type ShippingDays } from './paymentRefusal'
@@ -419,11 +420,11 @@ export type OpenPixResult =
   /** Nenhum, erro ou sem conexão: a tela segue para um pagamento novo. */
   | { kind: 'none' }
   /**
-   * 429, o limite por IP (P-1716): não se sabe se há Pix aberto. Nunca vira "nenhum": a tela
-   * mostra a frase do limite e não gera um Pix novo, que cancelaria o QR que a cliente pode ter
-   * aberto no banco.
+   * 429, o limite por IP (P-1716), ou 503 do pedido sem o IP do cliente na loja no ar (P-1136):
+   * não se sabe se há Pix aberto. Nunca vira "nenhum": a tela mostra `message` (a frase de cada
+   * recusa) e não gera um Pix novo, que cancelaria o QR que a cliente pode ter aberto no banco.
    */
-  | { kind: 'limited' }
+  | { kind: 'limited'; message: string }
 
 const NO_OPEN_PIX = { kind: 'none' } as const
 
@@ -455,9 +456,12 @@ export async function fetchOpenPix(
       cache: 'no-store',
       signal,
     })
-    if (response.status === 429) return { kind: 'limited' }
+    if (response.status === 429) return { kind: 'limited', message: TOO_MANY_REQUESTS }
     const data = await readJson(response)
     if (signal?.aborted) throw signal.reason
+    if (response.status === 503 && isObject(data) && data.error === NO_CLIENT_IP) {
+      return { kind: 'limited', message: NO_CLIENT_IP }
+    }
     if (!response.ok || !isObject(data) || !isText(data.reference)) return NO_OPEN_PIX
     if (data.acompanhar === true) return { kind: 'follow', reference: data.reference }
     const pix = readPix(data.pix)

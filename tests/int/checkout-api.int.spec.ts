@@ -16,6 +16,7 @@ import {
   type CheckoutStatus,
 } from '@/lib/checkout/contract'
 import { PAYMENT_DEADLINE_MS } from '@/lib/checkout/deadline'
+import { NO_CLIENT_IP, TOO_MANY_REQUESTS } from '@/lib/rateLimit/messages'
 import { TIMEOUT_MS as MELHOR_ENVIO_TIMEOUT_MS } from '@/lib/shipping/melhorEnvio'
 import { TIMEOUT_MS as VIACEP_TIMEOUT_MS } from '@/lib/shipping/viaCep'
 import { TIMEOUT_MS as TURNSTILE_TIMEOUT_MS } from '@/lib/turnstile'
@@ -874,7 +875,23 @@ describe('fetchOpenPix', () => {
     ['sem corpo JSON (barrado antes da rota)', new Response('Too Many', { status: 429 })],
   ])('429 %s → limite, nunca nenhum', async (_case, response) => {
     fetchMock.mockResolvedValueOnce(response)
-    expect(await fetchOpenPix(openPixInput)).toEqual({ kind: 'limited' })
+    expect(await fetchOpenPix(openPixInput)).toEqual({
+      kind: 'limited',
+      message: TOO_MANY_REQUESTS,
+    })
+  })
+
+  // P-1136: a loja no ar recusa o pedido sem o IP do cliente (503). Como no 429, não se sabe se
+  // há Pix aberto: com o cabeçalho faltando só às vezes, o pagamento seguinte passaria e o Pix
+  // novo cancelaria o QR aberto.
+  test('503 do pedido sem IP → limite, com a frase dele', async () => {
+    json({ error: NO_CLIENT_IP }, 503)
+    expect(await fetchOpenPix(openPixInput)).toEqual({ kind: 'limited', message: NO_CLIENT_IP })
+  })
+
+  test('outro 503 → nenhum, como antes', async () => {
+    json({ error: 'Outra coisa.' }, 503)
+    expect(await fetchOpenPix(openPixInput)).toEqual(NONE)
   })
 
   test('pix incompleto → nenhum', async () => {
