@@ -3,6 +3,7 @@
 import { useEcommerce } from '@payloadcms/plugin-ecommerce/client/react'
 import { useCallback, useEffect, useRef } from 'react'
 
+import { forgetPendingJoins } from '@/components/Cart/useJoinGuestCart'
 import { forgetSavedShipping } from '@/components/Cart/useShippingQuote'
 import { forgetStoredCheckout } from '@/components/Checkout/CheckoutState'
 import { useAuth } from '@/providers/Auth'
@@ -12,7 +13,7 @@ import { useAuth } from '@/providers/Auth'
  * sozinha ou saiu noutra aba: `alreadyOut` com `user`): o que é da pessoa sai deste aparelho,
  * para quem usar o navegador depois: o carrinho e os endereços do provider do plugin
  * (`clearSession`, sem ir ao servidor: o carrinho da conta fica nela), os dados do checkout desta
- * aba e o CEP do frete. O visitante que abriu /logout (`alreadyOut` sem conta na tela) não perde
+ * aba, o CEP do frete e as junções do carrinho que falharam (o segredo do carrinho de convidado). O visitante que abriu /logout (`alreadyOut` sem conta na tela) não perde
  * o carrinho dele. Rede ou servidor fora: lança, e nada sai (a conta continua entrada).
  */
 /**
@@ -45,6 +46,7 @@ export function useSignOut(): () => Promise<'signedOut' | 'alreadyOut'> {
       clearSession()
       forgetStoredCheckout()
       forgetSavedShipping()
+      forgetPendingJoins()
     }
     return result
   }, [logout, clearSession])

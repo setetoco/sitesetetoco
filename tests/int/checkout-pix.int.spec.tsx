@@ -54,6 +54,8 @@ vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({ useCart: () => plu
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
+const auth = vi.hoisted(() => ({ setUser: vi.fn() }))
+vi.mock('@/providers/Auth', () => ({ useAuth: () => auth }))
 
 /** O que uma tentativa do Turnstile dá: o token, ou por que não há um. */
 type TurnstileResult = { token: string } | { token: null; reason: 'blocked' | 'failed' | 'left' }
@@ -1039,6 +1041,23 @@ describe('PixPanel — respostas de erro', () => {
     await settle()
     expect(router.push).toHaveBeenCalledWith('/checkout/entrega')
     expect(checkout.takeFocusRequest()).toEqual({ field: 'postalCode', message })
+  })
+
+  // P-1151: a sessão caiu (e-mail trocado ou saiu noutro aparelho). A tela tira a conta da
+  // memória e volta à Entrega, que pede o login; "Tentar de novo" só repetiria a recusa.
+  test('login (401) → a conta sai da memória e a Entrega abre, para entrar de novo', async () => {
+    auth.setUser.mockReset()
+    initiate.mockResolvedValue({
+      status: 200,
+      body: refused(401, 'Entre ou cadastre-se para finalizar a compra.', { code: 'login' }),
+    })
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+    expect(auth.setUser).toHaveBeenCalledExactlyOnceWith(null)
+    expect(router.push).toHaveBeenCalledWith('/checkout/entrega')
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
   })
 
   test.each([

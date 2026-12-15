@@ -46,6 +46,25 @@ describe('redirectOf', () => {
   ])('fora da loja ou inválido (%o) → a conta', async (redirect) => {
     expect(await of(redirect)).toBe('/account')
   })
+
+  // D-0052 (D4): o `/admin/logout` do Payload tira a conta ao abrir. Depois do login, a ida ao
+  // destino sai da própria loja (`same-origin`) e o `src/proxy.ts` deixa passar: um link de fora
+  // com `?redirect=/admin/logout` tiraria a cliente da conta logo depois de ela entrar. O painel
+  // e a saída nunca são destino de quem entra pela loja (o admin vai ao painel por `destinationFor`).
+  test.each([
+    '/admin/logout',
+    '/admin/logout-inactivity',
+    '/admin',
+    '/admin/collections/orders',
+    '/./admin/logout',
+    '/a/../admin/logout',
+    '/%61dmin/logout',
+    '/ADMIN/logout',
+    '/logout',
+    '/logout?x=1',
+  ])('o painel ou a saída (%s) → a conta', async (redirect) => {
+    expect(await of(redirect)).toBe('/account')
+  })
 })
 
 test('withRedirect leva o destino, codificado; a conta é o padrão e não vai', () => {

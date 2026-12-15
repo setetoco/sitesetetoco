@@ -1,9 +1,11 @@
 'use client'
 
 import Link from 'next/link'
-import { usePathname, useSearchParams } from 'next/navigation'
+import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import * as React from 'react'
 
+import { requestSignOut } from '@/components/Account/useSignOut'
+import { ACCOUNT_NAV_COPY } from '@/components/AccountNav'
 import { ExampleSeal } from '@/components/store/ExampleSeal'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
@@ -76,6 +78,7 @@ export function MobileMenu({
   showFavorites,
 }: Props) {
   const { user } = useAuth()
+  const router = useRouter()
   const env = envOf(isProduction)
   const baseId = React.useId()
   const [isOpen, setIsOpen] = React.useState(false)
@@ -196,6 +199,24 @@ export function MobileMenu({
             </span>
           )}
         </Link>
+
+        {user ? (
+          // O "Sair" do menu da conta (D-0052, D4), que só aparece a partir de `md`: pede a
+          // saída na memória da aba e abre /logout, que sai sozinha.
+          <Button
+            type="button"
+            variant="link"
+            size="clear"
+            onClick={() => {
+              setIsOpen(false)
+              requestSignOut()
+              router.push('/logout')
+            }}
+            className={cn(row, 'hover:text-texto-primario')}
+          >
+            {ACCOUNT_NAV_COPY.signOut}
+          </Button>
+        ) : null}
 
         {showExample && showFavorites ? (
           <div className="relative">

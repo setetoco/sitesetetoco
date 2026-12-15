@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { LOGOUT_COPY, LogoutPage } from '@/app/(app)/logout/LogoutPage'
 import { requestSignOut, takeSignOutRequest } from '@/components/Account/useSignOut'
+import { PENDING_JOIN_KEY } from '@/components/Cart/useJoinGuestCart'
 import { axeViolations } from '../helpers/axe'
 import { memoryStorage } from '../helpers/memoryStorage'
 
@@ -26,6 +27,10 @@ vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
 
 const CHECKOUT = JSON.stringify({ version: 2, email: 'ana@exemplo.com.br' })
 const FRETE = JSON.stringify({ cep: '20040020', servico: 'pac' })
+/** Uma junção do carrinho que falhou: o id e o segredo do carrinho de convidado (P-1163). */
+const PENDING = JSON.stringify([
+  { cartID: '41', secret: 'segredo-do-convidado', userID: '9', savedAt: Date.now() },
+])
 
 beforeEach(() => {
   shell.logout.mockReset()
@@ -36,6 +41,7 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', memoryStorage())
   sessionStorage.setItem('checkout', CHECKOUT)
   localStorage.setItem('frete', FRETE)
+  localStorage.setItem(PENDING_JOIN_KEY, PENDING)
 })
 afterEach(() => {
   cleanup()
@@ -48,11 +54,14 @@ const deviceDataGone = () => {
   expect(shell.clearSession).toHaveBeenCalledTimes(1)
   expect(sessionStorage.getItem('checkout')).toBeNull()
   expect(localStorage.getItem('frete')).toBeNull()
+  // O segredo do carrinho de convidado não fica para quem usar o navegador depois.
+  expect(localStorage.getItem(PENDING_JOIN_KEY)).toBeNull()
 }
 const deviceDataKept = () => {
   expect(shell.clearSession).not.toHaveBeenCalled()
   expect(sessionStorage.getItem('checkout')).toBe(CHECKOUT)
   expect(localStorage.getItem('frete')).toBe(FRETE)
+  expect(localStorage.getItem(PENDING_JOIN_KEY)).toBe(PENDING)
 }
 /** O "Sair" do menu da conta: pede a saída e abre a tela, que sai sozinha. */
 const leaveFromMenu = () => {

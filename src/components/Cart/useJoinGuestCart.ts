@@ -62,6 +62,15 @@ function pendingJoins(): PendingJoin[] {
   }
 }
 
+/**
+ * Sair da conta (`useSignOut`): as junções guardadas saem do aparelho, de qualquer conta. Cada
+ * uma leva o id e o segredo de um carrinho de convidado: com eles, quem usar o navegador depois
+ * leria esse carrinho ou o levaria para a própria conta.
+ */
+export function forgetPendingJoins() {
+  write(PENDING_JOIN_KEY, null)
+}
+
 async function joinOnServer(guest: GuestCart): Promise<JoinResult> {
   // `AbortController` com `setTimeout`, e não `AbortSignal.timeout`: o mesmo jeito do resto da
   // loja para os aparelhos mais velhos.

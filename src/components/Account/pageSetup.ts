@@ -10,9 +10,26 @@ import { destinationFor } from './destination'
 export type AccountSearch = Promise<{ redirect?: string | string[] }>
 
 /**
+ * O destino leva ao painel ou à saída? O caminho como o navegador e o Next o resolvem (os
+ * segmentos com ponto, o `%xx`), só para a conferência; caixa ignorada. Ilegível: leva.
+ */
+function panelOrSignOut(path: string): boolean {
+  let resolved: string
+  try {
+    resolved = decodeURIComponent(new URL(path, 'https://loja.invalid').pathname).toLowerCase()
+  } catch {
+    return true
+  }
+  return ['/admin', '/logout'].some((root) => resolved === root || resolved.startsWith(`${root}/`))
+}
+
+/**
  * Para onde a conta vai depois de entrar: o `?redirect=` só se for caminho da própria loja
  * (`getSafeRedirect`), e sem o `#` (um destino `/reset-password#token=…` levaria a quem entra a
- * tela de nova senha de outra conta); senão, a página da conta.
+ * tela de nova senha de outra conta); senão, a página da conta. Nunca o painel nem a saída
+ * (D-0052, D4): o `/admin/logout` do Payload tira a conta ao abrir, e a ida ao destino sai da
+ * própria loja, que o `src/proxy.ts` deixa passar; um link de fora com esse destino tiraria a
+ * cliente da conta logo depois de ela entrar. O admin vai ao painel por `destinationFor`.
  */
 export async function redirectOf(searchParams: AccountSearch): Promise<string> {
   const { redirect } = await searchParams
@@ -21,7 +38,8 @@ export async function redirectOf(searchParams: AccountSearch): Promise<string> {
     redirectTo: typeof redirect === 'string' ? redirect : '',
   })
   // Corta o texto, sem normalizar: `new URL` faria de `/.//outro.site` um `//outro.site`.
-  return safe.split('#')[0]!
+  const path = safe.split('#')[0]!
+  return panelOrSignOut(path) ? '/account' : path
 }
 
 /** O caminho de outra página da conta, levando o mesmo destino. */

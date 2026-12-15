@@ -103,6 +103,24 @@ describe('paymentRefusal', () => {
     },
   )
 
+  // P-1151: sem login no servidor (a sessão caiu: e-mail trocado ou saiu noutro aparelho), a
+  // tela volta à Entrega, que pede o login; "Tentar de novo" só repetiria a recusa.
+  test('login (401): entrar de novo', () => {
+    expect(paymentRefusal(fail(401, 'login'))).toEqual({
+      action: 'login',
+      message: 'mensagem do servidor (login)',
+    })
+  })
+
+  // O carrinho na tela não é o da conta logada (outra conta entrou noutra aba): a mensagem do
+  // servidor pede para atualizar a página.
+  test('conta (403): a mensagem do servidor, que pede para atualizar a página', () => {
+    expect(paymentRefusal(fail(403, 'conta'))).toEqual({
+      action: 'retry',
+      message: 'mensagem do servidor (conta)',
+    })
+  })
+
   test('itens: voltar ao carrinho', () => {
     expect(paymentRefusal(fail(409, 'itens'))).toEqual({
       action: 'cart',

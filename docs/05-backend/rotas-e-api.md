@@ -74,7 +74,7 @@ Base `/api`, servidos por `src/app/(payload)/api/[...slug]/route.ts`.
 
 Os pedidos da conta não passam pela `/api`: as telas de `src/app/(app)/(account)/` os leem no servidor, pela API local com o acesso da cliente (`overrideAccess: false`).
 
-Os limites dentro do Payload (`login`, `contact`, `cart`…) são hooks e envelopes que chamam `limitPayloadRequest` ou `consumeLimit` (`src/lib/rateLimit/`); a API local (servidor, seed, testes) não conta, e o admin no painel não conta no `cart` nem no `contact`. As rotas da conta (`/conta/*`) chamam `limitRoute`, menos `/conta/sair`. Os e-mails da conta têm também um teto: um por minuto e 5 em 24 horas, com cotas separadas para o código do cadastro e para a troca de e-mail (`reserveEmail` em `src/lib/auth/account.ts`).
+Os limites dentro do Payload (`login`, `contact`, `cart`…) são hooks e envelopes que chamam `limitPayloadRequest` ou `consumeLimit` (`src/lib/rateLimit/`); a API local (servidor, seed, testes) não conta, e o admin no painel não conta no `cart` nem no `contact`. As rotas da conta (`/conta/*`) chamam `limitRoute`, menos `/conta/sair`. Os e-mails da conta têm também um teto (`reserveEmail` e `QUOTA_RULES` em `src/lib/auth/account.ts`): o código do cadastro e a troca de e-mail, um por minuto e 5 em 24 horas, em cotas separadas; o "esqueci a senha", sem teto no dia (um teto deixaria qualquer pessoa tirar da dona o link de senha nova), com a espera que dobra a cada e-mail (1, 2, 4... minutos) até uma hora.
 
 A API GraphQL está desligada (`graphQL.disable` em `src/payload.config.ts`) e as rotas dela saíram: a loja usa só a REST (P-1712).
 

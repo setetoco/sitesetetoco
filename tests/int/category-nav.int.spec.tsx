@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { CategoryNav } from '@/components/Header/CategoryNav'
 import { HeaderClient } from '@/components/Header/index.client'
 import { MobileMenu } from '@/components/Header/MobileMenu'
+import { ACCOUNT_NAV_COPY } from '@/components/AccountNav'
+import { takeSignOutRequest } from '@/components/Account/useSignOut'
 import { toast } from '@/components/ui/sonner'
 import type { Header } from '@/payload-types'
 import type { NavCategory } from '@/lib/catalog/getCategories'
@@ -13,9 +15,13 @@ import type { NavCategory } from '@/lib/catalog/getCategories'
  * "Institucional" e a gaveta do celular.
  */
 
-const nav = vi.hoisted(() => ({ params: new URLSearchParams(), pathname: '/' }))
+const nav = vi.hoisted(() => ({
+  params: new URLSearchParams(),
+  pathname: '/',
+  push: vi.fn<(url: string) => void>(),
+}))
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: nav.push }),
   usePathname: () => nav.pathname,
   useSearchParams: () => nav.params,
 }))
@@ -626,6 +632,24 @@ describe('gaveta do celular', () => {
         .getByRole('link', { name: /Olá, Maria/ })
         .getAttribute('href'),
     ).toBe('/account')
+  })
+
+  // D-0052 (D4) no celular: o "Sair" do menu da conta só aparece a partir de `md`; na gaveta,
+  // o mesmo botão pede a saída na memória da aba e abre /logout, que sai sozinha.
+  test('logada: "Sair" pede a saída e abre /logout, fechando a gaveta; deslogada: sem "Sair"', async () => {
+    const { drawer } = renderDrawer()
+    expect(within(drawer).queryByRole('button', { name: ACCOUNT_NAV_COPY.signOut })).toBeNull()
+    cleanup()
+    auth.user = { id: 1, name: 'Maria Silva' }
+    nav.push.mockReset()
+    takeSignOutRequest()
+    const { drawer: logged } = renderDrawer()
+    const signOut = within(logged).getByRole('button', { name: ACCOUNT_NAV_COPY.signOut })
+    expect(signOut.className).toContain('min-h-11')
+    fireEvent.click(signOut)
+    expect(nav.push).toHaveBeenCalledExactlyOnceWith('/logout')
+    expect(takeSignOutRequest()).toBe(true)
+    await drawerClosed()
   })
 
   test('Favoritos e WhatsApp de exemplo com o selo EXEMPLO fora do link', () => {

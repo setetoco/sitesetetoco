@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { cartSummary, type CartLineData } from '@/lib/cart/lines'
 import { orderTotals } from '@/lib/payment'
 import type { Cart } from '@/payload-types'
+import { useAuth } from '@/providers/Auth'
 
 import { initiateCheckoutPayment, type InitiateInput, type InitiateOutcome } from './api'
 import { markSent } from './attemptCheck'
@@ -104,6 +105,7 @@ export function usePaymentAttempt({
   const { cart, refreshCart } = useCart()
   const cartID = (cart as Cart | undefined)?.id
   const router = useRouter()
+  const { setUser } = useAuth()
   const { getToken, container } = useTurnstile(turnstileSiteKey)
   const readDeviceId = useDeviceId()
   /** O total dos produtos que o resumo mostra: é ele que vai ao servidor. */
@@ -216,6 +218,12 @@ export function usePaymentAttempt({
         return { kind: 'refused', step: 'confirm', message, productsCents: refused.cents }
       case 'delivery':
         requestFocus({ field: 'postalCode', message })
+        router.push('/checkout/entrega')
+        return { kind: 'left' }
+      case 'login':
+        // A sessão caiu: a conta sai da memória (o cabeçalho e a guarda a veem fora) e a
+        // Entrega pede o login, com o mesmo carrinho (P-1151).
+        setUser(null)
         router.push('/checkout/entrega')
         return { kind: 'left' }
       case 'cart':
