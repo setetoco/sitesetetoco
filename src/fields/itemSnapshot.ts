@@ -9,6 +9,12 @@ const validUnitPrice: NumberFieldSingleValidation = (value) =>
 const snapshotFields: Field[] = [
   { name: 'title', type: 'text', label: 'Nome na compra', admin: { readOnly: true } },
   {
+    name: 'variantTitle',
+    type: 'text',
+    label: 'Variação na compra',
+    admin: { readOnly: true },
+  },
+  {
     name: 'unitPrice',
     type: 'number',
     label: 'Preço unitário na compra (centavos)',
@@ -21,7 +27,7 @@ const isItems = (field: Field): field is ArrayField =>
   field.type === 'array' && field.name === 'items'
 
 /**
- * Retrato do item na compra: nome e preço unitário (centavos) gravados na
+ * Retrato do item na compra: nome, variação ("Cor: Branca") e preço unitário (centavos) gravados na
  * transação e copiados para o pedido, para que editar o produto depois não mude
  * um pedido antigo. O plugin de e-commerce põe o array `items` na 1ª aba de
  * `transactions` e `orders`; se ele não estiver lá, o plugin mudou: erro na subida.

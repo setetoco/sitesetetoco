@@ -9,6 +9,7 @@ import {
 } from '@/lib/cart/rules'
 import { installmentPlan, orderTotals } from '@/lib/payment'
 import { idOf } from '@/lib/product/stock'
+import { variantLabelOf } from '@/lib/product/variantLabel'
 
 /**
  * Erro de pagamento com mensagem para o cliente (PT-BR) e o status HTTP da resposta.
@@ -36,6 +37,8 @@ export type ChargeItem = {
   product: number
   variant?: number
   title: string
+  /** O nome da variação na compra ("Cor: Branca"); sem variação, nenhum. */
+  variantTitle?: string
   quantity: number
   unitCents: number
 }
@@ -106,10 +109,12 @@ export async function cartCharge(
 
     const stock = (variant ?? product).inventory ?? 0
     inventory.set(stockKeyOf({ product: productID, variant: variantID }), stock)
+    const variantTitle = variant ? await variantLabelOf(req, product, variant) : null
     charged.push({
       product: productID,
       ...(variantID ? { variant: variantID } : {}),
       title: product.title,
+      ...(variantTitle ? { variantTitle } : {}),
       quantity,
       unitCents,
     })

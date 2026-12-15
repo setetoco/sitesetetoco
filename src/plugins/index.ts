@@ -37,6 +37,7 @@ import { withItemSnapshot } from '@/fields/itemSnapshot'
 import { withPriceValidation } from '@/fields/price'
 import { shippingFields, withShippingValidation } from '@/fields/shippingData'
 import { withStockField } from '@/fields/stockField'
+import { newOrderCode } from '@/lib/orderCode'
 import { withUniqueOptionValue, withVariantOptionsValidation } from '@/fields/variantOptions'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import { recordTransactionChange, refuseDeleteWithHistory } from '@/payments/mercadopago/history'
@@ -223,7 +224,23 @@ export const plugins: Plugin[] = [
               components: { Field: '@/components/admin/PaymentIssueAlert#PaymentIssueAlert' },
             },
           },
-          // Nome e preço da compra em cada item (src/fields/itemSnapshot.ts), copiados da transação.
+          // O código que a cliente vê (decisão 7 da parte 5): sorteado quando o pedido nasce, só
+          // pelo servidor; ninguém o troca pela API nem pelo painel (src/lib/orderCode.ts).
+          {
+            name: 'code',
+            type: 'text',
+            label: 'Código do pedido',
+            unique: true,
+            index: true,
+            access: { create: () => false, update: () => false },
+            admin: { position: 'sidebar', readOnly: true },
+            hooks: {
+              beforeChange: [
+                ({ operation, value }) => (operation === 'create' ? newOrderCode() : value),
+              ],
+            },
+          },
+          // Nome, variação e preço da compra em cada item (src/fields/itemSnapshot.ts), copiados da transação.
           // O `shippingAddress` do plugin fica fora do painel: o checkout grava o `delivery`.
           ...withItemSnapshot(hidePluginField(defaultCollection.fields, 'shippingAddress')),
           // Endereço, frete e contato copiados da transação por `settlePayment` (src/fields/checkoutData.ts).

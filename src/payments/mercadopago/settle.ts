@@ -684,6 +684,7 @@ async function approve(
       variant: idOf(i.variant),
       quantity: i.quantity,
       title: i.title,
+      variantTitle: i.variantTitle,
       unitPrice: i.unitPrice,
     }))
     // Carrinho da linha travada, não da leitura de antes (defesa: se alguém trocar o

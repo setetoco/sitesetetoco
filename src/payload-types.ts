@@ -286,12 +286,14 @@ export interface Order {
   id: number;
   stockIssue?: string | null;
   paymentIssue?: ('estornado' | 'estorno parcial' | 'contestado') | null;
+  code?: string | null;
   items?:
     | {
         product?: (number | null) | Product;
         variant?: (number | null) | Variant;
         quantity: number;
         title?: string | null;
+        variantTitle?: string | null;
         unitPrice?: number | null;
         id?: string | null;
       }[]
@@ -641,6 +643,7 @@ export interface Transaction {
         variant?: (number | null) | Variant;
         quantity: number;
         title?: string | null;
+        variantTitle?: string | null;
         unitPrice?: number | null;
         id?: string | null;
       }[]
@@ -2513,6 +2516,7 @@ export interface CartsSelect<T extends boolean = true> {
 export interface OrdersSelect<T extends boolean = true> {
   stockIssue?: T;
   paymentIssue?: T;
+  code?: T;
   items?:
     | T
     | {
@@ -2520,6 +2524,7 @@ export interface OrdersSelect<T extends boolean = true> {
         variant?: T;
         quantity?: T;
         title?: T;
+        variantTitle?: T;
         unitPrice?: T;
         id?: T;
       };
@@ -2588,6 +2593,7 @@ export interface TransactionsSelect<T extends boolean = true> {
         variant?: T;
         quantity?: T;
         title?: T;
+        variantTitle?: T;
         unitPrice?: T;
         id?: T;
       };

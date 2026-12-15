@@ -1325,6 +1325,31 @@ describe('retrato do item: nome e preço da compra', () => {
     expect(pick((await reload(tx.id)).items)).toEqual(snapshot)
   })
 
+  test('o pedido copia o nome da variação da compra (decisão 4 da parte 5)', async () => {
+    const id = nextId()
+    const own = await product(5)
+    const { tx } = await pending(id, { product: own })
+    await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: {
+        items: [
+          {
+            product: own,
+            quantity: 1,
+            title: 'Guia de miçangas',
+            variantTitle: 'Cor: Branca',
+            unitPrice: 5000,
+          },
+        ],
+      },
+    })
+    expect((await notify(id)).status).toBe(200)
+    const [order] = (await ordersFor(tx.id)).docs
+    expect(order!.items?.map((i) => i.variantTitle)).toEqual(['Cor: Branca'])
+    expect(order!.code).toMatch(/^[2-9A-HJKMNP-Z]{3}-[2-9A-HJKMNP-Z]{4}$/)
+  })
+
   test('preço unitário fora de centavos inteiros positivos → recusado', async () => {
     for (const unitPrice of [12.5, 0, -100]) {
       await expect(
