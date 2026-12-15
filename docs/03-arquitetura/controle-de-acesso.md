@@ -55,7 +55,7 @@ As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta e
 | `forms` | Admin | Admin | Admin | Admin | `formBuilderPlugin` em `src/plugins/index.ts` |
 | `form-submissions` | Admin | Todos (padrão do plugin) | Admin | Admin | `formBuilderPlugin` |
 | `users` | Admin ou o próprio | Todos (criar conta) | Admin ou o próprio | Admin | `src/collections/Users/index.ts` |
-| `carts` | Admin, dono ou convidado com o segredo | Admin, cliente ou convidado | Admin, dono ou convidado com o segredo | Idem; nunca com tentativa (`refuseDeleteWithTransactions`) | Plugin, com os ajustes de [carrinho](fluxos/carrinho.md) |
+| `carts` | Admin, dono ou convidado com o segredo | Admin, cliente ou convidado | Admin, dono ou convidado com o segredo; pela API, os itens só mudam pelas 4 rotas de item (403 fora delas, também o admin), o comprado não muda (409, também o admin) e nada de vários de uma vez (`src/collections/Carts/guardCartUpdate.ts`) | Idem; nunca com tentativa (`refuseDeleteWithTransactions`) | Plugin, com os ajustes de [carrinho](fluxos/carrinho.md) |
 | `transactions` | Admin | Admin (a loja cria pelo servidor) | Admin | Admin, se não tiver histórico | Plugin; `refuseDeleteWithHistory` em `src/payments/mercadopago/history.ts` |
 | `paymentEvents` | Admin | Ninguém (o servidor grava) | Ninguém | Ninguém | `src/collections/PaymentEvents.ts` |
 | `stockMovements` | Admin | Ninguém (o servidor grava, no "Ajustar estoque") | Ninguém | Ninguém | `src/collections/StockMovements.ts` |
@@ -73,7 +73,7 @@ As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta e
 | `history` da tentativa (junção com `paymentEvents`) | Só o admin lê (regra do campo e a leitura de `paymentEvents`, que o Payload confere na junção) | `src/plugins/index.ts` |
 | `checkoutClick` | Só o servidor, pelo banco direto (`payload.db`); fora da API e do painel | `src/fields/checkoutClick.ts` |
 | `customer` do carrinho | Ao criar, grava o admin ou a conta logada pondo a si mesma; trocar o dono de um carrinho que existe, só o admin (o de convidado passa para a conta só pela junção do login, `/conta/carrinho`); de outro, o valor é ignorado | `ownCustomer` em `src/fields/cartServerFields.ts` |
-| `purchasedAt` do carrinho | Só o admin (e o servidor, pela Local API) | `withCartServerFields` em `src/fields/cartServerFields.ts` |
+| `purchasedAt` do carrinho | Só o admin (e o servidor, pela Local API); comprado, ninguém o muda pela API (409) | `withCartServerFields` em `src/fields/cartServerFields.ts` |
 | `stockIssue` e `paymentIssue` do pedido ("pago sem estoque", "em dobro", estorno, contestação) | Só o admin lê; ninguém grava pela API nem pelo painel (salvar o pedido mantém a marca): só o servidor, pela Local API ou pelo `payload.db` | `SERVER_ONLY_FIELD` em `src/plugins/index.ts` |
 | `accessToken` do pedido | Só o admin lê (sai na parte 5, P-1178) | `src/plugins/index.ts` |
 | `inventory` de produto e variação | Pela API e pelo painel (com conta), criar grava o número que vier (no painel, a tela "Criar" já grava o rascunho com 0, e o estoque inicial entra pelo ajuste); duplicar começa com 0; salvar, publicar ou restaurar versão grava o da tabela principal. Muda só pela venda e pelo "Ajustar estoque" (`GET` e `POST /api/{products,variants}/:id/estoque`, só o admin) | `keepRealStock` e `stockEndpoints` em `src/collections/Products/` |

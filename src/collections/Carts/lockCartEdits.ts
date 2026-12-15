@@ -54,8 +54,9 @@ export const CART_ITEMS_LOCKED = 'cartItemsLocked'
 
 /**
  * Se quem pede pode editar o carrinho `id`, pela mesma regra de acesso do plugin: o admin, o
- * dono logado OU o segredo do convidado (vazio não conta). Lido fora da transação, sem travar:
- * quem não pode recebe a resposta do Payload sem segurar a linha de ninguém.
+ * dono logado OU o segredo do convidado (vazio não conta). Lido sem travar, na transação do `req`
+ * se houver (no `PATCH`, o Payload já a abriu: sem pedir outra conexão ao pool): quem não pode
+ * recebe a resposta do Payload sem segurar a linha de ninguém.
  */
 export async function canEditCart(
   req: PayloadRequest,
@@ -71,6 +72,7 @@ export async function canEditCart(
   const mine = await req.payload.db.findOne<Cart>({
     collection: 'carts',
     where: { and: [{ id: { equals: id } }, ...(admin ? [] : [{ or: who }])] },
+    req,
   })
   return !!mine
 }

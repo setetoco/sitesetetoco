@@ -335,9 +335,10 @@ describe('carrinho comprado não muda pela API, nem sem `items`', () => {
 })
 
 /** Bloqueios esperando neste banco: o 2º lado chegou à trava e está parado nela. */
+/** Pedidos que esperam uma trava, só os que mexem na tabela dos carrinhos (outra suíte no mesmo banco não conta). */
 const waitingLocks = async () => {
   const { rows } = await (payload.db as unknown as PostgresAdapter).drizzle.execute(
-    sql`select count(*)::int as n from pg_locks l join pg_stat_activity a on a.pid = l.pid where not l.granted and a.datname = current_database()`,
+    sql`select count(*)::int as n from pg_locks l join pg_stat_activity a on a.pid = l.pid where not l.granted and a.datname = current_database() and a.query ilike '%"carts"%'`,
   )
   return (rows[0] as { n: number }).n
 }
@@ -381,12 +382,14 @@ describe('PATCH × liquidação ao mesmo tempo', () => {
     expect(await lines(cart.id)).toEqual([[ids.vela, 1]])
   }, 30_000)
 
-  test('PATCH do convidado com `items` durante a compra → recusado; nenhum item gravado depois da compra', async () => {
+  test('PATCH do convidado com `items` durante a compra → espera e é recusado (já comprado); nenhum item gravado depois da compra', async () => {
     const { cart, secret } = await guestCart()
     const res = await raceWithPurchase(cart.id, () =>
       patch(cart.id, { secret }, { items: twoItems() }),
     )
-    expect([403, 409]).toContain(res.status)
+    // 409, não 403: a escrita esperou a trava e leu a compra (sem a trava, os itens diferentes
+    // dariam 403 antes de ver a compra).
+    expect(res.status).toBe(409)
     expect((await read(cart.id))!.purchasedAt).toBeTruthy()
     expect(await lines(cart.id)).toEqual([[ids.vela, 1]])
   }, 30_000)
