@@ -16,6 +16,23 @@ type Props = {
 /** O ano do © é o de São Paulo (na virada, o servidor em UTC já estaria no ano seguinte). */
 const yearFormat = new Intl.DateTimeFormat(LOCALE, { timeZone: TIME_ZONE, year: 'numeric' })
 
+/**
+ * O telefone em pedaços que não quebram por dentro: "(11) 3000-0000" numa linha só (o DDD
+ * não fica sozinho no fim da linha); com 2 números ("… / …", "… ou …"), a quebra cai entre
+ * eles, e 320 px não rola de lado.
+ */
+function PhoneText({ phone }: { phone: string }) {
+  return phone.split(/(\s*(?:[/,;]|\bou\b)\s*)/).map((part, index) =>
+    index % 2 === 1 || part === '' ? (
+      part
+    ) : (
+      <span key={index} className="whitespace-nowrap">
+        {part}
+      </span>
+    ),
+  )
+}
+
 /** Texto preenchido (sem só espaços), ou `null`. */
 const filled = (value: string | null | undefined) => value?.trim() || null
 
@@ -60,10 +77,9 @@ export function LegalLine({ legal, isProduction, sealClassName, className }: Pro
                 {email}
               </a>
             ) : null,
-            // "(11) 3000-0000" numa linha só: o DDD não fica sozinho no fim da linha.
             phone ? (
-              <span key="phone" className="whitespace-nowrap">
-                {phone}
+              <span key="phone">
+                <PhoneText phone={phone} />
               </span>
             ) : null,
           ]

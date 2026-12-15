@@ -50,10 +50,11 @@ describe('installmentPlan: parcelas sem juros', () => {
     expect(installmentPlan(10000)).toEqual({ count: 3, installmentCents: 3333 })
     expect(installmentPlan(10001)).toEqual({ count: 3, installmentCents: 3334 })
     expect(installmentPlan(10002)).toEqual({ count: 3, installmentCents: 3334 })
-    // a soma das parcelas fica a menos de 1 centavo por parcela do total
-    for (let cents = 1000; cents < 20000; cents += 13) {
+    // a soma das parcelas fica a no máximo 1 centavo do total (até 3 parcelas, cada uma a
+    // meio centavo ou menos da conta exata)
+    for (let cents = 1000; cents < 500000; cents += 7) {
       const plan = installmentPlan(cents)!
-      expect(Math.abs(plan.installmentCents * plan.count - cents)).toBeLessThan(plan.count)
+      expect(Math.abs(plan.installmentCents * plan.count - cents)).toBeLessThanOrEqual(1)
     }
   })
 

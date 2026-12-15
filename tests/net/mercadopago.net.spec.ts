@@ -418,8 +418,10 @@ describe('Mercado Pago no sandbox', () => {
       url.searchParams.set('bin', CARD.number.slice(0, 6))
       const res = await fetch(url, {
         headers: { Authorization: `Bearer ${process.env.MERCADOPAGO_ACCESS_TOKEN!.trim()}` },
+        signal: AbortSignal.timeout(10_000),
       })
-      expect(res.status).toBe(200)
+      // o valor junto: a falha diz qual deles o MP recusou
+      expect([cents, res.status]).toEqual([cents, 200])
       const body = (await res.json()) as {
         payer_costs?: { installments: number; installment_amount: number }[]
       }[]

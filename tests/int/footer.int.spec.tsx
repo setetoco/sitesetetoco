@@ -358,6 +358,18 @@ describe('FooterContent: rodapé do protótipo', () => {
       )
     })
 
+    test('2 números no telefone: cada um numa linha só, e a quebra entre eles (sem rolagem em 320 px)', () => {
+      const phone = '(11) 3000-0000 / (11) 99999-0000'
+      renderFooter({ ...PROTOTYPE, legal: { ...COMPANY, phone } }, true)
+      const contact = line().querySelector('[data-slot="legal-contact"]') as HTMLElement
+      expect(contact.textContent).toContain(phone)
+      for (const number of ['(11) 3000-0000', '(11) 99999-0000']) {
+        expect(within(contact).getByText(number).className.split(' ')).toContain(
+          'whitespace-nowrap',
+        )
+      }
+    })
+
     test('de exemplo: aparecem em dev e somem em produção', () => {
       const example = { ...PROTOTYPE, legal: { ...COMPANY, isExample: true } }
       renderFooter(example, false)

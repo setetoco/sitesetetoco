@@ -26,8 +26,9 @@ function useHydrating() {
  * no checkout e a ida de reserva à Confirmação também carregam a página inteira. Quem diz é
  * o navegador: o tipo `navigate` (o F5 é `reload`; o voltar, `back_forward`) e o `referrer`
  * da mesma origem (o endereço digitado não tem; o link de outro site traz a origem dele).
- * Depende da política de `referrer` padrão do navegador (`strict-origin-when-cross-origin`,
- * a loja não manda outra): com `no-referrer`, a carga nova voltaria a deixar o foco onde está.
+ * Depende da política de `referrer` da loja (`strict-origin-when-cross-origin`, em
+ * `securityHeaders.ts`, a mesma padrão do navegador): com `no-referrer`, a carga nova
+ * voltaria a deixar o foco onde está.
  */
 function loadedByLinkFromSite(): boolean {
   if (typeof window === 'undefined') return false

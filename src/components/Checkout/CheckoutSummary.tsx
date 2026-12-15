@@ -12,6 +12,7 @@ import { orderTotals } from '@/lib/payment'
 import { cn } from '@/utilities/cn'
 
 import { SUMMARY_MAX_HEIGHT } from './CheckoutStepLayout'
+import { NOTES_RESERVE } from './summaryReserve'
 
 type Method = 'pix' | 'card' | null
 
@@ -73,19 +74,6 @@ const BOX = {
   totalLabel: 'text-base font-semiforte',
   totalValue: 'font-display text-2xl font-semiforte leading-titulo',
 } as const
-
-/**
- * A reserva da área abaixo do Total (sem salto de layout ao trocar a forma):
- * sem forma, a linha do Pix (até 2 linhas: `pixTotal` quebra) e as parcelas
- * (2 linhas: com o total ao lado, D-0054, o texto quebra na largura do resumo);
- * no cartão, a mesma altura (só as parcelas, ou nada sem 2 parcelas); no Pix, a
- * linha do desconto (1 linha + o vão da grade) entra acima do Total, então a
- * reserva aqui é a mesma menos ela. Em `lh` da letra das linhas (`text-sm`).
- */
-const NOTES_RESERVE: Record<'pix' | 'other', string> = {
-  other: 'min-h-[calc(4lh+--spacing(2))]',
-  pix: 'min-h-[3lh]',
-}
 
 /** Uma linha do pedido, só leitura (`.s-item`): foto com a quantidade, nome, variação e preço. */
 function SummaryLine({ line }: { line: CartLineData }) {

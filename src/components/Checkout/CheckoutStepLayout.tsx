@@ -2,6 +2,8 @@ import { SkeletonText } from '@/components/store/Skeleton'
 import { itemsLabel } from '@/lib/cart/lines'
 import { cn } from '@/utilities/cn'
 
+import { NOTES_RESERVE } from './summaryReserve'
+
 /**
  * As caixas comuns às telas do checkout (Entrega e Pagamento): o contêiner, a grade
  * tarefa + resumo, o cartão e os pedaços do esqueleto que as duas usam iguais.
@@ -107,7 +109,8 @@ export function SummarySkeleton() {
           <div className="mt-0.5 border-t border-borda-padrao pt-3">
             <SkeletonText className="font-display text-2xl leading-titulo" bar="h-5 w-full" />
           </div>
-          <div className="min-h-[calc(3lh+--spacing(2))]" />
+          {/* a reserva do resumo pronto sem forma (Pix e parcelas) */}
+          <div data-slot="summary-skeleton-notes" className={NOTES_RESERVE.other} />
         </div>
       </div>
     </div>

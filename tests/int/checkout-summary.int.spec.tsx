@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, test } from 'vitest'
 
+import { SummarySkeleton } from '@/components/Checkout/CheckoutStepLayout'
 import { CheckoutSummary } from '@/components/Checkout/CheckoutSummary'
 import { Price } from '@/components/store/Price'
 import type { CartLineData } from '@/lib/cart/lines'
@@ -215,6 +216,17 @@ describe('CheckoutSummary — sem salto de layout', () => {
     // Pix: a linha do desconto (1 linha + o vão da grade) entra acima do Total
     render(<CheckoutSummary lines={LINES} shipping={PAC} method="pix" ready />)
     expect(notes().className.split(' ')).toContain('min-h-[3lh]')
+  })
+
+  test('o esqueleto do resumo reserva a mesma área abaixo do Total (sem salto ao carregar)', () => {
+    render(<CheckoutSummary lines={LINES} shipping={null} method={null} ready />)
+    const reserve = notes()
+      .className.split(' ')
+      .find((name) => name.startsWith('min-h-'))
+    cleanup()
+    const { container } = render(<SummarySkeleton />)
+    const skeleton = container.querySelector('[data-slot="summary-skeleton-notes"]')!
+    expect(skeleton.className.split(' ')).toContain(reserve)
   })
 })
 
