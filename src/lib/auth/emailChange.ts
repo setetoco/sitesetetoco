@@ -71,8 +71,11 @@ export async function requestEmailChange(
     const account = await byID(payload, userID)
     if (!account || normalizeEmail(account.email) === email) return
     // Endereço com dona: tudo igual (a reserva, a troca pendente), menos o envio. Quem pediu vê na
-    // própria conta a cota e a troca pendente; nada nelas conta se o endereço tem dona.
-    const taken = !!(await accountByEmail(payload, email))
+    // própria conta a cota e a troca pendente; nada nelas conta se o endereço tem dona. A conta
+    // por confirmar não é dona (qualquer pessoa cadastra qualquer endereço): o código sai, e
+    // a troca confirmada a apaga (`confirmEmailChange`).
+    const holder = await accountByEmail(payload, email)
+    const taken = !!holder && !holder.emailUnconfirmed
     await withReservedEmail(
       payload,
       account,
@@ -105,7 +108,8 @@ export async function requestEmailChange(
 }
 
 /**
- * Confere o código da troca e troca o e-mail. `false` para código errado, vencido, já gasto, sem
+ * Confere o código da troca e troca o e-mail (e apaga a conta por confirmar que ocupava o
+ * endereço novo). `false` para código errado, vencido, já gasto, sem
  * tentativas, sem troca pedida ou endereço que ganhou dona no meio: o mesmo para todos. Cada
  * pedido gasta uma tentativa antes de comparar, numa troca atômica. Devolve o e-mail antigo, que
  * recebe o aviso da troca.
@@ -141,7 +145,20 @@ export async function confirmEmailChange(
   })
   const key = changeKey(account.id, pending.email)
   if (!spent || !codeMatches(payload.secret, key, code, pending.hash)) return false
+  // Numa transação: a conta por confirmar só sai junto com a troca.
+  const transactionID = (await payload.db.beginTransaction()) ?? undefined
+  const req = { transactionID }
   try {
+    // O código chegou ao endereço novo: a conta por confirmar que o ocupava (o cadastro de
+    // qualquer pessoa, que nunca entrou nem comprou) sai. Um `DELETE` só, com a condição nele: a
+    // conta que confirma no mesmo instante fica, e a troca abaixo falha no e-mail único.
+    await payload.db.deleteMany({
+      collection: 'users',
+      where: {
+        and: [{ email: { equals: pending.email } }, { emailUnconfirmed: { equals: true } }],
+      },
+      req,
+    })
     const changed = await payload.db.updateOne({
       collection: 'users',
       where: {
@@ -154,9 +171,16 @@ export async function confirmEmailChange(
         resetPasswordToken: null,
         resetPasswordExpiration: null,
       },
+      req,
     })
-    return changed ? { previousEmail: account.email } : false
+    if (!changed) {
+      if (transactionID !== undefined) await payload.db.rollbackTransaction(transactionID)
+      return false
+    }
+    if (transactionID !== undefined) await payload.db.commitTransaction(transactionID)
+    return { previousEmail: account.email }
   } catch (error) {
+    if (transactionID !== undefined) await payload.db.rollbackTransaction(transactionID)
     // O endereço ganhou dona depois do pedido (o e-mail é único): não troca. Outro erro sobe.
     if (emailTaken(error)) return false
     throw error

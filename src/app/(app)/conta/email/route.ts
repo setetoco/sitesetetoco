@@ -2,7 +2,7 @@ import configPromise from '@payload-config'
 import { getPayload } from 'payload'
 import { z } from 'zod'
 
-import { afterResponse } from '@/lib/auth/account'
+import { afterResponse, normalizeEmail } from '@/lib/auth/account'
 import {
   ACCOUNT_MESSAGES,
   accountBody,
@@ -17,8 +17,8 @@ import { safeErrorFields } from '@/lib/safeErrorFields'
 import { CURRENT_PASSWORD_WRONG } from '@/collections/Users/hooks/requireCurrentPassword'
 
 /**
- * `POST /conta/email` com `{ email, password }`, logada: pede a troca do e-mail da conta. A
- * senha atual errada: 400 com a frase dela. Certa: 200 `{ ok: true }`, e o código vai ao endereço
+ * `POST /conta/email` com `{ email, password }`, logada: pede a troca do e-mail da conta. Cada
+ * pedido gasta também o limite do login da conta (`loginEmail`). A senha atual errada: 400 com a frase dela. Certa: 200 `{ ok: true }`, e o código vai ao endereço
  * novo depois da resposta; endereço que já tem conta não recebe nada, com a mesma resposta
  * (`requestEmailChange`). O e-mail só muda com o código (`/conta/email/codigo`).
  */
@@ -33,6 +33,10 @@ export async function POST(request: Request): Promise<Response> {
     const payload = await getPayload({ config: configPromise })
     const { user } = await payload.auth({ headers: request.headers })
     if (!user) return accountFail(401, ACCOUNT_MESSAGES.login)
+    // Cada senha atual conferida aqui gasta o limite do login da conta, como na troca de senha
+    // (`requireCurrentPassword`): quem tem a sessão e não a senha não adivinha por esta rota.
+    const limitedAccount = await limitRoute('loginEmail', request, normalizeEmail(user.email))
+    if (limitedAccount) return limitedAccount
     const self = await payload.db.findOne<{ id: number; hash?: string; salt?: string }>({
       collection: 'users',
       where: { id: { equals: user.id } },

@@ -21,7 +21,7 @@ import config from '@/payload.config'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 
 // Conta cada comparação de código e cada PBKDF2 de equalWork (o resto dos módulos é o de verdade).
-const compared = vi.hoisted(() => ({ count: 0, equalWork: 0 }))
+const compared = vi.hoisted(() => ({ count: 0, equalWork: 0, failHash: false }))
 vi.mock('@/lib/auth/password', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/lib/auth/password')>()
   return {
@@ -29,6 +29,10 @@ vi.mock('@/lib/auth/password', async (importOriginal) => {
     equalWork: (...args: Parameters<typeof real.equalWork>) => {
       compared.equalWork++
       return real.equalWork(...args)
+    },
+    hashPassword: (...args: Parameters<typeof real.hashPassword>) => {
+      if (compared.failHash) return Promise.reject(new Error('falha no meio'))
+      return real.hashPassword(...args)
     },
   }
 })
@@ -194,6 +198,16 @@ describe('cadastro (POST /conta/cadastro)', () => {
     expect((await login(email, 'nova-senha-789')).status).toBe(200)
   })
 
+  test('banco sem nenhum usuário: o cadastro não cria a conta (a 1ª é a do admin, no painel)', async () => {
+    const email = freshEmail()
+    catchMail()
+    vi.spyOn(payload, 'count').mockResolvedValue({ totalDocs: 0 })
+    vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
+    expect((await signup({ name: 'Ana', email, password: PASSWORD })).status).toBe(200)
+    expect(await account(email)).toBeNull()
+    expect(mails).toHaveLength(0)
+  })
+
   test('dois cadastros seguidos do mesmo e-mail: um e-mail só dentro do intervalo', async () => {
     const email = freshEmail()
     catchMail()
@@ -254,6 +268,31 @@ describe('cadastro (POST /conta/cadastro)', () => {
     const after = await stored()
     expect(after?.hash).toBe(before?.hash)
     expect(after?.name).toBe('Dona')
+  })
+
+  test('o código saiu e a senha nova não foi gravada (falha no meio): o código que saiu não vale com senha nenhuma', async () => {
+    const email = freshEmail()
+    catchMail()
+    await signup({ name: 'Ana', email, password: PASSWORD })
+    const later = Date.now() + CODE_RESEND_INTERVAL_MS + 1_000
+    vi.spyOn(Date, 'now').mockReturnValue(later)
+    vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
+    compared.failHash = true
+    try {
+      await signup({ name: 'Ana', email, password: 'senha-nova-da-ana-1' })
+    } finally {
+      compared.failHash = false
+    }
+    expect(mails).toHaveLength(2)
+    const sent = codeIn(mails[1])!
+    // Nem com a senha antiga (quem a sabe não recebeu este código) nem com a nova (não gravada).
+    expect((await confirm(email, sent, PASSWORD)).status).toBe(400)
+    expect((await confirm(email, sent, 'senha-nova-da-ana-1')).status).toBe(400)
+    // Ela pede de novo na hora: o minuto voltou.
+    await signup({ name: 'Ana', email, password: 'senha-nova-da-ana-1' })
+    vi.mocked(Date.now).mockRestore()
+    expect(mails).toHaveLength(3)
+    expect((await confirm(email, codeIn(mails[2])!, 'senha-nova-da-ana-1')).status).toBe(200)
   })
 
   test('a dona confirma no meio de um cadastro alheio: a senha alheia nunca entra na conta confirmada', async () => {
@@ -481,6 +520,38 @@ describe('código (POST /conta/codigo) e entrada', () => {
   })
 })
 
+describe('o código e a contagem dos e-mails', () => {
+  test('conferir o código não desfaz a contagem gravada depois da leitura (um envio ao mesmo tempo)', async () => {
+    const email = freshEmail()
+    catchMail()
+    await signup({ name: 'Ana', email, password: PASSWORD })
+    const code = codeIn(mails[0])!
+    const sentAt = new Date(Date.now() + 5_000).toISOString()
+    // Um envio grava a contagem entre a leitura da conta e cada escrita do código.
+    const real = payload.db.updateOne.bind(payload.db)
+    vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+      if (JSON.stringify(args.data).includes('attempts'))
+        await real({
+          collection: 'users',
+          where: { email: { equals: email } },
+          data: { emailCode: { sentAt, sentInWindow: 4 } },
+        })
+      return real(args)
+    })
+    const wrong = code === '000000' ? '111111' : '000000'
+    expect((await confirm(email, wrong)).status).toBe(400)
+    expect((await account(email))?.emailCode).toMatchObject({ sentInWindow: 4 })
+    expect(Date.parse((await account(email))!.emailCode!.sentAt!)).toBe(Date.parse(sentAt))
+    await real({
+      collection: 'users',
+      where: { email: { equals: email } },
+      data: { emailCode: { sentInWindow: 2 } },
+    })
+    expect((await confirm(email, code)).status).toBe(200)
+    expect((await account(email))?.emailCode).toMatchObject({ sentInWindow: 4 })
+  })
+})
+
 describe('reenviar (POST /conta/reenviar)', () => {
   test('conta pendente: código novo depois do intervalo; sempre "ok", com ou sem conta', async () => {
     const email = freshEmail()
@@ -641,5 +712,26 @@ describe('a barreira depois da senha (refuseUnconfirmedEmail)', () => {
         typeof refuseUnconfirmedEmail
       >[0]),
     ).toBe(confirmed)
+  })
+
+  test('no "esqueci a senha", confirma e apaga só o código: a contagem gravada no banco fica', async () => {
+    const email = freshEmail()
+    catchMail()
+    await signup({ name: 'Ana', email, password: PASSWORD })
+    const stored = (await account(email))!
+    // A conta lida no login, antes de um envio que gravou a contagem.
+    const stale = { ...stored, emailCode: { ...stored.emailCode, sentInWindow: 1 } }
+    await payload.db.updateOne({
+      collection: 'users',
+      where: { id: { equals: stored.id } },
+      data: { emailCode: { sentInWindow: 3 } },
+    })
+    await refuseUnconfirmedEmail({
+      req: req({ passwordReset: true }),
+      user: stale,
+    } as unknown as Parameters<typeof refuseUnconfirmedEmail>[0])
+    const after = (await account(email))!
+    expect(after.emailUnconfirmed).toBe(false)
+    expect(after.emailCode).toMatchObject({ hash: null, sentInWindow: 3 })
   })
 })

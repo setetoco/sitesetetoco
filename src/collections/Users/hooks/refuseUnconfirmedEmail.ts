@@ -11,13 +11,13 @@ import { AuthenticationError, type CollectionBeforeLoginHook } from 'payload'
 export const refuseUnconfirmedEmail: CollectionBeforeLoginHook = async ({ req, user }) => {
   if (!(user as { emailUnconfirmed?: boolean | null }).emailUnconfirmed) return user
   if (!req.context.passwordReset) throw new AuthenticationError(req.t)
-  const emailCode = (user as { emailCode?: Record<string, unknown> | null }).emailCode
   await req.payload.db.updateOne({
     collection: 'users',
     id: user.id,
     data: {
       emailUnconfirmed: false,
-      emailCode: { ...emailCode, hash: null, expiresAt: null, attempts: null },
+      // Só o código: a contagem dos e-mails do grupo fica como está no banco.
+      emailCode: { hash: null, expiresAt: null, attempts: null },
     },
     req,
   })

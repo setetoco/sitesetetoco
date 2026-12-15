@@ -49,7 +49,8 @@ const api = (method: string, path: string, body: unknown, token?: string, ip = f
       body: JSON.stringify(body),
     }),
   })
-const login = (email: string, password: string) => api('POST', '/login', { email, password })
+const login = (email: string, password: string, ip?: string) =>
+  api('POST', '/login', { email, password }, undefined, ip)
 
 const call = (
   route: (r: Request) => Promise<Response>,
@@ -299,6 +300,84 @@ describe('troca de e-mail (POST /conta/email e /conta/email/codigo)', () => {
     })
     const res = await confirmChange(codeIn(mails[0])!, token)
     expect(res.status).toBe(503)
+  })
+
+  test('endereço com cadastro por confirmar (de qualquer pessoa): o código sai; com ele, o e-mail troca e a conta por confirmar some', async () => {
+    const { id, token } = await customer()
+    const next = freshEmail()
+    // Alguém cadastra o endereço e nunca confirma: ele não fica preso a essa conta.
+    const squatter = await payload.create({
+      collection: 'users',
+      data: { email: next, password: 'senha-de-quem-ocupa-1', emailUnconfirmed: true },
+      context: { publicSignup: true },
+    })
+    catchMail()
+    expect((await askChange({ email: next, password: PASSWORD }, token)).status).toBe(200)
+    expect(mails.map((mail) => mail.to)).toEqual([next])
+    expect((await confirmChange(codeIn(mails[0])!, token)).status).toBe(200)
+    expect((await byEmail(next))?.id).toBe(id)
+    expect(
+      await payload.db.findOne({ collection: 'users', where: { id: { equals: squatter.id } } }),
+    ).toBeNull()
+  })
+
+  test('a conta por confirmar só sai com a troca confirmada: código errado não apaga nada', async () => {
+    const { token } = await customer()
+    const next = freshEmail()
+    const squatter = await payload.create({
+      collection: 'users',
+      data: { email: next, password: 'senha-de-quem-ocupa-1', emailUnconfirmed: true },
+      context: { publicSignup: true },
+    })
+    catchMail()
+    await askChange({ email: next, password: PASSWORD }, token)
+    const wrong = codeIn(mails[0]) === '000000' ? '111111' : '000000'
+    expect((await confirmChange(wrong, token)).status).toBe(400)
+    expect((await byEmail(next))?.id).toBe(squatter.id)
+  })
+
+  test('a troca falha no meio (banco): a conta por confirmar fica, e o e-mail não muda', async () => {
+    const { id, email, token } = await customer()
+    const next = freshEmail()
+    const squatter = await payload.create({
+      collection: 'users',
+      data: { email: next, password: 'senha-de-quem-ocupa-1', emailUnconfirmed: true },
+      context: { publicSignup: true },
+    })
+    catchMail()
+    await askChange({ email: next, password: PASSWORD }, token)
+    const real = payload.db.updateOne.bind(payload.db)
+    vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) =>
+      (args.data as { email?: string }).email === next
+        ? Promise.reject(new Error('banco fora'))
+        : real(args),
+    )
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect((await confirmChange(codeIn(mails[0])!, token)).status).toBe(503)
+    expect((await byEmail(next))?.id).toBe(squatter.id)
+    expect((await byEmail(email))?.id).toBe(id)
+  })
+
+  test('cada senha atual errada gasta o limite do login da conta: adivinhar por aqui para', async () => {
+    const { email, token } = await customer()
+    vi.stubEnv('RATE_LIMITS_OFF', '0')
+    const ip = freshIp()
+    const ask = (password: string) =>
+      changeRoute(
+        new Request('http://localhost:3000/conta/email', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-forwarded-for': ip,
+            Authorization: `JWT ${token}`,
+          },
+          body: JSON.stringify({ email: freshEmail(), password }),
+        }),
+      )
+    for (let i = 0; i < LIMITS.loginEmail.points; i++)
+      expect((await ask(`palpite-${i}`)).status).toBe(400)
+    // O limite do login da conta acabou: nem a senha certa entra deste IP.
+    expect((await login(email, PASSWORD, ip)).status).toBe(429)
   })
 
   test('o endereço ganha dona entre o pedido e o código: não troca', async () => {

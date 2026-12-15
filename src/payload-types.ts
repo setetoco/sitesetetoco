@@ -235,6 +235,11 @@ export interface User {
     windowStartedAt?: string | null;
     sentInWindow?: number | null;
   };
+  passwordReset?: {
+    sentAt?: string | null;
+    windowStartedAt?: string | null;
+    sentInWindow?: number | null;
+  };
   orders?: {
     docs?: (number | Order)[];
     hasNextPage?: boolean;
@@ -1756,6 +1761,13 @@ export interface UsersSelect<T extends boolean = true> {
         hash?: T;
         expiresAt?: T;
         attempts?: T;
+        sentAt?: T;
+        windowStartedAt?: T;
+        sentInWindow?: T;
+      };
+  passwordReset?:
+    | T
+    | {
         sentAt?: T;
         windowStartedAt?: T;
         sentInWindow?: T;

@@ -20,12 +20,10 @@ import { equalWork, hashPassword, passwordMatches } from './password'
 /** O e-mail como o Payload o guarda e procura. */
 export const normalizeEmail = (email: string) => email.toLowerCase().trim()
 
-type EmailCode = NonNullable<User['emailCode']>
-
 /** A conta com os campos internos (lidos direto no banco; a API nunca os mostra). */
 export type Account = Pick<
   User,
-  'id' | 'email' | 'emailUnconfirmed' | 'emailCode' | 'emailChange'
+  'id' | 'email' | 'emailUnconfirmed' | 'emailCode' | 'emailChange' | 'passwordReset'
 > & {
   hash?: string | null
   salt?: string | null
@@ -63,17 +61,38 @@ type EmailQuota = {
 }
 
 /**
- * O grupo que guarda a contagem: o do código da conta (cadastro, reenviar, "já tem conta") ou o
- * da troca de e-mail. Cotas separadas: o cadastro com o e-mail de uma conta confirmada (que
- * qualquer pessoa faz) não gasta os códigos da troca de e-mail da dona.
+ * O grupo que guarda a contagem: o do código da conta (cadastro, reenviar, "já tem conta"), o da
+ * troca de e-mail ou o do "esqueci a senha". Cotas separadas: o cadastro com o
+ * e-mail de uma conta confirmada (que qualquer pessoa faz) não gasta os códigos da troca de
+ * e-mail nem os links de senha nova da dona.
  */
-export type EmailQuotaGroup = 'emailCode' | 'emailChange'
+export type EmailQuotaGroup = 'emailCode' | 'emailChange' | 'passwordReset'
+
+/** A espera máxima entre dois e-mails do "esqueci a senha" do mesmo endereço. */
+const RESET_MAX_WAIT_MS = 60 * 60_000
 
 /**
- * Reserva o envio de um e-mail do fluxo: no máximo um por minuto e `ACCOUNT_EMAILS_PER_DAY` em 24
- * horas. A reserva é uma troca atômica do `sentAt`: dois pedidos ao mesmo tempo (o clique duplo
- * no "reenviar") mandam um e-mail só, e o código que chega é o que vale. Grava só a contagem (o
- * resto do grupo fica). Devolve a contagem gravada, ou `null` (não manda).
+ * Quanto esperar depois do último e-mail, com `sent` e-mails nas 24 horas, e quantos cabem nelas.
+ * - Código da conta e troca de e-mail: um por minuto, `ACCOUNT_EMAILS_PER_DAY` por dia.
+ * - "Esqueci a senha": sem teto no dia (um teto deixaria qualquer pessoa, com 5 pedidos, tirar da
+ *   dona o link de senha nova por 24 horas); a espera dobra a cada e-mail (1, 2, 4... minutos) até
+ *   uma hora. Uns 30 por dia, e a dona espera no máximo uma hora.
+ */
+const QUOTA_RULES: Record<EmailQuotaGroup, { wait: (sent: number) => number; perDay: number }> = {
+  emailCode: { wait: () => CODE_RESEND_INTERVAL_MS, perDay: ACCOUNT_EMAILS_PER_DAY },
+  emailChange: { wait: () => CODE_RESEND_INTERVAL_MS, perDay: ACCOUNT_EMAILS_PER_DAY },
+  passwordReset: {
+    wait: (sent) =>
+      Math.min(CODE_RESEND_INTERVAL_MS * 2 ** Math.max(sent - 1, 0), RESET_MAX_WAIT_MS),
+    perDay: Number.POSITIVE_INFINITY,
+  },
+}
+
+/**
+ * Reserva o envio de um e-mail do fluxo, dentro da regra do grupo (`QUOTA_RULES`). A reserva é
+ * uma troca atômica do `sentAt`: dois pedidos ao mesmo tempo (o clique duplo no "reenviar")
+ * mandam um e-mail só, e o código que chega é o que vale. Grava só a contagem (o resto do grupo
+ * fica). Devolve a contagem gravada, ou `null` (não manda).
  */
 async function reserveEmail(
   payload: Payload,
@@ -81,12 +100,14 @@ async function reserveEmail(
   group: EmailQuotaGroup,
   now: number,
 ): Promise<EmailQuota | null> {
+  const rule = QUOTA_RULES[group]
   const current: EmailQuota = account[group] ?? {}
-  if (current.sentAt && now - Date.parse(current.sentAt) < CODE_RESEND_INTERVAL_MS) return null
   const newWindow =
     !current.windowStartedAt || now - Date.parse(current.windowStartedAt) >= ACCOUNT_EMAIL_WINDOW_MS
   const sentInWindow = newWindow ? 0 : (current.sentInWindow ?? 0)
-  if (sentInWindow >= ACCOUNT_EMAILS_PER_DAY) return null
+  // Na virada das 24 horas, a espera mínima (o minuto) continua valendo.
+  if (current.sentAt && now - Date.parse(current.sentAt) < rule.wait(sentInWindow)) return null
+  if (sentInWindow >= rule.perDay) return null
   const next: EmailQuota = {
     sentAt: new Date(now).toISOString(),
     windowStartedAt: newWindow ? new Date(now).toISOString() : current.windowStartedAt,
@@ -232,6 +253,12 @@ export async function signUp(payload: Payload, input: SignUpInput, now = Date.no
     const existing = await accountByEmail(payload, email)
     userID = existing?.id
     if (!existing) {
+      // Banco sem ninguém: a 1ª conta é a do dono, pela tela de 1º acesso do painel (P-2407). Um
+      // cadastro da loja ali tiraria essa tela, sem nenhum admin para entrar.
+      if ((await payload.count({ collection: 'users' })).totalDocs === 0) {
+        payload.logger.error({ msg: 'Conta: cadastro recusado, a loja ainda não tem o admin' })
+        return
+      }
       const created = await payload.create({
         collection: 'users',
         data: { name: input.name, email, password: input.password, emailUnconfirmed: true },
@@ -249,13 +276,23 @@ export async function signUp(payload: Payload, input: SignUpInput, now = Date.no
         if (!hash) return
         // Depois do envio (um envio que falhou não troca nada) e numa troca atômica: só a conta
         // ainda por confirmar, com o código que acabou de sair; nunca a conta que confirmou no meio.
-        await payload.db.updateOne({
-          collection: 'users',
-          where: {
-            and: [...stillUnconfirmed(existing.id).and, { 'emailCode.hash': { equals: hash } }],
-          },
-          data: { name: input.name, ...(await hashPassword(payload, input.password)) },
-        })
+        const sentCode = { 'emailCode.hash': { equals: hash } }
+        try {
+          await payload.db.updateOne({
+            collection: 'users',
+            where: { and: [...stillUnconfirmed(existing.id).and, sentCode] },
+            data: { name: input.name, ...(await hashPassword(payload, input.password)) },
+          })
+        } catch (error) {
+          // A senha nova não entrou: o código que saiu não pode valer com a antiga (quem a sabe
+          // não o recebeu). Ele deixa de valer, e o erro devolve o minuto para pedir de novo.
+          await payload.db.updateOne({
+            collection: 'users',
+            where: { and: [{ id: { equals: existing.id } }, sentCode] },
+            data: { emailCode: { hash: null } },
+          })
+          throw error
+        }
       })
       return
     }
@@ -340,7 +377,8 @@ export async function confirmCode(
         { 'emailCode.attempts': { equals: attempts } },
       ],
     },
-    data: { emailCode: { ...stored, attempts: attempts + 1 } },
+    // Só a tentativa: a contagem dos e-mails (`sentAt`...) pode ter mudado depois da leitura.
+    data: { emailCode: { attempts: attempts + 1 } },
   })
   if (!spent || !codeMatches(payload.secret, account.id, code, stored.hash)) return false
   const confirmed = await payload.db.updateOne({
@@ -350,7 +388,7 @@ export async function confirmCode(
     },
     data: {
       emailUnconfirmed: false,
-      emailCode: { ...stored, hash: null, expiresAt: null, attempts: null },
+      emailCode: { hash: null, expiresAt: null, attempts: null },
     },
   })
   return !!confirmed

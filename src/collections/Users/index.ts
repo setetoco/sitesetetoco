@@ -2,6 +2,7 @@ import type { CollectionConfig } from 'payload'
 
 import { isAdmin } from '@/access/isAdmin'
 import { adminOrSelf } from '@/access/adminOrSelf'
+import { forgotPasswordHandler, RESET_EMAIL, RESET_TTL_MS } from '@/lib/auth/passwordReset'
 
 import { enforcePasswordPolicy } from './hooks/enforcePasswordPolicy'
 import { ensureFirstUserIsAdmin } from './hooks/ensureFirstUserIsAdmin'
@@ -36,10 +37,23 @@ export const Users: CollectionConfig = {
     maxLoginAttempts: 0,
     // O cookie de login só por HTTPS em produção; o dev e o e2e rodam em http://localhost.
     cookies: { secure: process.env.NODE_ENV === 'production', sameSite: 'Lax' },
+    // O "esqueci a senha" da loja e do painel (src/lib/auth/passwordReset.ts): e-mail em
+    // português com o link para a tela da loja, sempre no endereço da configuração.
+    forgotPassword: {
+      expiration: RESET_TTL_MS,
+      // O intervalo do Payload fica no padrão (15 s): a cota da loja vem antes, com no mínimo
+      // um minuto entre dois e-mails, e quem manda é ela (`requestPasswordReset`).
+      generateEmailSubject: () => RESET_EMAIL.subject(),
+      generateEmailHTML: (args) =>
+        RESET_EMAIL.html(args?.req?.payload.config.serverURL ?? '', args?.token ?? ''),
+    },
   },
+  // Antes dos endpoints do Payload (o 1º que casa vale): o "esqueci a senha" responde antes do
+  // trabalho, no mesmo tempo para e-mail com conta ou sem (P-1320).
+  endpoints: [{ path: '/forgot-password', method: 'post', handler: forgotPasswordHandler }],
   hooks: {
-    // A regra da senha (não cria nada nem conta se um e-mail existe), o limite do login e do
-    // "esqueci a senha", depois do limite o login sem conta ou por confirmar igual à senha errada
+    // A regra da senha (não cria nada nem conta se um e-mail existe), o limite do login, depois
+    // do limite o login sem conta ou por confirmar igual à senha errada
     // (`guardLogin`), e a senha atual na troca de senha da cliente. O limite de toda escrita na
     // `/api` vale antes de todos.
     beforeOperation: [enforcePasswordPolicy, limitAuth, guardLogin, requireCurrentPassword],
@@ -124,6 +138,20 @@ export const Users: CollectionConfig = {
         { name: 'expiresAt', type: 'date', label: 'Vale até' },
         { name: 'attempts', type: 'number', label: 'Tentativas' },
         { name: 'sentAt', type: 'date', label: 'Último e-mail da troca' },
+        { name: 'windowStartedAt', type: 'date', label: 'Início das 24 horas dos e-mails' },
+        { name: 'sentInWindow', type: 'number', label: 'E-mails nas 24 horas' },
+      ],
+    },
+    {
+      // A contagem dos e-mails do "esqueci a senha" (src/lib/auth/account.ts,
+      // `QUOTA_RULES`): a espera entre eles dobra até uma hora. Fora da API.
+      name: 'passwordReset',
+      type: 'group',
+      label: 'E-mails de senha nova',
+      hidden: true,
+      access: { create: () => false, update: () => false },
+      fields: [
+        { name: 'sentAt', type: 'date', label: 'Último e-mail de senha nova' },
         { name: 'windowStartedAt', type: 'date', label: 'Início das 24 horas dos e-mails' },
         { name: 'sentInWindow', type: 'number', label: 'E-mails nas 24 horas' },
       ],
