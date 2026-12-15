@@ -83,9 +83,15 @@ export const AccountNav: React.FC<Props> = ({ className, layout = 'column' }) =>
   )
 }
 
+/** "Sair" é curto (30 px): largura mínima de 44 px para o toque, com o texto alinhado aos links. */
 function SignOut({ onClick }: { onClick: () => void }) {
   return (
-    <Button type="button" variant="link" className={ITEM} onClick={onClick}>
+    <Button
+      type="button"
+      variant="link"
+      className={cn(ITEM, 'min-w-11 justify-start')}
+      onClick={onClick}
+    >
       {ACCOUNT_NAV_COPY.signOut}
     </Button>
   )

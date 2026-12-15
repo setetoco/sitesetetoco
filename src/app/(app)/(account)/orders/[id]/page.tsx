@@ -99,7 +99,7 @@ function Items({ itens }: Pick<MyOrder, 'itens'>) {
               className="grid grid-cols-[4.25rem_1fr] gap-4 border-b border-borda-padrao py-3.5 first:pt-0 last:border-b-0 last:pb-0 sm:grid-cols-[4.25rem_1fr_auto]"
             >
               {/* Decorativa para o leitor: o nome do produto já está ao lado. */}
-              <div aria-hidden className="overflow-hidden rounded-controle">
+              <div aria-hidden className="self-start overflow-hidden rounded-controle">
                 <StoreImage
                   usage="cartThumb"
                   image={item.photo ?? undefined}
@@ -109,9 +109,11 @@ function Items({ itens }: Pick<MyOrder, 'itens'>) {
               </div>
               <div className="min-w-0">
                 {item.href ? (
+                  // Alvo de 44 px: na altura pelo `::after` (14 px acima e abaixo), como no carrinho; na
+                  // largura pelo `min-w-11` (nome curto, como "Figa").
                   <Link
                     href={item.href}
-                    className="font-medio break-words text-texto-primario underline-offset-4 hover:underline"
+                    className="relative inline-block max-w-full min-w-11 font-medio break-words text-texto-primario underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3.5 hover:underline"
                   >
                     {title}
                   </Link>

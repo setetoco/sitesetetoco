@@ -3,6 +3,7 @@ import { getPayload } from 'payload'
 
 import config from '@/payload.config'
 
+import { seedCatalogFixtures } from '../helpers/catalogFixtures'
 import { storedCheckoutData } from '../helpers/checkoutData'
 import { base, expectNoAxeViolations, newCustomer } from '../helpers/checkoutE2e'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
@@ -24,6 +25,17 @@ async function customerWithOrders(count: number): Promise<{ account: Account; co
   const {
     docs: [user],
   } = await payload.find({ collection: 'users', where: { email: { equals: email } }, limit: 1 })
+  // Um item com a página do produto no ar: o nome dele é link (P-1310).
+  if (count > 0) await seedCatalogFixtures(payload)
+  const {
+    docs: [product],
+  } = await payload.find({
+    collection: 'products',
+    where: { slug: { equals: 'e2e-catalogo-01' } },
+    depth: 0,
+    limit: 1,
+  })
+  if (count > 0 && !product) throw new Error('Produto e2e-catalogo-01 fora do catálogo do e2e')
   const codes: string[] = []
   for (let i = 0; i < count; i++) {
     const tx = await payload.create({
@@ -50,7 +62,13 @@ async function customerWithOrders(count: number): Promise<{ account: Account; co
         status: 'processing',
         transactions: [tx.id],
         items: [
-          { quantity: 2, title: 'Vela de sete dias', variantTitle: 'Cor: Branca', unitPrice: 5000 },
+          {
+            product: product?.id,
+            quantity: 2,
+            title: 'Vela de sete dias',
+            variantTitle: 'Cor: Branca',
+            unitPrice: 5000,
+          },
         ],
         ...storedCheckoutData(),
       },
@@ -100,7 +118,10 @@ test.describe('Meus pedidos', () => {
     await expect(page).toHaveURL(`${base}/orders/${codes[0]}`)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Pedido ${codes[0]}`)
     const items = page.getByRole('region', { name: 'Itens' })
-    await expect(items).toContainText('Vela de sete dias')
+    await expect(items.getByRole('link', { name: 'Vela de sete dias' })).toHaveAttribute(
+      'href',
+      '/produto/e2e-catalogo-01',
+    )
     await expect(items).toContainText('Cor: Branca')
     const summary = page.getByRole('region', { name: 'Resumo' })
     await expect(summary).toContainText('Desconto Pix')

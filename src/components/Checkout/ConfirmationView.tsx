@@ -2,7 +2,7 @@
 
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import Link from 'next/link'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import { openShopFresh } from '@/components/Cart/purchasedCart'
 import { Price } from '@/components/store/Price'
@@ -105,7 +105,7 @@ const TONE: Record<Tone, string> = {
 /** Uma tela de estado: título, o texto abaixo dele, o ícone e o caminho a seguir. */
 type Screen = {
   key: string
-  title: string
+  title: ReactNode
   lead: string | null
   icon: IconName
   tone: Tone
@@ -163,7 +163,14 @@ function screenOf(shown: CheckoutStatus | 'lost'): Screen {
     case 'pago':
       return {
         key: estado,
-        title: pedido ? `Pedido ${pedido} confirmado` : 'Pedido confirmado',
+        // O código inteiro numa linha: em 320 px o título quebrava no hífen dele.
+        title: pedido ? (
+          <>
+            Pedido <span className="whitespace-nowrap">{pedido}</span> confirmado
+          </>
+        ) : (
+          'Pedido confirmado'
+        ),
         lead: pedido ? NOTE : null,
         icon: 'check',
         tone: 'sucesso',

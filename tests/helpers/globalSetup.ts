@@ -10,7 +10,9 @@ import { STORE_URL } from './storeUrl'
  * - as páginas da loja e do checkout, que um teste pode abrir pela 1ª vez num clique
  *   (ex.: "Voltar ao pagamento" da Confirmação leva ao `/checkout/pagamento`): com a
  *   compilação fria e a máquina ocupada, ela passou dos 30 s do teste uma vez
- *   (fechamento da etapa 11, 07/12/2026).
+ *   (fechamento da etapa 11, 07/12/2026);
+ * - a rota da desistência (`/conta/desistencia`, só POST: o GET responde 405, mas compila), que
+ *   o clique em "Confirmar desistência" abre pela 1ª vez (medido: 8,5 s fria, 0,1 s depois).
  * Só GETs sem login: o servidor só lê (a página de produto e a de categoria inexistentes
  * respondem 404, mas compilam a rota; a Confirmação com uma referência que não existe
  * mostra o estado pela tela). Nada é gravado no banco de teste.
@@ -26,6 +28,7 @@ const ROUTES = [
   '/checkout/entrega',
   '/checkout/pagamento',
   `/checkout/confirmacao/${crypto.randomUUID()}`,
+  '/conta/desistencia',
 ]
 
 export default async function globalSetup(): Promise<void> {
