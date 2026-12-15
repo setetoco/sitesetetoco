@@ -72,15 +72,10 @@ describe('a política rígida (com nonce)', () => {
     expect(strict['default-src']).toEqual(["'self'"])
   })
 
-  test('molduras: o Mercado Pago (cartão e desafio do 3DS) e o anti-robô da Cloudflare', () => {
-    expect(strict['frame-src']).toEqual(
-      expect.arrayContaining([
-        'https://*.mercadopago.com',
-        'https://*.mercadopago.com.br',
-        'https://*.mercadopago.com.ar',
-        'https://challenges.cloudflare.com',
-      ]),
-    )
+  test('molduras: qualquer site https (a página do banco no desafio do 3DS); conexões só as listadas', () => {
+    // O banco abre a página dele dentro da moldura, em domínios que mudam sem aviso: lista fechada
+    // quebraria o desafio e a compra no cartão. Script segue só com o nonce.
+    expect(strict['frame-src']).toEqual(['https:'])
     expect(strict['connect-src']).toEqual(
       expect.arrayContaining(["'self'", 'https://*.mercadopago.com']),
     )
@@ -109,8 +104,8 @@ describe('a política básica (vitrine, sem nonce)', () => {
   })
 })
 
-test('por enquanto só relata (Report-Only): bloquear é o passo seguinte, depois do teste no PC', () => {
-  expect(CSP_HEADER).toBe('Content-Security-Policy-Report-Only')
+test('bloqueia: o teste só relatando no PC (15/12/2026) deu zero violações', () => {
+  expect(CSP_HEADER).toBe('Content-Security-Policy')
 })
 
 /**

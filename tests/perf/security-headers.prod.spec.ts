@@ -55,8 +55,7 @@ test('toda resposta leva os cabeçalhos de segurança e não diz o que roda por 
 /**
  * Passo 4.7: a CSP no build de produção. No checkout e na conta, um nonce novo a cada pedido, e
  * todo `<script>` da página com ele (o Next o põe sozinho na página feita na hora); na vitrine, a
- * básica, sem nonce. Enquanto só relata (Report-Only), nada é bloqueado: o que a política
- * bloquearia aparece no console do navegador.
+ * básica, sem nonce.
  */
 test('CSP: rígida com nonce em todo script no checkout e na conta; básica na vitrine', async ({
   request,

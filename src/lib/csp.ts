@@ -10,10 +10,10 @@
  */
 
 /**
- * Primeiro só relatar (Report-Only): o navegador avisa no console o que bloquearia, sem bloquear.
- * Bloquear (`Content-Security-Policy`) depois do teste no PC do dono.
+ * Bloqueia. Antes, só relatando (Report-Only), o teste no PC do dono (build e dev, vitrine, conta,
+ * checkout com o Cartão e o Pix) deu zero violações (15/12/2026).
  */
-export const CSP_HEADER = 'Content-Security-Policy-Report-Only'
+export const CSP_HEADER = 'Content-Security-Policy'
 
 /** O checkout, a conta, os pedidos e as telas de entrar, cadastrar, recuperar e sair. */
 const STRICT =
@@ -57,7 +57,9 @@ export function contentSecurityPolicy({ nonce, dev }: { nonce?: string; dev: boo
         'img-src': ["'self'", 'data:', 'blob:', CLOUDINARY, ...MERCADO_PAGO],
         'font-src': ["'self'", 'data:', ...MERCADO_PAGO],
         'connect-src': ["'self'", ...MERCADO_PAGO, CLOUDFLARE],
-        'frame-src': [...MERCADO_PAGO, CLOUDFLARE],
+        // Qualquer site https: no desafio do 3DS, a página do banco abre dentro da moldura, em
+        // domínios que mudam sem aviso (Zopa, Square). Moldura não roda script nesta página.
+        'frame-src': ['https:'],
         'object-src': ["'none'"],
         'base-uri': ["'none'"],
         'form-action': ["'self'"],

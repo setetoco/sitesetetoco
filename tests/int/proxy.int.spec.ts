@@ -108,7 +108,8 @@ describe('proxy: CSP', () => {
         headers: { 'Content-Security-Policy': "script-src 'nonce-do-cliente'" },
       }),
     )
-    expect(res.headers.get('x-middleware-request-content-security-policy')).toBeNull()
+    const forwarded = res.headers.get('x-middleware-request-content-security-policy')
+    expect(forwarded ?? '').not.toContain('nonce-do-cliente')
     expect(res.headers.get('x-middleware-override-headers')).toContain('content-security-policy')
   })
 
