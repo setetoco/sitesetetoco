@@ -162,6 +162,13 @@ describe('apagar a conta', () => {
     expect(await exists('addresses', anaAddress.id)).toBe(false)
   })
 
+  test('a lista de contas do painel avisa o que sai junto (D-0058)', () => {
+    const users = payload.collections.users.config
+    expect(users.admin.description).toBe(
+      'Apagar uma conta apaga também os endereços salvos e os carrinhos abertos dela. Pedidos e pagamentos ficam.',
+    )
+  })
+
   test('Pix aberto: o carrinho dele fica, e o pagamento que chega depois vira pedido', async () => {
     const ana = await customer()
     const open = await cart(ana.id)

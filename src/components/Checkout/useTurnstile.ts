@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { loadScript, SCRIPT_TIMEOUT_MS } from './loadScript'
 
@@ -66,7 +66,8 @@ const loadTurnstile = () => loadScript(SCRIPT_URL, () => window.turnstile)
  * chave pública.
  *
  * `container`: o lugar do widget na tela (perto do botão de pagar), onde a Cloudflare
- * mostra o desafio quando precisa de interação.
+ * mostra o desafio quando precisa de interação. `interactive`: a Cloudflare está pedindo a
+ * interação agora (a tela avisa a cliente, `TurnstileSlot`).
  */
 export function useTurnstile(siteKey: string) {
   const container = useRef<HTMLDivElement>(null)
@@ -74,6 +75,7 @@ export function useTurnstile(siteKey: string) {
   const leaving = useRef(new Set<() => void>())
   /** O painel já saiu da tela (a tentativa pedida depois também acaba como `left`). */
   const gone = useRef(false)
+  const [interactive, setInteractive] = useState(false)
 
   useEffect(() => {
     const attempts = leaving.current
@@ -105,6 +107,7 @@ export function useTurnstile(siteKey: string) {
           if (settled) return
           settled = true
           clearTimeout(deadline)
+          setInteractive(false)
           leaving.current.delete(leave)
           // Sem a API até aqui, a verificação não carregou.
           resolve(
@@ -140,8 +143,16 @@ export function useTurnstile(siteKey: string) {
                 callback: (token) => finish(token),
                 'error-callback': () => finish(null),
                 'timeout-callback': () => finish(null),
-                'before-interactive-callback': () => startDeadline(true),
-                'after-interactive-callback': () => startDeadline(false),
+                'before-interactive-callback': () => {
+                  if (settled) return
+                  setInteractive(true)
+                  startDeadline(true)
+                },
+                'after-interactive-callback': () => {
+                  if (settled) return
+                  setInteractive(false)
+                  startDeadline(false)
+                },
               })
               if (widget === undefined) finish(null)
               else api.execute(widget)
@@ -155,5 +166,5 @@ export function useTurnstile(siteKey: string) {
     [siteKey],
   )
 
-  return { getToken, container }
+  return { getToken, container, interactive }
 }

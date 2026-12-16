@@ -145,7 +145,9 @@ describe('cliente do Mercado Pago: credencial', () => {
     else process.env.MERCADOPAGO_ACCESS_TOKEN = value
     const call = () => mercadoPagoGateway()
     expect(call).toThrow(PaymentError)
-    expect(call).toThrow('Pagamento indisponível no momento.')
+    expect(call).toThrow(
+      'Pagamento indisponível no momento. Nada foi cobrado. Tente de novo em alguns minutos.',
+    )
     try {
       call()
     } catch (error) {

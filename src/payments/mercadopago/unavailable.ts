@@ -1,7 +1,9 @@
 import { PaymentError } from './amount'
 
 /** O pagamento sem como cobrar agora (sem Access Token, conta do MP não conferida). */
-const PAYMENT_UNAVAILABLE = 'Pagamento indisponível no momento.'
+/** Texto do dono (lote da parte 6, D-0058): nada foi ao Mercado Pago, então nada foi cobrado. */
+const PAYMENT_UNAVAILABLE =
+  'Pagamento indisponível no momento. Nada foi cobrado. Tente de novo em alguns minutos.'
 
 /**
  * O código desta recusa: nada foi mandado ao Mercado Pago, então a tela trata como "tente de

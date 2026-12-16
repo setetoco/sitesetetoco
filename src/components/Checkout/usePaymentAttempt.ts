@@ -107,7 +107,7 @@ export function usePaymentAttempt({
   const cartID = (cart as Cart | undefined)?.id
   const router = useRouter()
   const { setUser } = useAuth()
-  const { getToken, container } = useTurnstile(turnstileSiteKey)
+  const { getToken, container, interactive } = useTurnstile(turnstileSiteKey)
   const readDeviceId = useDeviceId()
   /** O total dos produtos que o resumo mostra: é ele que vai ao servidor. */
   const productsCents = cartSummary(lines).subtotalCents
@@ -306,5 +306,5 @@ export function usePaymentAttempt({
     if (productsShown.includes(shown)) save({ productsConfirm: null })
   }
 
-  return { attempt, container, productsCents, cartID, confirmShown }
+  return { attempt, container, interactive, productsCents, cartID, confirmShown }
 }

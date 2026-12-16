@@ -396,7 +396,15 @@ describe('initiateCheckoutPayment', () => {
   })
 
   test('erro do servidor com error:true (a resposta dele, mesmo 5xx) → não é resposta perdida', async () => {
-    json({ error: true, status: 503, message: 'Pagamento indisponível no momento.' }, 503)
+    json(
+      {
+        error: true,
+        status: 503,
+        message:
+          'Pagamento indisponível no momento. Nada foi cobrado. Tente de novo em alguns minutos.',
+      },
+      503,
+    )
     expect(await initiateCheckoutPayment(pixInput)).not.toHaveProperty('lost')
   })
 

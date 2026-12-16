@@ -54,9 +54,10 @@ As chaves de teste da Cloudflare (`TURNSTILE_TEST_SITE_KEY`, `TURNSTILE_TEST_SEC
 
 O `test:int` confere num `siteverify` falso (`tests/helpers/fakeSiteverify.ts`, ligado em `vitest.setup.ts`): só o token de teste da Cloudflare (`HUMAN_TOKEN`) passa, e nada sai para a internet. O e2e troca o script da Cloudflare pelo falso (`tests/helpers/fakeTurnstile.ts`).
 
+Quando a Cloudflare pede interação, a tela mostra acima do desafio "Para continuar, confirme que você não é um robô." numa região viva que o leitor de tela anuncia (`TurnstileSlot` em `src/components/Turnstile/TurnstileSlot.tsx`, com o `interactive` do `useTurnstile`; D-0058, P-1723). Sem interação, nada ocupa espaço.
+
 ## Pontos abertos
 
 | Ponto | Pendência |
 | --- | --- |
 | CSP da vitrine (onde fica o contato) com o script real da Cloudflare: só `script-src` e `frame-src` liberados, como a documentação dela pede; conferir no navegador, e se o widget pula o botão no modo `interaction-only` | passo 16 da parte 6 (PC); P-1704 |
-| Aviso para leitor de tela quando a Cloudflare pede interação (o desafio aparece sem texto anunciado; o checkout já era assim): texto novo, com OK do dono | P-1723 |

@@ -1,5 +1,6 @@
 'use client'
 
+import { TurnstileSlot } from '@/components/Turnstile/TurnstileSlot'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 'react'
@@ -576,6 +577,7 @@ export function CardPanel({
   const {
     attempt: tryPayment,
     container,
+    interactive,
     productsCents,
     cartID,
     confirmShown,
@@ -906,7 +908,7 @@ export function CardPanel({
         {unconfirmed ?? ''}
       </p>
       {/* O desafio da Cloudflare, se ela pedir interação (sem ela, nada aparece). */}
-      <div ref={container} className="empty:hidden" />
+      <TurnstileSlot container={container} interactive={interactive} />
     </div>
   )
 }

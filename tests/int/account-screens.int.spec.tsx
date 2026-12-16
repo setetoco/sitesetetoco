@@ -15,7 +15,8 @@ import {
   SignUpForm,
 } from '@/components/Account/SignUpForm'
 import { CODE_RESEND_INTERVAL_MS } from '@/lib/auth/emailCode'
-import { TOO_MANY_REQUESTS } from '@/lib/rateLimit/messages'
+import { TURNSTILE_INTERACTIVE } from '@/components/Turnstile/TurnstileSlot'
+import { NO_CLIENT_IP, TOO_MANY_REQUESTS } from '@/lib/rateLimit/messages'
 import { BLOCKED, ROBOT } from '@/lib/turnstileMessages'
 import { AuthProvider, LOGIN_REFUSED, useAuth } from '@/providers/Auth'
 
@@ -42,13 +43,19 @@ vi.mock('@/components/Cart/useJoinGuestCart', async (importOriginal) => ({
 
 /** O anti-robô falso (o hook de verdade é provado em checkout-pix): o token, ou o motivo. */
 const turnstile = vi.hoisted(() => ({
+  /** A Cloudflare pedindo o clique agora. */
+  interactive: false,
   getToken:
     vi.fn<
       () => Promise<{ token: string } | { token: null; reason: 'blocked' | 'failed' | 'left' }>
     >(),
 }))
 vi.mock('@/components/Checkout/useTurnstile', () => ({
-  useTurnstile: () => ({ getToken: turnstile.getToken, container: { current: null } }),
+  useTurnstile: () => ({
+    getToken: turnstile.getToken,
+    container: { current: null },
+    interactive: turnstile.interactive,
+  }),
 }))
 const HUMAN = 'token-humano'
 
@@ -116,6 +123,20 @@ describe('postAccount: a resposta vira a mensagem da tela', () => {
     [
       'servidor fora (503)',
       { status: 503, body: {} },
+      503,
+      ACCOUNT_API_COPY.unavailable,
+      undefined,
+    ],
+    [
+      'pedido sem IP recusado pelo Payload (503, formato do Payload)',
+      { status: 503, body: { errors: [{ message: NO_CLIENT_IP }] } },
+      503,
+      NO_CLIENT_IP,
+      undefined,
+    ],
+    [
+      'outro 503 do Payload, em inglês: o texto da loja',
+      { status: 503, body: { errors: [{ message: 'Service Unavailable' }] } },
       503,
       ACCOUNT_API_COPY.unavailable,
       undefined,
@@ -579,6 +600,28 @@ describe('Criar conta', () => {
 describe('Esqueci a senha', () => {
   const renderForgot = () =>
     render(<ForgotPasswordForm titleAs="h1" links={{ signIn: { href: '/login' } }} />)
+
+  // P-1723, D-0058: o desafio da Cloudflare não fica mudo; o texto vem numa região viva.
+  test('a Cloudflare pede o clique: a frase aparece perto do botão, anunciada', () => {
+    turnstile.interactive = true
+    try {
+      renderForgot()
+      const line = screen.getByText(TURNSTILE_INTERACTIVE)
+      expect(line.getAttribute('role')).toBe('status')
+      expect(line.className).not.toContain('sr-only')
+    } finally {
+      turnstile.interactive = false
+    }
+  })
+
+  test('sem o clique, a região viva existe vazia e não ocupa espaço', () => {
+    renderForgot()
+    const status = screen
+      .getAllByRole('status')
+      .find((element) => element.className.includes('sr-only'))
+    expect(status?.textContent).toBe('')
+    expect(screen.queryByText(TURNSTILE_INTERACTIVE)).toBeNull()
+  })
 
   test('e-mail vazio que passou da tela (400 do servidor): pede o e-mail, não "tente de novo"', async () => {
     replies['/api/users/forgot-password'] = {

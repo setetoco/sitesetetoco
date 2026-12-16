@@ -6,6 +6,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { FormProvider, useForm } from 'react-hook-form'
 
 import { RichText } from '@/components/RichText'
+import { TurnstileSlot } from '@/components/Turnstile/TurnstileSlot'
 import { useHumanToken } from '@/components/Turnstile/useHumanToken'
 import { Button } from '@/components/ui/button'
 import { TOO_MANY_REQUESTS } from '@/lib/rateLimit/messages'
@@ -48,7 +49,7 @@ export function FormBlock({ enableIntro, form, introContent }: FormBlockType) {
   const [failed, setFailed] = useState<string | null>(null)
   const router = useRouter()
   const confirmation = useRef<HTMLDivElement>(null)
-  const { humanToken, container } = useHumanToken()
+  const { humanToken, container, interactive } = useHumanToken()
 
   // O formulário sai da tela: sem isto o foco cairia no `body` e o leitor de tela não lê nada.
   useEffect(() => {
@@ -128,7 +129,7 @@ export function FormBlock({ enableIntro, form, introContent }: FormBlockType) {
                 })}
               </div>
               {/* O desafio do anti-robô, só se a Cloudflare pedir interação. */}
-              <div ref={container} className="empty:hidden" />
+              <TurnstileSlot container={container} interactive={interactive} />
               <Button type="submit" variant="default" pending={isSubmitting}>
                 {submitButtonLabel}
               </Button>

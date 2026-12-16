@@ -22,15 +22,15 @@ type HumanToken = { token: string } | { token: null; message: string | null }
  * Turnstile a cada envio (`useTurnstile`, o mesmo do pagamento), invisível salvo se a Cloudflare
  * pedir interação. Sem token, o texto do que houve: a verificação nem carregou (`BLOCKED`) ou
  * não passou (`ROBOT`). `container`: o lugar do widget, perto do botão de enviar, onde a
- * Cloudflare mostra o desafio quando precisa (`<div ref={container} className="empty:hidden" />`).
+ * Cloudflare mostra o desafio quando precisa (`TurnstileSlot`, com `interactive`).
  */
 export function useHumanToken() {
-  const { getToken, container } = useTurnstile(SITE_KEY)
+  const { getToken, container, interactive } = useTurnstile(SITE_KEY)
   const humanToken = useCallback(async (): Promise<HumanToken> => {
     const result = await getToken()
     if (result.token !== null) return { token: result.token }
     if (result.reason === 'left') return { token: null, message: null }
     return { token: null, message: result.reason === 'blocked' ? BLOCKED : ROBOT }
   }, [getToken])
-  return { humanToken, container }
+  return { humanToken, container, interactive }
 }

@@ -214,6 +214,8 @@ export interface UserAuthOperations {
   };
 }
 /**
+ * Apagar uma conta apaga também os endereços salvos e os carrinhos abertos dela. Pedidos e pagamentos ficam.
+ *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "users".
  */

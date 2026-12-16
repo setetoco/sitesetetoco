@@ -63,6 +63,21 @@ describe('o e-mail do aviso', () => {
     expect(message.text).not.toMatch(/@/)
   })
 
+  test('aviso sem número: o texto e a assinatura, sem linhas em branco sobrando', async () => {
+    const send = captureEmail()
+    await sendOwnerAlert(await createLocalReq({}, payload), { kind: 'sem-ip' })
+    const { text } = send.mock.calls[0]![0] as { text: string }
+    expect(text).toBe(`${OWNER_ALERTS['sem-ip'].body}\n\nAviso automático da Loja 7 Toco.`)
+  })
+
+  // Os alarmes saem no máximo 1 vez por hora (`alarmOwner`): o texto diz isso (D-0058).
+  test.each(['sem-ip', 'mp-conta', 'recusas-loja', 'senhas-erradas'] as const)(
+    'o alarme %s diz que volta no máximo 1 vez por hora',
+    (kind) => {
+      expect(OWNER_ALERTS[kind].body).toMatch(/Este aviso volta no máximo 1 vez por hora\.$/)
+    },
+  )
+
   test.each(Object.keys(OWNER_ALERTS))('cada aviso tem assunto e texto (%s)', (kind) => {
     const alert = OWNER_ALERTS[kind as keyof typeof OWNER_ALERTS]
     expect(alert.subject.length).toBeGreaterThan(5)

@@ -1527,7 +1527,8 @@ describe('CardPanel — envio', () => {
     // fica para depois dele: o foco não pula para o aviso do envio. O cartão que para antes
     // do servidor deixa a recusa do Pix à vista, e ela leva o foco aí.
     test('Pix recusado com o cartão em envio e o Pix na tela: a recusa leva o foco só quando aparece, depois do cartão', async () => {
-      const UNAVAILABLE = 'Pagamento indisponível no momento.'
+      const UNAVAILABLE =
+        'Pagamento indisponível no momento. Nada foi cobrado. Tente de novo em alguns minutos.'
       let answerPix!: (outcome: unknown) => void
       api.initiate.mockImplementationOnce(() => new Promise((resolve) => (answerPix = resolve)))
       await renderStep()

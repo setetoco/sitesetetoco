@@ -4578,7 +4578,8 @@ describe('conta do Mercado Pago na loja no ar', () => {
     error: true,
     status: 503,
     code: 'pagamento_indisponivel',
-    message: 'Pagamento indisponível no momento.',
+    message:
+      'Pagamento indisponível no momento. Nada foi cobrado. Tente de novo em alguns minutos.',
   }
   const IP = { 'x-forwarded-for': '203.0.113.200' }
   const readAccount = () => events.filter((e) => e === 'conta').length

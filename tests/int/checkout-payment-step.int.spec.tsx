@@ -402,7 +402,7 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
 
     // P-1136: a recusa do pedido sem IP (503) também não diz se há Pix aberto; a frase é a dela.
     test('a frase vem da resposta: a do pedido sem IP no lugar da do limite', async () => {
-      const NO_IP = 'Não conseguimos atender agora. Tente de novo em alguns minutos.'
+      const NO_IP = 'Estamos com uma instabilidade. Tente de novo em alguns minutos.'
       guard.current = { status: 'ready', lines: LINES }
       openPix.mockResolvedValue({ kind: 'limited', message: NO_IP })
       await renderStep()

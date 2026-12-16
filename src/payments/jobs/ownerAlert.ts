@@ -12,6 +12,9 @@ import { markPaymentWork } from './queued'
  * estoque, pagamento em dobro, estorno, contestação, aprovado sem pedido). O texto diz o que
  * houve e o que fazer; o e-mail leva só números e links do painel, nunca dado do cliente.
  */
+/** O fim dos avisos que saem no máximo 1 vez por hora (`alarmOwner`). */
+const HOURLY = 'Este aviso volta no máximo 1 vez por hora.'
+
 export const OWNER_ALERTS = {
   'sem-estoque': {
     subject: 'pedido pago sem estoque',
@@ -57,24 +60,24 @@ export const OWNER_ALERTS = {
     subject: 'confirmação da desistência não chegou à cliente',
     body: 'A loja não conseguiu enviar à cliente, depois de várias tentativas, o e-mail que confirma a desistência dela (a lei pede a confirmação na hora). Abra o pedido, veja a cliente e confirme a ela, por e-mail, que a desistência foi recebida, com a data e a hora do alerta no topo do pedido.',
   },
-  // Provisórios até o lote de textos da parte 6 (passo 13): `sem-ip`, `mp-conta`,
-  // `recusas-loja` e `senhas-erradas`. Os números (15, 30) são os de `LIMITS`
-  // (src/lib/rateLimit/index.ts): mudou lá, mudar aqui.
+  // Textos do dono (lote da parte 6, D-0058). Os números (15, 30) são os de `LIMITS`
+  // (src/lib/rateLimit/index.ts): mudou lá, mudar aqui. Os 4 saem no máximo 1 vez por hora
+  // (`alarmOwner`), e o texto diz isso.
   'sem-ip': {
-    subject: 'a loja está recusando pedidos sem o IP do cliente',
-    body: 'A loja recebeu pedidos sem o cabeçalho com o IP do cliente e os recusou: sem ele, os limites contra robôs não funcionam. É configuração da hospedagem: confira se o proxy põe o cabeçalho e se o TRUSTED_IP_HEADER tem o nome dele; se for isso, as clientes não conseguem comprar até a correção. Se o proxy está certo, alguém está chegando direto ao servidor, sem passar por ele: a hospedagem deve fechar esse caminho. Este aviso volta no máximo 1 vez por hora.',
+    subject: 'loja recusando acessos: falta o IP do cliente',
+    body: `A loja recebeu acessos sem o IP do cliente e os recusou, porque sem ele a proteção contra robôs não funciona. Enquanto isso, as clientes não conseguem entrar na conta, mexer no carrinho nem comprar, e o login do painel pode falhar. É configuração da hospedagem: o proxy tem de mandar o IP, e o TRUSTED_IP_HEADER tem de ter o nome desse cabeçalho. Se o proxy está certo, alguém está chegando direto ao servidor, e a hospedagem deve fechar esse caminho. ${HOURLY}`,
   },
   'mp-conta': {
-    subject: 'pagamento indisponível: conta do Mercado Pago não conferida',
-    body: 'A loja não conseguiu confirmar que a conta do Mercado Pago é a conta real da loja, e o pagamento ficou indisponível (a vitrine segue no ar). O motivo está no log: conta de teste (confira o MERCADOPAGO_ACCESS_TOKEN na hospedagem: tem de ser o da conta real), resposta estranha ou o Mercado Pago sem responder (aí volta sozinho). A loja confere de novo no primeiro pagamento depois de 1 minuto. Este aviso volta no máximo 1 vez por hora.',
+    subject: 'pagamento parado: conta do Mercado Pago não conferida',
+    body: `A loja não conseguiu confirmar que está ligada à conta real do Mercado Pago e recusa pagamentos novos, de Pix e de cartão. A vitrine segue no ar, e o Pix já gerado continua valendo. O motivo está no log, no campo problema: conta-de-teste quer dizer que o MERCADOPAGO_ACCESS_TOKEN da hospedagem é de um usuário de teste do Mercado Pago, mesmo começando com APP_USR- (troque pelo da conta real); resposta-estranha, que a conta não parece ser a da loja no Brasil; sem-resposta, que o Mercado Pago não respondeu ou recusou o token (se não passar em alguns minutos, gere um token novo no painel do Mercado Pago). A loja confere de novo a cada pagamento, depois de 1 minuto. ${HOURLY}`,
   },
   'recusas-loja': {
-    subject: 'muitos cartões recusados na loja',
-    body: 'A loja inteira passou de 15 cartões recusados numa hora. Pode ser um robô testando cartões roubados com contas descartáveis. Confira as tentativas recusadas no painel da loja e no do Mercado Pago. Cada conta e cada IP já têm o seu teto; se continuar, avise para fecharmos mais. Este aviso volta no máximo 1 vez por hora.',
+    subject: 'muitas recusas de cartão na loja',
+    body: `A loja passou de 15 recusas de cartão em menos de 1 hora. Pode ser um robô testando cartões roubados. Confira as tentativas recusadas no painel da loja e no do Mercado Pago. Cada conta e cada IP já têm um limite de recusas. Se continuar, peça a quem mantém o código da loja para apertar os limites. ${HOURLY}`,
   },
   'senhas-erradas': {
-    subject: 'muitas senhas erradas numa conta',
-    body: 'Um mesmo e-mail recebeu mais de 30 senhas erradas numa hora no login da loja, vindas de vários IPs. Pode ser alguém tentando adivinhar a senha de uma conta (o e-mail pode nem ter conta). Nenhuma conta foi travada (travar deixaria qualquer um bloquear a conta de outra pessoa) e cada IP já tem o seu limite. O log da hora do aviso traz o começo do resumo do e-mail. Se for o e-mail do painel, troque a senha por uma longa. Este aviso volta no máximo 1 vez por hora.',
+    subject: 'muitas senhas erradas num mesmo e-mail',
+    body: `Um mesmo e-mail recebeu mais de 30 senhas erradas em menos de 1 hora, vindas de vários IPs. Pode ser alguém tentando adivinhar a senha de uma conta (o e-mail pode nem ter conta na loja). Nenhuma conta foi travada, porque travar deixaria qualquer um bloquear a conta de outra pessoa, e cada IP já tem o seu limite. Por garantia, confira se a senha de cada conta do painel é longa e só usada aqui. Outros e-mails atacados na mesma hora não geram outro aviso. ${HOURLY}`,
   },
   'pix-aberto': {
     subject: 'Pix de carrinho já pago ficou aberto',
@@ -130,7 +133,8 @@ function alertText(req: PayloadRequest, body: string, input: OwnerAlertInput): s
     input.cart !== undefined && `Carrinho nº ${input.cart}: ${link('carts', input.cart)}`,
     input.payment && `Pagamento no Mercado Pago: ${input.payment}`,
   ].filter((line): line is string => !!line)
-  return [body, '', ...lines, '', `Aviso automático da ${brand.name}.`].join('\n')
+  const links = lines.length > 0 ? ['', ...lines] : []
+  return [body, ...links, '', `Aviso automático da ${brand.name}.`].join('\n')
 }
 
 /**

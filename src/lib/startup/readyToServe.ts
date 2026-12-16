@@ -141,7 +141,10 @@ export function startupProblems(env: Env, built?: BuiltPublic): string[] {
     add('CLOUDINARY_FOLDER', 'precisa ser prod.')
   }
   if (present('EMAIL_FROM') && !isStoreFromAddress(env.EMAIL_FROM!)) {
-    add('EMAIL_FROM', 'precisa ser só o endereço do remetente, num domínio verificado no Resend.')
+    add(
+      'EMAIL_FROM',
+      'precisa ser só o endereço do remetente (sem nome), num domínio próprio verificado no Resend (nunca @resend.dev).',
+    )
   }
   if (present('TRUSTED_IP_HEADER')) {
     const header = env.TRUSTED_IP_HEADER!.toLowerCase()

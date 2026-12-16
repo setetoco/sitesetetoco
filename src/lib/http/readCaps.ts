@@ -20,8 +20,8 @@ export const MAX_QUERY_CHARS = 4096
  */
 const OWNER_ONLY = new Set(['addresses', 'orders', 'carts'])
 
-/** Provisório: entra no lote de textos para o dono aprovar (passo 13 da parte 6). */
-export const READ_TOO_LARGE = 'Pedido de leitura grande demais.'
+/** A leitura fora dos tetos, grande ou malformada. Texto do dono (lote da parte 6, D-0058). */
+export const READ_TOO_LARGE = 'Consulta fora dos limites permitidos.'
 
 const DIGITS = /^\d{1,6}$/
 

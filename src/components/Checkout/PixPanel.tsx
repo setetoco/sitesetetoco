@@ -1,5 +1,6 @@
 'use client'
 
+import { TurnstileSlot } from '@/components/Turnstile/TurnstileSlot'
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -484,7 +485,7 @@ export function PixPanel({
   card: { forget: () => void; paying: boolean; lost: boolean }
 }) {
   const { shown, ended, lost, problem, takeProblemFocus, takeEndFocus } = pix
-  const { attempt, container, productsCents, confirmShown } = usePaymentAttempt({
+  const { attempt, container, interactive, productsCents, confirmShown } = usePaymentAttempt({
     lines,
     turnstileSiteKey,
     watch: pix,
@@ -695,7 +696,7 @@ export function PixPanel({
         {notice}
       </p>
       {/* O desafio da Cloudflare, se ela pedir interação (sem ela, nada aparece). */}
-      <div ref={container} className="empty:hidden" />
+      <TurnstileSlot container={container} interactive={interactive} />
     </div>
   )
 }

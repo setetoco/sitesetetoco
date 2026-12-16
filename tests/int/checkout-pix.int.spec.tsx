@@ -2436,11 +2436,11 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
     const { useTurnstile } = await vi.importActual<
       typeof import('@/components/Checkout/useTurnstile')
     >('@/components/Checkout/useTurnstile')
-    type Seen = Pick<ReturnType<typeof useTurnstile>, 'getToken'>
+    type Seen = Pick<ReturnType<typeof useTurnstile>, 'getToken' | 'interactive'>
     const hook = {} as { current: Seen }
     function Host({ onRender }: { onRender: (seen: Seen) => void }) {
-      const { getToken, container } = useTurnstile(TURNSTILE_TEST_SITE_KEY)
-      useEffect(() => onRender({ getToken }))
+      const { getToken, container, interactive } = useTurnstile(TURNSTILE_TEST_SITE_KEY)
+      useEffect(() => onRender({ getToken, interactive }))
       return <div ref={container} />
     }
     const view = render(
@@ -2532,7 +2532,7 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
       void hook.current.getToken().then((value) => (seen.token = value))
       await advance(10_000)
       const options = api.render.mock.calls[0]![1]
-      return { api, seen, options }
+      return { api, seen, options, hook }
     }
 
     test('enquanto o cliente resolve, o prazo de 30 s não corre; resolvido, o token', async () => {
@@ -2547,6 +2547,19 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
       })
       expect(seen.token).toEqual({ token: 'cf-token-resolvido' })
       expect(vi.getTimerCount()).toBe(0)
+    })
+
+    // A tela avisa a cliente enquanto a Cloudflare pede o clique (`TurnstileSlot`, D-0058).
+    test('`interactive` liga quando a Cloudflare pede o clique e desliga quando ele acaba', async () => {
+      const { options, hook } = await challenged()
+      expect(hook.current.interactive).toBe(false)
+      await act(async () => options['before-interactive-callback']!())
+      expect(hook.current.interactive).toBe(true)
+      await act(async () => options['after-interactive-callback']!())
+      expect(hook.current.interactive).toBe(false)
+      await act(async () => options['before-interactive-callback']!())
+      await act(async () => options.callback('cf-token-resolvido'))
+      expect(hook.current.interactive).toBe(false)
     })
 
     test('o cliente não resolve e a Cloudflare esgota o tempo dela → sem token, `failed`', async () => {

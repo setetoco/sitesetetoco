@@ -7,6 +7,6 @@ export const TOO_MANY_REQUESTS =
 
 /**
  * A recusa do pedido que chega sem o IP do cliente na loja no ar (P-1136): é configuração da
- * hospedagem, não culpa de quem pediu. Provisória: entra no lote de textos da parte 6.
+ * hospedagem, não culpa de quem pediu. Texto do dono (lote da parte 6, D-0058).
  */
-export const NO_CLIENT_IP = 'Não conseguimos atender agora. Tente de novo em alguns minutos.'
+export const NO_CLIENT_IP = 'Estamos com uma instabilidade. Tente de novo em alguns minutos.'

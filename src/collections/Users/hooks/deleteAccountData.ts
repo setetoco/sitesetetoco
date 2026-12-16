@@ -58,7 +58,7 @@ export const deleteAccountData: CollectionBeforeDeleteHook = async ({ id, req })
     : { errors: [] }
   if (addresses.errors.length > 0 || carts.errors.length > 0) {
     throw new APIError(
-      'Não deu para apagar os endereços e carrinhos desta conta. Tente apagar a conta de novo.',
+      'Não foi possível apagar esta conta agora. Nada foi apagado. Tente de novo.',
       409,
     )
   }

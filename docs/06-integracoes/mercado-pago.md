@@ -19,7 +19,7 @@ O resto da loja fala os status da API de Payments (`approved`, `pending`, `rejec
 
 | Variável | Onde vive | Para quê |
 | --- | --- | --- |
-| `MERCADOPAGO_ACCESS_TOKEN` | Só no servidor | Todas as chamadas à API. Ausente: o pagamento responde 503 "Pagamento indisponível no momento." (`pagamento_indisponivel`). Na loja no ar, a conta dona dele é conferida antes do 1º pagamento de cada servidor (`GET /users/me`, `src/payments/mercadopago/account.ts`): a conta de teste traz a marca `test_user` (medida em 05/12/2026); com ela, sem o id, de fora do Brasil (`site_id` diferente de `MLB`) ou sem resposta, o pagamento fica indisponível, com o aviso `mp-conta` ao dono; a falha vale 1 min, e o pagamento seguinte lê de novo. A resposta traz dados pessoais da conta: nunca vai ao log |
+| `MERCADOPAGO_ACCESS_TOKEN` | Só no servidor | Todas as chamadas à API. Ausente: o pagamento responde 503 "Pagamento indisponível no momento. Nada foi cobrado. Tente de novo em alguns minutos." (`pagamento_indisponivel`). Na loja no ar, a conta dona dele é conferida antes do 1º pagamento de cada servidor (`GET /users/me`, `src/payments/mercadopago/account.ts`): a conta de teste traz a marca `test_user` (medida em 05/12/2026); com ela, sem o id, de fora do Brasil (`site_id` diferente de `MLB`) ou sem resposta, o pagamento fica indisponível, com o aviso `mp-conta` ao dono; a falha vale 1 min, e o pagamento seguinte lê de novo. A resposta traz dados pessoais da conta: nunca vai ao log |
 | `MERCADOPAGO_WEBHOOK_SECRET` | Só no servidor | Conferir a assinatura do webhook. Ausente: o webhook responde 503 |
 | `NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY` | Navegador | SDK do cartão. Em produção é obrigatória na subida; fora dela, ausente deixa o cartão sem carregar e o Pix segue |
 

@@ -25,7 +25,7 @@ export function emailAdapter(env: Env = process.env): EmailAdapter {
     const from = requiredEnv(env, 'EMAIL_FROM')
     if (!isStoreFromAddress(from)) {
       throw new Error(
-        'EMAIL_FROM precisa ser só o endereço do remetente, num domínio verificado no Resend.',
+        'EMAIL_FROM precisa ser só o endereço do remetente (sem nome), num domínio próprio verificado no Resend (nunca @resend.dev).',
       )
     }
     return resend(apiKey, from)

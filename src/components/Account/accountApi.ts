@@ -1,4 +1,4 @@
-import { TOO_MANY_REQUESTS } from '@/lib/rateLimit/messages'
+import { NO_CLIENT_IP, TOO_MANY_REQUESTS } from '@/lib/rateLimit/messages'
 
 /** Textos para a cliente das telas da conta que vêm da rede (lote da parte 3, para o dono). */
 export const ACCOUNT_API_COPY = {
@@ -30,7 +30,8 @@ const isField = (value: unknown): value is AccountField => FIELDS.includes(value
 
 /**
  * A mensagem da recusa: a das rotas da loja (`error`), a dos campos de senha no Payload (o
- * `ValidationError` da regra da senha ou da senha atual, já em português), ou a do limite (429).
+ * `ValidationError` da regra da senha ou da senha atual, já em português), a do limite (429) ou a
+ * do pedido sem IP (503).
  * O resto (erro do Payload em inglês, corpo ilegível) vira a mensagem de quem chama.
  */
 function refusalOf(
@@ -39,6 +40,11 @@ function refusalOf(
   fallback: string,
 ): { message: string; field?: AccountField } {
   if (status === 429) return { message: text(body?.error) ?? TOO_MANY_REQUESTS }
+  // O pedido sem o IP na loja no ar (P-1136): as rotas do Payload (login, esqueci a senha, salvar
+  // a conta) o recusam no formato delas; a tela mostra a mesma frase das rotas da loja (D-0058).
+  if (status === 503 && text(body?.errors?.[0]?.message) === NO_CLIENT_IP) {
+    return { message: NO_CLIENT_IP }
+  }
   const own = text(body?.error)
   if (own) return { message: own, ...(isField(body?.field) ? { field: body.field } : {}) }
   const invalid = body?.errors?.[0]?.data?.errors?.find((item) => isField(item.path))

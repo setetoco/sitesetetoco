@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form'
 
 import { ErrorSummary } from '@/components/store/ErrorSummary'
 import { Field } from '@/components/store/Field'
+import { TurnstileSlot } from '@/components/Turnstile/TurnstileSlot'
 import { useHumanToken } from '@/components/Turnstile/useHumanToken'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/providers/Auth'
@@ -155,7 +156,7 @@ function DetailsStep({
   onSent: (sent: Sent) => void
 }) {
   const [failure, setFailure] = useState('')
-  const { humanToken, container } = useHumanToken()
+  const { humanToken, container, interactive } = useHumanToken()
   const ids = {
     name: `${idPrefix}-nome`,
     email: `${idPrefix}-email`,
@@ -242,7 +243,7 @@ function DetailsStep({
         />
         <AccountStatus message={failure} />
         {/* O desafio do anti-robô, só se a Cloudflare pedir interação. */}
-        <div ref={container} className="empty:hidden" />
+        <TurnstileSlot container={container} interactive={interactive} />
         <Button
           type="submit"
           variant="primary"
@@ -284,7 +285,7 @@ function CodeStep({
   const [info, setInfo] = useState('')
   const [resending, setResending] = useState(false)
   const [leaving, setLeaving] = useState(false)
-  const { humanToken, container } = useHumanToken()
+  const { humanToken, container, interactive } = useHumanToken()
   // O código já confirmou o e-mail e só a entrada falhou (limite, rede): o próximo envio só entra
   // (o código usado não vale de novo).
   const [confirmed, setConfirmed] = useState(false)
@@ -374,7 +375,7 @@ function CodeStep({
         <AccountStatus message={failure} />
         <AccountStatus message={info} tone="info" />
         {/* O desafio do anti-robô do "Reenviar código", só se a Cloudflare pedir interação. */}
-        <div ref={container} className="empty:hidden" />
+        <TurnstileSlot container={container} interactive={interactive} />
         <div className="flex flex-wrap items-center gap-4">
           <Button type="submit" variant="primary" size="md" pending={isSubmitting || leaving}>
             {SIGN_UP_COPY.confirm}

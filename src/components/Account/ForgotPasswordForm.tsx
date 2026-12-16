@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form'
 
 import { ErrorSummary } from '@/components/store/ErrorSummary'
 import { Field } from '@/components/store/Field'
+import { TurnstileSlot } from '@/components/Turnstile/TurnstileSlot'
 import { useHumanToken } from '@/components/Turnstile/useHumanToken'
 import { Button } from '@/components/ui/button'
 
@@ -43,7 +44,7 @@ type Props = {
 export function ForgotPasswordForm({ titleAs, links, idPrefix = 'esqueci' }: Props) {
   const [sentTo, setSentTo] = useState<string | null>(null)
   const [failure, setFailure] = useState('')
-  const { humanToken, container } = useHumanToken()
+  const { humanToken, container, interactive } = useHumanToken()
   const sentTitle = useRef<HTMLHeadingElement>(null)
   const emailID = `${idPrefix}-email`
 
@@ -108,7 +109,7 @@ export function ForgotPasswordForm({ titleAs, links, idPrefix = 'esqueci' }: Pro
         />
         <AccountStatus message={failure} />
         {/* O desafio do anti-robô, só se a Cloudflare pedir interação. */}
-        <div ref={container} className="empty:hidden" />
+        <TurnstileSlot container={container} interactive={interactive} />
         <Button
           type="submit"
           variant="primary"

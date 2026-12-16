@@ -11,7 +11,8 @@ export function ForgotPasswordView() {
     <div>
       <h1>Esqueci minha senha</h1>
       <p>
-        Para criar uma senha nova, peça o link na tela da loja. Ele chega no e-mail da sua conta.
+        Para criar uma nova senha, peça o link na tela da loja. Ele chega no e-mail da sua conta.
+        Depois, entre no painel por /admin.
       </p>
       <p>
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}

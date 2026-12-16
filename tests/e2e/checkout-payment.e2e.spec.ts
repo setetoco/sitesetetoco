@@ -439,7 +439,12 @@ test.describe('Pagamento do checkout', () => {
     await page.route(INITIATE, (route) => {
       bodies.push(route.request().postDataJSON())
       return route.fulfill({
-        json: { error: true, status: 503, message: 'Pagamento indisponível no momento.' },
+        json: {
+          error: true,
+          status: 503,
+          message:
+            'Pagamento indisponível no momento. Nada foi cobrado. Tente de novo em alguns minutos.',
+        },
       })
     })
     const { mercadoPago } = await openPayment(page)

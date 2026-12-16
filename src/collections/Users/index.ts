@@ -33,6 +33,9 @@ export const Users: CollectionConfig = {
   },
   admin: {
     group: 'Usuários',
+    // Na lista de contas do painel. Texto do dono (lote da parte 6, D-0058).
+    description:
+      'Apagar uma conta apaga também os endereços salvos e os carrinhos abertos dela. Pedidos e pagamentos ficam.',
     defaultColumns: ['name', 'email', 'roles'],
     useAsTitle: 'name',
   },
