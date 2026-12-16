@@ -38,6 +38,7 @@ import { withItemSnapshot } from '@/fields/itemSnapshot'
 import { withPriceValidation } from '@/fields/price'
 import { shippingFields, withShippingValidation } from '@/fields/shippingData'
 import { withStockField } from '@/fields/stockField'
+import { dropVisitorAddressedEmails, requireHumanSubmission } from '@/lib/forms/contactGuard'
 import { newOrderCode } from '@/lib/orderCode'
 import { withUniqueOptionValue, withVariantOptionsValidation } from '@/fields/variantOptions'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
@@ -121,6 +122,8 @@ export const plugins: Plugin[] = [
     generateURL,
   }),
   formBuilderPlugin({
+    // Nenhum e-mail a endereço digitado pelo visitante (src/lib/forms/contactGuard.ts).
+    beforeEmail: dropVisitorAddressedEmails,
     fields: {
       payment: false,
       // Loja só no Brasil: as listas do plugin são países em inglês e estados dos EUA.
@@ -129,8 +132,9 @@ export const plugins: Plugin[] = [
     },
     formSubmissionOverrides: {
       labels: { singular: 'Envio de formulário', plural: 'Envios de formulário' },
-      // Formulário de contato: limite por IP no envio (src/lib/rateLimit/).
-      hooks: { beforeOperation: [limitWrites('contact')] },
+      // Formulário de contato: limite por IP no envio (src/lib/rateLimit/), depois o anti-robô
+      // (src/lib/forms/contactGuard.ts).
+      hooks: { beforeOperation: [limitWrites('contact'), requireHumanSubmission] },
       access: {
         delete: isAdmin,
         read: isAdmin,

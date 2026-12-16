@@ -1,8 +1,10 @@
 import { readKey, type Env } from './envKey'
+import { TURNSTILE_TEST_SITE_KEY } from './turnstilePublic'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 
-/** Chaves de teste públicas da Cloudflare: sempre passam (só aceitam o token falso dela). */
-export const TURNSTILE_TEST_SITE_KEY = '1x00000000000000000000AA'
+export { TURNSTILE_TEST_SITE_KEY }
+
+/** O segredo de teste da Cloudflare: sempre passa (só aceita o token falso dela). */
 export const TURNSTILE_TEST_SECRET_KEY = '1x0000000000000000000000000000000AA'
 
 /** Toda chave de teste da Cloudflare, pública ou secreta (`1x…AA`, `2x…AB`, `3x…FF`); a real começa com `0x`. */

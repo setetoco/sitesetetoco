@@ -3,7 +3,8 @@
  *
  * Na loja no ar, confere que nada falta nem é de teste (src/lib/startup/readyToServe.ts): se
  * falta, lança, e o Next encerra o servidor com a lista dos nomes. Só uma vez, no runtime Node
- * (o do servidor; o `register` também roda no Edge, se algo usar esse runtime).
+ * (o do servidor; o `register` também roda no Edge, se algo usar esse runtime). Confere também
+ * que o build foi feito com os mesmos `NEXT_PUBLIC_*` que o navegador usa (`builtPublicValues`).
  *
  * A fila do pagamento não liga aqui: subir o banco e a configuração da loja neste arquivo criaria
  * uma 2ª cópia dos módulos dela (outra camada do build). Ela liga no 1º pedido à `/api` e, na
@@ -11,6 +12,6 @@
  */
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return
-  const { assertReadyToServe } = await import('@/lib/startup/readyToServe')
-  assertReadyToServe(process.env)
+  const { assertReadyToServe, builtPublicValues } = await import('@/lib/startup/readyToServe')
+  assertReadyToServe(process.env, builtPublicValues())
 }

@@ -18,13 +18,13 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 | 14 Admin | 17 (5 feitas) | — |
 | 15 Estorno e reembolso | 6 (3 feitas ou em parte) | — |
 | 16 Migrações do banco | 7 | 1 (P-1601) |
-| 17 Segurança | 20 (9 feitas, 3 em parte) | 1 (P-1701) |
+| 17 Segurança | 23 (9 feitas, 3 em parte) | 1 (P-1701) |
 | 18 SEO técnico | 4 | — |
 | 19 Sentry e PostHog | 11 (1 em parte) | — |
 | 20 Testes, CI e performance | 43 (17 feitas) | — |
 | 21 Políticas e LGPD | 6 | — |
 | 22 Produtos reais | 6 | — |
-| 23 Domínio e hospedagem | 4 | — |
+| 23 Domínio e hospedagem | 5 | — |
 | 24 Checklist e compra real | ver [lançamento](lancamento.md) | todas |
 | Ao atualizar o Payload | 3 | — |
 
@@ -251,6 +251,9 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | P-1718 | **feita** (parte 6, passo 4, 15/12/2026): `imagesConfig.ts` deixa o otimizador buscar só `/api/media/file/**` e a pasta da nuvem do Cloudinary, sem query, sem redirecionamento, até 10 MB e com teto de cache em disco. O limite por IP na frente dele fica para a hospedagem (etapa 23). Antes: O otimizador de imagem do Next aceita pedidos sem limite por IP: um robô pode gastar CPU e cota de imagens | `next.config.ts` | Claude Security S8 (baixo) |
 | P-1719 | **feita** (parte 6, passo 2, 15/12/2026): produtos e variações com `adminOrPublishedOutsideTrash`, tipos e opções com `adminOrOutsideTrash` (as páginas, sem lixeira, seguem com `adminOrPublishedStatus`). Antes: `?trash=true` deixa qualquer um ler produto na lixeira pela API | `src/access/adminOrPublishedStatus.ts` | Claude Security S9 (baixo) |
 | P-1720 | Conferir se um formulário de outro site entra na loja com a conta de outra pessoa (login CSRF): o Payload aceita `multipart/form-data` com o campo `_payload` no `POST /api/users/login`, que um `<form>` comum manda sem CORS; vale se o navegador guarda o cookie `SameSite=Lax` da resposta a um POST de outro site. Se valer, recusar no login o pedido com `Origin` de fora | `src/collections/Users/index.ts`, `src/payload.config.ts` | revisão de segurança do passo 3.6.1 (15/12/2026) |
+| P-1721 | Defesa extra no Turnstile: conferir no servidor o `hostname` da resposta do `siteverify` (só o domínio da loja) e, se valer, uma `action` por formulário (pagamento, cadastro, reenviar, esqueci, contato), para um token de um ponto não servir em outro. Hoje o token vale uma vez só; no lançamento, deixar a chave da Cloudflare liberada só para o domínio da loja | `src/lib/turnstile.ts`, `src/lib/humanCheck.ts`, `src/components/Turnstile/useHumanToken.ts` | revisão de segurança da parte 6, passo 9 (16/12/2026) |
+| P-1722 | Decisão consciente da parte 6 (decisão 7 cobre só os 4 formulários sem login): `POST /conta/email` manda o código a um endereço que a cliente escolhe, sem anti-robô. Exige login (a conta passou pelo anti-robô do cadastro) e tem os limites `emailChange`, `loginEmail` e a cota de `src/lib/auth/emailChange.ts`. Rever se aparecer abuso | `src/app/(app)/conta/email/` | revisão de segurança da parte 6, passo 9 (16/12/2026) |
+| P-1723 | Quando a Cloudflare pede interação no Turnstile (pagamento e os 4 formulários), o desafio aparece perto do botão sem texto anunciado e sem mover o foco: quem usa leitor de tela não sabe que precisa resolver. Usar o `before-interactive-callback` para pôr um aviso em `role="status"` (texto novo: OK do dono) | `src/components/Checkout/useTurnstile.ts` | revisão da parte 6, passo 9 (16/12/2026) |
 
 ## 18 — SEO técnico
 
@@ -357,6 +360,7 @@ Objetivo da etapa: fotos, textos e preços reais substituem as imagens provisór
 | P-2302 | Avaliar o plugin ou MCP oficial da Cloudflare (DNS e chaves do Turnstile); instalar só com OK do dono | — | decisão do dono (24/11/2026) |
 | P-2303 | Tempo máximo de função na hospedagem ≥ 100 s (o caminho mais longo do pagamento soma 90 s; `PAYMENT_DEADLINE_MS`) | `src/lib/checkout/deadline.ts` | etapa 11, G10a-1 |
 | P-2304 | A trava de 1 leitura do Mercado Pago a cada 10 s por referência fica na memória do processo: em serverless vale por instância (sem risco de dinheiro) | `src/lib/checkout/status.ts` | etapa 11, Tarefa 8 |
+| P-2305 | O build de produção na hospedagem com `NEXT_PUBLIC_SERVER_URL` e `NEXT_PUBLIC_TURNSTILE_SITE_KEY` definidas, iguais às da subida: o Next grava no código só as que existem no build. Valor diferente, a subida para (`builtPublicValues`); a chave do Turnstile ausente no build, o build para; o endereço ausente no build, o servidor lê o da subida (o navegador não o usa). Conferir no `next start` do PC (passo 16 da parte 6) e na 1ª subida | `src/lib/startup/readyToServe.ts`, `src/utilities/getURL.ts` | revisão da parte 6, passo 9 (16/12/2026) |
 
 ## 24 — Checklist e compra real
 

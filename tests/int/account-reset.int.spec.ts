@@ -3,9 +3,11 @@ import { getPayload, handleEndpoints, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import { MISSING_EMAIL, RESET_TTL_MS } from '@/lib/auth/passwordReset'
+import { ROBOT } from '@/lib/turnstileMessages'
 import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { HUMAN_TOKEN, siteverified } from '../helpers/fakeSiteverify'
 
 // O `after` do Next: fora de um pedido ele lança (o trabalho roda na hora); os testes o trocam
 // para guardar o trabalho e rodar depois da resposta.
@@ -38,8 +40,9 @@ const api = (path: string, body: unknown, headers: Record<string, string> = {}) 
       body: typeof body === 'string' ? body : JSON.stringify(body),
     }),
   })
+/** Com o token do anti-robô que a tela manda. */
 const forgot = (email: unknown, headers?: Record<string, string>) =>
-  api('/forgot-password', { email }, headers)
+  api('/forgot-password', { email, turnstileToken: HUMAN_TOKEN }, headers)
 
 type Mail = { to: string; subject: string; html: string }
 let mails: Mail[]
@@ -280,6 +283,32 @@ describe('"esqueci a senha" (POST /api/users/forgot-password)', () => {
     catchMail()
     await forgot(email)
     expect(mails).toHaveLength(1)
+  })
+
+  // Anti-robô (decisão 7 da parte 6): sem o token aceito, nada de token de troca nem e-mail.
+  test.each([
+    ['sem token', {}],
+    ['token recusado pela Cloudflare', { turnstileToken: 'token-de-robo' }],
+    ['token que não é texto', { turnstileToken: 123 }],
+  ])('%s: 403 com o texto do anti-robô, nada gravado nem mandado', async (_name, extra) => {
+    const email = freshEmail()
+    await payload.create({ collection: 'users', data: { email, password: PASSWORD } })
+    catchMail()
+    const runAfter = holdAfter()
+    const res = await api('/forgot-password', { email, ...extra })
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: ROBOT })
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+    await runAfter()
+    expect((await account(email))?.resetPasswordToken).toBeFalsy()
+    expect(mails).toHaveLength(0)
+  })
+
+  test('o token vai à Cloudflare com o IP do pedido', async () => {
+    siteverified.length = 0
+    const res = await forgot(freshEmail(), { 'x-forwarded-for': '203.0.113.7' })
+    expect(res.status).toBe(200)
+    expect(siteverified).toEqual([{ response: HUMAN_TOKEN, remoteip: '203.0.113.7' }])
   })
 
   test('sem e-mail: 400, com a frase em português', async () => {

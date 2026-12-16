@@ -81,8 +81,34 @@ const HEADER_NAME = /^[a-z0-9-]+$/
 const isMissing = (value: string | undefined): boolean =>
   typeof value !== 'string' || value.trim() === '' || value !== value.trim()
 
-/** O que impede a loja no ar de atender, uma linha por variável. Fora do ar, nada. */
-export function startupProblems(env: Env): string[] {
+/**
+ * As variáveis que o Next grava no código no build (`NEXT_PUBLIC_*` lidas no navegador): depois do
+ * build, mudar o ambiente não muda o que o navegador recebe. Os formulários com anti-robô levam a
+ * chave pública do Turnstile assim (src/components/Turnstile/useHumanToken.ts), e o `getURL` do
+ * navegador, o endereço da loja.
+ */
+const BUILT_PUBLIC = ['NEXT_PUBLIC_SERVER_URL', 'NEXT_PUBLIC_TURNSTILE_SITE_KEY'] as const
+export type BuiltPublic = Partial<Record<(typeof BUILT_PUBLIC)[number], string>>
+
+/**
+ * O valor de cada uma no build: referência literal, que o Next troca pelo valor do build também no
+ * servidor (node_modules/next/dist/docs/app/guides/environment-variables.md).
+ */
+export function builtPublicValues(): BuiltPublic {
+  return {
+    NEXT_PUBLIC_SERVER_URL: process.env.NEXT_PUBLIC_SERVER_URL,
+    NEXT_PUBLIC_TURNSTILE_SITE_KEY: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
+  }
+}
+
+/**
+ * O que impede a loja no ar de atender, uma linha por variável. Fora do ar, nada. `built`: os
+ * valores gravados no build (`builtPublicValues`); diferentes dos da subida, o navegador recebe
+ * outros (ex.: build com a chave de teste do Turnstile, e o servidor recusa todo token). O Next só
+ * grava as que existiam no build; sem elas, o build já para (Turnstile: `checkTurnstileAtStartup`)
+ * ou o servidor lê o valor da subida (o endereço, que o navegador não usa; P-2305).
+ */
+export function startupProblems(env: Env, built?: BuiltPublic): string[] {
   if (!isStoreLive(env)) return []
   const problems = new Map<string, string>()
   const add = (name: string, why: string) => {
@@ -142,6 +168,17 @@ export function startupProblems(env: Env): string[] {
     else seen.set(value, name)
   }
 
+  if (built) {
+    for (const name of BUILT_PUBLIC) {
+      if (present(name) && built[name] !== env[name]) {
+        add(
+          name,
+          'o build foi feito com outro valor (o navegador recebe o do build): refaça o build.',
+        )
+      }
+    }
+  }
+
   if (env.PAYMENT_QUEUE_AUTORUN_OFF === '1') {
     add('PAYMENT_QUEUE_AUTORUN_OFF', 'é só dos testes; na loja no ar a fila do pagamento roda.')
   }
@@ -150,8 +187,8 @@ export function startupProblems(env: Env): string[] {
 }
 
 /** Para a subida com a lista inteira, de uma vez. */
-export function assertReadyToServe(env: Env): void {
-  const problems = startupProblems(env)
+export function assertReadyToServe(env: Env, built?: BuiltPublic): void {
+  const problems = startupProblems(env, built)
   if (problems.length === 0) return
   throw new Error(
     `A loja não sobe: corrija na configuração do servidor (nunca no código).\n${problems.join('\n')}`,

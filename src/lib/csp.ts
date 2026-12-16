@@ -67,11 +67,14 @@ export function contentSecurityPolicy({ nonce, dev }: { nonce?: string; dev: boo
       }
     : {
         'default-src': ["'self'"],
-        'script-src': ["'self'", "'unsafe-inline'", ...evalInDev],
+        // O anti-robô do formulário de contato, que fica numa página da vitrine: o script e a
+        // moldura do desafio (decisão 7 da parte 6).
+        'script-src': ["'self'", "'unsafe-inline'", CLOUDFLARE, ...evalInDev],
         'style-src': ["'self'", "'unsafe-inline'"],
         'img-src': ["'self'", 'data:', 'blob:', CLOUDINARY],
         'font-src': ["'self'", 'data:'],
         'connect-src': ["'self'"],
+        'frame-src': ["'self'", CLOUDFLARE],
         'object-src': ["'none'"],
         'base-uri': ["'self'"],
         'form-action': ["'self'"],

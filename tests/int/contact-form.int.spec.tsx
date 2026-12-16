@@ -3,6 +3,7 @@ import type { Form } from '@payloadcms/plugin-form-builder/types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { FormBlock } from '@/blocks/Form/Component'
+import { BLOCKED, ROBOT } from '@/lib/turnstileMessages'
 
 /**
  * Formulário do painel (contato): textos aprovados pelo dono (09/12/2026),
@@ -10,6 +11,16 @@ import { FormBlock } from '@/blocks/Form/Component'
  */
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('@/components/RichText', () => ({ RichText: () => <p>Recebido.</p> }))
+/** O anti-robô falso (o hook de verdade é provado no checkout): o token, ou o motivo. */
+const turnstile = vi.hoisted(() => ({
+  getToken:
+    vi.fn<
+      () => Promise<{ token: string } | { token: null; reason: 'blocked' | 'failed' | 'left' }>
+    >(),
+}))
+vi.mock('@/components/Checkout/useTurnstile', () => ({
+  useTurnstile: () => ({ getToken: turnstile.getToken, container: { current: null } }),
+}))
 
 const form = {
   id: '7',
@@ -27,6 +38,8 @@ const form = {
 
 const fetchMock = vi.fn<typeof fetch>()
 beforeEach(() => {
+  turnstile.getToken.mockReset()
+  turnstile.getToken.mockResolvedValue({ token: 'token-humano' })
   fetchMock.mockReset()
   vi.stubGlobal('fetch', fetchMock)
   // a caixa de marcar (Radix) mede o próprio tamanho; o jsdom não tem ResizeObserver
@@ -213,6 +226,45 @@ describe('formulário de contato', () => {
         { field: 'email', value: 'ana@example.com' },
         { field: 'mensagem', value: 'Oi' },
       ],
+      turnstileToken: 'token-humano',
     })
+  })
+
+  // Anti-robô (decisão 7 da parte 6): sem token, nada vai ao servidor.
+  test.each([
+    ['não carregou', 'blocked', BLOCKED],
+    ['não passou', 'failed', ROBOT],
+  ] as const)('a verificação %s: o texto dela, e nada enviado', async (_name, reason, message) => {
+    turnstile.getToken.mockResolvedValue({ token: null, reason })
+    renderForm()
+    fill('Nome', 'Ana')
+    fill('E-mail', 'ana@example.com')
+    fill('Mensagem', 'Oi')
+    await submit()
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(message))
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeTruthy()
+  })
+
+  test('a tela saiu antes do token: nada enviado e nada dito', async () => {
+    turnstile.getToken.mockResolvedValue({ token: null, reason: 'left' })
+    renderForm()
+    fill('Nome', 'Ana')
+    fill('E-mail', 'ana@example.com')
+    fill('Mensagem', 'Oi')
+    await submit()
+    await waitFor(() => expect(turnstile.getToken).toHaveBeenCalled())
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')?.textContent ?? '').toBe('')
+  })
+
+  test('o servidor recusou o token (403): o texto do anti-robô', async () => {
+    fetchMock.mockResolvedValue(Response.json({ errors: [{ message: ROBOT }] }, { status: 403 }))
+    renderForm()
+    fill('Nome', 'Ana')
+    fill('E-mail', 'ana@example.com')
+    fill('Mensagem', 'Oi')
+    await submit()
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(ROBOT))
   })
 })

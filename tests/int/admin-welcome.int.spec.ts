@@ -4,7 +4,9 @@ import { render, screen } from '@testing-library/react'
 import React from 'react'
 import { describe, expect, test } from 'vitest'
 
+import { ForgotPasswordView } from '@/components/admin/ForgotPasswordView'
 import { BeforeLogin } from '@/components/BeforeLogin'
+import config from '@/payload.config'
 import { findEnglishUiText } from '../../scripts/launch/english.ts'
 
 /**
@@ -33,5 +35,21 @@ describe('boas-vindas do login', () => {
     render(React.createElement(BeforeLogin))
     const link = screen.getByRole('link', { name: 'página de login da loja' })
     expect(link.getAttribute('href')).toBe('/login')
+  })
+})
+
+// O "esqueci a senha" do painel (decisão 7 da parte 6): o pedido do e-mail passa pelo anti-robô,
+// que o formulário do Payload não manda; a tela leva à da loja.
+describe('"esqueci a senha" do painel', () => {
+  test('a tela do painel troca o formulário do Payload por um link para a tela da loja', async () => {
+    const { admin } = await config
+    expect(admin.components?.views?.forgot?.Component).toBe(
+      '@/components/admin/ForgotPasswordView#ForgotPasswordView',
+    )
+    render(React.createElement(ForgotPasswordView))
+    expect(screen.getByRole('link', { name: 'Pedir o link na loja' }).getAttribute('href')).toBe(
+      '/forgot-password',
+    )
+    expect(screen.queryByRole('textbox')).toBeNull()
   })
 })

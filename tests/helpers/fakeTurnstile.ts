@@ -7,7 +7,7 @@ export const TURNSTILE_HOST = 'challenges.cloudflare.com'
  * O token que o `siteverify` aceita com a chave secreta de teste da Cloudflare
  * ("sempre passa"), a que o servidor usa fora de produção.
  */
-const FAKE_TURNSTILE_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX'
+export const FAKE_TURNSTILE_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX'
 
 /**
  * A API `window.turnstile` falsa, na parte que `useTurnstile` usa: `render` guarda o

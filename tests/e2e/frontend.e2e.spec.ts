@@ -9,6 +9,7 @@ import { shippingData } from '../helpers/shippingData'
 import { STORE_URL } from '../helpers/storeUrl'
 import { expectHydrated } from '../helpers/hydration'
 import { knownSignupCode } from '../helpers/emailCode'
+import { fakeTurnstile } from '../helpers/fakeTurnstile'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -60,6 +61,8 @@ test.describe('Frontend', () => {
 
   test('can sign up and subsequently login', async ({ page }) => {
     await logoutAndExpectSuccess(page)
+    // O anti-robô do cadastro: o Turnstile falso (nada vai à rede da Cloudflare pela tela).
+    await fakeTurnstile(page)
 
     await page.goto(`${baseURL}/create-account`)
     const main = page.getByRole('main')

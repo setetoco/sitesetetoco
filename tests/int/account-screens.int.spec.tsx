@@ -16,8 +16,10 @@ import {
 } from '@/components/Account/SignUpForm'
 import { CODE_RESEND_INTERVAL_MS } from '@/lib/auth/emailCode'
 import { TOO_MANY_REQUESTS } from '@/lib/rateLimit/messages'
-import { axeViolations } from '../helpers/axe'
+import { BLOCKED, ROBOT } from '@/lib/turnstileMessages'
 import { AuthProvider, LOGIN_REFUSED, useAuth } from '@/providers/Auth'
+
+import { axeViolations } from '../helpers/axe'
 
 /**
  * Passo 3.6.1: as telas da conta em português (entrar, criar conta com o código, esqueci a senha
@@ -38,6 +40,18 @@ vi.mock('@/components/Cart/useJoinGuestCart', async (importOriginal) => ({
   },
 }))
 
+/** O anti-robô falso (o hook de verdade é provado em checkout-pix): o token, ou o motivo. */
+const turnstile = vi.hoisted(() => ({
+  getToken:
+    vi.fn<
+      () => Promise<{ token: string } | { token: null; reason: 'blocked' | 'failed' | 'left' }>
+    >(),
+}))
+vi.mock('@/components/Checkout/useTurnstile', () => ({
+  useTurnstile: () => ({ getToken: turnstile.getToken, container: { current: null } }),
+}))
+const HUMAN = 'token-humano'
+
 type Reply = { status?: number; body?: unknown } | 'offline' | Promise<never>
 let replies: Record<string, Reply | Reply[]>
 const calls: { url: string; body: unknown }[] = []
@@ -52,6 +66,8 @@ const respond = (reply: Reply) => {
 }
 
 beforeEach(() => {
+  turnstile.getToken.mockReset()
+  turnstile.getToken.mockResolvedValue({ token: HUMAN })
   resetSignUpSends()
   calls.length = 0
   flow.order.length = 0
@@ -302,7 +318,12 @@ describe('Criar conta', () => {
   test('manda nome, e-mail e senha à rota da loja e pede o código, com o foco no título novo', async () => {
     await toCode()
     expect(sent('/conta/cadastro')).toEqual([
-      { name: 'Ana Souza', email: 'ana@exemplo.com.br', password: 'senha-boa-123' },
+      {
+        name: 'Ana Souza',
+        email: 'ana@exemplo.com.br',
+        password: 'senha-boa-123',
+        turnstileToken: HUMAN,
+      },
     ])
     const title = screen.getByRole('heading', { name: SIGN_UP_COPY.codeTitle })
     expect(document.activeElement).toBe(title)
@@ -347,7 +368,7 @@ describe('Criar conta', () => {
     expect(sent('/conta/codigo')).toEqual([])
   })
 
-  test('código errado: a frase; "Enviar outro código" pede outro e avisa que só o último vale', async () => {
+  test('código errado: a frase; "Reenviar código" pede outro e avisa que só o último vale', async () => {
     await toCode()
     replies['/conta/codigo'] = { status: 400, body: {} }
     type(SIGN_UP_COPY.code, '000000')
@@ -355,8 +376,60 @@ describe('Criar conta', () => {
     expect(status()).toEqual([SIGN_UP_COPY.wrongCode])
     replies['/conta/reenviar'] = { body: { ok: true } }
     await click(SIGN_UP_COPY.resend)
-    expect(sent('/conta/reenviar')).toEqual([{ email: 'ana@exemplo.com.br' }])
+    expect(sent('/conta/reenviar')).toEqual([
+      { email: 'ana@exemplo.com.br', turnstileToken: HUMAN },
+    ])
     expect(status()).toEqual([SIGN_UP_COPY.resent])
+  })
+
+  // Anti-robô (decisão 7 da parte 6): sem token, nada vai ao servidor.
+  test.each([
+    ['não carregou', 'blocked', BLOCKED],
+    ['não passou', 'failed', ROBOT],
+  ] as const)('a verificação %s: o texto dela, e nada enviado', async (_name, reason, message) => {
+    turnstile.getToken.mockResolvedValue({ token: null, reason })
+    renderSignUp()
+    fill()
+    await click(SIGN_UP_COPY.submit)
+    expect(sent('/conta/cadastro')).toEqual([])
+    expect(status()).toEqual([message])
+    expect(screen.getByRole('button', { name: SIGN_UP_COPY.submit })).toBeTruthy()
+  })
+
+  test('a tela saiu antes do token: nada enviado e nada dito', async () => {
+    turnstile.getToken.mockResolvedValue({ token: null, reason: 'left' })
+    renderSignUp()
+    fill()
+    await click(SIGN_UP_COPY.submit)
+    expect(sent('/conta/cadastro')).toEqual([])
+    expect(status()).toEqual([])
+  })
+
+  test('o servidor recusou o token (403): o texto do anti-robô', async () => {
+    replies['/conta/cadastro'] = { status: 403, body: { error: ROBOT } }
+    renderSignUp()
+    fill()
+    await click(SIGN_UP_COPY.submit)
+    expect(status()).toEqual([ROBOT])
+  })
+
+  test('"Reenviar código" sem token: o texto, e nada enviado', async () => {
+    await toCode()
+    turnstile.getToken.mockResolvedValue({ token: null, reason: 'failed' })
+    replies['/conta/reenviar'] = { body: { ok: true } }
+    await click(SIGN_UP_COPY.resend)
+    expect(sent('/conta/reenviar')).toEqual([])
+    expect(status()).toEqual([ROBOT])
+    // O botão volta a funcionar (sai do "enviando").
+    const resend = screen.getByRole('button', { name: SIGN_UP_COPY.resend })
+    expect(resend.getAttribute('aria-disabled')).not.toBe('true')
+  })
+
+  test('cada envio pede um token novo (o da Cloudflare vale uma vez)', async () => {
+    await toCode()
+    replies['/conta/reenviar'] = { body: { ok: true } }
+    await click(SIGN_UP_COPY.resend)
+    expect(turnstile.getToken).toHaveBeenCalledTimes(2)
   })
 
   test('o código confirmou e só a entrada falhou: o próximo envio só entra (o código usado não vale de novo)', async () => {
@@ -523,11 +596,42 @@ describe('Esqueci a senha', () => {
     renderForgot()
     type(FORGOT_COPY.email, ' ana@exemplo.com.br ')
     await click(FORGOT_COPY.submit)
-    expect(sent('/api/users/forgot-password')).toEqual([{ email: 'ana@exemplo.com.br' }])
+    expect(sent('/api/users/forgot-password')).toEqual([
+      { email: 'ana@exemplo.com.br', turnstileToken: HUMAN },
+    ])
     expect(document.activeElement).toBe(
       screen.getByRole('heading', { name: FORGOT_COPY.sentTitle }),
     )
     expect(screen.getByText(FORGOT_COPY.sent('ana@exemplo.com.br'))).toBeTruthy()
+  })
+
+  test.each([
+    ['não carregou', 'blocked', BLOCKED],
+    ['não passou', 'failed', ROBOT],
+  ] as const)('a verificação %s: o texto dela, e nada enviado', async (_name, reason, message) => {
+    turnstile.getToken.mockResolvedValue({ token: null, reason })
+    renderForgot()
+    type(FORGOT_COPY.email, 'ana@exemplo.com.br')
+    await click(FORGOT_COPY.submit)
+    expect(sent('/api/users/forgot-password')).toEqual([])
+    expect(status()).toEqual([message])
+  })
+
+  test('a tela saiu antes do token: nada enviado e nada dito', async () => {
+    turnstile.getToken.mockResolvedValue({ token: null, reason: 'left' })
+    renderForgot()
+    type(FORGOT_COPY.email, 'ana@exemplo.com.br')
+    await click(FORGOT_COPY.submit)
+    expect(sent('/api/users/forgot-password')).toEqual([])
+    expect(status()).toEqual([])
+  })
+
+  test('o servidor recusou o token (403): o texto do anti-robô', async () => {
+    replies['/api/users/forgot-password'] = { status: 403, body: { error: ROBOT } }
+    renderForgot()
+    type(FORGOT_COPY.email, 'ana@exemplo.com.br')
+    await click(FORGOT_COPY.submit)
+    expect(status()).toEqual([ROBOT])
   })
 
   test('limite: a frase do limite, e o formulário fica', async () => {
@@ -893,7 +997,9 @@ describe('Bloco da conta no checkout', () => {
     await go(SIGN_IN_COPY.forgot)
     type(FORGOT_COPY.email, 'ana@exemplo.com.br')
     await click(FORGOT_COPY.submit)
-    expect(sent('/api/users/forgot-password')).toEqual([{ email: 'ana@exemplo.com.br' }])
+    expect(sent('/api/users/forgot-password')).toEqual([
+      { email: 'ana@exemplo.com.br', turnstileToken: HUMAN },
+    ])
     await go(FORGOT_COPY.back)
     expect(document.activeElement).toBe(title(SIGN_IN_COPY.title))
   })

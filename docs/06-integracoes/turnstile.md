@@ -1,22 +1,31 @@
 # Turnstile (Cloudflare)
 
-> Objetivo: dizer como a loja barra robô no pagamento. · Ler antes de: mexer em `src/lib/turnstile.ts`, em `src/components/Checkout/useTurnstile.ts` ou nas chaves do Turnstile. · Fonte de verdade de: a integração.
-> Conferido contra o código em: 2026-12-09, commit fa12fbb.
+> Objetivo: dizer como a loja barra robô no pagamento e nos formulários que mandam e-mail. · Ler antes de: mexer em `src/lib/turnstile.ts`, `src/lib/humanCheck.ts`, `src/components/Checkout/useTurnstile.ts`, `src/components/Turnstile/useHumanToken.ts` ou nas chaves do Turnstile. · Fonte de verdade de: a integração.
+> Conferido contra o código em: 2026-12-16, parte 6 do checkout (passo 9).
 
 ## Onde entra
 
-Só no pagamento. A tela de Pagamento carrega o widget e manda o token junto com o pedido de pagamento; o servidor confere o token antes de ler o carrinho e de falar com o Mercado Pago. Robô recusado não gasta nada além disso (ver [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md)).
+No pagamento e nos 4 formulários que fazem a loja mandar e-mail (decisão 7 da parte 6). A tela pede um token novo a cada envio (o da Cloudflare vale uma vez só, por 5 min) e o manda junto; o servidor confere antes de qualquer trabalho. No pagamento, antes de ler o carrinho e de falar com o Mercado Pago (ver [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md)). Nos formulários, depois do limite por IP e antes de gravar ou mandar qualquer e-mail: sem o token aceito, 403 com o texto do anti-robô (`ROBOT`, `src/lib/turnstileMessages.ts`).
+
+| Formulário | Tela | Servidor |
+| --- | --- | --- |
+| Criar conta | `SignUpForm` (página e checkout) | `POST /conta/cadastro` (depois da regra da senha e do limite) |
+| Reenviar código | `SignUpForm` (o passo do código) | `POST /conta/reenviar` |
+| Esqueci a senha | `ForgotPasswordForm` (página e checkout) | `POST /api/users/forgot-password` (`src/lib/auth/passwordReset.ts`). O do painel (`/admin/forgot`) leva à tela da loja (`src/components/admin/ForgotPasswordView.tsx`): o formulário do Payload não manda o token |
+| Contato | `FormBlock` (`src/blocks/Form/Component.tsx`) | `POST /api/form-submissions` (`requireHumanSubmission`, `src/lib/forms/contactGuard.ts`); a Local API e o admin não passam por ele |
+
+Sem token na tela: a verificação não carregou (`BLOCKED`: bloqueador, firewall, sem conexão) ou não passou (`ROBOT`); nada é enviado.
 
 | Peça | Onde |
 | --- | --- |
-| Widget no navegador (`https://challenges.cloudflare.com/turnstile/v0/api.js`, modo explícito) | `src/components/Checkout/useTurnstile.ts` |
-| Conferência no servidor (`siteverify`) | `verifyTurnstile` em `src/lib/turnstile.ts` |
+| Widget no navegador (`https://challenges.cloudflare.com/turnstile/v0/api.js`, modo explícito) | `src/components/Checkout/useTurnstile.ts`; nos formulários, por `useHumanToken` (`src/components/Turnstile/useHumanToken.ts`, com a chave pública do build) |
+| Conferência no servidor (`siteverify`) | `verifyTurnstile` em `src/lib/turnstile.ts`; nos formulários, por `isHuman` (`src/lib/humanCheck.ts`: token de texto até 2.048 caracteres, senão nem vai à Cloudflare) |
 | Chamada | No `initiate`, logo depois da conta (só confere a dona do carrinho, compra só com conta) e da validação do corpo, antes de calcular o valor, cotar o frete e falar com o Mercado Pago (`src/payments/mercadopago/initiatePayment.ts`) |
 | IP enviado à Cloudflare (opcional) | `clientAddress` em `src/lib/rateLimit/clientIp.ts`: o cabeçalho de `TRUSTED_IP_HEADER` (obrigatório em produção); sem a variável, fora de produção, o último item do `x-forwarded-for` |
 
 ## Regra da conferência
 
-Só `success: true` passa. Recusa, resposta estranha, rede fora ou 5 s sem resposta dão "não" (segurança antes de disponibilidade); o cliente vê 403 com código `turnstile`.
+Só `success: true` passa. Recusa, resposta estranha, rede fora ou 5 s sem resposta dão "não" (segurança antes de disponibilidade); o cliente recebe 403: no pagamento, com código `turnstile`; no cadastro, no reenviar e no "esqueci a senha", `{ error }` com o texto `ROBOT`; no contato, `{ errors: [{ message }] }` com o mesmo texto (`src/lib/turnstileMessages.ts`).
 
 | Recusa | Log |
 | --- | --- |
@@ -29,7 +38,7 @@ Token e segredo nunca vão para log; dos códigos, só os que têm o formato da 
 
 | Variável | Onde vive | Fora de produção | Em produção |
 | --- | --- | --- | --- |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Navegador | Ausente = chave de teste da Cloudflare | Obrigatória |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Navegador | Ausente = chave de teste da Cloudflare | Obrigatória, e igual no build e na subida (os formulários a recebem no build) |
 | `TURNSTILE_SECRET_KEY` | Só servidor | Ausente = segredo de teste | Obrigatório |
 
 As chaves de teste da Cloudflare (`TURNSTILE_TEST_SITE_KEY`, `TURNSTILE_TEST_SECRET_KEY`) sempre passam. Produção com chave de teste sobe com um aviso, porque o build local e o `test:perf` rodam em modo de produção com elas (`checkTurnstileAtStartup`). As chaves reais entram no lançamento ([lançamento](../02-planejamento/lancamento.md)).
@@ -39,10 +48,15 @@ As chaves de teste da Cloudflare (`TURNSTILE_TEST_SITE_KEY`, `TURNSTILE_TEST_SEC
 | Teste | O que cobre |
 | --- | --- |
 | `tests/int/turnstile.int.spec.ts` | Conferência, tempos, logs, chaves |
+| `tests/int/account-signup.int.spec.ts`, `account-reset`, `contact-guard` | Os formulários: sem token, recusado ou fora do formato, 403 e nada gravado nem mandado; com ele, segue, com o IP |
+| `tests/int/account-screens.int.spec.tsx`, `contact-form` | As telas: o token em cada envio; sem ele, o texto e nada enviado |
 | `tests/int/checkout-secrets.int.spec.ts` | Segredo fora do navegador e dos logs |
+
+O `test:int` confere num `siteverify` falso (`tests/helpers/fakeSiteverify.ts`, ligado em `vitest.setup.ts`): só o token de teste da Cloudflare (`HUMAN_TOKEN`) passa, e nada sai para a internet. O e2e troca o script da Cloudflare pelo falso (`tests/helpers/fakeTurnstile.ts`).
 
 ## Pontos abertos
 
 | Ponto | Pendência |
 | --- | --- |
-| O CSP precisa liberar `challenges.cloudflare.com` | P-1704 em [pendências](../02-planejamento/pendencias.md) |
+| CSP da vitrine (onde fica o contato) com o script real da Cloudflare: só `script-src` e `frame-src` liberados, como a documentação dela pede; conferir no navegador, e se o widget pula o botão no modo `interaction-only` | passo 16 da parte 6 (PC); P-1704 |
+| Aviso para leitor de tela quando a Cloudflare pede interação (o desafio aparece sem texto anunciado; o checkout já era assim): texto novo, com OK do dono | P-1723 |

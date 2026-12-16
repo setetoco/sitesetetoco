@@ -22,6 +22,7 @@ import { refreshPage } from '../helpers/devCache'
 import { knownSignupCode } from '../helpers/emailCode'
 import { installObservers, measures, settle } from '../helpers/slowPhone'
 import { smallTouchTargets } from '../helpers/touch'
+import { fakeTurnstile } from '../helpers/fakeTurnstile'
 
 /**
  * Etapa 11, tarefa 13D2A: a tela da Entrega de ponta a ponta num navegador de
@@ -429,6 +430,8 @@ test.describe('Entrega sem conta: o bloco da conta', () => {
   test('criar conta pelo código: o carrinho vai para a conta nova e a Entrega segue', async ({
     page,
   }) => {
+    // O anti-robô do cadastro: o Turnstile falso (nada vai à rede da Cloudflare pela tela).
+    await fakeTurnstile(page)
     await guestAtDelivery(page)
     await gate(page).getByRole('button', { name: 'Criar conta', exact: true }).click()
     await expect(gate(page).getByRole('heading', { level: 2, name: 'Criar conta' })).toBeFocused()
@@ -448,6 +451,8 @@ test.describe('Entrega sem conta: o bloco da conta', () => {
   test('axe, toque de 44 px e sem rolagem lateral em cada vista (1440 e 320 px)', async ({
     page,
   }) => {
+    // As vistas de criar conta e de esqueci a senha carregam o anti-robô: o falso, sem rede de fora.
+    await fakeTurnstile(page)
     await guestAtDelivery(page)
     for (const link of [null, 'Criar conta', 'Entrar', 'Esqueci minha senha']) {
       if (link) {

@@ -4,11 +4,8 @@ import { formatBRL } from '@/lib/locale'
 
 import type { InitiateOutcome } from './api'
 
-/** O texto do servidor para o Turnstile recusado (spec, Servidor 2): o mesmo sem token. */
-export const ROBOT = 'Não conseguimos confirmar que você não é um robô. Tente de novo.'
-/** A verificação nem carregou (bloqueador, firewall, sem conexão): o que o cliente pode fazer. */
-export const BLOCKED =
-  'Não conseguimos carregar a verificação de segurança. Confira a internet, desative o bloqueador de anúncios para este site e tente de novo.'
+/** Os textos do anti-robô (o recusado e o que nem carregou), os mesmos dos formulários. */
+export { BLOCKED, ROBOT } from '@/lib/turnstileMessages'
 /**
  * O total dos produtos mudou sem o servidor dizer (o carrinho mudado em outra aba com o código
  * Pix na tela): texto do dono (07/12/2026), com o total da forma à vista (`totalCents`), como a

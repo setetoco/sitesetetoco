@@ -14,6 +14,7 @@ import { CODE_MAX_ATTEMPTS, CODE_RESEND_INTERVAL_MS } from '@/lib/auth/emailCode
 import { LIMITS, resetRateLimiters, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
 import config from '@/payload.config'
 
+import { HUMAN_TOKEN } from '../helpers/fakeSiteverify'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 
 // O `after` do Next: fora de um pedido ele lança (o trabalho roda na hora); um teste o troca para
@@ -337,7 +338,12 @@ describe('troca de e-mail (POST /conta/email e /conta/email/codigo)', () => {
         new Request('http://localhost:3000/conta/cadastro', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: 'Outra', email, password: 'outra-senha-456' }),
+          body: JSON.stringify({
+            name: 'Outra',
+            email,
+            password: 'outra-senha-456',
+            turnstileToken: HUMAN_TOKEN,
+          }),
         }),
       )
     }

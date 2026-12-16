@@ -15,11 +15,13 @@ import {
   CODE_TTL_MS,
 } from '@/lib/auth/emailCode'
 import { PASSWORD_MESSAGES } from '@/lib/auth/passwordPolicy'
+import { ROBOT } from '@/lib/turnstileMessages'
 import { EMAIL_CHANGE_BLOCKED } from '@/collections/Users/hooks/keepEmail'
 import { refuseUnconfirmedEmail } from '@/collections/Users/hooks/refuseUnconfirmedEmail'
 import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { HUMAN_TOKEN, siteverified } from '../helpers/fakeSiteverify'
 
 // Conta cada comparação de código e cada PBKDF2 de equalWork (o resto dos módulos é o de verdade).
 const compared = vi.hoisted(() => ({ count: 0, equalWork: 0, failHash: false }))
@@ -76,10 +78,16 @@ const call = (route: (r: Request) => Promise<Response>, path: string, body: unkn
       body: typeof body === 'string' ? body : JSON.stringify(body),
     }),
   )
-const signup = (body: unknown) => call(signupRoute, 'cadastro', body)
+/** Com o token do anti-robô que a tela manda, salvo se o teste já pôs um (ou mandou texto). */
+const withHuman = (body: unknown) =>
+  body && typeof body === 'object' && !('turnstileToken' in body)
+    ? { ...body, turnstileToken: HUMAN_TOKEN }
+    : body
+const signup = (body: unknown) => call(signupRoute, 'cadastro', withHuman(body))
 const confirm = (email: string, code: string, password = PASSWORD) =>
   call(codeRoute, 'codigo', { email, code, password })
-const resend = (email: string) => call(resendRoute, 'reenviar', { email })
+const resend = (email: string, token: string | null = HUMAN_TOKEN) =>
+  call(resendRoute, 'reenviar', token === null ? { email } : { email, turnstileToken: token })
 
 const api = (method: string, path: string, body: unknown, token?: string) =>
   handleEndpoints({
@@ -553,6 +561,88 @@ describe('o código e a contagem dos e-mails', () => {
     })
     expect((await confirm(email, code)).status).toBe(200)
     expect((await account(email))?.emailCode).toMatchObject({ sentInWindow: 4 })
+  })
+})
+
+// Anti-robô (decisão 7 da parte 6): sem um token aceito pela Cloudflare, nenhum e-mail sai.
+describe('anti-robô no cadastro e no reenviar', () => {
+  test.each([
+    ['sem token', { turnstileToken: undefined }],
+    ['token vazio', { turnstileToken: '' }],
+    ['token recusado pela Cloudflare', { turnstileToken: 'token-de-robo' }],
+    ['token longo demais', { turnstileToken: 'x'.repeat(2049) }],
+  ])(
+    'cadastro %s: 403 com o texto do anti-robô, nenhuma conta e nenhum e-mail',
+    async (_name, extra) => {
+      catchMail()
+      const email = freshEmail()
+      const res = await signup({ name: 'Robô', email, password: PASSWORD, ...extra })
+      expect(res.status).toBe(403)
+      expect(await res.json()).toEqual({ error: ROBOT })
+      expect(res.headers.get('Cache-Control')).toBe('no-store')
+      expect(await account(email)).toBeNull()
+      expect(mails).toHaveLength(0)
+    },
+  )
+
+  test('cadastro: o token vai à Cloudflare com o IP do pedido; aceito, segue', async () => {
+    catchMail()
+    siteverified.length = 0
+    const email = freshEmail()
+    const res = await signupRoute(
+      new Request('http://localhost:3000/conta/cadastro', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '203.0.113.9' },
+        body: JSON.stringify({
+          name: 'Ana',
+          email,
+          password: PASSWORD,
+          turnstileToken: HUMAN_TOKEN,
+        }),
+      }),
+    )
+    expect(res.status).toBe(200)
+    expect(siteverified).toEqual([{ response: HUMAN_TOKEN, remoteip: '203.0.113.9' }])
+    expect(mails).toHaveLength(1)
+  })
+
+  test('token longo demais nem vai à Cloudflare', async () => {
+    siteverified.length = 0
+    const res = await signup({
+      name: 'Robô',
+      email: freshEmail(),
+      password: PASSWORD,
+      turnstileToken: 'x'.repeat(2049),
+    })
+    expect(res.status).toBe(403)
+    expect(siteverified).toEqual([])
+  })
+
+  test('cadastro com a senha fora da regra: a frase da regra, sem ir à Cloudflare', async () => {
+    siteverified.length = 0
+    const res = await signup({
+      name: 'Ana',
+      email: freshEmail(),
+      password: 'curta',
+      turnstileToken: '',
+    })
+    expect(res.status).toBe(400)
+    expect(siteverified).toEqual([])
+  })
+
+  test.each([
+    ['sem token', null],
+    ['token recusado', 'token-de-robo'],
+  ])('reenviar %s: 403, e nenhum código novo', async (_name, token) => {
+    const email = freshEmail()
+    catchMail()
+    await signup({ name: 'Ana', email, password: PASSWORD })
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + CODE_RESEND_INTERVAL_MS + 1_000)
+    const res = await resend(email, token)
+    vi.mocked(Date.now).mockRestore()
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: ROBOT })
+    expect(mails).toHaveLength(1)
   })
 })
 

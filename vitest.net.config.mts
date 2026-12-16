@@ -12,6 +12,8 @@ export default defineConfig({
   test: {
     ...base.test,
     include: ['tests/net/**/*.net.spec.{ts,tsx}'],
+    // O `siteverify` de verdade (vitest.setup.ts): o pagamento no sandbox passa pela Cloudflare.
+    env: { ...base.test?.env, REAL_SITEVERIFY: '1' },
     testTimeout: 60_000,
     hookTimeout: 120_000,
   },

@@ -5,6 +5,7 @@ import { useForm } from 'react-hook-form'
 
 import { ErrorSummary } from '@/components/store/ErrorSummary'
 import { Field } from '@/components/store/Field'
+import { useHumanToken } from '@/components/Turnstile/useHumanToken'
 import { Button } from '@/components/ui/button'
 
 import { postAccount } from './accountApi'
@@ -42,6 +43,7 @@ type Props = {
 export function ForgotPasswordForm({ titleAs, links, idPrefix = 'esqueci' }: Props) {
   const [sentTo, setSentTo] = useState<string | null>(null)
   const [failure, setFailure] = useState('')
+  const { humanToken, container } = useHumanToken()
   const sentTitle = useRef<HTMLHeadingElement>(null)
   const emailID = `${idPrefix}-email`
 
@@ -61,10 +63,13 @@ export function ForgotPasswordForm({ titleAs, links, idPrefix = 'esqueci' }: Pro
 
   const onSubmit = async ({ email }: { email: string }) => {
     setFailure('')
-    // A única recusa do endpoint é o e-mail vazio (400).
+    // O anti-robô antes de mandar (decisão 7 da parte 6): sem token, o motivo e nada enviado.
+    const human = await humanToken()
+    if (human.token === null) return setFailure(human.message ?? '')
+    // As recusas do endpoint: o e-mail vazio (400) e o anti-robô (403, com o texto dele).
     const outcome = await postAccount(
       '/api/users/forgot-password',
-      { email: email.trim() },
+      { email: email.trim(), turnstileToken: human.token },
       { refused: FORGOT_COPY.emailRequired },
     )
     if (outcome.ok) setSentTo(email.trim())
@@ -102,6 +107,8 @@ export function ForgotPasswordForm({ titleAs, links, idPrefix = 'esqueci' }: Pro
           })}
         />
         <AccountStatus message={failure} />
+        {/* O desafio do anti-robô, só se a Cloudflare pedir interação. */}
+        <div ref={container} className="empty:hidden" />
         <Button
           type="submit"
           variant="primary"

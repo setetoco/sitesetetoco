@@ -187,6 +187,33 @@ describe('o que a loja no ar exige', () => {
     expect(() => assertReadyToServe(env)).toThrow(/PREVIEW_SECRET[\s\S]*MELHOR_ENVIO_ENV/)
   })
 
+  test('build feito com outro NEXT_PUBLIC_* (o do navegador) não sobe', () => {
+    const built = {
+      NEXT_PUBLIC_SERVER_URL: live().NEXT_PUBLIC_SERVER_URL,
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: live().NEXT_PUBLIC_TURNSTILE_SITE_KEY,
+    }
+    expect(startupProblems(live(), built)).toEqual([])
+    // Build com a chave de teste: o navegador a leva, e o servidor recusaria todo token.
+    expect(
+      startupProblems(live(), {
+        ...built,
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
+      }),
+    ).toEqual([expect.stringMatching(/^NEXT_PUBLIC_TURNSTILE_SITE_KEY: .*refaça o build/)])
+    expect(
+      startupProblems(live(), { ...built, NEXT_PUBLIC_SERVER_URL: 'https://outra.com.br' }),
+    ).toEqual([expect.stringMatching(/^NEXT_PUBLIC_SERVER_URL: .*refaça o build/)])
+    expect(() =>
+      assertReadyToServe(live(), { ...built, NEXT_PUBLIC_TURNSTILE_SITE_KEY: 'x' }),
+    ).toThrow(/NEXT_PUBLIC_TURNSTILE_SITE_KEY/)
+    // A referência literal, que o Next troca pelo valor do build.
+    const source = readFileSync('src/lib/startup/readyToServe.ts', 'utf8')
+    expect(source).toContain('NEXT_PUBLIC_SERVER_URL: process.env.NEXT_PUBLIC_SERVER_URL,')
+    expect(source).toContain(
+      'NEXT_PUBLIC_TURNSTILE_SITE_KEY: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,',
+    )
+  })
+
   test('a mensagem nunca traz valor de segredo', () => {
     const env = { ...live(), PAYLOAD_SECRET: 'segredo-curto-vazado', CRON_SECRET: 'outro-curto' }
     let message = ''
@@ -206,7 +233,7 @@ describe('src/instrumentation.ts', () => {
     const source = readFileSync('src/instrumentation.ts', 'utf8')
     expect(source).toMatch(/export async function register\(\)/)
     expect(source).toContain("process.env.NEXT_RUNTIME !== 'nodejs'")
-    expect(source).toContain('assertReadyToServe(process.env)')
+    expect(source).toContain('assertReadyToServe(process.env, builtPublicValues())')
     // Subir o Payload aqui criaria outra cópia dos módulos da loja (outra camada do build).
     expect(source).not.toMatch(/getPayload|['"]payload['"]|payload\.config/)
   })

@@ -95,12 +95,23 @@ describe('a política básica (vitrine, sem nonce)', () => {
   const basic = directives(contentSecurityPolicy({ dev: false }))
 
   test('sem nonce: o inline segue, e o resto fechado como na rígida', () => {
-    expect(basic['script-src']).toEqual(["'self'", "'unsafe-inline'"])
+    expect(basic['script-src']).toEqual([
+      "'self'",
+      "'unsafe-inline'",
+      'https://challenges.cloudflare.com',
+    ])
     expect(basic['object-src']).toEqual(["'none'"])
     expect(basic['base-uri']).toEqual(["'self'"])
     expect(basic['form-action']).toEqual(["'self'"])
     expect(basic['frame-ancestors']).toEqual(["'self'"])
     expect(basic['img-src']).toContain('https://res.cloudinary.com')
+  })
+
+  // O formulário de contato fica numa página da vitrine (decisão 7 da parte 6): o script do
+  // anti-robô e a moldura do desafio dele, só da Cloudflare.
+  test('o anti-robô do formulário de contato: o script e a moldura da Cloudflare, e mais nada', () => {
+    expect(basic['frame-src']).toEqual(["'self'", 'https://challenges.cloudflare.com'])
+    expect(basic['connect-src']).toEqual(["'self'"])
   })
 })
 

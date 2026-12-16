@@ -7,8 +7,10 @@ import {
 } from 'payload'
 
 import { brand } from '@/lib/brand'
+import { isHuman } from '@/lib/humanCheck'
 import { limitPayloadRequest } from '@/lib/rateLimit'
 import { safeErrorFields } from '@/lib/safeErrorFields'
+import { ROBOT } from '@/lib/turnstileMessages'
 
 import {
   type Account,
@@ -99,13 +101,24 @@ async function requestPasswordReset(
  * mesmo). O do Payload grava o token e espera o envio só quando o e-mail tem conta: o tempo da
  * resposta contava se a conta existe (P-1320). Aqui o limite por IP vem antes, e o trabalho
  * roda depois da resposta (`afterResponse`): a resposta é a mesma, no mesmo tempo, tenha o e-mail
- * conta ou não. Sem e-mail: o 400 do Payload.
+ * conta ou não. Sem e-mail: o 400 do Payload. Depois do limite, o anti-robô (decisão 7 da parte
+ * 6, `isHuman`): sem o token aceito, 403 com o texto dele, no formato das rotas da loja. Por isso
+ * o "esqueci a senha" do painel leva à tela da loja (`ForgotPasswordView`).
  */
 export const forgotPasswordHandler: PayloadHandler = async (req) => {
   await addDataAndFileToRequest(req)
   const email = typeof req.data?.email === 'string' ? req.data.email : ''
   if (!normalizeEmail(email)) throw new APIError(MISSING_EMAIL, 400)
   await limitPayloadRequest(req, 'forgotPassword')
+  if (!(await isHuman(req.data?.turnstileToken, req.headers))) {
+    return Response.json(
+      { error: ROBOT },
+      {
+        headers: headersWithCors({ headers: new Headers({ 'Cache-Control': 'no-store' }), req }),
+        status: 403,
+      },
+    )
+  }
   const payload = req.payload
   await afterResponse(() => requestPasswordReset(payload, email))
   return Response.json(

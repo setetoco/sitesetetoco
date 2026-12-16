@@ -3,6 +3,7 @@
 // Carrega as variáveis de ambiente.
 import 'dotenv/config'
 
+import { installFakeSiteverify } from './tests/helpers/fakeSiteverify'
 import { loadTestEnv } from './tests/helpers/testEnv'
 
 // Banco de teste dedicado (nunca o banco de desenvolvimento).
@@ -11,6 +12,11 @@ loadTestEnv()
 // Muitos pedidos do mesmo IP: os limites ficam desligados (src/lib/rateLimit/); os testes do
 // limite os ligam de novo.
 process.env.RATE_LIMITS_OFF = '1'
+
+// No `test:int`, o anti-robô (Turnstile) conferido num `siteverify` falso: só o token de teste
+// passa (tests/helpers/fakeSiteverify.ts); nada sai para a Cloudflare. O `test:net` usa a
+// Cloudflare de verdade (`REAL_SITEVERIFY`, vitest.net.config.mts).
+if (process.env.REAL_SITEVERIFY !== '1') installFakeSiteverify()
 
 // Fora de uma requisição do Next, revalidateTag/revalidatePath lançam erro (nos testes não há
 // cache a limpar) e o unstable_cache real exige o cache incremental do servidor: vira passagem

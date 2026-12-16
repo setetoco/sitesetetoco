@@ -3,12 +3,13 @@ import { z } from 'zod'
 import { cpfSchema } from '@/lib/brFields'
 import { clickSchema, contactSchema, deliverySchema } from '@/lib/checkout/contract'
 import { SHIPPING_SERVICES } from '@/lib/shipping/services'
+import { ROBOT } from '@/lib/turnstileMessages'
 
 import { INSTALLMENTS_UNAVAILABLE } from '../amount'
 
 export const INVALID_INPUT = 'Dados de pagamento inválidos.'
 const CARD_DATA = 'Não foi possível ler os dados do cartão. Confira e tente de novo.'
-export const ROBOT = 'Não conseguimos confirmar que você não é um robô. Tente de novo.'
+export { ROBOT }
 /** Teto dos textos técnicos (token, bandeira, aparelho): acima disso é corpo forjado. */
 const ID_MAX = 200
 /**

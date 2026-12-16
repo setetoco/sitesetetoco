@@ -8,6 +8,7 @@ import { LIMITS, resetRateLimiters, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
 import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { HUMAN_TOKEN } from '../helpers/fakeSiteverify'
 
 /** O cadastro da cliente: a rota da loja (`POST /api/users` é só do admin). */
 const signup = (body: unknown, ip: string) =>
@@ -15,7 +16,8 @@ const signup = (body: unknown, ip: string) =>
     new Request('http://localhost:3000/conta/cadastro', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-forwarded-for': ip },
-      body: JSON.stringify(body),
+      // Com o token do anti-robô que a tela manda.
+      body: JSON.stringify({ ...(body as object), turnstileToken: HUMAN_TOKEN }),
     }),
   )
 
@@ -37,7 +39,8 @@ const post = (path: string, body: unknown, ip: string) =>
     request: new Request(`http://localhost:3000/api/users${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-forwarded-for': ip },
-      body: JSON.stringify(body),
+      // Com o token do anti-robô que a tela do "esqueci a senha" manda (o login o ignora).
+      body: JSON.stringify({ ...(body as object), turnstileToken: HUMAN_TOKEN }),
     }),
   })
 

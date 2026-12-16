@@ -53,6 +53,11 @@ export default buildConfig({
       // A mensagem da tela de login e as boas-vindas do painel, da loja.
       beforeLogin: ['@/components/BeforeLogin#BeforeLogin'],
       beforeDashboard: ['@/components/BeforeDashboard#BeforeDashboard'],
+      views: {
+        // O "esqueci a senha" do painel leva à tela da loja, que passa pelo anti-robô
+        // (src/lib/auth/passwordReset.ts).
+        forgot: { Component: '@/components/admin/ForgotPasswordView#ForgotPasswordView' },
+      },
     },
     dateFormat: 'dd/MM/yyyy HH:mm',
     timezones: {

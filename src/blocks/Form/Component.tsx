@@ -6,8 +6,10 @@ import React, { useEffect, useRef, useState } from 'react'
 import { FormProvider, useForm } from 'react-hook-form'
 
 import { RichText } from '@/components/RichText'
+import { useHumanToken } from '@/components/Turnstile/useHumanToken'
 import { Button } from '@/components/ui/button'
 import { TOO_MANY_REQUESTS } from '@/lib/rateLimit/messages'
+import { ROBOT } from '@/lib/turnstileMessages'
 
 import { buildInitialFormState } from './buildInitialFormState'
 import { fields } from './fields'
@@ -27,9 +29,10 @@ export type FormBlockType = {
 /**
  * Formulário do painel (o de contato). Valida no navegador com as frases da
  * loja (`messages.ts`); o envio vai para o `form-submissions` do Payload, que
- * limita por IP. Falha (resposta de erro ou sem rede): um aviso só, em
- * `role="alert"`, sem código nem texto do servidor. Enviando: o botão fica em
- * `pending` (um envio por vez).
+ * limita por IP e confere o anti-robô (o token do Turnstile pedido a cada envio,
+ * `useHumanToken`). Falha (resposta de erro ou sem rede): um aviso só, em
+ * `role="alert"`, sem código nem texto do servidor (o limite e o anti-robô têm a
+ * frase deles). Enviando: o botão fica em `pending` (um envio por vez).
  */
 export function FormBlock({ enableIntro, form, introContent }: FormBlockType) {
   const { id: formID, confirmationMessage, confirmationType, redirect, submitButtonLabel } = form
@@ -45,6 +48,7 @@ export function FormBlock({ enableIntro, form, introContent }: FormBlockType) {
   const [failed, setFailed] = useState<string | null>(null)
   const router = useRouter()
   const confirmation = useRef<HTMLDivElement>(null)
+  const { humanToken, container } = useHumanToken()
 
   // O formulário sai da tela: sem isto o foco cairia no `body` e o leitor de tela não lê nada.
   useEffect(() => {
@@ -53,17 +57,30 @@ export function FormBlock({ enableIntro, form, introContent }: FormBlockType) {
 
   const onSubmit = async (data: Data) => {
     setFailed(null)
+    // O anti-robô antes de mandar (decisão 7 da parte 6): sem token, o motivo e nada enviado.
+    const human = await humanToken()
+    if (human.token === null) {
+      if (human.message) setFailed(human.message)
+      return
+    }
     try {
       const response = await fetch('/api/form-submissions', {
         body: JSON.stringify({
           form: formID,
           submissionData: Object.entries(data).map(([field, value]) => ({ field, value })),
+          turnstileToken: human.token,
         }),
         headers: { 'Content-Type': 'application/json' },
         method: 'POST',
       })
       if (!response.ok) {
-        setFailed(response.status === 429 ? TOO_MANY_REQUESTS : SEND_FAILED)
+        setFailed(
+          response.status === 429
+            ? TOO_MANY_REQUESTS
+            : response.status === 403
+              ? ROBOT
+              : SEND_FAILED,
+        )
         return
       }
       setHasSubmitted(true)
@@ -110,6 +127,8 @@ export function FormBlock({ enableIntro, form, introContent }: FormBlockType) {
                   )
                 })}
               </div>
+              {/* O desafio do anti-robô, só se a Cloudflare pedir interação. */}
+              <div ref={container} className="empty:hidden" />
               <Button type="submit" variant="default" pending={isSubmitting}>
                 {submitButtonLabel}
               </Button>
