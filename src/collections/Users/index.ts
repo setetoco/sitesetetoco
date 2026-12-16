@@ -8,7 +8,8 @@ import { enforcePasswordPolicy } from './hooks/enforcePasswordPolicy'
 import { ensureFirstUserIsAdmin } from './hooks/ensureFirstUserIsAdmin'
 import { guardLogin } from './hooks/guardLogin'
 import { keepEmail } from './hooks/keepEmail'
-import { limitAuth } from './hooks/limitAuth'
+import { forgetLogin, limitAuth } from './hooks/limitAuth'
+import { refuseForeignLogin } from './hooks/refuseForeignLogin'
 import { refuseUnconfirmedEmail } from './hooks/refuseUnconfirmedEmail'
 import { requireCurrentPassword } from './hooks/requireCurrentPassword'
 
@@ -52,13 +53,21 @@ export const Users: CollectionConfig = {
   // trabalho, no mesmo tempo para e-mail com conta ou sem (P-1320).
   endpoints: [{ path: '/forgot-password', method: 'post', handler: forgotPasswordHandler }],
   hooks: {
-    // A regra da senha (não cria nada nem conta se um e-mail existe), o limite do login, depois
+    // O login de outro site recusado antes de tudo (P-1720). A regra da senha (não cria nada nem
+    // conta se um e-mail existe), o limite do login (e a conta das senhas erradas), depois
     // do limite o login sem conta ou por confirmar igual à senha errada
     // (`guardLogin`), e a senha atual na troca de senha da cliente. O limite de toda escrita na
     // `/api` vale antes de todos.
-    beforeOperation: [enforcePasswordPolicy, limitAuth, guardLogin, requireCurrentPassword],
+    beforeOperation: [
+      refuseForeignLogin,
+      enforcePasswordPolicy,
+      limitAuth,
+      guardLogin,
+      requireCurrentPassword,
+    ],
     beforeChange: [keepEmail],
     beforeLogin: [refuseUnconfirmedEmail],
+    afterLogin: [forgetLogin],
   },
   fields: [
     {

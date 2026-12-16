@@ -3353,6 +3353,7 @@ export interface TaskAvisoAoDono {
       | 'sem-ip'
       | 'mp-conta'
       | 'recusas-loja'
+      | 'senhas-erradas'
       | 'pix-aberto';
     order?: number | null;
     transaction?: number | null;

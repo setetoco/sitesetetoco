@@ -71,6 +71,10 @@ export const LIMITS = {
   cardRefusalsStore: { points: 15, duration: 60 * MINUTE },
   cardPause: { points: 1, duration: 60 * MINUTE },
   cardInFlight: { points: 1_000, duration: 10 * MINUTE },
+  // Não é limite de pedidos: as senhas erradas numa conta, de todos os IPs juntos (decisão 8 da
+  // parte 6; wrongPasswords.ts). Passou do teto numa hora, só avisa o dono: travar deixaria
+  // qualquer um travar a conta de outra pessoa errando a senha dela.
+  wrongPasswords: { points: 30, duration: 60 * MINUTE },
   // Não é limite de pedidos: cada alarme ao dono (`alarmOwner`) sai no máximo 1 vez por hora para
   // todos os servidores juntos (uma chave por tipo de aviso; P-1136).
   ownerAlarm: { points: 1, duration: 60 * MINUTE },
@@ -218,7 +222,7 @@ const NO_IP_ALARM =
   'Pedidos sem o IP do cliente na loja no ar: recusados (confira o TRUSTED_IP_HEADER e o proxy)'
 
 /** Resumo da chave extra (o e-mail): tamanho fixo na coluna e o e-mail fora do banco. */
-const digest = (value: string) => createHash('sha256').update(value).digest('base64url')
+export const digest = (value: string) => createHash('sha256').update(value).digest('base64url')
 
 /** A chave de um limite: o IP, mais o resumo de `extra` (o e-mail). */
 function limitKey(name: LimitName, headers: Headers, extra?: string): string {

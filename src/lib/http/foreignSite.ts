@@ -7,7 +7,7 @@ import type { Payload } from 'payload'
  * contra a lista `csrf` do Payload (o `serverURL` sempre está nela). Sem nenhum dos dois (fora
  * de navegador), não é de outro site.
  */
-export function fromForeignSite(payload: Payload, request: Request): boolean {
+export function fromForeignSite(payload: Payload, request: { headers: Headers }): boolean {
   const site = request.headers.get('sec-fetch-site')
   if (site) return site !== 'same-origin' && site !== 'none'
   const origin = request.headers.get('origin')

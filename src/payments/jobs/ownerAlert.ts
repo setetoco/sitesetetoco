@@ -57,8 +57,9 @@ export const OWNER_ALERTS = {
     subject: 'confirmação da desistência não chegou à cliente',
     body: 'A loja não conseguiu enviar à cliente, depois de várias tentativas, o e-mail que confirma a desistência dela (a lei pede a confirmação na hora). Abra o pedido, veja a cliente e confirme a ela, por e-mail, que a desistência foi recebida, com a data e a hora do alerta no topo do pedido.',
   },
-  // Provisórios até o lote de textos da parte 6 (passo 13): `sem-ip`, `mp-conta` e
-  // `recusas-loja`.
+  // Provisórios até o lote de textos da parte 6 (passo 13): `sem-ip`, `mp-conta`,
+  // `recusas-loja` e `senhas-erradas`. Os números (15, 30) são os de `LIMITS`
+  // (src/lib/rateLimit/index.ts): mudou lá, mudar aqui.
   'sem-ip': {
     subject: 'a loja está recusando pedidos sem o IP do cliente',
     body: 'A loja recebeu pedidos sem o cabeçalho com o IP do cliente e os recusou: sem ele, os limites contra robôs não funcionam. É configuração da hospedagem: confira se o proxy põe o cabeçalho e se o TRUSTED_IP_HEADER tem o nome dele; se for isso, as clientes não conseguem comprar até a correção. Se o proxy está certo, alguém está chegando direto ao servidor, sem passar por ele: a hospedagem deve fechar esse caminho. Este aviso volta no máximo 1 vez por hora.',
@@ -70,6 +71,10 @@ export const OWNER_ALERTS = {
   'recusas-loja': {
     subject: 'muitos cartões recusados na loja',
     body: 'A loja inteira passou de 15 cartões recusados numa hora. Pode ser um robô testando cartões roubados com contas descartáveis. Confira as tentativas recusadas no painel da loja e no do Mercado Pago. Cada conta e cada IP já têm o seu teto; se continuar, avise para fecharmos mais. Este aviso volta no máximo 1 vez por hora.',
+  },
+  'senhas-erradas': {
+    subject: 'muitas senhas erradas numa conta',
+    body: 'Um mesmo e-mail recebeu mais de 30 senhas erradas numa hora no login da loja, vindas de vários IPs. Pode ser alguém tentando adivinhar a senha de uma conta (o e-mail pode nem ter conta). Nenhuma conta foi travada (travar deixaria qualquer um bloquear a conta de outra pessoa) e cada IP já tem o seu limite. O log da hora do aviso traz o começo do resumo do e-mail. Se for o e-mail do painel, troque a senha por uma longa. Este aviso volta no máximo 1 vez por hora.',
   },
   'pix-aberto': {
     subject: 'Pix de carrinho já pago ficou aberto',

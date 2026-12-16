@@ -9,6 +9,7 @@ import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { HUMAN_TOKEN } from '../helpers/fakeSiteverify'
+import { clearPaymentJobs, queuedOwnerAlerts } from '../helpers/paymentQueue'
 
 /** O cadastro da cliente: a rota da loja (`POST /api/users` é só do admin). */
 const signup = (body: unknown, ip: string) =>
@@ -33,12 +34,12 @@ let email: string
 let n = 0
 const freshIp = () => `203.0.113.${++n}`
 
-const post = (path: string, body: unknown, ip: string) =>
+const post = (path: string, body: unknown, ip: string, headers: Record<string, string> = {}) =>
   handleEndpoints({
     config,
     request: new Request(`http://localhost:3000/api/users${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': ip },
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': ip, ...headers },
       // Com o token do anti-robô que a tela do "esqueci a senha" manda (o login o ignora).
       body: JSON.stringify({ ...(body as object), turnstileToken: HUMAN_TOKEN }),
     }),
@@ -71,10 +72,13 @@ beforeAll(async () => {
     data: { email, password: PASSWORD, roles: ['customer'] },
   })
 })
+const db = () => (payload.db as unknown as PostgresAdapter).drizzle
+
 afterEach(async () => {
   vi.restoreAllMocks()
   resetRateLimiters()
-  await (payload.db as unknown as PostgresAdapter).drizzle.execute(sql`delete from rate_limits`)
+  await db().execute(sql`delete from rate_limits`)
+  await clearPaymentJobs(payload)
 })
 afterAll(async () => {
   vi.unstubAllEnvs()
@@ -113,6 +117,130 @@ describe('login', () => {
       expect((await post('/login', { email, password: 'errada' }, freshIp())).status).toBe(401)
     }
     expect((await post('/login', { email, password: PASSWORD }, freshIp())).status).toBe(200)
+  })
+})
+
+describe('senhas erradas numa conta, de vários IPs (decisão 8 da parte 6)', () => {
+  const WRONG = LIMITS.wrongPasswords.points
+
+  test('passou do teto numa hora: 1 aviso ao dono, e a conta segue entrando com a senha certa', async () => {
+    for (let i = 0; i < WRONG; i++) {
+      // Maiúsculas e espaços contam no mesmo e-mail.
+      const typed = i % 2 ? email : `  ${email.toUpperCase()} `
+      expect((await post('/login', { email: typed, password: 'errada' }, freshIp())).status).toBe(
+        401,
+      )
+    }
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+    for (let i = 0; i < 3; i++) {
+      expect((await post('/login', { email, password: 'errada' }, freshIp())).status).toBe(401)
+    }
+    // Um aviso só, por mais que continuem.
+    expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'senhas-erradas' }])
+    expect((await post('/login', { email, password: PASSWORD }, freshIp())).status).toBe(200)
+  })
+
+  test('o login do servidor (Local API) não conta', async () => {
+    for (let i = 0; i <= WRONG; i++) {
+      await payload
+        .login({ collection: 'users', data: { email, password: 'errada' } })
+        .catch(() => {})
+    }
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+    const { rows } = await db().execute(
+      sql`select key from rate_limits where key like 'wrongPasswords:%'`,
+    )
+    expect(rows).toEqual([])
+  })
+
+  test('entrar com a senha certa não conta', async () => {
+    for (let i = 0; i <= WRONG; i++) {
+      expect((await post('/login', { email, password: PASSWORD }, freshIp())).status).toBe(200)
+    }
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+  })
+
+  test('o contador fica no banco só com o resumo do e-mail, nunca o e-mail', async () => {
+    await post('/login', { email, password: 'errada' }, freshIp())
+    const { rows } = await db().execute(
+      sql`select key, points from rate_limits where key like 'wrongPasswords:%'`,
+    )
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ points: 1 })
+    expect(String(rows[0]!.key)).toMatch(/^wrongPasswords:conta:[\w-]{43}$/)
+    expect(String(rows[0]!.key)).not.toContain(email.split('@')[0])
+  })
+})
+
+describe('login vindo de outro site (P-1720)', () => {
+  const login = (headers: Record<string, string>) =>
+    post('/login', { email, password: PASSWORD }, freshIp(), headers)
+
+  test.each([
+    ['outro site (Sec-Fetch-Site)', { 'Sec-Fetch-Site': 'cross-site' }],
+    ['subdomínio (same-site)', { 'Sec-Fetch-Site': 'same-site' }],
+    ['outra Origin, sem Sec-Fetch-Site', { Origin: 'https://outro.exemplo.com' }],
+  ])('%s: 403, sem cookie de login', async (_name, headers) => {
+    const response = await login(headers)
+    expect(response.status).toBe(403)
+    expect(response.headers.get('set-cookie') ?? '').not.toMatch(/payload-token=[^;]/)
+  })
+
+  test('formulário comum (multipart com `_payload`): de outro site 403; da loja entra (o vetor existe)', async () => {
+    const send = (site: string) => {
+      const form = new FormData()
+      form.set('_payload', JSON.stringify({ email, password: PASSWORD }))
+      return handleEndpoints({
+        config,
+        request: new Request('http://localhost:3000/api/users/login', {
+          method: 'POST',
+          headers: { 'x-forwarded-for': freshIp(), 'Sec-Fetch-Site': site },
+          body: form,
+        }),
+      })
+    }
+    const foreign = await send('cross-site')
+    expect(foreign.status).toBe(403)
+    expect(foreign.headers.get('set-cookie') ?? '').not.toMatch(/payload-token=[^;]/)
+    const own = await send('same-origin')
+    expect(own.status).toBe(200)
+    expect(own.headers.get('set-cookie')).toMatch(/payload-token=[^;]/)
+  })
+
+  test.each([
+    ['a própria loja (same-origin)', { 'Sec-Fetch-Site': 'same-origin' }],
+    ['digitado ou favorito (none)', { 'Sec-Fetch-Site': 'none' }],
+    ['a Origin da loja, sem Sec-Fetch-Site', { Origin: 'http://localhost:3000' }],
+    ['fora de navegador (sem os dois)', {}],
+  ])('%s: entra', async (_name, headers) => {
+    const response = await login(headers)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('set-cookie')).toMatch(/payload-token=[^;]/)
+  })
+
+  test('a nova senha do "esqueci a senha" (que entra na conta) vinda de outro site: 403, sem cookie', async () => {
+    const token = await payload.forgotPassword({
+      collection: 'users',
+      data: { email },
+      disableEmail: true,
+    })
+    const reset = (headers: Record<string, string>) =>
+      post('/reset-password', { token, password: PASSWORD }, freshIp(), headers)
+    const foreign = await reset({ 'Sec-Fetch-Site': 'cross-site' })
+    expect(foreign.status).toBe(403)
+    expect(foreign.headers.get('set-cookie') ?? '').not.toMatch(/payload-token=[^;]/)
+    // O mesmo token, da própria loja, segue valendo.
+    const own = await reset({ 'Sec-Fetch-Site': 'same-origin' })
+    expect(own.status).toBe(200)
+    expect(own.headers.get('set-cookie')).toMatch(/payload-token=[^;]/)
+  })
+
+  test('recusado antes de contar: não gasta os limites do login', async () => {
+    const ip = freshIp()
+    for (let i = 0; i <= LIMITS.loginEmail.points; i++) {
+      await post('/login', { email, password: 'errada' }, ip, { 'Sec-Fetch-Site': 'cross-site' })
+    }
+    expect((await post('/login', { email, password: PASSWORD }, ip)).status).toBe(200)
   })
 })
 
