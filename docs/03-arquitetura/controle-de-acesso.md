@@ -46,14 +46,14 @@ As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta e
 
 | Coleção | Ler | Criar | Mudar | Apagar | Regra |
 | --- | --- | --- | --- | --- | --- |
-| `products`, `variants` | Admin; o resto só publicado | Admin | Admin (salvar não muda o estoque: `keepRealStock`) | Admin | Plugin, com `adminOrPublishedStatus` |
-| `variantTypes`, `variantOptions` | Todos | Admin | Admin | Admin | Plugin |
+| `products`, `variants` | Admin; o resto só publicado e fora da lixeira | Admin | Admin (salvar não muda o estoque: `keepRealStock`) | Admin | Plugin, com `adminOrPublishedOutsideTrash` (`src/access/`) |
+| `variantTypes`, `variantOptions` | Todos, fora da lixeira; o admin também a lixeira | Admin | Admin | Admin | Plugin, com `adminOrOutsideTrash` (`src/access/`) |
 | `categories`, `orixas`, `purposes`, `materials`, `media` | Todos | Admin | Admin | Admin | `src/collections/` |
 | `search` | Todos (`priority` e `searchText` só o admin) | Ninguém pela API | Ninguém pela API | Ninguém pela API | `productSearchPlugin`; só o plugin grava |
 | `pages` | Admin; o resto só publicado | Admin | Admin | Admin | `src/collections/Pages/index.ts` |
 | `forms` | Admin | Admin | Admin | Admin | `formBuilderPlugin` em `src/plugins/index.ts` |
 | `form-submissions` | Admin | Todos (padrão do plugin) | Admin | Admin | `formBuilderPlugin` |
-| `users` | Admin ou o próprio | Todos (criar conta) | Admin ou o próprio | Admin | `src/collections/Users/index.ts` |
+| `users` | Admin ou o próprio | Todos (criar conta) | Admin ou o próprio | Admin, uma conta de cada vez (`disableBulkDelete`); apaga junto os endereços e os carrinhos abertos sem tentativa (`deleteAccountData`, P-2106) | `src/collections/Users/index.ts` |
 | `carts` | Admin, dono ou convidado com o segredo | Admin, cliente ou convidado | Admin, dono ou convidado com o segredo; pela API, os itens só mudam pelas 4 rotas de item (403 fora delas, também o admin), o comprado não muda (409, também o admin) e nada de vários de uma vez (`src/collections/Carts/guardCartUpdate.ts`) | Idem; nunca com tentativa (`refuseDeleteWithTransactions`) | Plugin, com os ajustes de [carrinho](fluxos/carrinho.md) |
 | `transactions` | Admin | Admin (a loja cria pelo servidor) | Admin | Admin, se não tiver histórico | Plugin; `refuseDeleteWithHistory` em `src/payments/mercadopago/history.ts` |
 | `paymentEvents` | Admin | Ninguém (o servidor grava) | Ninguém | Ninguém | `src/collections/PaymentEvents.ts` |

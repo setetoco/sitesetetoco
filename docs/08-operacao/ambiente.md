@@ -46,6 +46,8 @@ Ignoradas quando `NODE_ENV` é `production` (`src/lib/shipping/env.ts`, `src/lib
 | `VIACEP_BASE_URL` | Aponta o ViaCEP para o falso do e2e | `playwright.config.ts` |
 | `PAYMENT_QUEUE_AUTORUN_OFF` | `1`: a fila do pagamento não roda sozinha (`autoRunOn` em `src/payments/jobs/index.ts`); o servidor do e2e e do perf usa o banco de teste e não deve rodar o que os testes deixaram nem a conferência periódica. Vale mesmo com `next start` (o perf). Nunca na hospedagem: lá a fila não rodaria. Nos testes do Vitest a fila nunca roda sozinha (`NODE_ENV=test`) | `playwright.config.ts` e `playwright.perf.config.ts` |
 | `RATE_LIMITS_OFF` | `1` desliga os limites por IP (`rateLimitsOff` em `src/lib/rateLimit/index.ts`) | `vitest.setup.ts` e `playwright.config.ts`; os testes do limite a põem em `0` |
+| `LOCAL_PRODUCTION_TEST` | `1`, junto do endereço da loja em `http://localhost`: o `next start` do PC não é a loja no ar, e a trava da subida e as regras da loja no ar ficam de fora (`isStoreLive` em `src/lib/startup/readyToServe.ts`, D-0057). Vale também em produção, mas só com os 2 sinais juntos | `playwright.perf.config.ts` |
+| `REAL_SITEVERIFY` | `1`: o `test:net` confere o Turnstile na Cloudflare de verdade; sem ela, o `test:int` usa a resposta falsa (`installFakeSiteverify`) | `vitest.net.config.mts` |
 
 Ninguém precisa pô-las no arquivo de ambiente.
 

@@ -31,7 +31,7 @@
 | `MELHOR_ENVIO_CONTACT_EMAIL` | E-mail do `User-Agent` |
 | `MELHOR_ENVIO_BASE_URL` | Só fora de produção: aponta para o servidor falso dos testes |
 
-As três primeiras são exigidas na subida (`melhorEnvioEnv`). Produção com `sandbox` ainda passa: P-2421 em [lançamento](../02-planejamento/lancamento.md).
+As três primeiras são exigidas na subida (`melhorEnvioEnv`). Na loja no ar, a subida recusa `sandbox` (`src/lib/startup/readyToServe.ts`, P-2421 em [lançamento](../02-planejamento/lancamento.md)).
 
 ## ViaCEP
 

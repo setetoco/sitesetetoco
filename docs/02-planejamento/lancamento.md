@@ -50,7 +50,7 @@ A etapa 24 não fecha com nenhum item aberto. IDs seguem o [registro de pendênc
 
 | ID | Item |
 | --- | --- |
-| P-2417 | Chaves reais na hospedagem. Com as de teste, a produção só avisa na subida (`checkTurnstileAtStartup` em `src/lib/turnstile.ts`): o `check:launch` deve reprovar chave de teste em produção |
+| P-2417 | Chaves reais na hospedagem. A subida da loja no ar recusa a chave de teste da Cloudflare (parte 6, passo 3: `src/lib/startup/readyToServe.ts`) |
 
 ## Melhor Envio (frete)
 
@@ -59,7 +59,7 @@ A etapa 24 não fecha com nenhum item aberto. IDs seguem o [registro de pendênc
 | P-2418 | Trocar para a conta oficial: `MELHOR_ENVIO_TOKEN` de produção, `MELHOR_ENVIO_ENV=production` e `MELHOR_ENVIO_CONTACT_EMAIL` com o e-mail da loja, na configuração do servidor (nunca no arquivo de ambiente local). Dev e testes usam o sandbox com um e-mail só de testes (decisão do dono, 13/11/2026) |
 | P-2419 | Anotar a validade do token de produção (o do sandbox vence em 13/11/2027) e ligar o alerta P-1902 |
 | P-2420 | Trocar no painel ("Frete") o CEP de origem do seed (`09010000`) pelo CEP real de onde os pacotes saem |
-| P-2421 | O `check:launch` deve reprovar `MELHOR_ENVIO_ENV=sandbox` em produção (hoje `src/lib/shipping/env.ts` aceita os dois) |
+| P-2421 | **feita** (parte 6, passo 3, 15/12/2026): a subida da loja no ar recusa `MELHOR_ENVIO_ENV` diferente de `production` (`src/lib/startup/readyToServe.ts`) |
 | P-2422 | Feriados da origem (`originHolidays` em `src/lib/shipping/deliveryDate.ts`) valem para Santo André: rever se a cidade de postagem mudar |
 | P-2423 | Orientar o dono a não configurar acréscimo de dias ou de preço no painel do Melhor Envio (a regra fica no código e no painel da loja) |
 
