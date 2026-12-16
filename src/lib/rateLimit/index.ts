@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHmac } from 'node:crypto'
 
 import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { APIError, createLocalReq, type Payload, type PayloadRequest } from 'payload'
@@ -82,7 +82,48 @@ export const LIMITS = {
 
 export type LimitName = keyof typeof LIMITS
 
-type Limiter = RateLimiterPostgres
+/**
+ * O resumo de cada chave (decisão 5 da parte 6, LGPD): a tabela guarda o nome do limite e um
+ * HMAC da chave (o IP, o e-mail, a conta), com um segredo derivado do segredo da loja
+ * (`PAYLOAD_SECRET`). Sem o segredo, quem lê o banco não refaz o IP nem o e-mail testando os
+ * possíveis. Trocar o segredo zera os contadores (só isso).
+ */
+const keySecrets = new Map<string, Buffer>()
+function keySecret(payload: Payload): Buffer {
+  let secret = keySecrets.get(payload.secret)
+  if (!secret) {
+    secret = createHmac('sha256', payload.secret).update(RATE_LIMIT_TABLE).digest()
+    keySecrets.set(payload.secret, secret)
+  }
+  return secret
+}
+// O nome do limite entra no resumo: o mesmo IP ou a mesma conta dá um resumo diferente em cada
+// limite, e quem lê o banco não liga as linhas de uma pessoa entre os limites.
+const protect = (payload: Payload, name: LimitName, key: string): string =>
+  createHmac('sha256', keySecret(payload)).update(`${name}:${key}`).digest('base64url')
+
+/** A chave como fica na tabela (`<limite>:<resumo>`): para achar uma linha, nunca o contrário. */
+export function storedKey(payload: Payload, name: LimitName, key: string): string {
+  return `${name}:${protect(payload, name, key)}`
+}
+
+/**
+ * O contador de um limite, com a chave sempre resumida antes de entrar na biblioteca: o banco e o
+ * contador em memória (quando o banco cai) veem só o resumo.
+ */
+class Limiter {
+  constructor(
+    private readonly store: RateLimiterPostgres,
+    private readonly payload: Payload,
+    private readonly name: LimitName,
+  ) {}
+  private key = (key: string) => protect(this.payload, this.name, key)
+  consume = (key: string, points?: number) => this.store.consume(this.key(key), points)
+  penalty = (key: string, points?: number) => this.store.penalty(this.key(key), points)
+  reward = (key: string, points?: number) => this.store.reward(this.key(key), points)
+  get = (key: string) => this.store.get(this.key(key))
+  block = (key: string, seconds: number) => this.store.block(this.key(key), seconds)
+}
 
 /**
  * Limites que barram na memória depois de gastos (`inMemoryBlockOnConsumed`). O `refundLimit`
@@ -126,12 +167,13 @@ export function limiterFor(payload: Payload, name: LimitName): Limiter {
   let limiter = limiters.get(name)
   if (!limiter) {
     const { points, duration } = LIMITS[name]
-    limiter = new RateLimiterPostgres({
+    const store = new RateLimiterPostgres({
       storeClient: limiterPool(payload),
       storeType: 'pool',
       tableName: RATE_LIMIT_TABLE,
       tableCreated: true,
-      // Uma limpeza basta para a tabela inteira: só o primeiro contador a agenda.
+      // A limpeza principal é a da fila (`clearExpiredLimits`, a cada hora); o timer da biblioteca
+      // ajuda no servidor que fica de pé. Uma basta para a tabela inteira: só o 1º contador a agenda.
       clearExpiredByTimeout: limiters.size === 0,
       keyPrefix: name,
       points,
@@ -141,9 +183,23 @@ export function limiterFor(payload: Payload, name: LimitName): Limiter {
       // virar, sem uma ida ao banco por pedido de uma enxurrada.
       ...(MEMORY_BLOCK.has(name) ? { inMemoryBlockOnConsumed: points } : {}),
     })
+    limiter = new Limiter(store, payload, name)
     limiters.set(name, limiter)
   }
   return limiter
+}
+
+/**
+ * Apaga as linhas vencidas da tabela dos limites (a tarefa `limparLimites` da fila, a cada hora).
+ * Linha vencida é janela que já virou: apagá-la é o mesmo que a biblioteca faria ao contar de
+ * novo. Devolve quantas saíram.
+ */
+export async function clearExpiredLimits(payload: Payload): Promise<number> {
+  const result = await limiterPool(payload).query(
+    `DELETE FROM ${RATE_LIMIT_TABLE} WHERE expire < $1`,
+    [Date.now()],
+  )
+  return result.rowCount ?? 0
 }
 
 /** Para os testes: esquece os contadores e fecha as conexões deles (o banco muda entre arquivos). */
@@ -189,7 +245,7 @@ function ipKey(name: LimitName, ip: string | null): string {
 
 /**
  * Um alarme ao dono: o erro `msg` no log e o aviso `kind` por e-mail, no máximo 1 vez por hora
- * para todos os servidores (a chave `ownerAlarm:<kind>` na tabela dos limites). O aviso vai num
+ * para todos os servidores (o tipo é a chave no limite `ownerAlarm`). O aviso vai num
  * pedido próprio, fora da transação de quem chamou. Falha ao contar ou ao avisar: só o log (o
  * alarme nunca derruba quem chamou).
  */
@@ -221,17 +277,14 @@ export async function alarmOwner(
 const NO_IP_ALARM =
   'Pedidos sem o IP do cliente na loja no ar: recusados (confira o TRUSTED_IP_HEADER e o proxy)'
 
-/** Resumo da chave extra (o e-mail): tamanho fixo na coluna e o e-mail fora do banco. */
-export const digest = (value: string) => createHash('sha256').update(value).digest('base64url')
-
-/** A chave de um limite: o IP, mais o resumo de `extra` (o e-mail). */
+/** A chave de um limite: o IP, mais `extra` (o e-mail). No banco, só o resumo (`Limiter`). */
 function limitKey(name: LimitName, headers: Headers, extra?: string): string {
   const ip = ipKey(name, clientIp(headers))
-  return extra ? `${ip}|${digest(extra)}` : ip
+  return extra ? `${ip}|${extra}` : ip
 }
 
 /**
- * Gasta 1 pedido do limite `name` para esta chave (o IP, mais o resumo de `extra`). Passou
+ * Gasta 1 pedido do limite `name` para esta chave (o IP, mais `extra`; no banco, o resumo). Passou
  * do limite: `{ ok: false, retryAfter }` em segundos, para o `Retry-After`. Na loja no ar, o
  * pedido sem IP é recusado sem contar (`noIp`, decisão 3 da parte 6): numa chave só, a loja inteira dividiria
  * cada limite.

@@ -160,14 +160,14 @@ describe('senhas erradas numa conta, de vários IPs (decisão 8 da parte 6)', ()
     expect(await queuedOwnerAlerts(payload)).toEqual([])
   })
 
-  test('o contador fica no banco só com o resumo do e-mail, nunca o e-mail', async () => {
+  test('o contador fica no banco só com o resumo protegido, nunca o e-mail', async () => {
     await post('/login', { email, password: 'errada' }, freshIp())
     const { rows } = await db().execute(
       sql`select key, points from rate_limits where key like 'wrongPasswords:%'`,
     )
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ points: 1 })
-    expect(String(rows[0]!.key)).toMatch(/^wrongPasswords:conta:[\w-]{43}$/)
+    expect(String(rows[0]!.key)).toMatch(/^wrongPasswords:[\w-]{43}$/)
     expect(String(rows[0]!.key)).not.toContain(email.split('@')[0])
   })
 })

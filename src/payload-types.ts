@@ -170,6 +170,7 @@ export interface Config {
       avisoAoDono: TaskAvisoAoDono;
       conferirPagamentos: TaskConferirPagamentos;
       confirmarDesistencia: TaskConfirmarDesistencia;
+      limparLimites: TaskLimparLimites;
       inline: {
         input: unknown;
         output: unknown;
@@ -1595,7 +1596,8 @@ export interface PayloadJob {
     | {
         executedAt: string;
         completedAt: string;
-        taskSlug: 'inline' | 'outrosPix' | 'avisoAoDono' | 'conferirPagamentos' | 'confirmarDesistencia';
+        taskSlug:
+          'inline' | 'outrosPix' | 'avisoAoDono' | 'conferirPagamentos' | 'confirmarDesistencia' | 'limparLimites';
         taskID: string;
         input?:
           | {
@@ -1628,7 +1630,8 @@ export interface PayloadJob {
         id?: string | null;
       }[]
     | null;
-  taskSlug?: ('inline' | 'outrosPix' | 'avisoAoDono' | 'conferirPagamentos' | 'confirmarDesistencia') | null;
+  taskSlug?:
+    ('inline' | 'outrosPix' | 'avisoAoDono' | 'conferirPagamentos' | 'confirmarDesistencia' | 'limparLimites') | null;
   queue?: string | null;
   waitUntil?: string | null;
   processing?: boolean | null;
@@ -3382,6 +3385,16 @@ export interface TaskConfirmarDesistencia {
     order: number;
   };
   output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskLimparLimites".
+ */
+export interface TaskLimparLimites {
+  input?: unknown;
+  output: {
+    deleted: number;
+  };
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

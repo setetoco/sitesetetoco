@@ -69,6 +69,7 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [03-arquitetura/camadas.md](03-arquitetura/camadas.md) | Onde cada tipo de código mora; o que está fora da regra |
 | [03-arquitetura/modelo-de-dados.md](03-arquitetura/modelo-de-dados.md) | Coleções, globais e como se ligam |
 | [03-arquitetura/controle-de-acesso.md](03-arquitetura/controle-de-acesso.md) | Quem lê e escreve cada dado |
+| [03-arquitetura/dados-pessoais.md](03-arquitetura/dados-pessoais.md) | Que dado pessoal a loja guarda, para quem vai e por quanto tempo (LGPD) |
 | [03-arquitetura/fluxos/pedido-e-pagamento.md](03-arquitetura/fluxos/pedido-e-pagamento.md) | Da compra à cobrança e ao pedido |
 | [03-arquitetura/fluxos/carrinho.md](03-arquitetura/fluxos/carrinho.md) | Como o carrinho é guardado, mudado e protegido |
 | [03-arquitetura/fluxos/frete.md](03-arquitetura/fluxos/frete.md) | Cotação do frete no carrinho, na Entrega e no pagamento |

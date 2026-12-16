@@ -22,7 +22,7 @@ Mexer em qualquer um destes é mudança de pagamento (revisão com `/code-review
 | `src/payments/mercadopago/initiate/` | Partes do `initiate`: entrada (`input.ts`), conta e criação da tentativa (`attempt.ts`), tentativas anteriores e cancelamento de Pix (`previousAttempts.ts`), corpo da order no Mercado Pago (`orderBody.ts`) |
 | `src/payments/mercadopago/settle.ts` | Liquida: aprovado vira pedido; recusado ou vencido fecha a tentativa |
 | `src/payments/mercadopago/otherPix.ts` | Pago um pagamento do carrinho (webhook ou estado da compra), cancela no Mercado Pago os outros Pix abertos dele |
-| `src/payments/jobs/` | Fila do pagamento: as tarefas `outrosPix`, `avisoAoDono` (o e-mail de alerta de dinheiro ao dono, `ownerAlert.ts`), `confirmarDesistencia` (a confirmação da desistência à cliente, `customerWithdrawal.ts`) e `conferirPagamentos` (a conferência periódica, `paymentCheck.ts`) |
+| `src/payments/jobs/` | Fila do pagamento: as tarefas `outrosPix`, `avisoAoDono` (o e-mail de alerta de dinheiro ao dono, `ownerAlert.ts`), `confirmarDesistencia` (a confirmação da desistência à cliente, `customerWithdrawal.ts`) `conferirPagamentos` (a conferência periódica, `paymentCheck.ts`) e `limparLimites` (as linhas vencidas da tabela dos limites, a cada hora, `limitsCleanup.ts`) |
 | `src/payments/mercadopago/byReference.ts` | Tentativa sem id do pagamento: busca no Mercado Pago pela referência (estado da compra e conferência periódica) |
 | `src/payments/mercadopago/history.ts`, `src/collections/PaymentEvents.ts` | Histórico do pagamento: um evento por mudança da tentativa, e a coleção `paymentEvents` |
 | `src/payments/mercadopago/webhook.ts` | `POST /api/payments/mercadopago/webhooks` |

@@ -4,6 +4,7 @@ import { isAdmin } from '@/access/isAdmin'
 import { adminOrSelf } from '@/access/adminOrSelf'
 import { forgotPasswordHandler, RESET_EMAIL, RESET_TTL_MS } from '@/lib/auth/passwordReset'
 
+import { deleteAccountData } from './hooks/deleteAccountData'
 import { enforcePasswordPolicy } from './hooks/enforcePasswordPolicy'
 import { ensureFirstUserIsAdmin } from './hooks/ensureFirstUserIsAdmin'
 import { guardLogin } from './hooks/guardLogin'
@@ -16,6 +17,10 @@ import { requireCurrentPassword } from './hooks/requireCurrentPassword'
 export const Users: CollectionConfig = {
   slug: 'users',
   labels: { singular: 'Usuário', plural: 'Usuários' },
+  // Apagar conta só uma a uma (a tela da conta): no lote, o Payload salva o que deu certo e
+  // guarda o erro de cada uma, e os endereços de uma conta que não saiu já teriam saído
+  // (`deleteAccountData`). O servidor, pela Local API, ainda apaga em lote.
+  disableBulkDelete: true,
   access: {
     admin: isAdmin,
     // A cliente se cadastra pela rota da loja (`/conta/cadastro`, src/lib/auth/account.ts): a
@@ -68,6 +73,8 @@ export const Users: CollectionConfig = {
     beforeChange: [keepEmail],
     beforeLogin: [refuseUnconfirmedEmail],
     afterLogin: [forgetLogin],
+    // Apagar a conta apaga os endereços e os carrinhos abertos dela (P-2106).
+    beforeDelete: [deleteAccountData],
   },
   fields: [
     {

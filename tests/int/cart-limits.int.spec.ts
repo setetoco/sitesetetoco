@@ -9,7 +9,13 @@ import { normalizeLines } from '@/collections/Carts/normalizeCartItems'
 import { MAX_CART_BODY_BYTES, withApiGuard } from '@/lib/http/apiGuard'
 import { CART_FULL, MAX_STOCK_IDS } from '@/lib/cart/rules'
 import { JOIN_LOCK_TIMEOUT_MS, mergeGuestCart } from '@/lib/cart/mergeGuestCart'
-import { consumeLimit, LIMITS, resetRateLimiters, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
+import {
+  consumeLimit,
+  LIMITS,
+  resetRateLimiters,
+  storedKey,
+  TOO_MANY_REQUESTS,
+} from '@/lib/rateLimit'
 import type { User } from '@/payload-types'
 import config from '@/payload.config'
 
@@ -141,7 +147,7 @@ describe('limite do carrinho pelo IP do pedido', () => {
     expect(added.status).toBe(200)
     const rows = await limitRows()
     // 1 ponto só, no IP de quem pediu, e no limite do carrinho (não no geral nem em `sem-ip`).
-    expect(rows).toEqual([{ key: `cart:${ip}`, points: 1 }])
+    expect(rows).toEqual([{ key: storedKey(payload, 'cart', ip), points: 1 }])
   })
 
   test('convidados de 2 IPs não se barram; o 121º pedido do mesmo IP recebe 429 sem cache', async () => {
@@ -188,7 +194,7 @@ describe('limite do carrinho pelo IP do pedido', () => {
       { 'x-forwarded-for': ip, Authorization: `JWT ${customerToken}` },
     )
     expect(added.status).toBe(200)
-    expect(await limitRows()).toEqual([{ key: `cart:${ip}`, points: 1 }])
+    expect(await limitRows()).toEqual([{ key: storedKey(payload, 'cart', ip), points: 1 }])
   })
 
   test('o caminho escrito de outro jeito (`/api/%63arts`) também é o carrinho', async () => {
@@ -203,7 +209,7 @@ describe('limite do carrinho pelo IP do pedido', () => {
       { params: Promise.resolve({ slug: ['carts'] }) },
     )
     await response.body?.cancel()
-    expect((await limitRows()).map((row) => row.key)).toEqual([`cart:${ip}`])
+    expect((await limitRows()).map((row) => row.key)).toEqual([storedKey(payload, 'cart', ip)])
   })
 
   test('corpo acima de 16 KB → 413 sem chegar ao Payload', async () => {

@@ -11,6 +11,7 @@ import {
   NO_CLIENT_IP,
   NO_IP_RETRY_SECONDS,
   resetRateLimiters,
+  storedKey,
 } from '@/lib/rateLimit'
 import { limitRoute } from '@/lib/rateLimit/route'
 import config from '@/payload.config'
@@ -35,9 +36,9 @@ let productId = 0
 
 const db = () => (payload.db as unknown as PostgresAdapter).drizzle
 const limitKeys = async () =>
-  (
-    (await db().execute(sql`select key from rate_limits order by key`)).rows as { key: string }[]
-  ).map((row) => row.key)
+  ((await db().execute(sql`select key from rate_limits`)).rows as { key: string }[])
+    .map((row) => row.key)
+    .sort()
 const live = () => {
   vi.stubEnv('NODE_ENV', 'production')
   vi.stubEnv('TRUSTED_IP_HEADER', TRUSTED)
@@ -94,7 +95,7 @@ describe('loja no ar', () => {
       })
     }
     // Nenhum limite contou (nem a chave única `sem-ip`); só a marca do aviso da hora.
-    expect(await limitKeys()).toEqual(['ownerAlarm:sem-ip'])
+    expect(await limitKeys()).toEqual([storedKey(payload, 'ownerAlarm', 'sem-ip')])
     expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'sem-ip' }])
     const logged = error.mock.calls.filter(([o]) =>
       /sem o IP do cliente/.test(String((o as { msg?: string }).msg)),
@@ -109,7 +110,7 @@ describe('loja no ar', () => {
   test('com o IP do cabeçalho confiável: conta por IP, como sempre', async () => {
     live()
     expect(await consumeLimit(payload, 'api', withIp())).toEqual({ ok: true })
-    expect(await limitKeys()).toEqual(['api:203.0.113.9'])
+    expect(await limitKeys()).toEqual([storedKey(payload, 'api', '203.0.113.9')])
     expect(await queuedOwnerAlerts(payload)).toEqual([])
   })
 
@@ -148,7 +149,12 @@ describe('loja no ar', () => {
     expect(photo.status).toBe(200)
     // A foto com o IP de alguém conta como qualquer leitura.
     await guarded(new Request('http://x/api/media/file/foto.webp', { headers: withIp() }), args)
-    expect(await limitKeys()).toEqual(['apiRead:203.0.113.9', 'ownerAlarm:sem-ip'])
+    expect(await limitKeys()).toEqual(
+      [
+        storedKey(payload, 'apiRead', '203.0.113.9'),
+        storedKey(payload, 'ownerAlarm', 'sem-ip'),
+      ].sort(),
+    )
   })
 
   test('carrinho de convidado: a edição pelo plugin, com o segredo no corpo, não é recusada', async () => {
@@ -175,7 +181,7 @@ describe('loja no ar', () => {
       secret: doc.secret,
     })
     expect(added.status).toBe(200)
-    expect(await limitKeys()).toEqual(['cart:203.0.113.20'])
+    expect(await limitKeys()).toEqual([storedKey(payload, 'cart', '203.0.113.20')])
     expect(await queuedOwnerAlerts(payload)).toEqual([])
   })
 })
@@ -185,7 +191,7 @@ describe('fora da loja no ar (dev, testes, perf local)', () => {
     vi.stubEnv('RATE_LIMITS_OFF', '0')
     vi.stubEnv('TRUSTED_IP_HEADER', '')
     expect(await consumeLimit(payload, 'api', new Headers())).toEqual({ ok: true })
-    expect(await limitKeys()).toEqual(['api:sem-ip'])
+    expect(await limitKeys()).toEqual([storedKey(payload, 'api', 'sem-ip')])
     expect(await queuedOwnerAlerts(payload)).toEqual([])
   })
 

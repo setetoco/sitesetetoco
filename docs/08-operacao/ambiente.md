@@ -11,7 +11,7 @@ Variável com `NEXT_PUBLIC_` vai ao navegador e fica fixada no `pnpm build`: tro
 
 | Variável | Para quê | Lida em | Sem ela |
 | --- | --- | --- | --- |
-| `PAYLOAD_SECRET` | Assina o login do Payload | `src/payload.config.ts` | O Payload para na subida ("missing secret key") |
+| `PAYLOAD_SECRET` | Assina o login do Payload; é a base do resumo protegido das chaves dos limites (trocá-lo zera os contadores, só isso) | `src/payload.config.ts` | O Payload para na subida ("missing secret key") |
 | `DATABASE_URL` | Postgres | `src/payload.config.ts`, `scripts/backfill-search-index.ts` | Falha ao conectar |
 | `NEXT_PUBLIC_SERVER_URL` | Endereço público da loja: links absolutos, metadados, e-mail de acesso ao pedido. O navegador não a usa: login, conta, barra do admin e pré-visualização chamam pelo mesmo endereço da página (camada 5) | `getServerSideURL` em `src/utilities/getURL.ts` e `next.config.ts` (imagens) | `getServerSideURL` cai em `http://localhost:3000` sem aviso (P-1713) |
 | `PREVIEW_SECRET` | Segredo da pré-visualização de rascunho (`/next/preview`) | `src/lib/preview/previewPath.ts`, `src/app/(app)/next/preview/route.ts` | Pré-visualização recusada (403). Não conferida na subida (P-1713) |

@@ -6,7 +6,7 @@ import { getPayload, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import { MAX_API_BODY_BYTES, MAX_UPLOAD_BYTES, withApiGuard } from '@/lib/http/apiGuard'
-import { LIMITS, resetRateLimiters, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
+import { LIMITS, resetRateLimiters, storedKey, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
 import config from '@/payload.config'
 
 /**
@@ -219,7 +219,7 @@ describe('limite de leitura por IP (P-1137)', () => {
     expect((await guarded(request('HEAD', null, ip), args)).status).toBe(200)
     expect((await guarded(request('OPTIONS', null, ip), args)).status).toBe(200)
     expect((await guarded(request('POST', 'limit=1', override), args)).status).toBe(200)
-    expect(await rows()).toEqual([{ key: 'apiRead:198.18.2.1', points: 3 }])
+    expect(await rows()).toEqual([{ key: storedKey(payload, 'apiRead', '198.18.2.1'), points: 3 }])
     for (let i = 3; i < LIMITS.apiRead.points; i++) {
       expect((await guarded(request('GET', null, ip), args)).status).toBe(200)
     }
@@ -231,7 +231,9 @@ describe('limite de leitura por IP (P-1137)', () => {
     // O POST que vira GET também para, e não passa a gastar o limite das escritas.
     expect((await guarded(request('POST', 'limit=1', override), args)).status).toBe(429)
     // Barrada na memória depois de gasto: os pedidos recusados não vão ao banco.
-    expect(await rows()).toEqual([{ key: 'apiRead:198.18.2.1', points: LIMITS.apiRead.points }])
+    expect(await rows()).toEqual([
+      { key: storedKey(payload, 'apiRead', '198.18.2.1'), points: LIMITS.apiRead.points },
+    ])
     // Outro IP segue lendo; a escrita do mesmo IP também (limite próprio).
     expect((await guarded(request('GET', null), args)).status).toBe(200)
     expect((await guarded(request('POST', '{}', ip), args)).status).toBe(200)
@@ -241,7 +243,7 @@ describe('limite de leitura por IP (P-1137)', () => {
     const ip = { 'x-forwarded-for': '198.18.2.2' }
     const guarded = withApiGuard(inner().handler)
     await guarded(request('POST', '{}', { ...ip, 'x-http-method-override': 'DELETE' }), args)
-    expect(await rows()).toEqual([{ key: 'api:198.18.2.2', points: 1 }])
+    expect(await rows()).toEqual([{ key: storedKey(payload, 'api', '198.18.2.2'), points: 1 }])
   })
 
   test('o agendador da fila com o CRON_SECRET não gasta; sem ele, ou noutra rota, gasta', async () => {
@@ -267,7 +269,7 @@ describe('limite de leitura por IP (P-1137)', () => {
     // Nem o POST com troca para GET (o Payload o lê como leitura, com o corpo na busca).
     const overrideHook = { ...ip, 'x-payload-http-method-override': 'GET' }
     await guarded(request('POST', 'a=1', overrideHook, '/api/payments/mercadopago/webhooks'), args)
-    expect(await rows()).toEqual([{ key: 'apiRead:198.18.2.3', points: 4 }])
+    expect(await rows()).toEqual([{ key: storedKey(payload, 'apiRead', '198.18.2.3'), points: 4 }])
   })
 })
 

@@ -1,6 +1,8 @@
 // @vitest-environment node
+import { createHash } from 'node:crypto'
+
 import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
-import { APIError, getPayload, type Payload, type PayloadRequest } from 'payload'
+import { APIError, createLocalReq, getPayload, type Payload, type PayloadRequest } from 'payload'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import {
@@ -8,9 +10,11 @@ import {
   consumeLimit,
   LIMITS,
   limitPayloadRequest,
+  clearExpiredLimits,
   rateLimitsOff,
   refundLimit,
   resetRateLimiters,
+  storedKey,
   TOO_MANY_REQUESTS,
 } from '@/lib/rateLimit'
 import {
@@ -21,6 +25,7 @@ import {
   reserveCardAttempt,
 } from '@/lib/rateLimit/cardRefusals'
 import { limitRoute } from '@/lib/rateLimit/route'
+import { LIMITS_CLEANUP_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
 import config from '@/payload.config'
 
 import { clearPaymentJobs, queuedOwnerAlerts } from '../helpers/paymentQueue'
@@ -102,13 +107,85 @@ describe('consumeLimit', () => {
     expect(calls.map(([, fields]) => fields)).toEqual([{ limit: 'search' }, { limit: 'stock' }])
   })
 
-  test('o contador fica no banco, sem o e-mail nem nada além do IP e do nome do limite', async () => {
+  test('o contador fica no banco só com o nome do limite e um resumo protegido por segredo', async () => {
     const ip = freshIp()
     await consumeLimit(payload, 'signup', fromIp(ip))
     const { rows } = await (payload.db as unknown as PostgresAdapter).drizzle.execute(
       sql`select key, points from rate_limits`,
     )
-    expect(rows).toEqual([{ key: `signup:${ip}`, points: 1 }])
+    expect(rows).toEqual([{ key: storedKey(payload, 'signup', ip), points: 1 }])
+  })
+
+  // Decisão 5 da parte 6 (LGPD): nem o IP nem o e-mail legíveis na tabela, nem um resumo sem
+  // segredo (que se refaz testando os IPs ou uma lista de e-mails).
+  test('a tabela não tem IP, e-mail, conta nem resumo sem segredo', async () => {
+    const ip = freshIp()
+    const email = 'cliente.lgpd@exemplo.com.br'
+    await consumeLimit(payload, 'loginEmail', fromIp(ip), email)
+    await consumeAccountLimit(payload, 'paymentAccount', 4242)
+    const reserved = await reserveCardAttempt(payload, fromIp(ip), 4242)
+    if (reserved.ok) await finishCardAttempt(payload, reserved.reservation, true)
+    const { rows } = await (payload.db as unknown as PostgresAdapter).drizzle.execute<{
+      key: string
+    }>(sql`select key from rate_limits`)
+    expect(rows.length).toBeGreaterThanOrEqual(5)
+    const plainDigest = createHash('sha256').update(email).digest('base64url')
+    for (const { key } of rows) {
+      expect(key).toMatch(/^[a-zA-Z]+:[\w-]{43}$/)
+      for (const secret of [ip, email, '4242', plainDigest, 'conta:', 'ip:', 'loja']) {
+        expect(key).not.toContain(secret)
+      }
+    }
+  })
+
+  test('a limpeza apaga só as linhas vencidas', async () => {
+    const db = (payload.db as unknown as PostgresAdapter).drizzle
+    const now = Date.now()
+    await db.execute(
+      sql`insert into rate_limits (key, points, expire) values ('teste:vencida', 3, ${now - 1000}), ('teste:valendo', 2, ${now + 60_000}), ('teste:sem-prazo', 1, null)`,
+    )
+    expect(await clearExpiredLimits(payload)).toBe(1)
+    const { rows } = await db.execute<{ key: string }>(
+      sql`select key from rate_limits where key like 'teste:%' order by key`,
+    )
+    expect(rows.map(({ key }) => key)).toEqual(['teste:sem-prazo', 'teste:valendo'])
+  })
+
+  test('a limpeza roda pela fila do pagamento, a cada hora, sem depender de um timer do servidor', async () => {
+    const task = payload.config.jobs.tasks?.find((t) => t.slug === LIMITS_CLEANUP_TASK)
+    expect(task?.schedule).toEqual([
+      expect.objectContaining({ cron: '17 * * * *', queue: PAYMENT_QUEUE }),
+    ])
+    expect(task?.retries).toBe(0)
+    const db = (payload.db as unknown as PostgresAdapter).drizzle
+    await db.execute(
+      sql`insert into rate_limits (key, points, expire) values ('teste:vencida', 3, ${Date.now() - 1000})`,
+    )
+    const handler = task!.handler as (args: unknown) => Promise<{ output: { deleted: number } }>
+    const req = await createLocalReq({}, payload)
+    expect(await handler({ input: {}, req, job: {} })).toEqual({ output: { deleted: 1 } })
+  })
+
+  test('o resumo depende do segredo da loja: outro segredo, outra chave', () => {
+    const other = { ...payload, secret: `${payload.secret}-outro` } as Payload
+    expect(storedKey(payload, 'signup', '203.0.113.7')).not.toBe(
+      storedKey(other, 'signup', '203.0.113.7'),
+    )
+    expect(storedKey(payload, 'signup', '203.0.113.7')).toBe(
+      storedKey(payload, 'signup', '203.0.113.7'),
+    )
+  })
+
+  test('o mesmo IP dá um resumo diferente em cada limite: as linhas de uma pessoa não se ligam', async () => {
+    const ip = freshIp()
+    await consumeLimit(payload, 'signup', fromIp(ip))
+    await consumeLimit(payload, 'login', fromIp(ip))
+    const { rows } = await (payload.db as unknown as PostgresAdapter).drizzle.execute<{
+      key: string
+    }>(sql`select key from rate_limits`)
+    const digests = rows.map(({ key }) => key.slice(key.indexOf(':') + 1))
+    expect(digests).toHaveLength(2)
+    expect(new Set(digests).size).toBe(2)
   })
 
   test('banco fora do ar: o contador em memória assume e ainda limita', async () => {
@@ -119,7 +196,7 @@ describe('consumeLimit', () => {
       on() {}
       end = async () => undefined
     }
-    const down = { db: { pool: new DownPool() } }
+    const down = { db: { pool: new DownPool() }, secret: 'segredo-de-teste' }
     const headers = fromIp(freshIp())
     for (let i = 0; i < LIMITS.payment.points; i++) {
       expect((await consumeLimit(down as unknown as Payload, 'payment', headers)).ok).toBe(true)
@@ -308,7 +385,9 @@ describe('teto de recusas do cartão', () => {
     await countLateCardRefusal(payload, id)
     expect((await cardPaused(payload, fromIp(freshIp()), id)).ok).toBe(false)
     const rows = await keys()
-    expect(rows.find(({ key }) => key === `cardRefusalsIp:ip:${ip}`)?.points).toBe(ACCOUNT - 1)
+    expect(
+      rows.find(({ key }) => key === storedKey(payload, 'cardRefusalsIp', `ip:${ip}`))?.points,
+    ).toBe(ACCOUNT - 1)
   })
 
   test('a reserva devolvida depois de a janela vencer não dá recusa a mais na janela seguinte (P-1184)', async () => {
@@ -363,25 +442,30 @@ describe('teto de recusas do cartão', () => {
     for (let i = 0; i < ACCOUNT; i++) await attempt(new Headers(), id, true)
     expect((await cardPaused(payload, new Headers(), id)).ok).toBe(false)
     expect(await cardPaused(payload, new Headers(), freshAccount())).toEqual({ ok: true })
-    expect((await keys()).map(({ key }) => key)).toEqual([
-      `cardInFlight:conta:${id}`,
-      `cardPause:conta:${id}`,
-      `cardRefusalsAccount:conta:${id}`,
-      'cardRefusalsStore:loja',
-    ])
+    expect((await keys()).map(({ key }) => key).sort()).toEqual(
+      [
+        storedKey(payload, 'cardInFlight', `conta:${id}`),
+        storedKey(payload, 'cardPause', `conta:${id}`),
+        storedKey(payload, 'cardRefusalsAccount', `conta:${id}`),
+        storedKey(payload, 'cardRefusalsStore', 'loja'),
+      ].sort(),
+    )
   })
 
-  test('o contador fica no banco só com a conta e o IP', async () => {
+  test('o contador do pagamento fica no banco só com o resumo da conta e do IP', async () => {
     const ip = freshIp()
     const id = freshAccount()
     await attempt(fromIp(ip), id, true)
-    expect(await keys()).toEqual([
-      { key: `cardInFlight:conta:${id}`, points: 0 },
-      { key: `cardInFlight:ip:${ip}`, points: 0 },
-      { key: `cardRefusalsAccount:conta:${id}`, points: 1 },
-      { key: `cardRefusalsIp:ip:${ip}`, points: 1 },
-      { key: 'cardRefusalsStore:loja', points: 1 },
-    ])
+    const byKey = (a: { key: string }, b: { key: string }) => a.key.localeCompare(b.key)
+    expect((await keys()).sort(byKey)).toEqual(
+      [
+        { key: storedKey(payload, 'cardInFlight', `conta:${id}`), points: 0 },
+        { key: storedKey(payload, 'cardInFlight', `ip:${ip}`), points: 0 },
+        { key: storedKey(payload, 'cardRefusalsAccount', `conta:${id}`), points: 1 },
+        { key: storedKey(payload, 'cardRefusalsIp', `ip:${ip}`), points: 1 },
+        { key: storedKey(payload, 'cardRefusalsStore', 'loja'), points: 1 },
+      ].sort(byKey),
+    )
   })
 
   test('limites desligados: nada conta e nada pausa', async () => {
@@ -405,7 +489,7 @@ describe('teto de recusas do cartão', () => {
       on() {}
       end = async () => undefined
     }
-    const down = { db: { pool: new DownPool() } } as unknown as Payload
+    const down = { db: { pool: new DownPool() }, secret: 'segredo-de-teste' } as unknown as Payload
     const headers = fromIp(freshIp())
     const id = freshAccount()
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
