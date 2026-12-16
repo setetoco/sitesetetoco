@@ -58,5 +58,5 @@ As quatro são exigidas na subida.
 
 | Ponto | Pendência |
 | --- | --- |
-| `components/Media` do template ainda usa `CldImage` e o `localPattern` `/api/media/file/**` | P-1309 em [pendências](../02-planejamento/pendencias.md) |
+| `components/Media` do template ainda usa `CldImage` e, fora de produção, o `localPattern` `/api/media/file/**` | P-1309 em [pendências](../02-planejamento/pendencias.md) |
 | Mapeamento mídia → foto repetido em vários lugares | P-1311 |

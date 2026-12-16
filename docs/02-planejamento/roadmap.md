@@ -50,7 +50,7 @@ Legenda: ✅ fechada · ▶ em curso · ○ futura. "Escopo" cita os itens do [e
 | 9 | Carrinho | 24 | ✅ 12/11/2026 | — |
 | 10 | Frete: Melhor Envio + ViaCEP | 14 | ✅ 16/11/2026 | — |
 | 11 | Checkout completo: Pix, cartão (Brick), validação, anti-robô | 24 | ▶ fechamento | [P-1102 a P-1105](pendencias.md#11--checkout-fechamento) |
-| 11.1 | Organização do checkout | 24 | ▶ parte 6 (partes 0 a 5 feitas) | [P-1111 a P-1196](pendencias.md#111--organização-do-checkout) |
+| 11.1 | Organização do checkout | 24 | ▶ parte 6 (partes 0 a 5 feitas) | [P-1111 a P-1197](pendencias.md#111--organização-do-checkout) |
 | 12 | E-mails de pedido: Resend + React Email | 24 | ○ | [P-12xx](pendencias.md#12--e-mails-de-pedido) |
 | 13 | Conta do cliente | 25 | ○ | [P-13xx](pendencias.md#13--conta-do-cliente) |
 

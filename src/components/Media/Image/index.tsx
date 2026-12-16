@@ -44,7 +44,8 @@ export const MediaImage: React.FC<MediaProps> = (props) => {
     height = heightFromProps ?? fullHeight
     alt = altFromProps ?? altFromResource
 
-    // O Payload devolve um caminho relativo (/api/media/file/...), liberado em `images.localPatterns`.
+    // O Payload devolve um caminho relativo (/api/media/file/...), liberado em `images.localPatterns`
+    // só fora de produção (imagesConfig.ts, P-1724).
     // Com o endereço do servidor na frente, o Next 16 o barra como IP local (proteção SSRF) no dev.
     src = url ?? ''
   }

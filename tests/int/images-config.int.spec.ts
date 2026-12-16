@@ -18,9 +18,14 @@ const remote = (images: typeof prod, raw: string) =>
   hasRemoteMatch([], images.remotePatterns ?? [], new URL(raw))
 
 describe('caminhos da própria loja', () => {
-  test('a foto do Media e as demos de falha passam, sem parâmetro', () => {
-    expect(local(prod, '/api/media/file/vela.webp')).toBe(true)
-    expect(local(prod, '/api/media/file/vela.webp?v=2')).toBe(false)
+  test('fora de produção, as demos de falha passam, sem parâmetro', () => {
+    expect(local(dev, '/api/media/file/vela.webp')).toBe(true)
+    expect(local(dev, '/api/media/file/vela.webp?v=2')).toBe(false)
+  })
+
+  test('em produção nenhum caminho local passa, e a lista existe (sem ela, tudo passaria)', () => {
+    expect(prod.localPatterns).toEqual([])
+    expect(local(prod, '/api/media/file/vela.webp')).toBe(false)
   })
 
   test('nenhuma outra rota da loja vira imagem', () => {

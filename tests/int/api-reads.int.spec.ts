@@ -4,7 +4,13 @@ import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { withApiGuard } from '@/lib/http/apiGuard'
-import { MAX_QUERY_CHARS, MAX_READ_LIMIT, READ_TOO_LARGE } from '@/lib/http/readCaps'
+import {
+  MAX_QUERY_CHARS,
+  MAX_READ_LIMIT,
+  OWNER_READ_MAX,
+  ownerReadArgs,
+  READ_TOO_LARGE,
+} from '@/lib/http/readCaps'
 import config from '@/payload.config'
 import { releaseStuckJobs } from '@/payments/jobs/paymentCheck'
 
@@ -166,6 +172,31 @@ describe('quem não é admin não lê além do teto', () => {
     expectRefused(await read(path))
   })
 
+  // Revisão de segurança da parte 6: uma conta grátis criaria milhares de carrinhos e os leria
+  // todos de uma vez, com os produtos, até faltar memória. Só os endereços têm a leitura livre.
+  test.each([
+    ['carrinhos, limit=0', '/api/carts?limit=0&depth=2'],
+    ['carrinhos, pagination=false', '/api/carts?pagination=false'],
+    ['pedidos, limit=0', '/api/orders?limit=0'],
+  ])('a cliente, nos próprios %s → 400', async (_name, path) => {
+    expectRefused(await read(path, { token: customerToken }))
+  })
+
+  test('a leitura livre dos endereços nunca passa do teto de linhas', () => {
+    expect(ownerReadArgs({ limit: 0, pagination: false })).toEqual({
+      limit: OWNER_READ_MAX,
+      pagination: false,
+    })
+    expect(ownerReadArgs({ limit: '0' })).toEqual({ limit: OWNER_READ_MAX })
+    expect(ownerReadArgs({ limit: OWNER_READ_MAX + 1 })).toEqual({ limit: OWNER_READ_MAX })
+    expect(ownerReadArgs({ pagination: 'false' })).toEqual({
+      pagination: 'false',
+      limit: OWNER_READ_MAX,
+    })
+    expect(ownerReadArgs({ limit: 5 })).toEqual({ limit: 5 })
+    expect(ownerReadArgs({ depth: 0 })).toEqual({ depth: 0 })
+  })
+
   test('a cliente também: a própria conta com depth alto', async () => {
     expectRefused(await read('/api/users/me?depth=3', { token: customerToken }))
   })
@@ -237,6 +268,34 @@ describe('o que a loja e o admin pedem segue igual', () => {
     expect(res.json.docs).toHaveLength(MAX_READ_LIMIT + 2)
   })
 
+  test('com mais endereços que o teto, a leitura livre para no teto (nunca todos)', async () => {
+    const me = await read('/api/users/me?depth=0', { token: customerToken })
+    const { totalDocs: have } = await payload.count({
+      collection: 'addresses',
+      where: { customer: { equals: me.json.user.id } },
+    })
+    for (let i = have; i <= OWNER_READ_MAX; i++) {
+      await payload.create({
+        collection: 'addresses',
+        data: {
+          customer: me.json.user.id,
+          firstName: 'Maria',
+          lastName: `Silva ${i}`,
+          addressLine1: `Rua das Flores, ${i}`,
+          city: 'São Paulo',
+          state: 'SP',
+          postalCode: '01001-000',
+          country: 'BR',
+        } as never,
+      })
+    }
+    for (const query of ['limit=0&pagination=false', `limit=${OWNER_READ_MAX + 50}`]) {
+      const res = await read(`/api/addresses?depth=0&${query}`, { token: customerToken })
+      expect(res.status, query).toBe(200)
+      expect(res.json.docs, query).toHaveLength(OWNER_READ_MAX)
+    }
+  }, 60_000)
+
   test('a cliente lê a conta e o carrinho como o provider (profundidade 2, população)', async () => {
     const me = await read('/api/users/me?depth=0&select[id]=true&select[cart]=true', {
       token: customerToken,
@@ -294,7 +353,7 @@ describe('o que a loja e o admin pedem segue igual', () => {
   test('o teto é da coleção da rota: a população das relações não herda a busca', async () => {
     // Os próprios carrinhos, todos de uma vez, com o produto de cada linha: a leitura do produto
     // (outra coleção, sem a folga) roda com a mesma busca e não pode ser recusada por ela.
-    const res = await read('/api/carts?limit=0&depth=1', { token: customerToken })
+    const res = await read(`/api/carts?limit=${MAX_READ_LIMIT}&depth=1`, { token: customerToken })
     expect(res.status).toBe(200)
     expect(res.json.docs[0].items[0].product.id).toBe(productId)
   })

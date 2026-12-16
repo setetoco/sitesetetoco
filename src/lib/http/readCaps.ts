@@ -1,4 +1,10 @@
-import { APIError, type PayloadRequest, type SanitizedConfig } from 'payload'
+import {
+  APIError,
+  type CollectionBeforeOperationHook,
+  type GlobalBeforeOperationHook,
+  type PayloadRequest,
+  type SanitizedConfig,
+} from 'payload'
 
 import { isAdmin } from '@/access/isAdmin'
 
@@ -15,10 +21,27 @@ const MAX_READ_DEPTH = 2
  */
 export const MAX_QUERY_CHARS = 4096
 /**
- * Coleções em que a regra de leitura só deixa ver as próprias linhas: ler todas de uma vez é ler
- * só as suas. O provider do plugin lê os endereços com `limit=0&pagination=false`.
+ * A coleção em que a regra de leitura só deixa ver as próprias linhas e que a tela lê inteira: o
+ * provider do plugin lê os endereços com `limit=0&pagination=false`. Ali o `limit` é livre, mas a
+ * leitura nunca passa de `OWNER_READ_MAX` linhas (`ownerReadArgs`): uma conta que criasse milhares
+ * de endereços não derruba o servidor lendo todos de uma vez. Carrinhos e pedidos seguem o teto
+ * geral (a loja os lê pela Local API).
  */
-const OWNER_ONLY = new Set(['addresses', 'orders', 'carts'])
+const OWNER_ONLY = new Set(['addresses'])
+
+/** O teto de linhas da leitura livre da dona: nenhuma cliente de verdade tem tantos endereços. */
+export const OWNER_READ_MAX = 200
+
+/**
+ * Os argumentos da leitura livre da dona com o teto de linhas: `limit` 0, acima do teto, ou a
+ * paginação desligada sem `limit` (tudo) viram `OWNER_READ_MAX`. O resto fica como veio.
+ */
+export function ownerReadArgs<T extends Record<string, unknown>>(args: T): T {
+  const n = args.limit === undefined ? null : whole(args.limit)
+  const unpaged = args.pagination === false || args.pagination === 'false'
+  const all = n === 0 || (n !== null && n > OWNER_READ_MAX) || (n === null && unpaged)
+  return all ? { ...args, limit: OWNER_READ_MAX } : args
+}
 
 /** A leitura fora dos tetos, grande ou malformada. Texto do dono (lote da parte 6, D-0058). */
 export const READ_TOO_LARGE = 'Consulta fora dos limites permitidos.'
@@ -100,7 +123,9 @@ function guardRestRead(target: string, kind: 'collection' | 'global') {
     if (req.routeParams?.[kind] !== target || req.context?.[CHECKED]) return
     if (req.context) req.context[CHECKED] = true
     const search = req.url ? new URL(req.url).search : ''
-    if (!readCapProblem(args ?? {}, search, target)) return
+    if (!readCapProblem(args ?? {}, search, target)) {
+      return OWNER_ONLY.has(target) && args ? ownerReadArgs(args) : undefined
+    }
     req.responseHeaders ??= new Headers()
     req.responseHeaders.set('Cache-Control', 'no-store')
     throw new APIError(READ_TOO_LARGE, 400, null, true)
@@ -116,13 +141,17 @@ export function capRestReads(config: SanitizedConfig): SanitizedConfig {
   for (const collection of config.collections) {
     const hooks = (collection.hooks ??= {} as typeof collection.hooks)
     hooks.beforeOperation = [
-      guardRestRead(collection.slug, 'collection'),
+      // Devolve os argumentos com o teto de linhas da leitura livre da dona (`ownerReadArgs`).
+      guardRestRead(collection.slug, 'collection') as CollectionBeforeOperationHook,
       ...(hooks.beforeOperation ?? []),
     ]
   }
   for (const global of config.globals) {
     const hooks = (global.hooks ??= {} as typeof global.hooks)
-    hooks.beforeOperation = [guardRestRead(global.slug, 'global'), ...(hooks.beforeOperation ?? [])]
+    hooks.beforeOperation = [
+      guardRestRead(global.slug, 'global') as GlobalBeforeOperationHook,
+      ...(hooks.beforeOperation ?? []),
+    ]
   }
   return config
 }

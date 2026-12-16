@@ -144,6 +144,9 @@ describe('o que a loja no ar exige', () => {
     ['PAYLOAD_SECRET', 'curto-demais'],
     ['PREVIEW_SECRET', 'curto-demais'],
     ['CRON_SECRET', 'curto-demais'],
+    // Opcional, mas com espaço na ponta: o `hasCronSecret` tira o espaço e aceitaria o curto.
+    ['CRON_SECRET', ' curto-demais '],
+    ['CRON_SECRET', `${secret('c')} `],
     ['TRUSTED_IP_HEADER', 'x-forwarded-for'],
     ['TRUSTED_IP_HEADER', 'X-Forwarded-For'],
     ['TRUSTED_IP_HEADER', 'forwarded'],

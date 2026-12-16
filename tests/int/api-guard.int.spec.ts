@@ -9,6 +9,8 @@ import { MAX_API_BODY_BYTES, MAX_UPLOAD_BYTES, withApiGuard } from '@/lib/http/a
 import { LIMITS, resetRateLimiters, storedKey, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
 import config from '@/payload.config'
 
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+
 /**
  * Na frente de toda a `/api` do Payload (src/app/(payload)/api/[...slug]/route.ts): teto de
  * bytes no corpo, antes de o Payload ler (ele lê o corpo inteiro antes da rota, até num `POST`
@@ -80,14 +82,39 @@ describe('teto de bytes', () => {
     expect(big.handler).not.toHaveBeenCalled()
   })
 
-  test('upload (multipart) das fotos: teto da foto, sem diferença de maiúscula; acima → 413', async () => {
+  // O teto da foto só para o admin de verdade (o token assinado que o Payload confere).
+  const startedAt = new Date()
+  const stamp = startedAt.getTime()
+  // Como o navegador manda (o Payload só aceita o cookie de quem é do próprio site).
+  const SAME_SITE = { 'sec-fetch-site': 'same-origin' }
+  const ADMIN = { ...SAME_SITE, cookie: '' }
+  let customerCookie = ''
+  beforeAll(async () => {
+    const payload = await getPayload({ config })
+    const login = async (role: 'admin' | 'customer') => {
+      const email = `${role}-porta-${stamp}@exemplo.com.br`
+      const password = 'senha-de-teste-longa'
+      await payload.create({
+        collection: 'users',
+        data: { email, password, roles: [role], _verified: true } as never,
+      })
+      const { token } = await payload.login({ collection: 'users', data: { email, password } })
+      return `outro=1; payload-token=${token}`
+    }
+    // Num banco vazio o 1º usuário vira admin: o admin nasce antes.
+    ADMIN.cookie = await login('admin')
+    customerCookie = await login('customer')
+  }, 60_000)
+  afterAll(() => deleteDocsCreatedSince(startedAt))
+
+  test('upload (multipart) das fotos pelo admin: teto da foto, sem diferença de maiúscula; acima → 413', async () => {
     for (const [type, path] of [
       ['multipart/form-data; boundary=x', '/api/media'],
       ['Multipart/Form-Data; boundary=x', '/api/media/7'],
     ]) {
       const ok = inner()
       const passed = await withApiGuard(ok.handler)(
-        request('POST', streamed(MAX_API_BODY_BYTES * 2), { 'content-type': type }, path),
+        request('POST', streamed(MAX_API_BODY_BYTES * 2), { 'content-type': type, ...ADMIN }, path),
         args,
       )
       expect(passed.status).toBe(200)
@@ -97,12 +124,62 @@ describe('teto de bytes', () => {
       request(
         'POST',
         streamed(MAX_UPLOAD_BYTES + 1),
-        { 'content-type': 'multipart/form-data; boundary=x' },
+        { 'content-type': 'multipart/form-data; boundary=x', ...ADMIN },
         '/api/media',
       ),
       args,
     )
     expect(res.status).toBe(413)
+  })
+
+  // Revisão de segurança da parte 6: só o admin prende 10 MB de memória por pedido.
+  test('upload sem ser o admin (sem login, token falso, cliente): o teto geral', async () => {
+    const forged = ADMIN.cookie.replace(
+      /payload-token=([^.]+\.[^.]+)\.[^;]+/,
+      'payload-token=$1.assinatura-falsa',
+    )
+    expect(forged).not.toBe(ADMIN.cookie)
+    for (const cookie of [
+      undefined,
+      'payload-token=',
+      'payload-token=abc.def.ghi',
+      'meu-payload-token=abc',
+      forged,
+      customerCookie,
+    ]) {
+      const big = inner()
+      const res = await withApiGuard(big.handler)(
+        request(
+          'POST',
+          streamed(MAX_API_BODY_BYTES + 1),
+          {
+            'content-type': 'multipart/form-data; boundary=x',
+            ...SAME_SITE,
+            ...(cookie ? { cookie } : {}),
+          },
+          '/api/media',
+        ),
+        args,
+      )
+      expect(res.status, cookie).toBe(413)
+      expect(big.handler).not.toHaveBeenCalled()
+    }
+  })
+
+  // Revisão da parte 6: só o `POST` do initiate e do webhook fica sem o limite da porta.
+  test.each([
+    ['PATCH', '/api/payments/mercadopago/initiate'],
+    ['PUT', '/api/payments/mercadopago/initiate'],
+    ['DELETE', '/api/payments/mercadopago/webhooks'],
+    ['PATCH', '/api/payments/mercadopago/webhooks'],
+  ])('%s em %s conta no limite e tem o teto de corpo', async (method, path) => {
+    const big = inner()
+    const res = await withApiGuard(big.handler)(
+      request(method, streamed(MAX_API_BODY_BYTES + 1), {}, path),
+      args,
+    )
+    expect(res.status).toBe(413)
+    expect(big.handler).not.toHaveBeenCalled()
   })
 
   test('multipart fora das fotos não ganha o teto do upload', async () => {

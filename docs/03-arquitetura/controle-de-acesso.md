@@ -53,7 +53,7 @@ As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta e
 | `pages` | Admin; o resto só publicado | Admin | Admin | Admin | `src/collections/Pages/index.ts` |
 | `forms` | Admin | Admin | Admin | Admin | `formBuilderPlugin` em `src/plugins/index.ts` |
 | `form-submissions` | Admin | Todos (padrão do plugin) | Admin | Admin | `formBuilderPlugin` |
-| `users` | Admin ou o próprio | Todos (criar conta) | Admin ou o próprio | Admin, uma conta de cada vez (`disableBulkDelete`); apaga junto os endereços e os carrinhos abertos sem tentativa (`deleteAccountData`, P-2106) | `src/collections/Users/index.ts` |
+| `users` | Admin ou o próprio | Admin (a cliente cria a conta pela loja, `POST /conta/cadastro`) | Admin ou o próprio | Admin, uma conta de cada vez (`disableBulkDelete`); apaga junto os endereços e os carrinhos abertos sem tentativa (`deleteAccountData`, P-2106) | `src/collections/Users/index.ts` |
 | `carts` | Admin, dono ou convidado com o segredo | Admin, cliente ou convidado | Admin, dono ou convidado com o segredo; pela API, os itens só mudam pelas 4 rotas de item (403 fora delas, também o admin), o comprado não muda (409, também o admin) e nada de vários de uma vez (`src/collections/Carts/guardCartUpdate.ts`) | Idem; nunca com tentativa (`refuseDeleteWithTransactions`) | Plugin, com os ajustes de [carrinho](fluxos/carrinho.md) |
 | `transactions` | Admin | Admin (a loja cria pelo servidor) | Admin | Admin, se não tiver histórico | Plugin; `refuseDeleteWithHistory` em `src/payments/mercadopago/history.ts` |
 | `paymentEvents` | Admin | Ninguém (o servidor grava) | Ninguém | Ninguém | `src/collections/PaymentEvents.ts` |

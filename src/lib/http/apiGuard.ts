@@ -1,10 +1,12 @@
 import configPromise from '@payload-config'
 import { getPayload, type Payload } from 'payload'
 
+import { checkRole } from '@/access/utilities'
 import { consumeLimit, type LimitResult, NO_CLIENT_IP, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
 import { clientIp } from '@/lib/rateLimit/clientIp'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { hasCronSecret } from '@/payments/jobs/access'
+import type { User } from '@/payload-types'
 
 /** Teto do corpo em JSON da `/api`: o maior salvamento do painel (página com muitos blocos) cabe. */
 export const MAX_API_BODY_BYTES = 1_048_576
@@ -60,10 +62,26 @@ const isCart = async (args: { params: Promise<{ slug?: string[] }> }) =>
  */
 const isInternalMediaRead = (path: string, request: Request) =>
   path.startsWith('/api/media/file/') && !clientIp(request.headers)
-/** Só as fotos recebem upload; o teto maior não vale em outra rota. */
-const isUpload = (path: string, request: Request) =>
-  (path === '/api/media' || path.startsWith('/api/media/')) &&
-  /^multipart\/form-data\b/i.test(request.headers.get('content-type') ?? '')
+/**
+ * Só as fotos recebem upload, e só o admin as envia: o teto maior não vale em outra rota nem para
+ * quem não é admin (sem isso, qualquer um prende 10 MB de memória por pedido antes de o Payload
+ * recusar; revisão de segurança da parte 6). A conta vem do próprio Payload (`payload.auth`: o
+ * token assinado do cookie ou do cabeçalho, conferido como em toda rota), só no multipart das
+ * fotos; token falso ou vencido, cliente ou falha: o teto geral.
+ */
+const isUpload = async (path: string, request: Request): Promise<boolean> => {
+  const photos = path === '/api/media' || path.startsWith('/api/media/')
+  if (!photos || !/^multipart\/form-data\b/i.test(request.headers.get('content-type') ?? '')) {
+    return false
+  }
+  try {
+    const payload = await getPayload({ config: configPromise })
+    const { user } = await payload.auth({ headers: request.headers })
+    return checkRole(['admin'], user as User | null)
+  } catch {
+    return false
+  }
+}
 
 type RouteHandler = (
   request: Request,
@@ -124,13 +142,15 @@ export function withApiGuard(handler: RouteHandler): RouteHandler {
   return async (request, args) => {
     const path = new URL(request.url).pathname
     const read = READS.has(request.method)
-    if (!read && path === OWN_GUARD && !hasOverride(request)) return handler(request, args)
+    // Só o `POST` de verdade: outro método no mesmo caminho é um 404 do Payload, e conta.
+    const post = request.method === 'POST' && !hasOverride(request)
+    if (path === OWN_GUARD && post) return handler(request, args)
     const cart = await isCart(args)
     // O aviso do MP (só o `POST` de verdade, sem troca de método) e o agendador com o segredo
     // não contam.
     const exempt = read
       ? isCronRun(path, request) || isInternalMediaRead(path, request)
-      : path === WEBHOOK && !hasOverride(request)
+      : path === WEBHOOK && post
     if (!exempt) {
       const name = read || isReadOverride(request) ? 'apiRead' : cart ? 'cart' : 'api'
       const limit = await consumeApiLimit(request, name)
@@ -148,7 +168,7 @@ export function withApiGuard(handler: RouteHandler): RouteHandler {
     if (read) return handler(request, args)
     const maxBytes = cart
       ? MAX_CART_BODY_BYTES
-      : isUpload(path, request)
+      : (await isUpload(path, request))
         ? MAX_UPLOAD_BYTES
         : MAX_API_BODY_BYTES
     if (await exceeds(request, maxBytes)) {

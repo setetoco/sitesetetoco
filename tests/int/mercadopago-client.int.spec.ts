@@ -1,11 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { PaymentError } from '@/payments/mercadopago/amount'
-import {
-  ACCOUNT_BUDGET_MS,
-  mercadoPagoGateway,
-  READ_BUDGET_MS,
-} from '@/payments/mercadopago/client'
+import { ACCOUNT_BUDGET_MS, mercadoPagoGateway } from '@/payments/mercadopago/client'
 import { toOrderBody } from '@/payments/mercadopago/orderMapping'
 
 /**

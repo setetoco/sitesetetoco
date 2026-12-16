@@ -158,6 +158,9 @@ export function startupProblems(env: Env, built?: BuiltPublic): string[] {
 
   for (const name of OWN_SECRETS) {
     const value = env[name]
+    // O opcional (`CRON_SECRET`) não passa pela lista das obrigatórias: espaço na ponta também
+    // recusa aqui, ou o `hasCronSecret` (que tira o espaço) aceitaria um segredo curto.
+    if (value?.trim() && value !== value.trim()) add(name, 'precisa estar sem espaços nas pontas.')
     if (value && present(name) && value.length < MIN_SECRET_LENGTH) {
       add(name, `precisa ter ${MIN_SECRET_LENGTH} caracteres ou mais (openssl rand -hex 32).`)
     }
