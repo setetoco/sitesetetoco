@@ -14,6 +14,10 @@ import {
 // Da loja: limite por IP e teto de bytes (src/lib/http/apiGuard.ts).
 import { withApiGuard } from '@/lib/http/apiGuard'
 
+// Da loja: tempo máximo na hospedagem (P-1140). O pagamento (até 100 s na tela) e a fila do
+// pagamento (uns 4 min, P-1156) rodam por aqui.
+export const maxDuration = 300
+
 export const GET = withApiGuard(REST_GET(config))
 export const POST = withApiGuard(REST_POST(config))
 export const DELETE = withApiGuard(REST_DELETE(config))

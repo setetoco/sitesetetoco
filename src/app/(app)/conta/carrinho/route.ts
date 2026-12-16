@@ -10,6 +10,12 @@ import { limitRoute } from '@/lib/rateLimit/route'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 
 /**
+ * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
+ * Mercado Pago ou mandam e-mail depois da resposta (tests/int/max-duration.int.spec.ts).
+ */
+export const maxDuration = 120
+
+/**
  * `POST /conta/carrinho` com `{ cartID, secret }` (o carrinho de convidado deste aparelho),
  * logada, logo depois do login: junta-o ao carrinho da conta (`mergeGuestCart`).
  * - 200 `{ ok, cartID, adjusted }`: `cartID` é o carrinho da conta agora; `adjusted`, algo do

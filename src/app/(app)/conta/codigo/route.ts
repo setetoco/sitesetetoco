@@ -15,6 +15,12 @@ import { limitRoute } from '@/lib/rateLimit/route'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 
 /**
+ * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
+ * Mercado Pago ou mandam e-mail depois da resposta (tests/int/max-duration.int.spec.ts).
+ */
+export const maxDuration = 120
+
+/**
  * `POST /conta/codigo` com `{ email, code, password }`: confirma o e-mail da conta (D-0047). O
  * código vale só junto com a senha atual da conta (a que a tela acabou de cadastrar). Certo: 200
  * `{ ok: true }`, e a tela entra com essa senha. Errado, vencido, sem tentativas, outra senha ou

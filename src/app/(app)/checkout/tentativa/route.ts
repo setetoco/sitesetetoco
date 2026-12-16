@@ -11,6 +11,12 @@ import { limitRoute } from '@/lib/rateLimit/route'
 import type { Cart } from '@/payload-types'
 
 /**
+ * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
+ * Mercado Pago ou mandam e-mail depois da resposta (tests/int/max-duration.int.spec.ts).
+ */
+export const maxDuration = 120
+
+/**
  * O "Conferir" do cartão depois de um "Pagar" sem resposta (G10a-2, decisões do dono de 06 e
  * 07/12/2026): `POST /checkout/tentativa` com `{ cartID, click }`. O clique da tela
  * vem antes de tudo (uma tentativa de outro clique, como uma recusa de antes, nunca responde

@@ -18,6 +18,12 @@ import { safeErrorFields } from '@/lib/safeErrorFields'
 import { CURRENT_PASSWORD_WRONG } from '@/collections/Users/hooks/requireCurrentPassword'
 
 /**
+ * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
+ * Mercado Pago ou mandam e-mail depois da resposta (tests/int/max-duration.int.spec.ts).
+ */
+export const maxDuration = 120
+
+/**
  * `POST /conta/email` com `{ email, password }`, logada: pede a troca do e-mail da conta. A senha
  * atual errada gasta também o limite do login da conta (`loginEmail`; a certa devolve o que
  * gastou, D-0052) e dá 400 com a frase dela. Certa: 200 `{ ok: true }`, e o código vai ao endereço

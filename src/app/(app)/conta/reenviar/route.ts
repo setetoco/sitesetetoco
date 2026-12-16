@@ -16,6 +16,12 @@ import { safeErrorFields } from '@/lib/safeErrorFields'
 import { ROBOT } from '@/lib/turnstileMessages'
 
 /**
+ * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
+ * Mercado Pago ou mandam e-mail depois da resposta (tests/int/max-duration.int.spec.ts).
+ */
+export const maxDuration = 120
+
+/**
  * `POST /conta/reenviar` com `{ email }`: um código novo para a conta que ainda não confirmou o
  * e-mail, depois da resposta. Sempre 200 `{ ok: true }`, tenha o e-mail conta ou não, no mesmo tempo.
  * Antes, o anti-robô (decisão 7 da parte 6, `isHuman`): sem o token aceito, 403 com o texto dele.

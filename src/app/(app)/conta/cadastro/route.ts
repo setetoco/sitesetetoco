@@ -17,6 +17,12 @@ import { safeErrorFields } from '@/lib/safeErrorFields'
 import { ROBOT } from '@/lib/turnstileMessages'
 
 /**
+ * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
+ * Mercado Pago ou mandam e-mail depois da resposta (tests/int/max-duration.int.spec.ts).
+ */
+export const maxDuration = 120
+
+/**
  * `POST /conta/cadastro` com `{ name, email, password }` (P-1144, P-1208, D-0047). Senha fora da
  * regra (D-0034): 400 com a frase da regra, igual para todo e-mail. Senão, sempre 200
  * `{ ok: true }`, antes do trabalho (`signUp` roda depois da resposta): a tela pede o código que

@@ -18,6 +18,12 @@ import { amountMatches, sameReference } from '@/payments/mercadopago/settle'
 import type { Cart } from '@/payload-types'
 
 /**
+ * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
+ * Mercado Pago ou mandam e-mail depois da resposta (tests/int/max-duration.int.spec.ts).
+ */
+export const maxDuration = 120
+
+/**
  * Reabrir o Pix pendente (spec do checkout, Servidor 8): `POST /checkout/pix-aberto`
  * com `{ cartID, contact, delivery, shipping: { service, seenCents, seenMaxDays? } }`,
  * sem CPF. O servidor refaz a impressão do checkout (`checkoutFingerprint`) com os

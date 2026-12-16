@@ -233,6 +233,7 @@ Todo alerta de dinheiro vai também por e-mail a todas as contas de admin, pela 
 | `mp-conta` | A loja no ar não conferiu a conta do Mercado Pago (conta de teste, resposta estranha ou o MP sem responder): o pagamento fica indisponível; no máximo 1 por hora para todos os servidores (`src/payments/mercadopago/account.ts`) |
 | `recusas-loja` | A loja inteira passou de 15 cartões recusados numa hora (possível teste de cartões roubados); no máximo 1 por hora (`src/lib/rateLimit/cardRefusals.ts`) |
 | `sem-ip` | A loja no ar recusou pedidos sem o IP do cliente (configuração da hospedagem, P-1136); no máximo 1 por hora para todos os servidores (`src/lib/rateLimit/index.ts`) |
+| `senhas-erradas` | Mais de 30 senhas erradas num mesmo e-mail numa hora, de vários IPs (com conta ou não); só avisa, nenhuma conta trava; no máximo 1 por hora (`src/lib/rateLimit/wrongPasswords.ts`, decisão 8 da parte 6) |
 | `estornado`, `estorno-parcial`, `contestado` | Marca nova no pedido pago, ou detalhe novo da contestação (na mesma transação da marca) |
 | `estorno-sem-pedido` | Estorno ou contestação de pagamento sem pedido na loja |
 | `aprovado-sem-pedido`, `valor-diferente` | Marca gravada na tentativa; ou aprovado sem tentativa livre na loja (um aviso por notificação do MP, só com o id do pagamento) |
@@ -262,6 +263,7 @@ O aviso entra na mesma transação do que o causou (o pedido, a marca, o detalhe
 | Prazo | Valor | Onde |
 | --- | --- | --- |
 | Espera da tela pelo `initiate` | 100 s | `PAYMENT_DEADLINE_MS` em `src/lib/checkout/deadline.ts` |
+| Tempo máximo da rota na hospedagem | 300 s na `/api` (o `initiate` e a fila); 120 s nas rotas do checkout e da conta. O `next start` ignora; a hospedagem lê do build (P-1140, P-2303) | `maxDuration` em `src/app/(payload)/api/[...slug]/route.ts` e nas rotas de `src/app/(app)/checkout/` e `src/app/(app)/conta/`; `tests/int/max-duration.int.spec.ts` |
 | Último momento para criar a tentativa, contado da chegada do pedido (marcada pelo envelope, `markArrival` em `src/payments/mercadopago/initiateGuard.ts`, antes de ler o corpo) | 90 s | `ATTEMPT_CUTOFF_MS` |
 | "Conferir" da tela sem achar nada, antes de concluir | 10 s no mínimo, e nunca antes de 110 s do envio do clique (o servidor cria a tentativa até 90 s da chegada) | `CHECK_WINDOW_MS`, `PAYMENT_DEADLINE_MS`, `markSent` em `src/components/Checkout/attemptCheck.ts` |
 | Criar order (3 chamadas de 7 s) | até 25 s | `CREATE_BUDGET_MS` em `src/payments/mercadopago/client.ts` |

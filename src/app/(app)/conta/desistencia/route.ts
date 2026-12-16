@@ -14,6 +14,12 @@ import { kickPaymentQueue } from '@/payments/jobs/kick'
 import { queuedPaymentWork } from '@/payments/jobs/queued'
 
 /**
+ * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
+ * Mercado Pago ou mandam e-mail depois da resposta (tests/int/max-duration.int.spec.ts).
+ */
+export const maxDuration = 120
+
+/**
  * `POST /conta/desistencia` com `{ pedido, motivo? }`, logada: a desistência da compra pela loja
  * (P-1185; Decreto 7.962, art. 5º), do pedido inteiro (`requestWithdrawal`).
  * - 200 `{ ok, pedido, em, nova }`: gravada agora (`nova`) ou já estava; `em` é a data e a hora

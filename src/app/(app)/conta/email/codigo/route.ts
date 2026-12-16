@@ -10,6 +10,12 @@ import { limitRoute } from '@/lib/rateLimit/route'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 
 /**
+ * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
+ * Mercado Pago ou mandam e-mail depois da resposta (tests/int/max-duration.int.spec.ts).
+ */
+export const maxDuration = 120
+
+/**
  * `POST /conta/email/codigo` com `{ code }`, logada: confirma a troca do e-mail pedida em
  * `/conta/email`. Certo: 200 `{ ok: true }`, o e-mail da conta muda e o antigo recebe o aviso.
  * Errado, vencido, sem tentativas, sem troca pedida ou endereço que ganhou dona: o mesmo 400.

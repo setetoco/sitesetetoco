@@ -8,6 +8,12 @@ import { limitRoute } from '@/lib/rateLimit/route'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
 
 /**
+ * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
+ * Mercado Pago ou mandam e-mail depois da resposta (tests/int/max-duration.int.spec.ts).
+ */
+export const maxDuration = 120
+
+/**
  * Estado da compra (spec do checkout, Servidor 7): `GET /checkout/estado?ref=<uuid>`
  * → `CheckoutStatus`. A referência é o UUID da tentativa (não se adivinha): fora do
  * formato → 400; sem tentativa → 404. Sempre sem cache.

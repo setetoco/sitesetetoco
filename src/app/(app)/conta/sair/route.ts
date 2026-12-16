@@ -11,6 +11,12 @@ import { fromForeignSite } from '@/lib/http/foreignSite'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 
 /**
+ * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
+ * Mercado Pago ou mandam e-mail depois da resposta (tests/int/max-duration.int.spec.ts).
+ */
+export const maxDuration = 120
+
+/**
  * `POST /conta/sair`: sai da conta neste aparelho (passo 3.6.4). A resposta SEMPRE vence o cookie
  * de login, também quando o servidor não acha a conta nele: o `POST /api/users/logout` do Payload
  * responde 400 sem vencer o cookie quando a leitura da sessão falha (a estratégia do JWT engole o
