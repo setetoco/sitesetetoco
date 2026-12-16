@@ -609,6 +609,8 @@ describe('Esqueci a senha', () => {
       const line = screen.getByText(TURNSTILE_INTERACTIVE)
       expect(line.getAttribute('role')).toBe('status')
       expect(line.className).not.toContain('sr-only')
+      // O lugar do widget volta ao fluxo para o desafio aparecer abaixo da frase.
+      expect(line.nextElementSibling?.className).not.toContain('absolute')
     } finally {
       turnstile.interactive = false
     }
@@ -621,6 +623,8 @@ describe('Esqueci a senha', () => {
       .find((element) => element.className.includes('sr-only'))
     expect(status?.textContent).toBe('')
     expect(screen.queryByText(TURNSTILE_INTERACTIVE)).toBeNull()
+    // O widget invisível já põe a moldura dele no lugar: fora do fluxo, o botão não pula.
+    expect(status?.nextElementSibling?.className).toContain('absolute')
   })
 
   test('e-mail vazio que passou da tela (400 do servidor): pede o e-mail, não "tente de novo"', async () => {

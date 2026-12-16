@@ -6,8 +6,8 @@ import { isTurnstileTestKey } from '@/lib/turnstile'
 
 /**
  * Trava da subida da loja no ar (P-1138, P-1713; decisão 1 da parte 6 do checkout). Roda 1 vez,
- * no `register` de `src/instrumentation.ts`, antes de o servidor atender: se lança, o Next
- * encerra o processo, e a loja nunca vende com algo faltando ou de teste. Só o que é certo
+ * no `register` de `src/instrumentation.ts`, antes de o servidor atender: com algo faltando, o
+ * processo encerra com erro (`stopUnlessReady`), e a loja nunca vende com algo faltando ou de teste. Só o que é certo
  * para aqui (variável faltando ou errada); a conta do Mercado Pago é conferida na hora do
  * pagamento (decisão 2), porque uma instabilidade dele não pode derrubar a loja inteira.
  *
@@ -199,6 +199,25 @@ export function assertReadyToServe(env: Env, built?: BuiltPublic): void {
   throw new Error(
     `A loja não sobe: corrija na configuração do servidor (nunca no código).\n${problems.join('\n')}`,
   )
+}
+
+/**
+ * O que o `register` chama: com algo faltando, escreve a lista no log (só nomes) e ENCERRA o
+ * processo com erro. O Next 16 só registra o erro do `register` e segue atendendo, com 500 em toda
+ * página (visto no `next start` do PC, parte 6): um monitor que só olha a porta acharia que subiu,
+ * e a hospedagem não voltaria à versão anterior (P-2310). `exit` só muda nos testes.
+ */
+export function stopUnlessReady(
+  env: Env,
+  built?: BuiltPublic,
+  exit: (code: number) => void = (code) => process.exit(code),
+): void {
+  try {
+    assertReadyToServe(env, built)
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error))
+    exit(1)
+  }
 }
 
 /** `https://` com um nome de domínio de verdade: nem `localhost`, nem IP, nem usuário na URL. */

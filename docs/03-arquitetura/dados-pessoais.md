@@ -1,7 +1,7 @@
 # Dados pessoais (mapa mínimo)
 
 > Objetivo: dizer que dado pessoal a loja guarda, onde, para quê, quem lê, para quem vai e por quanto tempo. Vale como o registro das operações (LGPD, art. 37) até a etapa 21. · Ler antes de: criar campo, coleção, log ou integração que toque dado de cliente. · Fonte de verdade de: o mapa dos dados pessoais e os prazos provisórios (decisão 5 da parte 6).
-> Conferido contra o código em: 2026-12-16, parte 6 do checkout (passo 12).
+> Conferido contra o código em: 2026-12-16, commit 31e4b1b.
 
 Prazos provisórios até o contador e o advogado confirmarem (P-2103). A rotina que apaga sozinha e o "Apagar dados da cliente" no painel são da etapa 21 (P-2107), junto da política de privacidade e da base legal.
 

@@ -2,19 +2,20 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 
 import {
   assertReadyToServe,
   isStoreLive,
   LOCAL_PRODUCTION_TEST,
   startupProblems,
+  stopUnlessReady,
 } from '@/lib/startup/readyToServe'
 
 /**
  * P-1138, P-1713: a loja no ar não atende sem tudo o que precisa para vender de verdade. A
  * conferência roda 1 vez, no `register` do `src/instrumentation.ts`, antes do 1º pedido; se ela
- * lança, o Next encerra o servidor. A mensagem diz só os nomes das variáveis, nunca o valor.
+ * acha falta, o processo encerra com erro (o Next sozinho seguiria atendendo com 500). A mensagem diz só os nomes das variáveis, nunca o valor.
  */
 const secret = (seed: string) => seed.repeat(64).slice(0, 64)
 
@@ -231,12 +232,32 @@ describe('o que a loja no ar exige', () => {
   })
 })
 
+describe('a subida recusada encerra o processo', () => {
+  test('com algo faltando: só os nomes no log e saída com erro; pronta: segue', () => {
+    const exit = vi.fn()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      stopUnlessReady({ ...live(), PREVIEW_SECRET: 'curto-vazado' }, undefined, exit)
+      expect(exit).toHaveBeenCalledExactlyOnceWith(1)
+      expect(log).toHaveBeenCalledOnce()
+      expect(String(log.mock.calls[0]![0])).toContain('PREVIEW_SECRET')
+      expect(String(log.mock.calls[0]![0])).not.toContain('curto-vazado')
+
+      exit.mockClear()
+      stopUnlessReady(live(), undefined, exit)
+      expect(exit).not.toHaveBeenCalled()
+    } finally {
+      log.mockRestore()
+    }
+  })
+})
+
 describe('src/instrumentation.ts', () => {
   test('confere no servidor Node, antes de atender, e não importa o Payload', () => {
     const source = readFileSync('src/instrumentation.ts', 'utf8')
     expect(source).toMatch(/export async function register\(\)/)
     expect(source).toContain("process.env.NEXT_RUNTIME !== 'nodejs'")
-    expect(source).toContain('assertReadyToServe(process.env, builtPublicValues())')
+    expect(source).toContain('stopUnlessReady(process.env, builtPublicValues())')
     // Subir o Payload aqui criaria outra cópia dos módulos da loja (outra camada do build).
     expect(source).not.toMatch(/getPayload|['"]payload['"]|payload\.config/)
   })

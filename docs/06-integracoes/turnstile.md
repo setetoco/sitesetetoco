@@ -1,7 +1,7 @@
 # Turnstile (Cloudflare)
 
 > Objetivo: dizer como a loja barra robô no pagamento e nos formulários que mandam e-mail. · Ler antes de: mexer em `src/lib/turnstile.ts`, `src/lib/humanCheck.ts`, `src/components/Checkout/useTurnstile.ts`, `src/components/Turnstile/useHumanToken.ts` ou nas chaves do Turnstile. · Fonte de verdade de: a integração.
-> Conferido contra o código em: 2026-12-16, parte 6 do checkout (passo 9).
+> Conferido contra o código em: 2026-12-16, commit 31e4b1b.
 
 ## Onde entra
 

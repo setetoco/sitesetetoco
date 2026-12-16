@@ -120,57 +120,63 @@ describe('login', () => {
   })
 })
 
-describe('senhas erradas numa conta, de vários IPs (decisão 8 da parte 6)', () => {
-  const WRONG = LIMITS.wrongPasswords.points
+// Cada teste faz mais de 30 logins, e cada login roda o PBKDF2 da senha: no PC do dono, ~7 s por
+// teste. O prazo cobre essa conta (medida), não uma espera.
+describe(
+  'senhas erradas numa conta, de vários IPs (decisão 8 da parte 6)',
+  { timeout: 30_000 },
+  () => {
+    const WRONG = LIMITS.wrongPasswords.points
 
-  test('passou do teto numa hora: 1 aviso ao dono, e a conta segue entrando com a senha certa', async () => {
-    for (let i = 0; i < WRONG; i++) {
-      // Maiúsculas e espaços contam no mesmo e-mail.
-      const typed = i % 2 ? email : `  ${email.toUpperCase()} `
-      expect((await post('/login', { email: typed, password: 'errada' }, freshIp())).status).toBe(
-        401,
-      )
-    }
-    expect(await queuedOwnerAlerts(payload)).toEqual([])
-    for (let i = 0; i < 3; i++) {
-      expect((await post('/login', { email, password: 'errada' }, freshIp())).status).toBe(401)
-    }
-    // Um aviso só, por mais que continuem.
-    expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'senhas-erradas' }])
-    expect((await post('/login', { email, password: PASSWORD }, freshIp())).status).toBe(200)
-  })
-
-  test('o login do servidor (Local API) não conta', async () => {
-    for (let i = 0; i <= WRONG; i++) {
-      await payload
-        .login({ collection: 'users', data: { email, password: 'errada' } })
-        .catch(() => {})
-    }
-    expect(await queuedOwnerAlerts(payload)).toEqual([])
-    const { rows } = await db().execute(
-      sql`select key from rate_limits where key like 'wrongPasswords:%'`,
-    )
-    expect(rows).toEqual([])
-  })
-
-  test('entrar com a senha certa não conta', async () => {
-    for (let i = 0; i <= WRONG; i++) {
+    test('passou do teto numa hora: 1 aviso ao dono, e a conta segue entrando com a senha certa', async () => {
+      for (let i = 0; i < WRONG; i++) {
+        // Maiúsculas e espaços contam no mesmo e-mail.
+        const typed = i % 2 ? email : `  ${email.toUpperCase()} `
+        expect((await post('/login', { email: typed, password: 'errada' }, freshIp())).status).toBe(
+          401,
+        )
+      }
+      expect(await queuedOwnerAlerts(payload)).toEqual([])
+      for (let i = 0; i < 3; i++) {
+        expect((await post('/login', { email, password: 'errada' }, freshIp())).status).toBe(401)
+      }
+      // Um aviso só, por mais que continuem.
+      expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'senhas-erradas' }])
       expect((await post('/login', { email, password: PASSWORD }, freshIp())).status).toBe(200)
-    }
-    expect(await queuedOwnerAlerts(payload)).toEqual([])
-  })
+    })
 
-  test('o contador fica no banco só com o resumo protegido, nunca o e-mail', async () => {
-    await post('/login', { email, password: 'errada' }, freshIp())
-    const { rows } = await db().execute(
-      sql`select key, points from rate_limits where key like 'wrongPasswords:%'`,
-    )
-    expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ points: 1 })
-    expect(String(rows[0]!.key)).toMatch(/^wrongPasswords:[\w-]{43}$/)
-    expect(String(rows[0]!.key)).not.toContain(email.split('@')[0])
-  })
-})
+    test('o login do servidor (Local API) não conta', async () => {
+      for (let i = 0; i <= WRONG; i++) {
+        await payload
+          .login({ collection: 'users', data: { email, password: 'errada' } })
+          .catch(() => {})
+      }
+      expect(await queuedOwnerAlerts(payload)).toEqual([])
+      const { rows } = await db().execute(
+        sql`select key from rate_limits where key like 'wrongPasswords:%'`,
+      )
+      expect(rows).toEqual([])
+    })
+
+    test('entrar com a senha certa não conta', async () => {
+      for (let i = 0; i <= WRONG; i++) {
+        expect((await post('/login', { email, password: PASSWORD }, freshIp())).status).toBe(200)
+      }
+      expect(await queuedOwnerAlerts(payload)).toEqual([])
+    })
+
+    test('o contador fica no banco só com o resumo protegido, nunca o e-mail', async () => {
+      await post('/login', { email, password: 'errada' }, freshIp())
+      const { rows } = await db().execute(
+        sql`select key, points from rate_limits where key like 'wrongPasswords:%'`,
+      )
+      expect(rows).toHaveLength(1)
+      expect(rows[0]).toMatchObject({ points: 1 })
+      expect(String(rows[0]!.key)).toMatch(/^wrongPasswords:[\w-]{43}$/)
+      expect(String(rows[0]!.key)).not.toContain(email.split('@')[0])
+    })
+  },
+)
 
 describe('login vindo de outro site (P-1720)', () => {
   const login = (headers: Record<string, string>) =>

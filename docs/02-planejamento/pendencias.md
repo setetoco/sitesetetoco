@@ -23,7 +23,7 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 | 19 Sentry e PostHog | 12 (1 em parte) | — |
 | 20 Testes, CI e performance | 43 (17 feitas) | — |
 | 21 Políticas e LGPD | 7 (1 feita, 1 em parte) | — |
-| 22 Produtos reais | 6 | — |
+| 22 Produtos reais | 7 | — |
 | 23 Domínio e hospedagem | 10 | — |
 | 24 Checklist e compra real | ver [lançamento](lancamento.md) | todas |
 | Ao atualizar o Payload | 3 | — |
@@ -357,6 +357,7 @@ Objetivo da etapa: fotos, textos e preços reais substituem as imagens provisór
 | P-2204 | Sem foto, as miniaturas do carrinho (84 px) e do mini-carrinho (52 px) cortam o nome que entra no lugar: conferir com as fotos reais | `fallbackLabel` do `StoreImage`, `src/components/Cart/CartLine.tsx` | revisão final da etapa 10 |
 | P-2205 | O dono revisa a lista de sinônimos da busca (global "Catálogo") | `src/globals/Catalog.ts`, seed em `src/endpoints/seed/index.ts` | etapa 7 |
 | P-2206 | Decisão final de preços (escopo 9) | `src/lib/payment.ts` | escopo |
+| P-2207 | A página de contato do seed tem o texto de exemplo do modelo, em inglês ("Example contact form:", "The contact form has been submitted successfully."), e o título dele é H3 logo depois do H1 da página (axe: `heading-order`, visto no PC na parte 6). Trocar por texto em pt-BR, com H2, junto do texto real do dono | `src/endpoints/seed/contact-page.ts`, `src/endpoints/seed/contact-form.ts` | bateria final da parte 6 no PC (16/12/2026) |
 
 ## 23 — Domínio, hospedagem, nota fiscal (dono da loja)
 
@@ -371,7 +372,7 @@ Objetivo da etapa: fotos, textos e preços reais substituem as imagens provisór
 | P-2307 | Limites por IP na CDN para as páginas, o `/_next/image` (a loja não limita o otimizador por IP, P-1718) e o `/admin`; bloqueio de robôs na borda | hospedagem | plano da parte 6, "O que fica fora" (15/12/2026) |
 | P-2308 | Cloudinary: transformações restritas (só as que a loja usa) e a busca de imagem de fora (`fetch`) desligada na conta, para ninguém gastar a cota pelo endereço da nuvem | painel do Cloudinary | plano da parte 6, "O que fica fora" (15/12/2026) |
 | P-2309 | Prazo de guarda dos logs de acesso da hospedagem (têm IP) e dos e-mails no Resend, anotado no [mapa dos dados pessoais](../03-arquitetura/dados-pessoais.md) | hospedagem, Resend | plano da parte 6, "O que fica fora" (15/12/2026) |
-| P-2310 | Alarme de erro 5xx e de subida recusada, e deploy que volta à versão anterior quando a subida falha (a trava da subida encerra o servidor: `src/instrumentation.ts`) | hospedagem | plano da parte 6, "O que fica fora" (15/12/2026) |
+| P-2310 | Alarme de erro 5xx e de subida recusada, e deploy que volta à versão anterior quando a subida falha (a trava da subida encerra o processo com erro: `stopUnlessReady` em `src/lib/startup/readyToServe.ts`; o Next 16 sozinho seguia atendendo com 500, visto no PC na parte 6) | hospedagem | plano da parte 6, "O que fica fora" (15/12/2026) |
 
 ## 24 — Checklist e compra real
 
