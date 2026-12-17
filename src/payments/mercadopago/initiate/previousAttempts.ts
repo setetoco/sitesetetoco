@@ -42,7 +42,7 @@ const PIX_GENERATING =
  * paga até o código chegar; mas ele pode chegar a qualquer instante. É espera, como o
  * `confirmando`, com o texto verdadeiro. A API só cancela a order `created`/`action_required`.
  */
-export const pixGenerating = (reference: string | null | undefined) =>
+const pixGenerating = (reference: string | null | undefined) =>
   ongoing(PIX_GENERATING, 'pix_gerando', reference)
 const UNCONFIRMED = 'Estamos conferindo seu pagamento anterior. Não pague de novo.'
 const SWITCH_FAILED =

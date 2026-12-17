@@ -17,7 +17,7 @@ export type OtherPixInput = { cart: number; paid: number; only?: number | null }
  * A volta da fila a um Pix ainda sendo gerado no MP (P-1106): o código costuma chegar em
  * segundos, e até ele chegar ninguém paga o Pix.
  */
-export const GENERATING_RETRY_MS = 30_000
+const GENERATING_RETRY_MS = 30_000
 
 /**
  * Cancela os outros Pix do carrinho comprado (`cancelOtherPix`). Com falha (rede, MP fora,
