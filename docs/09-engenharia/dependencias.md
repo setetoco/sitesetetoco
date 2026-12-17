@@ -27,15 +27,15 @@ Toda configuração do pnpm fica no `pnpm-workspace.yaml`: desde o pnpm 11 ele n
 
 ## Override
 
-`dompurify` não é dependência direta: vem do editor de código do painel (`@payloadcms/ui` → `@monaco-editor/react` → `monaco-editor`). Fixado em 3.5.0 (alertas GHSA de `SAFE_FOR_TEMPLATES`, corrigidos na 3.4.18 e na 3.5.0). `ws` vem do próprio `payload` (pede `^8.16.0`); fixado em 8.23.1 (alerta de memória sem teto na resposta ao ping, corrigido na 8.23.0). Tirar cada override quando o Payload trouxer sozinho a versão corrigida. Conferido com `pnpm why` e `pnpm audit --prod` em 08/12/2026, no Payload 3.94.2: a loja ainda precisa dos dois.
+`dompurify` não é dependência direta: vem do editor de código do painel (`@payloadcms/ui` → `@monaco-editor/react` → `monaco-editor`). Fixado em 3.5.0 (alertas GHSA de `SAFE_FOR_TEMPLATES`, corrigidos na 3.4.18 e na 3.5.0). `ws` vem do próprio `payload` (pede `^8.16.0`); fixado em 8.23.1 (alerta de memória sem teto na resposta ao ping, corrigido na 8.23.0). Tirar cada override quando o Payload trouxer sozinho a versão corrigida. Conferido com `pnpm why` em 17/12/2026, no Payload 3.97.0: o `monaco-editor` ainda pede o `dompurify` 3.4.15 e o `payload` ainda aceita `ws` `^8.16.0`; os dois ficam.
 
 Ficam alertas sem override quando a versão corrigida é de outra versão maior que o pacote pai não aceita: `happy-dom` (do `@lexical/headless` do editor, que pede `^20.9.0`; corrigido na 21) e `esbuild` 0.18 (do `drizzle-kit`). Esses e os de ferramenta de desenvolvimento, com o risco de cada um, estão na P-1710.
 
 ## Patch
 
-`patches/@payloadcms__plugin-ecommerce@3.94.2.patch`, registrado em `patchedDependencies` no `pnpm-workspace.yaml`:
+`patches/@payloadcms__plugin-ecommerce@3.97.0.patch`, registrado em `patchedDependencies` no `pnpm-workspace.yaml`:
 
-1. O `refreshCart()` do provider React passa a mandar o segredo do convidado (no 3.94.2 ele relia o carrinho sem o segredo, o servidor recusava e a função lançava).
+1. O `refreshCart()` do provider React passa a mandar o segredo do convidado (até o 3.97.0 ele relê o carrinho sem o segredo, o servidor recusa e a função lança).
 2. O segredo do convidado vai no cabeçalho `X-Cart-Secret`, nunca na URL (D-0016). O servidor lê o cabeçalho pelo hook `cartSecretFromHeader`, sem patch.
 
 O patch vale só para a versão exata. Ao trocar a versão do plugin, refazer as duas mudanças no patch novo; `tests/int/plugin-refresh-cart.int.spec.tsx` e `tests/int/cart-secret-header.int.spec.ts` reprovam se faltar. Tirar o item 1 quando o plugin corrigir o `refreshCart()` do convidado (o teste fica). Detalhes em [carrinho](../03-arquitetura/fluxos/carrinho.md).

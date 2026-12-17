@@ -79,7 +79,7 @@ Ver [controle de acesso](controle-de-acesso.md). Um só admin, a conta do dono; 
 | Regra | Onde |
 | --- | --- |
 | Pacote novo só com 7 dias de publicado | `minimumReleaseAge` em `pnpm-workspace.yaml`; teste `tests/int/pnpm-release-age.int.spec.ts` |
-| Patch no plugin de e-commerce registrado | `patches/@payloadcms__plugin-ecommerce@3.94.2.patch` |
+| Patch no plugin de e-commerce registrado | `patches/@payloadcms__plugin-ecommerce@3.97.0.patch` |
 
 ## O que falta
 

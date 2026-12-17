@@ -12,7 +12,36 @@ minimumReleaseAge: 10080
 # de cada pacote, mesmo com menos de 7 dias. Só estas versões exatas; a regra segue para o resto.
 # Validade: 2026-12-25
 minimumReleaseAgeExclude:
+  - '@next/env@16.5.3'
+  - '@next/eslint-plugin-next@16.5.3'
+  - '@next/swc-darwin-arm64@16.5.3'
+  - '@next/swc-darwin-x64@16.5.3'
+  - '@next/swc-linux-arm64-gnu@16.5.3'
+  - '@next/swc-linux-arm64-musl@16.5.3'
+  - '@next/swc-linux-x64-gnu@16.5.3'
+  - '@next/swc-linux-x64-musl@16.5.3'
+  - '@next/swc-win32-arm64-msvc@16.5.3'
+  - '@next/swc-win32-x64-msvc@16.5.3'
+  - '@payloadcms/admin-bar@3.97.0'
+  - '@payloadcms/db-postgres@3.97.0'
+  - '@payloadcms/drizzle@3.97.0'
+  - '@payloadcms/email-resend@3.97.0'
+  - '@payloadcms/graphql@3.97.0'
+  - '@payloadcms/live-preview-react@3.97.0'
+  - '@payloadcms/live-preview@3.97.0'
+  - '@payloadcms/next@3.97.0'
+  - '@payloadcms/plugin-cloud-storage@3.97.0'
+  - '@payloadcms/plugin-ecommerce@3.97.0'
+  - '@payloadcms/plugin-form-builder@3.97.0'
+  - '@payloadcms/plugin-search@3.97.0'
+  - '@payloadcms/plugin-seo@3.97.0'
+  - '@payloadcms/richtext-lexical@3.97.0'
+  - '@payloadcms/translations@3.97.0'
+  - '@payloadcms/ui@3.97.0'
+  - eslint-config-next@16.5.3
   - knip@6.56.2
+  - next@16.5.3
+  - payload@3.97.0
   - postcss@8.5.35
   - prettier@3.10.3
 
@@ -21,4 +50,4 @@ overrides:
   ws: 8.23.1
 
 patchedDependencies:
-  '@payloadcms/plugin-ecommerce@3.94.2': patches/@payloadcms__plugin-ecommerce@3.94.2.patch
+  '@payloadcms/plugin-ecommerce@3.97.0': patches/@payloadcms__plugin-ecommerce@3.97.0.patch

@@ -9,20 +9,20 @@ Ferramenta nova ou troca de ferramenta: proposta com motivo, alternativas e impa
 
 | Área | Ferramenta | Versão instalada | Estado | Detalhe |
 | --- | --- | --- | --- | --- |
-| Framework | Next.js (App Router), React | 16.5.0, 19.3.1 | Em uso | [visão geral](../03-arquitetura/visao-geral.md) |
+| Framework | Next.js (App Router), React | 16.5.3, 19.3.1 | Em uso | [visão geral](../03-arquitetura/visao-geral.md) |
 | Linguagem | TypeScript, `strict` | 5.7.2 | Em uso | `tsconfig.json` |
 | Pacotes | pnpm, regra dos 7 dias | 12.29.0 (fixo) | Em uso | [dependências](dependencias.md) |
-| Núcleo, painel e login | Payload 3 (coleções, painel, permissões, auth de admin e clientes) | 3.94.2 | Em uso | [Payload](../05-backend/payload.md) |
-| Banco | Postgres pelo `@payloadcms/db-postgres`, extensão `pg_trgm` | 3.94.2 | Local no dev e nos testes; Neon na produção (D-0007) | [banco](../08-operacao/banco-e-migracoes.md) |
-| Carrinho e pedidos | `@payloadcms/plugin-ecommerce`, com patch da loja | 3.94.2 | Em uso | [carrinho](../03-arquitetura/fluxos/carrinho.md), [dependências](dependencias.md) |
-| Busca | `@payloadcms/plugin-search` + SQL de trigramas pelo Drizzle do adaptador (D-0002) | 3.94.2 | Em uso | [busca](../03-arquitetura/fluxos/busca.md) |
-| SEO | Metadados do Next + `@payloadcms/plugin-seo` | 3.94.2 | Plugin em uso; SEO técnico na etapa 18 | [Payload](../05-backend/payload.md) |
-| Formulários do CMS | `@payloadcms/plugin-form-builder` | 3.94.2 | Em uso (bloco Form do template) | [Payload](../05-backend/payload.md) |
+| Núcleo, painel e login | Payload 3 (coleções, painel, permissões, auth de admin e clientes) | 3.97.0 | Em uso | [Payload](../05-backend/payload.md) |
+| Banco | Postgres pelo `@payloadcms/db-postgres`, extensão `pg_trgm` | 3.97.0 | Local no dev e nos testes; Neon na produção (D-0007) | [banco](../08-operacao/banco-e-migracoes.md) |
+| Carrinho e pedidos | `@payloadcms/plugin-ecommerce`, com patch da loja | 3.97.0 | Em uso | [carrinho](../03-arquitetura/fluxos/carrinho.md), [dependências](dependencias.md) |
+| Busca | `@payloadcms/plugin-search` + SQL de trigramas pelo Drizzle do adaptador (D-0002) | 3.97.0 | Em uso | [busca](../03-arquitetura/fluxos/busca.md) |
+| SEO | Metadados do Next + `@payloadcms/plugin-seo` | 3.97.0 | Plugin em uso; SEO técnico na etapa 18 | [Payload](../05-backend/payload.md) |
+| Formulários do CMS | `@payloadcms/plugin-form-builder` | 3.97.0 | Em uso (bloco Form do template) | [Payload](../05-backend/payload.md) |
 | Fotos | Cloudinary pelo `@jhb.software/payload-cloudinary-plugin`; na loja, `next-cloudinary` dentro do `StoreImage` | 0.5.0; 7.1.1 | Em uso | [Cloudinary](../06-integracoes/cloudinary.md) |
 | Visual | Tailwind 4 + shadcn/ui (Radix) | `tailwindcss` e `@tailwindcss/postcss` 4.3.5 | Em uso | [design system](../04-frontend/design-system.md) |
 | Formulários da loja | React Hook Form + Zod (`@hookform/resolvers`) | 7.92.0, 4.6.7 | Em uso | [formulários](../04-frontend/formularios.md) |
 | Campos do Brasil | `@brazilian-utils/brazilian-utils` (CPF, CEP, celular) + `react-number-format` (máscara) | 2.5.0, 5.4.5 | Em uso | [formulários](../04-frontend/formularios.md) |
-| Pagamento | Mercado Pago, API de Orders, SDK `mercadopago` no servidor; Card Payment Brick e `security.js` pelo script oficial (sem pacote) | 3.6.1 | Em uso (D-0010, D-0013) | [Mercado Pago](../06-integracoes/mercado-pago.md) |
+| Pagamento | Mercado Pago, API de Orders, SDK `mercadopago` no servidor; Card Payment Brick e `security.js` pelo script oficial (sem pacote) | 3.7.0 | Em uso (D-0010, D-0013) | [Mercado Pago](../06-integracoes/mercado-pago.md) |
 | Frete | Melhor Envio + ViaCEP por `fetch` direto (sem SDK) | — | Em uso | [Melhor Envio e ViaCEP](../06-integracoes/melhor-envio-e-viacep.md) |
 | Anti-robô | Cloudflare Turnstile pelo script oficial e `siteverify` (sem pacote) | — | Em uso; chaves reais no lançamento | [Turnstile](../06-integracoes/turnstile.md) |
 | Limite de chamadas por IP | `rate-limiter-flexible` (`RateLimiterPostgres`, tabela `rate_limits` no Postgres da loja; memória como reserva se o banco cair). Escolhido por não pedir serviço novo (Redis) e valer para vários servidores | 11.6.2 (fixo; publicado em 29/11/2026) | Em uso | `src/lib/rateLimit/` |

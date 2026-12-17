@@ -389,5 +389,5 @@ Tudo desta etapa está no [checklist de lançamento](lancamento.md).
 | ID | Conferir | Onde |
 | --- | --- | --- |
 | P-9001 | O e2e `admin-locale` depende de classes internas do Payload (`doc-controls__meta`) | `tests/e2e/admin-locale.e2e.spec.ts` |
-| P-9002 | O patch do plugin de e-commerce vale só para a versão exata 3.94.2: refazer as duas mudanças (`refreshCart` e o segredo no cabeçalho) no patch novo | `patches/@payloadcms__plugin-ecommerce@3.94.2.patch`, `tests/int/plugin-refresh-cart.int.spec.tsx` |
+| P-9002 | O patch do plugin de e-commerce vale só para a versão exata (hoje 3.97.0; o código do plugin não mudou entre 3.94.2 e 3.97.0): refazer as duas mudanças (`refreshCart` e o segredo no cabeçalho) no patch novo | `patches/@payloadcms__plugin-ecommerce@3.97.0.patch`, `tests/int/plugin-refresh-cart.int.spec.tsx` |
 | P-9003 | Alertas altos do happy-dom: ver P-1710 | — |
