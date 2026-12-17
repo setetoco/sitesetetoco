@@ -148,7 +148,7 @@ O e2e roda com 1 worker (P-2006): a divisão é por arquivo. `--shard` do Playwr
 
 ### Foto de referência da CI
 
-O Ubuntu da CI desenha a borda das letras diferente do Arch do PC (medido: 1% dos pixels do `/design-system`). Na CI (`GITHUB_ACTIONS`), o `playwright.config.ts` compara com uma referência própria, com `-ci` no nome (`design-system-1440-chromium-linux-ci.png`); no PC, com a de sempre. Enquanto a referência da CI não estiver no repositório, o teste de foto falha na CI (sem nova tentativa: não conta como instável) e o artefato `e2e-5` traz a imagem tirada lá: conferir a olho contra a do PC e fazer o commit. Mudança visual de propósito regera as duas.
+O Ubuntu da CI desenha a borda das letras diferente do Arch do PC (medido: 1% dos pixels do `/design-system`). Na CI (`GITHUB_ACTIONS`), o `playwright.config.ts` compara com uma referência própria, com `-ci` no nome (`design-system-1440-chromium-linux-ci.png`); no PC, com a de sempre. A referência da CI veio da 1ª rodada (17/12/2026, artefato `e2e-5`), conferida contra a do PC: mesmo tamanho e mesmo desenho, 0,4% (1440) e 1% (320) dos pixels diferentes, só na borda das letras. Sem a referência, o teste de foto falha na CI (sem nova tentativa: não conta como instável) e o artefato `e2e-5` traz a imagem tirada lá: conferir a olho contra a do PC e fazer o commit. Mudança visual de propósito regera as duas.
 
 ### Ambiente e segredos
 
