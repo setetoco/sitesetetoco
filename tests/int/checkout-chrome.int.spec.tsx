@@ -270,27 +270,59 @@ describe('CheckoutFooter', () => {
     // Como o logo e o "Continuar comprando": na Confirmação, o carrinho pago pode ainda estar na
     // memória, e pelo roteador a loja o mostraria. Aba nova e tecla de atalho ficam com o navegador.
     test('na Confirmação, as políticas abrem numa carga nova; nas outras telas, não', async () => {
+      const own = `${window.location.origin}/trocas?x=1#prazo`
       globals.footer = withPolicies([
         { ...page('privacidade'), label: 'Privacidade' },
-        { ...page('trocas'), label: 'Trocas', newTab: true },
-      ])
+        { ...page('arrependimento'), label: 'Arrependimento', newTab: true },
+        // O painel aceita o endereço inteiro da própria loja; o `Link` o trata como interno.
+        { type: 'custom', url: own, label: 'Trocas', newTab: false, reference: null },
+        {
+          type: 'custom',
+          url: 'https://exemplo.com.br/x',
+          label: 'Fora',
+          newTab: false,
+          reference: null,
+        },
+      ] as ReturnType<typeof page>[])
       const assign = vi.fn<(url: string) => void>()
       vi.stubGlobal('location', { ...window.location, assign })
       try {
         nav.pathname = '/checkout/confirmacao/0b9d4c4e-3f43-4d6e-9d55-1f0c3f9b7a10'
         render(await CheckoutFooter())
         const link = (name: RegExp) => within(policies()!).getByRole('link', { name })
-        fireEvent.click(link(/^Privacidade$/), { ctrlKey: true })
-        fireEvent.click(link(/^Trocas/))
-        expect(assign).not.toHaveBeenCalled()
-        fireEvent.click(link(/^Privacidade$/))
-        expect(assign).toHaveBeenCalledExactlyOnceWith('/privacidade')
+        // O `fireEvent` devolve `false` quando o clique foi cancelado (o `Link` não navega). O
+        // clique que fica com o navegador é cancelado no documento, depois: o jsdom não navega.
+        const click = (name: RegExp, init: MouseEventInit = {}) => {
+          const target = link(name)
+          const stop = (event: Event) => event.preventDefault()
+          target.ownerDocument.addEventListener('click', stop)
+          try {
+            target.dispatchEvent(
+              new MouseEvent('click', { bubbles: true, cancelable: true, ...init }),
+            )
+          } finally {
+            target.ownerDocument.removeEventListener('click', stop)
+          }
+        }
+        for (const [name, init] of [
+          [/^Privacidade$/, { ctrlKey: true }],
+          [/^Privacidade$/, { button: 1 }],
+          [/^Arrependimento/, {}],
+          [/^Fora/, {}],
+        ] as const) {
+          click(name, init)
+          expect(assign, String(name)).not.toHaveBeenCalled()
+        }
+        expect(fireEvent.click(link(/^Privacidade$/))).toBe(false)
+        expect(assign).toHaveBeenLastCalledWith('/privacidade')
+        expect(fireEvent.click(link(/^Trocas$/))).toBe(false)
+        expect(assign).toHaveBeenLastCalledWith('/trocas?x=1#prazo')
 
         cleanup()
         assign.mockClear()
         nav.pathname = '/checkout/pagamento'
         render(await CheckoutFooter())
-        fireEvent.click(link(/^Privacidade$/))
+        click(/^Privacidade$/)
         expect(assign).not.toHaveBeenCalled()
       } finally {
         vi.unstubAllGlobals()
