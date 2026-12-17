@@ -75,6 +75,7 @@ const api = vi.hoisted(() => ({
   openPix: vi.fn(),
   status: vi.fn(),
   attempt: vi.fn(),
+  previous: vi.fn(),
 }))
 vi.mock('@/components/Checkout/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/Checkout/api')>()),
@@ -82,6 +83,7 @@ vi.mock('@/components/Checkout/api', async (importOriginal) => ({
   fetchOpenPix: api.openPix,
   fetchCheckoutStatus: api.status,
   fetchCheckoutAttempt: api.attempt,
+  fetchPreviousAttempt: api.previous,
 }))
 
 const PUBLIC_KEY = 'TEST-chave-publica-de-teste'
@@ -226,6 +228,8 @@ beforeEach(() => {
   api.status.mockResolvedValue({ ok: true, status: { estado: 'aguardando' } })
   api.attempt.mockReset()
   api.attempt.mockResolvedValue({ estado: 'nenhuma' })
+  api.previous.mockReset()
+  api.previous.mockResolvedValue({ estado: 'conferindo' })
   sessionStorage.setItem(
     'checkout',
     JSON.stringify({
@@ -2085,6 +2089,152 @@ describe('CardPanel — envio', () => {
         vi.useRealTimers()
         expect(await axeViolations(cardPanel()!)).toEqual([])
       })
+    })
+  })
+
+  // P-1112 (opção 1 do dono): o 503 da tentativa anterior não confirmada tem código próprio; a
+  // tela, sem o Brick nem botão, pergunta à rota só de leitura do pagamento anterior.
+  describe('503 `conferindo_anterior` (o pagamento anterior)', () => {
+    const PREVIOUS = 'Estamos conferindo seu pagamento anterior. Não pague de novo.'
+    const FREE = 'O pagamento anterior não foi concluído. Você pode pagar com o cartão ou com Pix.'
+    const LOST = 'Não conseguimos confirmar se o pagamento passou. Não pague de novo.'
+    const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+    const buttons = () =>
+      within(cardPanel()!)
+        .queryAllByRole('button')
+        .map((b) => b.textContent)
+    const notice = () => cardPanel()!.querySelector('[data-slot="card-notice"]')!.textContent
+    let visibility: DocumentVisibilityState
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+      visibility = 'visible'
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: () => visibility,
+      })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+      Reflect.deleteProperty(document, 'visibilityState')
+    })
+
+    /** O Cartão marcado e o "Pagar" recusado com o 503 do pagamento anterior, no relógio falso. */
+    async function refusedPrevious() {
+      api.initiate.mockResolvedValueOnce(refused(503, PREVIOUS, { code: 'conferindo_anterior' }))
+      render(tree())
+      act(() => checkout.save({ cpf: CPF }))
+      await advance(0)
+      act(() => fireEvent.click(radio('Cartão de crédito')))
+      await advance(0)
+      await act(
+        async () =>
+          void lastBrick()
+            .settings.callbacks.onSubmit(FORM)
+            .catch(() => {}),
+      )
+      await advance(0)
+    }
+
+    test('a mensagem do servidor com o foco, sem o Brick nem botão; pergunta pelo carrinho na hora e a cada 5 s, sem pagar de novo', async () => {
+      await refusedPrevious()
+      expect(focusedText()).toBe(PREVIOUS)
+      expect(brickPlace()).toBeNull()
+      expect(buttons()).toEqual([])
+      expect(api.previous).toHaveBeenCalledTimes(1)
+      expect(api.previous.mock.calls[0]![0]).toBe(42)
+      await advance(5_000)
+      expect(api.previous).toHaveBeenCalledTimes(2)
+      await advance(60_000)
+      expect(api.previous).toHaveBeenCalledTimes(14)
+      expect(api.initiate).toHaveBeenCalledTimes(1)
+      expect(buttons()).toEqual([])
+      // O Pix também não gera enquanto a tela pergunta: a mesma mensagem.
+      act(() => fireEvent.click(radio('Pix')))
+      await advance(0)
+      expect(screen.queryByRole('button', { name: 'Gerar código Pix' })).toBeNull()
+      expect(document.querySelector('[data-slot="pix-panel"]')!.textContent).toContain(PREVIOUS)
+    })
+
+    test('aba escondida: para de perguntar; ao voltar, pergunta na hora', async () => {
+      await refusedPrevious()
+      visibility = 'hidden'
+      act(() => void document.dispatchEvent(new Event('visibilitychange')))
+      await advance(20_000)
+      expect(api.previous).toHaveBeenCalledTimes(1)
+      visibility = 'visible'
+      act(() => void document.dispatchEvent(new Event('visibilitychange')))
+      await advance(0)
+      expect(api.previous).toHaveBeenCalledTimes(2)
+    })
+
+    test('`livre` → o texto do dono, anunciado sem mexer no foco, e "Tentar de novo" traz o Brick; a pergunta para', async () => {
+      await refusedPrevious()
+      api.previous.mockResolvedValue({ estado: 'livre' })
+      await advance(5_000)
+      expect(cardPanel()!.textContent).toContain(FREE)
+      expect(focusedText()).toBe(FREE)
+      expect(notice()).toBe(FREE)
+      expect(buttons()).toEqual(['Tentar de novo'])
+      const asked = api.previous.mock.calls.length
+      await advance(30_000)
+      expect(api.previous).toHaveBeenCalledTimes(asked)
+      const bricks = sdk.bricks.length
+      act(() => fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' })))
+      await advance(0)
+      expect(brickPlace()).not.toBeNull()
+      expect(sdk.bricks.length).toBe(bricks + 1)
+      expect(cardPanel()!.textContent).not.toContain(FREE)
+      expect(document.activeElement).toBe(cardPanel())
+    })
+
+    test('`comprado` → a Confirmação da tentativa que comprou o carrinho', async () => {
+      await refusedPrevious()
+      api.previous.mockResolvedValue({ estado: 'comprado', reference: 'ref-paga' })
+      await advance(5_000)
+      expect(router.replace).toHaveBeenCalledWith('/checkout/confirmacao/ref-paga')
+    })
+
+    test('2 min 30 s em `conferindo` → a resposta perdida e "Conferir" (nunca o Brick); "Conferir" pergunta de novo, com o foco na mensagem', async () => {
+      await refusedPrevious()
+      await advance(149_999)
+      expect(buttons()).toEqual([])
+      await advance(1)
+      await advance(0)
+      expect(cardPanel()!.textContent).toContain(LOST)
+      expect(notice()).toBe(LOST)
+      expect(brickPlace()).toBeNull()
+      expect(buttons()).toEqual(['Conferir'])
+      const asked = api.previous.mock.calls.length
+      await advance(30_000)
+      expect(api.previous).toHaveBeenCalledTimes(asked)
+
+      // O clique leva o foco ao botão, que sai da tela: o foco vai à mensagem.
+      const confer = screen.getByRole('button', { name: 'Conferir' })
+      act(() => confer.focus())
+      act(() => fireEvent.click(confer))
+      await advance(0)
+      expect(api.previous).toHaveBeenCalledTimes(asked + 1)
+      expect(focusedText()).toBe(PREVIOUS)
+      expect(buttons()).toEqual([])
+      api.previous.mockResolvedValue({ estado: 'livre' })
+      await advance(5_000)
+      expect(buttons()).toEqual(['Tentar de novo'])
+    })
+
+    test('sem violações do axe enquanto pergunta', async () => {
+      await refusedPrevious()
+      // o axe não roda no relógio falso
+      vi.useRealTimers()
+      expect(await axeViolations(cardPanel()!)).toEqual([])
+    })
+
+    test('sem violações do axe com o "Conferir"', async () => {
+      await refusedPrevious()
+      await advance(150_000)
+      await advance(0)
+      expect(buttons()).toEqual(['Conferir'])
+      vi.useRealTimers()
+      expect(await axeViolations(cardPanel()!)).toEqual([])
     })
   })
 

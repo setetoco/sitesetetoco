@@ -157,6 +157,8 @@ const initiate = vi.fn<(body: Record<string, unknown>) => Promise<Reply> | Reply
 const openPix = vi.fn<(body: Record<string, unknown>) => Reply>()
 /** O estado da compra (`GET /checkout/estado?ref=`) pela referência; por padrão, aguardando. */
 const estado = vi.fn<(ref: string) => Reply | Promise<Reply>>()
+/** O pagamento anterior (`POST /checkout/anterior`, P-1112); por padrão, conferindo. */
+const anterior = vi.fn<(body: Record<string, unknown>) => Reply>()
 async function fakeFetch(url: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const path = String(url)
   let reply: Reply
@@ -166,6 +168,8 @@ async function fakeFetch(url: RequestInfo | URL, init?: RequestInit): Promise<Re
     reply = openPix(JSON.parse(String(init.body)))
   } else if (path.startsWith('/checkout/estado?ref=')) {
     reply = await estado(decodeURIComponent(path.slice('/checkout/estado?ref='.length)))
+  } else if (path === '/checkout/anterior' && init?.method === 'POST') {
+    reply = anterior(JSON.parse(String(init.body)))
   } else {
     throw new Error(`pedido inesperado: ${path}`)
   }
@@ -243,6 +247,7 @@ beforeEach(() => {
   plugin.cart = { id: 42 }
   openPix.mockReturnValue({ status: 200, body: { reference: null } })
   estado.mockReturnValue({ status: 200, body: { estado: 'aguardando' } })
+  anterior.mockReturnValue({ status: 200, body: { estado: 'conferindo' } })
   let issued = 0
   turnstile.getToken.mockImplementation(async () => ({ token: `token-${++issued}` }))
   turnstile.siteKeys = []
@@ -266,6 +271,7 @@ afterEach(() => {
   initiate.mockReset()
   openPix.mockReset()
   estado.mockReset()
+  anterior.mockReset()
   turnstile.getToken.mockReset()
   device.id = undefined
   plugin.refreshCart.mockClear()
@@ -3115,5 +3121,149 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
     expect(token).toEqual({ token: null, reason: 'blocked' })
     expect(scripts()).toHaveLength(0)
     expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+// P-1112 (opção 1 do dono): o 503 da tentativa anterior não confirmada tem código próprio; a tela,
+// sem botão de gerar, pergunta à rota só de leitura do pagamento anterior.
+describe('PixPanel — 503 `conferindo_anterior` (o pagamento anterior)', () => {
+  const PREVIOUS = 'Estamos conferindo seu pagamento anterior. Não pague de novo.'
+  const FREE = 'O pagamento anterior não foi concluído. Você pode pagar com o cartão ou com Pix.'
+  const LOST = 'Não conseguimos confirmar se o pagamento passou. Não pague de novo.'
+  const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+  const actions = () =>
+    [...within(panel()).queryAllByRole('button'), ...within(panel()).queryAllByRole('link')].map(
+      (element) => element.textContent,
+    )
+  const notice = () => panel().querySelector('[data-slot="pix-notice"]')!.textContent
+  let visibility: DocumentVisibilityState
+  beforeEach(() => {
+    visibility = 'visible'
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => visibility,
+    })
+  })
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'visibilityState')
+  })
+
+  async function refusedPrevious() {
+    initiate.mockResolvedValueOnce({
+      status: 200,
+      body: refused(503, PREVIOUS, { code: 'conferindo_anterior' }),
+    })
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+  }
+
+  test('a mensagem do servidor com o foco, sem botão de gerar; pergunta pelo carrinho na hora e a cada 5 s', async () => {
+    await refusedPrevious()
+    expect(focusedText()).toBe(PREVIOUS)
+    expect(actions()).toEqual([])
+    expect(anterior.mock.calls.map(([body]) => body)).toEqual([{ cartID: 42 }])
+    await advance(5_000)
+    expect(anterior).toHaveBeenCalledTimes(2)
+    await advance(60_000)
+    expect(anterior).toHaveBeenCalledTimes(14)
+    expect(initiate).toHaveBeenCalledTimes(1)
+    expect(actions()).toEqual([])
+  })
+
+  test('aba escondida: para de perguntar; ao voltar, pergunta na hora', async () => {
+    await refusedPrevious()
+    visibility = 'hidden'
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+    await advance(20_000)
+    expect(anterior).toHaveBeenCalledTimes(1)
+    visibility = 'visible'
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+    await settle()
+    expect(anterior).toHaveBeenCalledTimes(2)
+  })
+
+  test('`livre` → o texto do dono, anunciado sem mexer no foco, e "Tentar de novo" gera de novo; a pergunta para', async () => {
+    await refusedPrevious()
+    anterior.mockReturnValue({ status: 200, body: { estado: 'livre' } })
+    await advance(5_000)
+    expect(focusedText()).toBe(FREE)
+    expect(notice()).toBe(FREE)
+    expect(actions()).toEqual(['Tentar de novo'])
+    const asked = anterior.mock.calls.length
+    await advance(30_000)
+    expect(anterior).toHaveBeenCalledTimes(asked)
+    initiate.mockResolvedValueOnce({ status: 200, body: CREATED })
+    await click(button('Tentar de novo'))
+    await settle()
+    expect(initiate).toHaveBeenCalledTimes(2)
+    expect(within(panel()).queryByRole('img')).toBeTruthy()
+    expect(panel().textContent).not.toContain(FREE)
+  })
+
+  test('`comprado` → a Confirmação da tentativa que comprou o carrinho', async () => {
+    await refusedPrevious()
+    anterior.mockReturnValue({ status: 200, body: { estado: 'comprado', reference: 'ref-paga' } })
+    await advance(5_000)
+    expect(router.replace).toHaveBeenCalledWith('/checkout/confirmacao/ref-paga')
+  })
+
+  test('sem resposta (rede, 503): segue perguntando a cada 5 s, sem aviso', async () => {
+    await refusedPrevious()
+    anterior.mockReturnValue({ status: 503, body: null })
+    await advance(10_000)
+    expect(anterior).toHaveBeenCalledTimes(3)
+    expect(focusedText()).toBe(PREVIOUS)
+    expect(actions()).toEqual([])
+  })
+
+  test('2 min 30 s em `conferindo` → a resposta perdida e "Conferir", como no Cartão; "Conferir" pergunta de novo, com o foco na mensagem', async () => {
+    await refusedPrevious()
+    await advance(149_999)
+    expect(actions()).toEqual([])
+    await advance(1)
+    await settle()
+    expect(panel().textContent).toContain(LOST)
+    expect(notice()).toBe(LOST)
+    expect(actions()).toEqual(['Conferir'])
+    const asked = anterior.mock.calls.length
+    await advance(30_000)
+    expect(anterior).toHaveBeenCalledTimes(asked)
+
+    // O clique leva o foco ao botão, que sai da tela: o foco vai à mensagem.
+    act(() => button('Conferir').focus())
+    await click(button('Conferir'))
+    await settle()
+    expect(anterior).toHaveBeenCalledTimes(asked + 1)
+    expect(focusedText()).toBe(PREVIOUS)
+    expect(actions()).toEqual([])
+    anterior.mockReturnValue({ status: 200, body: { estado: 'livre' } })
+    await advance(5_000)
+    expect(actions()).toEqual(['Tentar de novo'])
+  })
+
+  test('a última pergunta no fim da espera diz `livre` → o pagamento volta', async () => {
+    await refusedPrevious()
+    await advance(149_000)
+    anterior.mockReturnValue({ status: 200, body: { estado: 'livre' } })
+    await advance(1_000)
+    await settle()
+    expect(actions()).toEqual(['Tentar de novo'])
+  })
+
+  test('sem violações do axe enquanto pergunta', async () => {
+    await refusedPrevious()
+    vi.useRealTimers()
+    expect(await axeViolations(panel())).toEqual([])
+  })
+
+  test('sem violações do axe com o "Conferir"', async () => {
+    await refusedPrevious()
+    await advance(150_000)
+    await settle()
+    expect(actions()).toEqual(['Conferir'])
+    vi.useRealTimers()
+    expect(await axeViolations(panel())).toEqual([])
   })
 })

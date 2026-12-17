@@ -731,6 +731,51 @@ test.describe('Pagamento do checkout', () => {
     expect(new Set(asked)).toEqual(new Set([ONGOING]))
   })
 
+  // P-1112 (opção 1 do dono): o 503 da tentativa anterior não confirmada; a tela pergunta à rota
+  // só de leitura `/checkout/anterior`, sem o Brick nem botão de pagar.
+  test('Cartão: 503 `conferindo_anterior` → a mensagem, sem o Brick nem botão, e a tela pergunta pelo pagamento anterior; axe 1440 e 320 px; `livre` → "Tentar de novo" traz o Brick', async ({
+    page,
+  }) => {
+    const PREVIOUS = 'Estamos conferindo seu pagamento anterior. Não pague de novo.'
+    const FREE = 'O pagamento anterior não foi concluído. Você pode pagar com o cartão ou com Pix.'
+    await page.route(INITIATE, (route) =>
+      route.fulfill({
+        json: { error: true, status: 503, code: 'conferindo_anterior', message: PREVIOUS },
+      }),
+    )
+    // O pagamento anterior: "conferindo" até o teste dizer que ele não cobra mais.
+    let free = false
+    const asked: unknown[] = []
+    await page.route('**/checkout/anterior', (route) => {
+      asked.push(route.request().postDataJSON())
+      return route.fulfill({ json: { estado: free ? 'livre' : 'conferindo' } })
+    })
+    await openPayment(page)
+    await chooseCard(page)
+    await brick(page).getByRole('button', { name: 'Pagar' }).click()
+
+    const panel = page.locator('[data-slot="card-panel"]')
+    const message = panel.locator('p[tabindex="-1"]')
+    await expect(message).toHaveText(PREVIOUS)
+    await expect(message).toBeFocused()
+    await expect(brick(page)).toHaveCount(0)
+    await expect(panel.getByRole('button')).toHaveCount(0)
+    await expect.poll(() => asked.length).toBeGreaterThan(0)
+    expect(asked[0]).toEqual({ cartID: expect.any(Number) })
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expectNoAxeViolations(page)
+    await page.setViewportSize({ width: 320, height: 800 })
+    await expectNoAxeViolations(page)
+
+    free = true
+    // a próxima pergunta (a cada 5 s) vê o pagamento anterior livre
+    await expect(message).toHaveText(FREE, { timeout: 15_000 })
+    await panel.getByRole('button', { name: 'Tentar de novo' }).click()
+    await expect(brick(page).getByRole('button', { name: 'Pagar' })).toBeVisible()
+    await expect(page).toHaveURL(pagamento)
+  })
+
   test('Cartão: nada cortado e sem rolagem lateral (320 px)', async ({ page }) => {
     await openPayment(page)
     await chooseCard(page)

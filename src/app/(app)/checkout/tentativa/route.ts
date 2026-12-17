@@ -4,9 +4,9 @@ import { z } from 'zod'
 
 import { MAX_DB_ID } from '@/lib/cart/rules'
 import { clickSchema, type CheckoutAttempt } from '@/lib/checkout/contract'
+import { purchaseReference } from '@/lib/checkout/purchase'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { safeErrorFields } from '@/lib/safeErrorFields'
-import { DOUBLE_PAYMENT } from '@/lib/orderIssue'
 import { limitRoute } from '@/lib/rateLimit/route'
 import type { Cart } from '@/payload-types'
 
@@ -91,27 +91,8 @@ export async function POST(request: Request): Promise<Response> {
     const closed = CLOSED.has(mine?.status ?? '') && !!cart.purchasedAt
     if (reference && !closed) return reply({ estado: 'encontrada', reference })
 
-    // O `purchasedAt` e a tentativa paga são gravados juntos (`settlePayment`, uma transação
-    // de banco). Só uma tentativa compra o carrinho (D-0049); as outras pagas são em dobro.
     if (cart.purchasedAt) {
-      const paid = await payload.find({
-        collection: 'transactions',
-        depth: 0,
-        limit: 1,
-        pagination: false,
-        select: { mercadopago: true },
-        // A 1ª criada; no empate, o menor id.
-        sort: ['createdAt', 'id'],
-        where: {
-          and: [
-            { cart: { equals: cart.id } },
-            { status: { equals: 'succeeded' } },
-            // No adaptador do Postgres, o `not_equals` inclui o vazio (o pedido sem problema).
-            { 'order.stockIssue': { not_equals: DOUBLE_PAYMENT } },
-          ],
-        },
-      })
-      const paidReference = paid.docs[0]?.mercadopago?.reference
+      const paidReference = await purchaseReference(payload, cart.id)
       if (paidReference) return reply({ estado: 'comprado', reference: paidReference })
     }
     return reply({ estado: 'nenhuma' })

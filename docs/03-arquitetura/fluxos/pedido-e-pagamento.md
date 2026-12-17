@@ -31,7 +31,7 @@ Mexer em qualquer um destes é mudança de pagamento (revisão com `/code-review
 | `src/payments/mercadopago/initiateGuard.ts` | Limite por IP, login e teto de 16 KB no corpo do `initiate` |
 | `src/lib/checkout/` | Contrato da tela, frete cobrado, estado da compra, impressão do checkout, prazos, a validade do pagamento pendente (`pendingValidity.ts`, P-1113: o frete de antes diante do mais novo, no `shippingForCharge` e no Pix aberto; a escolha da Entrega do clique, nas respostas do "Pagar") |
 | `src/lib/payment.ts` | Desconto do Pix, parcelas, validade do Pix |
-| `src/app/(app)/checkout/estado/route.ts`, `src/app/(app)/checkout/pix-aberto/route.ts`, `src/app/(app)/checkout/tentativa/route.ts` | Rotas do checkout |
+| `src/app/(app)/checkout/estado/route.ts`, `src/app/(app)/checkout/pix-aberto/route.ts`, `src/app/(app)/checkout/tentativa/route.ts`, `src/app/(app)/checkout/anterior/route.ts` | Rotas do checkout |
 | `src/plugins/index.ts` | Campos e hooks das coleções `carts`, `transactions` e `orders` |
 | `src/collections/Carts/` | Trava, segredo e guardas do carrinho |
 
@@ -100,7 +100,7 @@ Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code
 | Pix criado sem código (a order `processing`/`in_process`, P-1106) | 200 | `status: 'in_process'`, `pixGerando: true`, a referência e o prazo, sem `pix`; a tela espera o código pelo estado da compra (`gerando` → `aguardando` com o QR) |
 | Cartão anterior ainda em cobrança, ou tentativa anterior (Pix ou cartão) em análise no Mercado Pago (`in_review`, também o Pix depois do cancelamento: pode ser aprovado) | 409 | `confirmando` |
 | Pix anterior desta compra criado sem código, que o Mercado Pago ainda gera (`pixAwaitingCode`, P-1106): ninguém o paga até o código chegar, e a API não cancela a order nesse estado. Com outra tentativa em análise junto, vale o `confirmando` | 409 | `pix_gerando` |
-| Tentativa anterior sem resposta do Mercado Pago, ou aprovada lá sem pedido aqui, ou lida sem a referência dela (ou com outra) e ainda capaz de cobrar (nada diz que fechou; P-1106) | 503 | — |
+| Tentativa anterior sem resposta do Mercado Pago, ou aprovada lá sem pedido aqui, ou lida sem a referência dela (ou com outra) e ainda capaz de cobrar (nada diz que fechou; P-1106) | 503 | `conferindo_anterior` (P-1112: a tela, sem botão de pagar, pergunta à rota só de leitura `/checkout/anterior`, abaixo) |
 | Sem o token de acesso do Mercado Pago, ou, na loja no ar, a conta do Mercado Pago não conferida (`account.ts`) | 503 | `pagamento_indisponivel` (nada foi ao MP: "tente de novo") |
 | Passou de `ATTEMPT_CUTOFF_MS` antes de criar a tentativa | 503 | — |
 | Pix anterior não pôde ser cancelado | 503 | `pix_cancelamento` |
@@ -145,20 +145,33 @@ Cada mudança da tentativa grava um evento em `paymentEvents`, só de acréscimo
 | Gravação direta no banco (liquidação, fechamento, resposta do MP, busca pela referência) | `writeAttempt` em `src/payments/mercadopago/history.ts`, usado por `updatePending`, `closeNotFound`, `recoverByReference`, `approve`, `applyIssue`, `markAttempt` e `recordPixCode` (o código do Pix criado sem ele chegou: o detalhe novo, uma vez, e o log "Código Pix chegou" com os segundos desde a criação, P-1106) |
 | Criação pelo `initiate` e mudança no painel | Hook `recordTransactionChange` da coleção `transactions`; salvar sem mudar nada não grava |
 
-A origem vem de `req.context` e cada entrada a marca: `pagamento` (`initiate`), `webhook`, `estado` (`/checkout/estado`) e `pix-aberto`. Sem marca, vale `painel` para o admin e `sistema` para o resto (seed, script). Só o admin lê; ninguém cria, muda nem apaga pela API. Tentativa com histórico não pode ser apagada (`refuseDeleteWithHistory`). No painel, o histórico aparece dentro da tentativa ("Histórico do pagamento", mais novo primeiro): a junção `history` da coleção `transactions` (`src/plugins/index.ts`), só do admin pela regra do campo e pela leitura de `paymentEvents`, que o Payload confere também na junção. Ela é só leitura e não conta como campo mudado no evento.
+A origem vem de `req.context` e cada entrada a marca: `pagamento` (`initiate`), `webhook`, `estado` (`/checkout/estado` e `/checkout/anterior`) e `pix-aberto`. Sem marca, vale `painel` para o admin e `sistema` para o resto (seed, script). Só o admin lê; ninguém cria, muda nem apaga pela API. Tentativa com histórico não pode ser apagada (`refuseDeleteWithHistory`). No painel, o histórico aparece dentro da tentativa ("Histórico do pagamento", mais novo primeiro): a junção `history` da coleção `transactions` (`src/plugins/index.ts`), só do admin pela regra do campo e pela leitura de `paymentEvents`, que o Payload confere também na junção. Ela é só leitura e não conta como campo mudado no evento.
 
 ## Quem liquida
 
-`settlePayment` é chamado de seis lugares. Todos leem o pagamento na API do Mercado Pago antes.
+`settlePayment` é chamado de sete lugares. Todos leem o pagamento na API do Mercado Pago antes.
 
 | Quem | Quando | Onde |
 | --- | --- | --- |
 | Webhook | O Mercado Pago avisa uma order | `webhookEndpoint` em `src/payments/mercadopago/webhook.ts` |
 | Estado da compra | A tela consulta uma tentativa `pending` sem notícia há mais de 10 s (no máximo 1 leitura a cada 10 s por referência) | `checkoutStatusReader` em `src/lib/checkout/status.ts` |
 | Novo pagamento do mesmo carrinho | Antes de cobrar de novo | `settlePreviousAttempts` em `src/payments/mercadopago/initiate/previousAttempts.ts` |
+| Pagamento anterior | A tela pergunta depois do 503 `conferindo_anterior`; só o aprovado lido (no máximo 1 leitura a cada 10 s por carrinho) | `checkPreviousAttempts` em `src/payments/mercadopago/initiate/previousAttempts.ts`, pela rota `/checkout/anterior` |
 | Cancelamento de Pix | O Pix foi pago no instante do cancelamento | `cancelPix`, chamado pelo `initiate`, por `/checkout/pix-aberto` e pelo `cancelOtherPix` (na fila) |
-| Busca pela referência | A criação não teve resposta e não há id gravado | `recoverByReference` dentro de `settlePayment`; e a busca de `settleByReference` (`src/payments/mercadopago/byReference.ts`, do estado da compra e da conferência) e de `settlePreviousAttempts` |
+| Busca pela referência | A criação não teve resposta e não há id gravado | `recoverByReference` dentro de `settlePayment`; e a busca de `settleByReference` (`src/payments/mercadopago/byReference.ts`, do estado da compra e da conferência) e de `settlePreviousAttempts` e `checkPreviousAttempts` (`settleFound`) |
 | Conferência periódica | A cada 10 min, pela fila (abaixo) | `runPaymentCheck` em `src/payments/jobs/paymentCheck.ts` |
+
+## O pagamento anterior (`/checkout/anterior`)
+
+Depois do 503 `conferindo_anterior`, a tela pergunta à rota `POST /checkout/anterior` (`src/app/(app)/checkout/anterior/route.ts`, P-1112, opção 1 do dono, D-0015) se pode pagar. Ela só lê: nunca cobra, nunca cancela Pix. Olha as mesmas tentativas que o pagamento confere antes de cobrar (`previousAttemptsOf`) e as lê no Mercado Pago com a mesma leitura do `settlePreviousAttempts` (`checkPreviousAttempts`, em `src/payments/mercadopago/initiate/previousAttempts.ts`; sem resposta, a busca pela referência). O aprovado vira pedido só pelo `settlePayment` (nenhum caminho novo de criar pedido; o evento do histórico com a origem `estado`); o resto da leitura não grava nada (o próximo "Pagar" a aplica). Responde:
+
+| Resposta | Quando |
+| --- | --- |
+| `{ estado: 'comprado', reference }` | O carrinho já foi comprado (ou um aprovado virou pedido agora): a referência da tentativa que o comprou (`purchaseReference`, `src/lib/checkout/purchase.ts`), e a tela vai à Confirmação dela |
+| `{ estado: 'conferindo' }` | Ainda há tentativa desta compra que pode cobrar (em análise, cartão pendente sem o desafio do 3DS aberto, achada pela busca ainda cobrando), ou um aprovado sem pedido aqui (o "Pagar" daria o mesmo 503) |
+| `{ estado: 'livre' }` | O resto, e na dúvida (leitura ou busca que falhou, leitura sem a referência da tentativa, tentativa sem referência): o próximo "Pagar" passa de novo pela conferência, que nunca cobra em dobro (devolve o mesmo 503). O Pix pendente e o desafio aberto, o "Pagar" cancela antes de cobrar |
+
+No Mercado Pago, no máximo 1 leitura a cada 10 s por carrinho, para todos os servidores e abas (`previousRead` em `LIMITS`, a tabela dos limites; `firstInSeconds` em `src/lib/rateLimit/index.ts`). Na vez de outra leitura, responde só pelo banco: sem tentativa a conferir, `livre`; com ela, `conferindo`. As falhas vão ao log só com ids. Acesso, limite por IP e erros: [rotas e API](../../05-backend/rotas-e-api.md). A tela: [checkout](../../04-frontend/telas/checkout.md).
 
 Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como `failed` com o motivo `nao_encontrado_no_mp` (`closeNotFound`), nunca como recusa, e gera alerta no log.
 

@@ -46,6 +46,9 @@ export const LIMITS = {
   pixOpen: { points: 20, duration: 10 * MINUTE },
   checkoutStatus: { points: 120, duration: MINUTE },
   checkoutAttempt: { points: 120, duration: MINUTE },
+  // O pagamento anterior (`POST /checkout/anterior`, P-1112): a tela consulta a cada 5 s por até
+  // 2 min 30 s, depois só pelo "Conferir". A mesma folga das outras leituras que a tela repete.
+  checkoutPrevious: { points: 120, duration: MINUTE },
   cart: { points: 120, duration: MINUTE },
   // A junção do carrinho no login (`POST /conta/carrinho`): uma por entrada na conta. Separada
   // do `cart`: as edições de carrinho de outras pessoas no mesmo IP não a barram.
@@ -78,6 +81,10 @@ export const LIMITS = {
   // Não é limite de pedidos: cada alarme ao dono (`alarmOwner`) sai no máximo 1 vez por hora para
   // todos os servidores juntos (uma chave por tipo de aviso; P-1136).
   ownerAlarm: { points: 1, duration: 60 * MINUTE },
+  // Não é limite de pedidos: a leitura no Mercado Pago da rota do pagamento anterior
+  // (`/checkout/anterior`, P-1112) sai no máximo 1 vez a cada 10 s por carrinho (a chave é o id
+  // do carrinho), para todos os servidores e abas juntos (`firstInSeconds`).
+  previousRead: { points: 1, duration: 10 },
   // Não é limite de pedidos: o aviso ao dono de um pagamento sem tentativa na loja sai uma vez por
   // pagamento (P-1159; `firstInWindow`, a chave é o id do pagamento no MP). Janela longa: o mesmo
   // aviso do MP reenviado dias depois não avisa de novo; depois dela, a linha sai na limpeza.
@@ -275,6 +282,31 @@ export async function alarmOwner(
       alarme: kind,
       ...safeErrorFields(error),
     })
+  }
+}
+
+/**
+ * A vez de `key` na janela curta do limite `name` (a leitura no MP do pagamento anterior, 1 a
+ * cada 10 s por carrinho): `true` se ainda cabe, e gasta. Fora da transação de quem chama (o
+ * contador do limite, `limiterFor`, com o banco ou, fora dele, a memória). Não é limite de
+ * pedidos: vale com os limites desligados. Falha ao contar: `true` e o registro (só o nome do
+ * limite, nunca a chave).
+ */
+export async function firstInSeconds(
+  payload: Payload,
+  name: LimitName,
+  key: string,
+): Promise<boolean> {
+  try {
+    await limiterFor(payload, name).consume(key)
+    return true
+  } catch (rejection) {
+    if (rejection instanceof RateLimiterRes) return false
+    console.error('Limite de pedidos: falha ao contar', {
+      limit: name,
+      ...safeErrorFields(rejection),
+    })
+    return true
   }
 }
 

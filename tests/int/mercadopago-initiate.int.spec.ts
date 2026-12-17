@@ -1296,6 +1296,16 @@ const PURCHASED = 'Este carrinho já foi comprado.'
 // Texto do dono (07/12/2026): o carrinho segue recusado, então "tente de novo" não resolve.
 const UNCONFIRMED = 'Estamos conferindo seu pagamento anterior. Não pague de novo.'
 /**
+ * O 503 da tentativa anterior não confirmada, com o `code` próprio (P-1112): a tela, sem botão de
+ * pagar, consulta a rota só de leitura `/checkout/anterior`. Corpo inteiro: nada mais sai.
+ */
+const REFUSED_UNCONFIRMED = {
+  error: true,
+  status: 503,
+  message: UNCONFIRMED,
+  code: 'conferindo_anterior',
+}
+/**
  * As 2 recusas de tentativa em curso, com o `code` que a tela lê (sem ele, ela manda ao
  * carrinho) e a referência da tentativa que está em curso (a tela espera por ela). Corpo
  * inteiro: nenhum outro campo sai na resposta.
@@ -1528,7 +1538,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     }
     const logError = vi.spyOn(payload.logger, 'error')
     const { result, txs } = await initiateOn(cart, PIX)
-    expect(result).toEqual({ error: true, status: 503, message: UNCONFIRMED })
+    expect(result).toEqual(REFUSED_UNCONFIRMED)
     expect(gotten).toEqual([first, second])
     expect(calls).toHaveLength(1)
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
@@ -1652,7 +1662,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
         throw Object.assign(new Error('order já paga'), { status: 409 })
       }
       const { result, txs } = await initiateOn(cart, PIX)
-      expect(result).toEqual({ error: true, status: 503, message: UNCONFIRMED })
+      expect(result).toEqual(REFUSED_UNCONFIRMED)
       expect(calls).toHaveLength(1)
       expect(txs.find((t) => t.id === old.id)!.status).toBe('pending')
     })
@@ -1679,7 +1689,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
       const { cart, old, read, now } = await unseenPix()
       now(change(read('pending', 'pending_waiting_transfer')))
       const { result, txs } = await initiateOn(cart, PIX)
-      expect(result).toEqual({ error: true, status: 503, message: UNCONFIRMED })
+      expect(result).toEqual(REFUSED_UNCONFIRMED)
       expect(events.filter((e) => e.startsWith('cancel:'))).toEqual([])
       expect(calls).toHaveLength(1)
       expect(txs.find((t) => t.id === old.id)!.status).toBe('pending')
@@ -1762,11 +1772,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     }
     const log = vi.spyOn(payload.logger, 'error')
     const { result, txs } = await initiateOn(cart, PIX)
-    expect(result).toMatchObject({
-      error: true,
-      status: 503,
-      message: UNCONFIRMED,
-    })
+    expect(result).toMatchObject(REFUSED_UNCONFIRMED)
     expect(calls).toHaveLength(1)
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
     // Só o id da transação, o nome e o código do erro.
@@ -1978,11 +1984,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     })
     await age(old.id, 3)
     const { result, txs } = await initiateOn(cart, PIX)
-    expect(result).toMatchObject({
-      error: true,
-      status: 503,
-      message: UNCONFIRMED,
-    })
+    expect(result).toMatchObject(REFUSED_UNCONFIRMED)
     expect(searched).toEqual([]) // busca sem referência traria pagamentos de outras compras
     expect(calls).toHaveLength(0)
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
@@ -2218,7 +2220,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
       events = []
       for (const click of [1, 2]) {
         const { result, txs } = await initiateOn(cart, CARD)
-        expect(result).toEqual({ error: true, status: 503, message: UNCONFIRMED })
+        expect(result).toEqual(REFUSED_UNCONFIRMED)
         // Só a leitura: nenhum `cancel:` nem `create:` (o cartão novo não foi cobrado).
         expect(events).toEqual(Array(click).fill(`get:${paymentId}`))
         expect(calls).toHaveLength(1) // só a tentativa de antes chegou ao MP
@@ -2286,11 +2288,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
   test('Pix anterior com QR mostrado agora (< 2 min) e a consulta ao MP falhou → 503, cartão não cobrado, nada criado', async () => {
     const { cart, old, paymentId } = await recentPix(new Error('fetch failed'))
     const { result, txs } = await initiateOn(cart, CARD)
-    expect(result).toMatchObject({
-      error: true,
-      status: 503,
-      message: UNCONFIRMED,
-    })
+    expect(result).toMatchObject(REFUSED_UNCONFIRMED)
     expect(gotten).toEqual([paymentId])
     expect(calls).toHaveLength(1) // só o Pix chegou ao MP
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
@@ -2393,11 +2391,7 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
   test('cartão anterior em análise há mais de 2 min e a consulta ao MP falhou → 503, nada criado', async () => {
     const { cart, old } = await staleCard(new Error('fetch failed'))
     const { result, txs } = await initiateOn(cart, CARD)
-    expect(result).toMatchObject({
-      error: true,
-      status: 503,
-      message: UNCONFIRMED,
-    })
+    expect(result).toMatchObject(REFUSED_UNCONFIRMED)
     expect(calls).toHaveLength(1)
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
   })
@@ -2611,7 +2605,7 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
       const { cart, old, paymentId } = await recentPix(read)
       events = []
       const { result, txs } = await initiateOn(cart, PIX)
-      expect(result).toEqual({ error: true, status: 503, message: UNCONFIRMED })
+      expect(result).toEqual(REFUSED_UNCONFIRMED)
       expect(events).toEqual([`get:${paymentId}`])
       expect(calls).toHaveLength(1)
       expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
@@ -2711,7 +2705,7 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
       const logError = vi.spyOn(payload.logger, 'error')
       events = []
       const { result, txs } = await initiateOn(cart, CARD)
-      expect(result).toEqual({ error: true, status: 503, message: UNCONFIRMED })
+      expect(result).toEqual(REFUSED_UNCONFIRMED)
       expect(events).toEqual([`get:${paymentId}`, `cancel:${paymentId}`, `get:${paymentId}`])
       expect(calls).toHaveLength(1) // só o Pix de antes chegou ao MP: o cartão não foi cobrado
       expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
@@ -2962,7 +2956,7 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
     const { result, txs } = await initiateOn(cart, PIX)
     // A leitura não confirma que o Pix desta tentativa fechou: ele pode estar pagável (P-1106).
     expect(events).toEqual([`get:${paymentId}`])
-    expect(result).toEqual({ error: true, status: 503, message: UNCONFIRMED })
+    expect(result).toEqual(REFUSED_UNCONFIRMED)
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
     expect(log.mock.calls.map(([entry]) => entry)).toContainEqual({
       msg: 'Pix anterior não cancelado: o pagamento do MP aponta para outra transação',
@@ -3299,7 +3293,7 @@ describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancel
       ...(id === paidId ? { transaction_amount: 1 } : {}),
     })
     const { result, txs } = await initiateOn(cart, CARD)
-    expect(result).toEqual({ error: true, status: 503, message: UNCONFIRMED })
+    expect(result).toEqual(REFUSED_UNCONFIRMED)
     // Só as 2 leituras: nenhum `cancel:` nem `create:`.
     expect([...events].sort()).toEqual([`get:${openId}`, `get:${paidId}`].sort())
     expect(calls).toHaveLength(2) // os 2 Pix de antes: o cartão não foi cobrado
@@ -5009,7 +5003,7 @@ describe('desafio do 3DS (D-0039)', () => {
     }
     vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
     const { result, txs } = await initiateOn(cart, PIX)
-    expect(result).toMatchObject({ error: true, status: 503, message: UNCONFIRMED })
+    expect(result).toMatchObject(REFUSED_UNCONFIRMED)
     expect(calls).toHaveLength(1)
     expect(txs).toHaveLength(1)
   })

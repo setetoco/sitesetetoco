@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vite
 import * as suggestions from '@/app/(app)/busca/sugestoes/route'
 import * as stock from '@/app/(app)/carrinho/estoque/route'
 import * as shipping from '@/app/(app)/carrinho/frete/route'
+import * as previous from '@/app/(app)/checkout/anterior/route'
 import * as status from '@/app/(app)/checkout/estado/route'
 import * as pixOpen from '@/app/(app)/checkout/pix-aberto/route'
 import * as attempt from '@/app/(app)/checkout/tentativa/route'
@@ -75,6 +76,12 @@ const routes: [string, LimitName, Send][] = [
     'POST /checkout/tentativa',
     'checkoutAttempt',
     (ip) => attempt.POST(json('http://localhost/checkout/tentativa', ip, {})),
+  ],
+  // O pagamento anterior (P-1112): a tela o consulta a cada 5 s depois do 503 dele.
+  [
+    'POST /checkout/anterior',
+    'checkoutPrevious',
+    (ip) => previous.POST(json('http://localhost/checkout/anterior', ip, {})),
   ],
   [
     'POST /checkout/pix-aberto',

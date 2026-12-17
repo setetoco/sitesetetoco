@@ -178,6 +178,15 @@ describe('paymentRefusal', () => {
     })
   })
 
+  // P-1112: o 503 da tentativa anterior não confirmada tem código próprio; sem ele, `retry`.
+  test('conferindo_anterior (503): a espera do pagamento anterior, com a mensagem do servidor', () => {
+    expect(paymentRefusal(fail(503, 'conferindo_anterior'))).toEqual({
+      action: 'previous',
+      message: 'mensagem do servidor (conferindo_anterior)',
+    })
+    expect(paymentRefusal(fail(503)).action).toBe('retry')
+  })
+
   test('em_andamento sem referência: a tentativa anterior ainda sem resposta', () => {
     expect(paymentRefusal(fail(409, 'em_andamento'))).toEqual({
       action: 'ongoing',

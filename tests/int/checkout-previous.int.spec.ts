@@ -1,0 +1,482 @@
+// @vitest-environment node
+import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
+import { Order } from 'mercadopago'
+import { getPayload, type Payload } from 'payload'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+
+import * as route from '@/app/(app)/checkout/anterior/route'
+import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
+import { LIMITS, storedKey } from '@/lib/rateLimit'
+import type { Cart, Transaction, User } from '@/payload-types'
+import config from '@/payload.config'
+
+import { BUYER_CPF, checkoutData } from '../helpers/checkoutData'
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { fakeMedia } from '../helpers/media'
+import { shippingData } from '../helpers/shippingData'
+
+/**
+ * P-1112 (opção 1 do dono): depois do 503 `conferindo_anterior` do pagamento, a tela consulta a
+ * rota só de leitura `POST /checkout/anterior`. Ela responde `comprado` (com a referência da
+ * tentativa que comprou o carrinho), `conferindo` (ainda há tentativa que pode cobrar) ou `livre`
+ * (na dúvida também: o próximo "Pagar" confere de novo e nunca cobra em dobro). Nunca cancela nem
+ * cobra; o aprovado vira pedido só pelo `settlePayment`. No MP, 1 leitura a cada 10 s por carrinho.
+ * Mesmo acesso das rotas irmãs (só a conta dona, logada) e sem cache. No log, só ids.
+ */
+
+let payload: Payload
+const startedAt = new Date()
+const stamp = startedAt.getTime()
+let productID: number
+let owner: User
+let ownerToken: string
+let otherToken: string
+const PASSWORD = 'senha-de-teste'
+
+/** A order como está no MP (o `Order.get` do SDK), por id. Sem nada: o Pix pendente. */
+type MpOrder = {
+  status?: string
+  status_detail?: string
+  total_amount?: string
+  external_reference?: string
+  method?: string
+}
+let mpOrder: (id: string) => MpOrder
+let mpReads: string[]
+let mpSearches: string[]
+/** O que a busca pela referência acha (as orders). */
+let mpSearch: (reference: string) => (MpOrder & { id: string })[]
+const savedToken = process.env.MERCADOPAGO_ACCESS_TOKEN
+
+const asOrder = (id: string, o: MpOrder) => ({
+  id,
+  ...(o.total_amount ? { total_amount: o.total_amount, currency: 'BRL' } : {}),
+  status: o.status ?? 'action_required',
+  status_detail: o.status_detail ?? 'waiting_transfer',
+  external_reference: o.external_reference,
+  transactions: {
+    payments: [
+      {
+        date_of_expiration: new Date(Date.now() + 60 * 60_000).toISOString(),
+        payment_method:
+          (o.method ?? 'pix') === 'pix'
+            ? { id: 'pix', type: 'bank_transfer', qr_code: 'copia-e-cola', qr_code_base64: 'aW1n' }
+            : { id: o.method, type: 'credit_card', installments: 1 },
+      },
+    ],
+  },
+})
+
+beforeAll(async () => {
+  payload = await getPayload({ config })
+  const photo = await fakeMedia(payload, 'Foto do pagamento anterior')
+  productID = (
+    await payload.create({
+      collection: 'products',
+      data: {
+        title: `Vela do pagamento anterior ${stamp}`,
+        slug: `vela-do-pagamento-anterior-${stamp}`,
+        gallery: [{ image: photo }],
+        priceInBRLEnabled: true,
+        priceInBRL: 5000,
+        inventory: 50,
+        _status: 'published',
+        ...shippingData(),
+      },
+      context: { disableRevalidate: true },
+    })
+  ).id
+  const user = async (name: string) => {
+    const email = `anterior-${name}-${stamp}@exemplo.com.br`
+    const doc = await payload.create({
+      collection: 'users',
+      data: { email, password: PASSWORD, roles: ['customer'] },
+    })
+    const { token } = await payload.login({
+      collection: 'users',
+      data: { email, password: PASSWORD },
+    })
+    return { doc, token: token! }
+  }
+  // O admin nasce antes: num banco vazio o primeiro usuário vira admin.
+  await payload.create({
+    collection: 'users',
+    data: {
+      email: `anterior-admin-${stamp}@exemplo.com.br`,
+      password: PASSWORD,
+      roles: ['admin'],
+    },
+  })
+  ;({ doc: owner, token: ownerToken } = await user('dono'))
+  otherToken = (await user('outro')).token
+})
+
+beforeEach(() => {
+  process.env.MERCADOPAGO_ACCESS_TOKEN = 'TEST-sentinela-nao-real'
+  mpReads = []
+  mpSearches = []
+  mpOrder = () => ({})
+  mpSearch = () => []
+  vi.spyOn(Order.prototype, 'get').mockImplementation((async ({ id }: { id: string }) => {
+    mpReads.push(String(id))
+    return asOrder(String(id), mpOrder(String(id)))
+  }) as never)
+  vi.spyOn(Order.prototype, 'search').mockImplementation((async ({
+    options,
+  }: {
+    options: { external_reference: string }
+  }) => {
+    mpSearches.push(options.external_reference)
+    const found = mpSearch(options.external_reference)
+    return { data: found.map((o) => asOrder(o.id, o)), paging: { total: String(found.length) } }
+  }) as never)
+  // Nunca cancela nem cobra: qualquer chamada dessas reprova o teste.
+  vi.spyOn(Order.prototype, 'cancel').mockImplementation((async () => {
+    throw new Error('a rota do pagamento anterior não cancela')
+  }) as never)
+  vi.spyOn(Order.prototype, 'create').mockImplementation((async () => {
+    throw new Error('a rota do pagamento anterior não cobra')
+  }) as never)
+})
+afterEach(() => vi.restoreAllMocks())
+afterAll(async () => {
+  process.env.MERCADOPAGO_ACCESS_TOKEN = savedToken
+  await deleteDocsCreatedSince(startedAt)
+})
+
+/** Por padrão, como a dona do carrinho logada. */
+const post = (
+  body: unknown,
+  headers: Record<string, string> = { Authorization: `JWT ${ownerToken}` },
+) =>
+  route.POST(
+    new Request('http://localhost/checkout/anterior', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    }),
+  )
+
+let paymentSeq = 0
+const nextPaymentId = () => `${Date.now()}${String(++paymentSeq % 1000).padStart(3, '0')}`
+
+/** Um carrinho de conta (por padrão, da dona) ou, com `null`, de convidado (com o segredo). */
+async function newCart(customer: User | null = owner) {
+  const cart = await payload.create({
+    collection: 'carts',
+    data: {
+      items: [{ product: productID, quantity: 2 }],
+      currency: 'BRL',
+      ...(customer ? { customer: customer.id } : {}),
+    },
+  })
+  const secret = customer
+    ? undefined
+    : ((await payload.db.findOne<Cart>({ collection: 'carts', where: { id: { equals: cart.id } } }))
+        ?.secret ?? undefined)
+  return { cart, secret }
+}
+
+/**
+ * Uma tentativa do carrinho gravada como o `initiatePayment` grava (R$ 118,50), com a resposta do
+ * MP (`paymentId`) ou sem ela, e a idade em minutos (a conferência olha a de mais de 2 min, o Pix
+ * com QR mostrado em qualquer idade).
+ */
+async function attempt(
+  cart: Cart,
+  opts: { method?: 'pix' | 'master'; answered?: boolean; minutesAgo?: number } = {},
+): Promise<{ tx: Transaction; reference: string; paymentId: string | null }> {
+  const { method = 'pix', answered = true, minutesAgo = 0 } = opts
+  const { contact, delivery, shipping } = checkoutData()
+  const reference = crypto.randomUUID()
+  const paymentId = answered ? nextPaymentId() : null
+  const tx = await payload.create({
+    collection: 'transactions',
+    data: {
+      customer: owner.id,
+      amount: 11850,
+      currency: 'BRL',
+      cart: cart.id,
+      paymentMethod: 'mercadopago',
+      status: 'pending',
+      mercadopago: { reference, paymentMethodId: method, ...(paymentId ? { paymentId } : {}) },
+      items: [{ product: productID, quantity: 2, title: 'Vela', unitPrice: 5000 }],
+      delivery,
+      shipping,
+      contact: { ...contact, cpf: BUYER_CPF },
+      checkoutFingerprint: checkoutFingerprint({
+        contact,
+        delivery,
+        shipping,
+        items: [{ product: productID, quantity: 2, unitCents: 5000 }],
+      }),
+    },
+  })
+  if (minutesAgo) {
+    await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: { createdAt: new Date(Date.now() - minutesAgo * 60_000).toISOString() },
+    })
+  }
+  return { tx, reference, paymentId }
+}
+
+const stored = (id: number) =>
+  payload.findByID({ collection: 'transactions', id, depth: 0 }) as Promise<Transaction>
+
+/** Tudo o que foi ao log (erro e aviso do Payload, `console.error`), para conferir o que não vai. */
+function watchLogs() {
+  const error = vi.spyOn(payload.logger, 'error')
+  const warn = vi.spyOn(payload.logger, 'warn')
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+  return () => JSON.stringify([error.mock.calls, warn.mock.calls, consoleError.mock.calls])
+}
+
+describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
+  test('carrinho já comprado → comprado com a referência da tentativa que o comprou, sem ler o MP', async () => {
+    const { cart } = await newCart()
+    const { tx, reference } = await attempt(cart)
+    await payload.update({ collection: 'transactions', id: tx.id, data: { status: 'succeeded' } })
+    await payload.update({
+      collection: 'carts',
+      id: cart.id,
+      data: { purchasedAt: new Date().toISOString() },
+    })
+    const res = await post({ cartID: cart.id })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+    expect(await res.json()).toEqual({ estado: 'comprado', reference })
+    expect(mpReads).toEqual([])
+  })
+
+  test('nenhuma tentativa a conferir (só uma recusada, ou um cartão de agora) → livre, sem ler o MP', async () => {
+    const { cart } = await newCart()
+    const closed = await attempt(cart, { method: 'master', minutesAgo: 5 })
+    await payload.update({
+      collection: 'transactions',
+      id: closed.tx.id,
+      data: { status: 'failed' },
+    })
+    // O cartão de menos de 2 min fica para o `createAttempt` do pagamento (409 próprio).
+    await attempt(cart, { method: 'master' })
+    const res = await post({ cartID: cart.id })
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+    expect(await res.json()).toEqual({ estado: 'livre' })
+    expect(mpReads).toEqual([])
+  })
+
+  test('Pix com QR mostrado e pendente no MP → livre (o "Pagar" o cancela), nada cancelado aqui', async () => {
+    const { cart } = await newCart()
+    const { tx, reference, paymentId } = await attempt(cart)
+    mpOrder = () => ({ total_amount: '118.50', external_reference: reference })
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'livre' })
+    expect(mpReads).toEqual([paymentId])
+    expect((await stored(tx.id)).status).toBe('pending')
+  })
+
+  test.each([
+    ['cartão em análise', { method: 'master', status: 'in_review', status_detail: 'in_review' }],
+    ['Pix em análise', { method: 'pix', status: 'in_review', status_detail: 'in_review' }],
+  ])('%s, da própria tentativa → conferindo, a tentativa segue aberta', async (_, mp) => {
+    const { cart } = await newCart()
+    const method = mp.method === 'master' ? 'master' : 'pix'
+    const { tx, reference } = await attempt(cart, { method, minutesAgo: 5 })
+    mpOrder = () => ({ total_amount: '118.50', external_reference: reference, ...mp })
+    const res = await post({ cartID: cart.id })
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+    expect(await res.json()).toEqual({ estado: 'conferindo' })
+    expect((await stored(tx.id)).status).toBe('pending')
+  })
+
+  test('aprovado no MP (o aviso não chegou) → vira pedido pelo settlePayment e responde comprado', async () => {
+    const { cart } = await newCart()
+    const { tx, reference } = await attempt(cart, { minutesAgo: 5 })
+    mpOrder = () => ({
+      status: 'processed',
+      status_detail: 'accredited',
+      total_amount: '118.50',
+      external_reference: reference,
+    })
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({
+      estado: 'comprado',
+      reference,
+    })
+    const paid = await stored(tx.id)
+    expect(paid.status).toBe('succeeded')
+    expect(paid.order).toBeTruthy()
+    // O evento do histórico da liquidação (o `settlePayment`), com a origem desta conferência.
+    const { docs: events } = await payload.find({
+      collection: 'paymentEvents',
+      depth: 0,
+      pagination: false,
+      where: { transaction: { equals: tx.id } },
+    })
+    expect(events.map((e) => [e.source, e.status])).toContainEqual(['estado', 'succeeded'])
+  })
+
+  test('aprovado no MP com outro valor (sem pedido aqui: dinheiro recebido sem pedido) → conferindo, sem pedido', async () => {
+    const { cart } = await newCart()
+    const { tx, reference } = await attempt(cart, { minutesAgo: 5 })
+    mpOrder = () => ({
+      status: 'processed',
+      status_detail: 'accredited',
+      total_amount: '99.00',
+      external_reference: reference,
+    })
+    const logs = watchLogs()
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+    expect((await stored(tx.id)).order).toBeFalsy()
+    expect(logs()).not.toContain(reference)
+  })
+
+  test('na dúvida → livre: a leitura no MP falhou (no log, só ids)', async () => {
+    const { cart } = await newCart()
+    const { tx, reference } = await attempt(cart, { method: 'master', minutesAgo: 5 })
+    vi.mocked(Order.prototype.get).mockRejectedValue(new Error('fetch failed'))
+    const logs = watchLogs()
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'livre' })
+    expect((await stored(tx.id)).status).toBe('pending')
+    const logged = logs()
+    expect(logged).toContain('Pagamento anterior: falha ao ler a tentativa no Mercado Pago')
+    expect(logged).toContain(String(tx.id))
+    for (const personal of [reference, owner.email, BUYER_CPF, checkoutData().delivery.street]) {
+      expect(logged).not.toContain(personal)
+    }
+  })
+
+  test('na dúvida → livre: a leitura não traz a referência da tentativa (resposta ambígua)', async () => {
+    const { cart } = await newCart()
+    await attempt(cart, { method: 'master', minutesAgo: 5 })
+    mpOrder = () => ({ method: 'master', status: 'in_review', status_detail: 'in_review' })
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'livre' })
+  })
+
+  describe('tentativa sem resposta do MP: a busca pela referência', () => {
+    test('a busca acha o aprovado → lido, vira pedido pelo settlePayment, comprado', async () => {
+      const { cart } = await newCart()
+      const { tx, reference } = await attempt(cart, { answered: false, minutesAgo: 5 })
+      const paymentId = nextPaymentId()
+      const paid = {
+        status: 'processed',
+        status_detail: 'accredited',
+        total_amount: '118.50',
+        external_reference: reference,
+      }
+      mpSearch = () => [{ id: paymentId, ...paid }]
+      mpOrder = () => paid
+      expect(await (await post({ cartID: cart.id })).json()).toEqual({
+        estado: 'comprado',
+        reference,
+      })
+      // A busca só aponta: o pagamento é lido antes de liquidar.
+      expect(mpSearches).toEqual([reference])
+      expect(mpReads).toEqual([paymentId])
+      expect((await stored(tx.id)).status).toBe('succeeded')
+    })
+
+    test('a busca acha o cartão ainda em análise → conferindo', async () => {
+      const { cart } = await newCart()
+      const { reference } = await attempt(cart, {
+        method: 'master',
+        answered: false,
+        minutesAgo: 5,
+      })
+      mpSearch = () => [
+        {
+          id: nextPaymentId(),
+          method: 'master',
+          status: 'in_review',
+          status_detail: 'in_review',
+          external_reference: reference,
+        },
+      ]
+      expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+    })
+
+    test('a busca falhou → livre, a tentativa segue aberta', async () => {
+      const { cart } = await newCart()
+      const { tx } = await attempt(cart, { method: 'master', answered: false, minutesAgo: 5 })
+      vi.mocked(Order.prototype.search).mockRejectedValue(new Error('fetch failed'))
+      watchLogs()
+      expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'livre' })
+      expect((await stored(tx.id)).status).toBe('pending')
+    })
+  })
+
+  test('no MP, no máximo 1 leitura a cada 10 s por carrinho: na vez de outra, conferindo pelo banco', async () => {
+    expect(LIMITS.previousRead).toEqual({ points: 1, duration: 10 })
+    const { cart } = await newCart()
+    const { reference, paymentId } = await attempt(cart, { method: 'master', minutesAgo: 5 })
+    mpOrder = () => ({
+      method: 'master',
+      status: 'in_review',
+      status_detail: 'in_review',
+      total_amount: '118.50',
+      external_reference: reference,
+    })
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+    expect(mpReads).toEqual([paymentId])
+    // Outro carrinho tem a vez dele.
+    const other = await newCart()
+    const second = await attempt(other.cart, { method: 'master', minutesAgo: 5 })
+    await post({ cartID: other.cart.id })
+    expect(mpReads).toEqual([paymentId, second.paymentId])
+    // Passada a janela (a linha do contador some), lê de novo.
+    await (payload.db as unknown as PostgresAdapter).drizzle.execute(
+      sql`delete from rate_limits where key = ${storedKey(payload, 'previousRead', `carrinho:${cart.id}`)}`,
+    )
+    await post({ cartID: cart.id })
+    expect(mpReads).toEqual([paymentId, second.paymentId, paymentId])
+  })
+})
+
+describe('POST /checkout/anterior: acesso', () => {
+  test('carrinho de convidado (mesmo com o segredo), de outra conta ou sem login → 404, sem ler o MP', async () => {
+    const guest = await newCart(null)
+    expect(guest.secret).toBeTruthy()
+    const mine = await newCart()
+    await attempt(mine.cart, { method: 'master', minutesAgo: 5 })
+    const cases: [unknown, Record<string, string>][] = [
+      [{ cartID: guest.cart.id, secret: guest.secret }, { Authorization: `JWT ${ownerToken}` }],
+      [{ cartID: guest.cart.id, secret: guest.secret }, {}],
+      [{ cartID: mine.cart.id }, { Authorization: `JWT ${otherToken}` }],
+      [{ cartID: mine.cart.id }, {}],
+    ]
+    for (const [body, headers] of cases) {
+      const res = await post(body, headers)
+      expect(res.status).toBe(404)
+      expect(res.headers.get('Cache-Control')).toBe('no-store')
+    }
+    expect(mpReads).toEqual([])
+  })
+
+  test.each([
+    ['sem cartID', {}],
+    ['cartID em texto', { cartID: '1' }],
+    ['cartID zero', { cartID: 0 }],
+    ['corpo que não é JSON', 'x'],
+  ])('%s → 400, sem cache', async (_, body) => {
+    const res = await post(body)
+    expect(res.status).toBe(400)
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+  })
+
+  test('banco fora → 503 sem cache, e no log só o nome do erro', async () => {
+    const { cart } = await newCart()
+    const logs = watchLogs()
+    // Só a leitura do carrinho falha (o login lê a conta antes).
+    const findOne = payload.db.findOne.bind(payload.db)
+    vi.spyOn(payload.db, 'findOne').mockImplementation(((args: { collection: string }) =>
+      args.collection === 'carts'
+        ? Promise.reject(
+            Object.assign(new Error(`falhou para ${owner.email}`), { code: 'ECONNRESET' }),
+          )
+        : findOne(args as never)) as never)
+    const res = await post({ cartID: cart.id })
+    expect(res.status).toBe(503)
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+    expect(logs()).not.toContain(owner.email)
+  })
+})

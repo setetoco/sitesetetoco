@@ -5,6 +5,7 @@ import {
   type CheckoutAttempt,
   type CheckoutContact,
   type CheckoutDelivery,
+  type CheckoutPrevious,
   type CheckoutStatus,
 } from '@/lib/checkout/contract'
 import { isRefusalKind, type RefusalKind } from '@/lib/checkout/cardMessages'
@@ -422,6 +423,43 @@ export async function fetchCheckoutAttempt(
     }
     return { estado: 'nenhuma' }
   } catch {
+    return null
+  }
+}
+
+const PREVIOUS_STATES: readonly CheckoutPrevious['estado'][] = ['comprado', 'conferindo', 'livre']
+
+/**
+ * O pagamento anterior (`POST /checkout/anterior`, P-1112), depois do 503 `conferindo_anterior`:
+ * `CheckoutPrevious`, ou `null` quando não se sabe (sem conexão, erro, limite, resposta fora do
+ * contrato: a tela segue esperando). Só o carrinho vai no corpo. Abortado: lança o `AbortError`.
+ */
+export async function fetchPreviousAttempt(
+  cartID: number,
+  signal?: AbortSignal,
+): Promise<CheckoutPrevious | null> {
+  try {
+    // A rota lê o login (só a conta dona do carrinho): o cookie, só da própria loja.
+    const response = await fetch('/checkout/anterior', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cartID }),
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal,
+    })
+    if (!response.ok) return null
+    const data = await readJson(response)
+    if (signal?.aborted) throw signal.reason
+    if (!isObject(data) || !PREVIOUS_STATES.includes(data.estado as CheckoutPrevious['estado'])) {
+      return null
+    }
+    if (data.estado === 'comprado') {
+      return isText(data.reference) ? { estado: 'comprado', reference: data.reference } : null
+    }
+    return { estado: data.estado as 'conferindo' | 'livre' }
+  } catch (error) {
+    if (signal?.aborted) throw error
     return null
   }
 }

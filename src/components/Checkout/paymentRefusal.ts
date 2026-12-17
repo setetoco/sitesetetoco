@@ -81,6 +81,9 @@ export const CONFIRMING_WAIT_MS = 150_000
  *   formulário e a mensagem manda ao Pix;
  * - `login`: sem login no servidor (a sessão caiu: o e-mail trocado ou a saída noutro
  *   aparelho, D-0052): a tela tira a conta da memória e volta à Entrega, que pede o login;
+ * - `previous`: a tentativa anterior não confirmada (o 503 `conferindo_anterior`, P-1112): sem
+ *   botão de pagar, a tela consulta o pagamento anterior (`/checkout/anterior`) com a mensagem
+ *   do servidor;
  * - `retry`: o resto (Turnstile, frete fora, 503; e `conta`, o carrinho que não é o da conta
  *   logada, cuja mensagem pede para atualizar a página).
  * Em `wait`, `ongoing` e `generating`, `reference` é a tentativa em curso que o servidor
@@ -94,7 +97,10 @@ export type PaymentRefusal =
       days?: ShippingDays
       message: string
     }
-  | { action: 'delivery' | 'cart' | 'retry' | 'lost' | 'login' | 'paused'; message: string }
+  | {
+      action: 'delivery' | 'cart' | 'retry' | 'lost' | 'login' | 'paused' | 'previous'
+      message: string
+    }
   | { action: 'wait' | 'ongoing' | 'generating'; message: string; reference?: string }
 
 /** O prazo de uma cotação, nos nomes do estado do checkout (`CheckoutState`). */
@@ -148,5 +154,6 @@ export function paymentRefusal({
   if (code === 'confirmando') return { action: 'wait', message, ...referenceOf(details) }
   if (code === 'em_andamento') return { action: 'ongoing', message, ...referenceOf(details) }
   if (code === 'pix_gerando') return { action: 'generating', message, ...referenceOf(details) }
+  if (code === 'conferindo_anterior') return { action: 'previous', message }
   return { action: 'retry', message }
 }

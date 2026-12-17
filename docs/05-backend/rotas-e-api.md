@@ -22,11 +22,12 @@
 | `GET /checkout/estado?ref=` | Referência da tentativa (UUID) | 200 `CheckoutStatus`; 400; 404; 503 | Quem tem a referência | `checkoutStatus` | `src/app/(app)/checkout/estado/route.ts` |
 | `POST /checkout/pix-aberto` | `{ cartID, contact, delivery, shipping }`, sem CPF nem e-mail (vale o da conta) | 200 `{ reference, pix, days }`; `{ reference, acompanhar: true }` (o Pix desta tentativa pago ou em análise no MP, lido agora ou no cancelamento: a tela vai à Confirmação dele, P-1128); ou `{ reference: null }`; 400; 404; 503 | Só a conta dona do carrinho, logada (P-1152) | `pixOpen` | `src/app/(app)/checkout/pix-aberto/route.ts` |
 | `POST /checkout/tentativa` | `{ cartID, click }` | 200 `{ estado: 'encontrada' \| 'comprado' \| 'nenhuma' }`; 400; 404; 503 | Só a conta dona do carrinho, logada (P-1152) | `checkoutAttempt` | `src/app/(app)/checkout/tentativa/route.ts` |
+| `POST /checkout/anterior` | `{ cartID }` | 200 `{ estado: 'comprado', reference }`, `{ estado: 'conferindo' }` ou `{ estado: 'livre' }` (só lê; no MP, no máximo 1 leitura a cada 10 s por carrinho: [o pagamento anterior](../03-arquitetura/fluxos/pedido-e-pagamento.md#o-pagamento-anterior-checkoutanterior), P-1112); 400; 404; 503 | Só a conta dona do carrinho, logada (P-1152) | `checkoutPrevious` | `src/app/(app)/checkout/anterior/route.ts` |
 | `GET /next/preview` | `path` (só deste site) e `previewSecret` | Liga o modo rascunho e redireciona; 403; 400 sem caminho ou com caminho de fora | Admin logado + `PREVIEW_SECRET` | — | `src/app/(app)/next/preview/route.ts` |
 | `GET /next/exit-preview` | — | Desliga o modo rascunho | — | — | `src/app/(app)/next/exit-preview/route.ts` |
 | `POST /next/seed` | — | Recria os dados de exemplo | Admin logado; 403 em produção | — | `src/app/(app)/next/seed/route.ts` |
 
-Os tipos de resposta do checkout ficam em `src/lib/checkout/contract.ts` (`CheckoutStatus`, `CheckoutAttempt`); os do frete em `src/lib/shipping/contract.ts`.
+Os tipos de resposta do checkout ficam em `src/lib/checkout/contract.ts` (`CheckoutStatus`, `CheckoutAttempt`, `CheckoutPrevious`); os do frete em `src/lib/shipping/contract.ts`.
 
 Fora dos `route.ts`, o servidor ainda responde:
 

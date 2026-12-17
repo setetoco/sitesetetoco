@@ -46,6 +46,12 @@ const PIX_GENERATING =
 const pixGenerating = (reference: string | null | undefined) =>
   ongoing(PIX_GENERATING, 'pix_gerando', reference)
 const UNCONFIRMED = 'Estamos conferindo seu pagamento anterior. Não pague de novo.'
+/**
+ * O `code` do 503 da tentativa anterior não confirmada (P-1112): a tela fica sem botão de pagar e
+ * consulta a rota só de leitura `POST /checkout/anterior` até saber se pode pagar.
+ */
+export const PREVIOUS_UNCONFIRMED = 'conferindo_anterior'
+const unconfirmedPrevious = () => new PaymentError(UNCONFIRMED, 503, { code: PREVIOUS_UNCONFIRMED })
 const SWITCH_FAILED =
   'Não foi possível trocar a forma de pagamento agora. Tente de novo em instantes.'
 
@@ -107,7 +113,7 @@ export async function attemptsOf(
 
 function unconfirmed(req: PayloadRequest, msg: string, tx: Transaction, error: unknown): never {
   req.payload.logger.error({ msg, transactionID: tx.id, ...safeErrorFields(error) })
-  throw new PaymentError(UNCONFIRMED, 503)
+  throw unconfirmedPrevious()
 }
 
 /**
@@ -336,6 +342,155 @@ async function refusePurchased(
 }
 
 /**
+ * As tentativas `pending` do carrinho que a conferência antes de cobrar olha: o Pix com QR
+ * mostrado em qualquer idade (pago há segundos, o webhook pode não ter chegado), o cartão com o
+ * desafio do 3DS mostrado e as demais com mais de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`). As mais
+ * novas ficam para o `createAttempt`. A mesma escolha no `settlePreviousAttempts` e na rota só de
+ * leitura `/checkout/anterior` (`checkPreviousAttempts`).
+ */
+export async function previousAttemptsOf(
+  req: PayloadRequest,
+  cartID: number | string,
+): Promise<Transaction[]> {
+  return (await attemptsOf(req, cartID, ['pending'])).filter(
+    (tx) => isOld(tx) || isPixShown(tx) || isChallengeShown(tx),
+  )
+}
+
+/**
+ * A leitura no MP das tentativas com resposta (`paymentId`), todas de uma vez (cada QR mostrado é
+ * uma ida ao MP): `results[i]` é a de `read[i]`. Só lê; quem chama aplica, uma por vez.
+ */
+async function readAnswered(client: MercadoPagoGateway, attempts: Transaction[]) {
+  const read = attempts.filter(answered)
+  const results = await Promise.allSettled(
+    read.map((tx) => client.getPayment(tx.mercadopago!.paymentId!)),
+  )
+  return { read, results }
+}
+
+/**
+ * Os aprovados que a busca pela referência da tentativa `tx` achou (webhook perdido): cada um lido
+ * no MP (a busca só aponta, nunca liquida) e aplicado pelo `settlePayment`, como o webhook faria.
+ * Cada um com a sua falha: a de um não esconde o pedido que outro criou. `ordered`: algum virou
+ * pedido agora; `failed`: algum não pôde ser lido ou aplicado (vai ao log, só com ids);
+ * `unsettled`: algum aprovado ficou sem pedido aqui (`approvedWithoutOrder`).
+ */
+async function settleFound(
+  req: PayloadRequest,
+  client: MercadoPagoGateway,
+  tx: Transaction,
+  approved: PaymentSearchResult[],
+): Promise<{ ordered: boolean; failed: boolean; unsettled: boolean }> {
+  let ordered = false
+  let failed = false
+  let unsettled = false
+  for (const p of approved) {
+    const paymentId = String(p.id)
+    try {
+      const payment = await client.getPayment(paymentId)
+      const applied = await settlePayment(req, payment)
+      ordered ||= applied === 'order-created'
+      unsettled ||= approvedWithoutOrder(payment, applied)
+    } catch (error) {
+      failed = true
+      req.payload.logger.error({
+        msg: 'Falha ao aplicar o pagamento aprovado achado pela referência',
+        transactionID: tx.id,
+        paymentId,
+        ...safeErrorFields(error),
+      })
+    }
+  }
+  return { ordered, failed, unsettled }
+}
+
+/** O que a rota só de leitura `/checkout/anterior` responde (P-1112). */
+export type PreviousCheck = 'comprado' | 'conferindo' | 'livre'
+
+/**
+ * A conferência só de leitura das tentativas anteriores (`previousAttemptsOf`), para a rota
+ * `/checkout/anterior` (P-1112, opção 1 do dono): a mesma leitura do `settlePreviousAttempts`
+ * (`readAnswered`; sem resposta, a busca pela referência), sem cancelar nada nem cobrar. O
+ * aprovado lido é aplicado só pelo `settlePayment` (o mesmo caminho do webhook: nenhum caminho novo
+ * de criar pedido); o resto da leitura não muda nada (o próximo "Pagar" a aplica). Responde:
+ * - `comprado`: um aprovado virou pedido agora (o carrinho foi comprado);
+ * - `conferindo`: ainda há tentativa desta compra que pode cobrar (em análise, cartão pendente sem
+ *   o desafio do 3DS aberto, achada pela busca ainda cobrando) ou dinheiro recebido sem pedido aqui
+ *   (`approvedWithoutOrder`: o "Pagar" daria o mesmo 503 enquanto o MP o der como aprovado);
+ * - `livre`: o resto. Na dúvida (leitura ou busca que falhou, leitura sem a referência da
+ *   tentativa, tentativa sem referência), `livre`: o próximo "Pagar" passa de novo pela conferência
+ *   do `settlePreviousAttempts`, que nunca cobra em dobro (devolve o mesmo 503). O Pix pendente e o
+ *   desafio do 3DS aberto, o "Pagar" cancela antes de cobrar; o Pix sendo gerado tem a recusa dele.
+ * As falhas vão ao log só com ids.
+ */
+export async function checkPreviousAttempts(
+  req: PayloadRequest,
+  client: MercadoPagoGateway,
+  attempts: Transaction[],
+): Promise<PreviousCheck> {
+  let purchased = false
+  let waiting = false
+  const { read, results } = await readAnswered(client, attempts)
+  for (const [i, r] of results.entries()) {
+    const tx = read[i]!
+    if (r.status !== 'fulfilled') {
+      req.payload.logger.warn({
+        msg: 'Pagamento anterior: falha ao ler a tentativa no Mercado Pago',
+        transactionID: tx.id,
+        ...safeErrorFields(r.reason),
+      })
+      continue
+    }
+    const payment = r.value
+    if (payment.status === 'approved') {
+      try {
+        const applied = await settlePayment(req, payment)
+        purchased ||= applied === 'order-created'
+        waiting ||= approvedWithoutOrder(payment, applied)
+      } catch (error) {
+        req.payload.logger.error({
+          msg: 'Pagamento anterior: falha ao aplicar o aprovado lido no Mercado Pago',
+          transactionID: tx.id,
+          ...safeErrorFields(error),
+        })
+      }
+      continue
+    }
+    waiting ||=
+      sameReference(tx, payment) &&
+      charging(payment) &&
+      !challengeOpen(payment) &&
+      !pixAwaitingCode(payment, tx.mercadopago)
+  }
+  for (const tx of attempts.filter((tx) => !answered(tx))) {
+    const reference = tx.mercadopago?.reference
+    if (!reference) continue
+    let found: PaymentSearchResult[]
+    try {
+      found = await client.searchPayments(reference, tx.createdAt)
+    } catch (error) {
+      req.payload.logger.warn({
+        msg: 'Pagamento anterior: falha ao buscar a tentativa no Mercado Pago',
+        transactionID: tx.id,
+        ...safeErrorFields(error),
+      })
+      continue
+    }
+    const approved = found.filter((p) => p.status === 'approved')
+    if (approved.length) {
+      const { ordered, unsettled } = await settleFound(req, client, tx, approved)
+      purchased ||= ordered
+      waiting ||= unsettled
+      continue
+    }
+    waiting ||= found.some((p) => charging(p) && !pixAwaitingCode(p, tx.mercadopago))
+  }
+  if (purchased) return 'comprado'
+  return waiting ? 'conferindo' : 'livre'
+}
+
+/**
  * Antes de cobrar de novo o mesmo carrinho, resolve no MP as tentativas
  * `pending`: Pix com QR mostrado em qualquer idade (pago há segundos, o webhook
  * pode não ter chegado) e as demais com mais de 2 min. Com `paymentId` (cartão
@@ -360,16 +515,10 @@ export async function settlePreviousAttempts(
   cartID: number | string,
   client: MercadoPagoGateway,
 ): Promise<Set<number>> {
-  const attempts = (await attemptsOf(req, cartID, ['pending'])).filter(
-    (tx) => isOld(tx) || isPixShown(tx) || isChallengeShown(tx),
-  )
-  // Leituras em paralelo (cada QR mostrado é uma ida ao MP); as escritas, uma por vez.
+  const attempts = await previousAttemptsOf(req, cartID)
   // Tudo o que foi lido é aplicado mesmo que outra leitura tenha falhado: um Pix pago
   // vira pedido agora, e aí "já comprado" é a resposta certa, não 503.
-  const read = attempts.filter(answered)
-  const results = await Promise.allSettled(
-    read.map((tx) => client.getPayment(tx.mercadopago!.paymentId!)),
-  )
+  const { read, results } = await readAnswered(client, attempts)
   const applied: SettleResult[] = []
   let unsettled = false
   // Pix pago com webhook perdido vira pedido aqui; o createAttempt então recusa (409).
@@ -416,7 +565,7 @@ export async function settlePreviousAttempts(
   // tentativa nova deste carrinho recebe o mesmo 503: o cliente fica recusado nele. É o
   // lado seguro (na dúvida, não cobra), e o erro que o `settlePayment` mandou ao log é o
   // que leva a loja a conferir e reembolsar.
-  if (unsettled) throw new PaymentError(UNCONFIRMED, 503)
+  if (unsettled) throw unconfirmedPrevious()
   // A leitura que não confirma a referência nunca conta como resolvida: a tentativa entraria no
   // conjunto devolvido, e o `createAttempt` deixaria passar um 2º Pix pagável (P-1106).
   const unconfirmedAt = results.findIndex(
@@ -429,7 +578,7 @@ export async function settlePreviousAttempts(
       transactionID: tx.id,
       paymentId: tx.mercadopago!.paymentId,
     })
-    throw new PaymentError(UNCONFIRMED, 503)
+    throw unconfirmedPrevious()
   }
   // Pix ou cartão em análise no MP (`in_review`; no sandbox, o Pix pago no instante do
   // cancelamento): pode virar pago. É espera: "sendo confirmado", nada novo cobrado. O Pix
@@ -469,7 +618,7 @@ export async function settlePreviousAttempts(
         openPix.map((open) => open.tx),
       )
     }
-    if (result === 'unsettled') throw new PaymentError(UNCONFIRMED, 503)
+    if (result === 'unsettled') throw unconfirmedPrevious()
     if (result === 'open') {
       throw new PaymentError(SWITCH_FAILED, 503, { code: 'desafio_cancelamento' })
     }
@@ -491,7 +640,7 @@ export async function settlePreviousAttempts(
     }
     // Aprovado no MP e sem pedido aqui é dinheiro recebido sem pedido: nem "já comprado"
     // (o carrinho não foi comprado) nem cobrança nova por cima.
-    if (result === 'unsettled') throw new PaymentError(UNCONFIRMED, 503)
+    if (result === 'unsettled') throw unconfirmedPrevious()
     // Em análise no cancelamento: pode virar pago, vencido ou não. Espera.
     if (result === 'reviewing') throw confirming(tx.mercadopago?.reference)
     // Voltou a ser gerado no meio (o MP refez o código): espera, como na leitura.
@@ -504,37 +653,19 @@ export async function settlePreviousAttempts(
   for (const tx of attempts.filter((tx) => !answered(tx))) {
     const reference = tx.mercadopago?.reference
     // Sem referência a busca traria pagamentos de outras compras: não dá para confirmar.
-    if (!reference) throw new PaymentError(UNCONFIRMED, 503)
+    if (!reference) throw unconfirmedPrevious()
     let found
     try {
       found = await client.searchPayments(reference, tx.createdAt)
     } catch (error) {
       unconfirmed(req, 'Falha ao buscar a tentativa anterior no Mercado Pago', tx, error)
     }
-    // Aprovado com webhook perdido: lê cada um no MP (a busca só aponta, nunca liquida) e o
-    // aplica como o webhook faria. Cada um com a sua falha: a de um não esconde o pedido
-    // que outro criou.
+    // Aprovado com webhook perdido: lido e aplicado (`settleFound`).
     const approved = found.filter((p) => p.status === 'approved')
     if (approved.length) {
-      let ordered = false
-      let failed = false
-      for (const p of approved) {
-        const paymentId = String(p.id)
-        try {
-          const applied = await settlePayment(req, await client.getPayment(paymentId))
-          ordered ||= applied === 'order-created'
-        } catch (error) {
-          failed = true
-          req.payload.logger.error({
-            msg: 'Falha ao aplicar o pagamento aprovado achado pela referência',
-            transactionID: tx.id,
-            paymentId,
-            ...safeErrorFields(error),
-          })
-        }
-      }
+      const { ordered, failed } = await settleFound(req, client, tx, approved)
       if (ordered) throw await purchasedOrChanged(req, cartID)
-      if (failed) throw new PaymentError(UNCONFIRMED, 503)
+      if (failed) throw unconfirmedPrevious()
       // Nenhum pedido criado aqui e nenhuma falha: o createAttempt recusa pelo estado atual.
       continue
     }
@@ -568,11 +699,11 @@ export async function settlePreviousAttempts(
           transactionID: tx.id,
           paymentId,
         })
-        throw new PaymentError(UNCONFIRMED, 503)
+        throw unconfirmedPrevious()
       }
       const unseen = { ...tx, mercadopago: { ...tx.mercadopago, paymentId } }
       const result = await cancelPix(req, client, unseen, read)
-      if (result === 'unsettled') throw new PaymentError(UNCONFIRMED, 503)
+      if (result === 'unsettled') throw unconfirmedPrevious()
       if (result === 'reviewing') throw confirming(reference)
       if (result === 'generating') throw pixGenerating(reference)
     }

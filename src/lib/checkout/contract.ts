@@ -95,6 +95,15 @@ export type CheckoutAttempt =
   | { estado: 'comprado'; reference: string }
   | { estado: 'nenhuma' }
 
+/**
+ * A resposta do pagamento anterior (`POST /checkout/anterior`, P-1112), depois do 503
+ * `conferindo_anterior` do pagamento: o carrinho já foi pago (a referência da tentativa que o
+ * comprou: a tela vai à Confirmação dela), ainda há tentativa que pode cobrar (a tela segue sem
+ * botão de pagar) ou pode pagar. Nada do pagador nem do cartão.
+ */
+export type CheckoutPrevious =
+  { estado: 'comprado'; reference: string } | { estado: 'conferindo' } | { estado: 'livre' }
+
 /** Frete cobrado: serviço, valor em centavos e prazo em dias úteis (da cotação do servidor). */
 export type CheckoutShipping = {
   service: ShippingServiceKey

@@ -17,9 +17,11 @@ import type { Cart } from '@/payload-types'
 
 import { fetchOpenPix, type InitiateOutcome } from './api'
 import { CardAlert } from './CardAlert'
+import { openConfirmation } from './openConfirmation'
 import {
   CARD_SENDING,
   CONFIRMING_WAIT_MS,
+  EARLIER_NOT_DONE,
   EARLIER_NOT_DONE_PIX,
   GENERIC,
   LOST,
@@ -28,10 +30,10 @@ import {
   SLOW_SEND_MS,
   STILL_PROCESSING,
 } from './paymentRefusal'
-import { openConfirmation } from './openConfirmation'
 import { PixResult } from './PixResult'
 import { useCheckoutState } from './CheckoutState'
 import { usePaymentAttempt } from './usePaymentAttempt'
+import { usePreviousWatch } from './usePreviousWatch'
 import { useStatusWatch } from './useStatusWatch'
 
 type PixCode = NonNullable<Extract<InitiateOutcome, { ok: true }>['pix']>
@@ -54,7 +56,7 @@ type Generating = { reference: string; until: string }
  */
 type Problem = {
   message: string
-  action: 'confirm' | 'retry' | 'cart' | 'renew' | 'wait'
+  action: 'confirm' | 'retry' | 'cart' | 'renew' | 'wait' | 'check'
   /** No `confirm` do `total_mudou`: o total dos produtos que o servidor vai cobrar. */
   productsCents?: number
   /** A tela espera uma tentativa por esta mensagem: acabada a espera, o que houve entra no lugar. */
@@ -110,6 +112,20 @@ type Ongoing = {
   /** No `recusado`, a categoria do motivo que o servidor mandou (o texto do Cartão). */
   refusal?: RefusalKind
 }
+/**
+ * A espera do pagamento anterior (P-1112, o 503 `conferindo_anterior`): o carrinho que a rota
+ * `/checkout/anterior` confere, a mensagem do servidor, até quando a tela pergunta, a volta do
+ * "Conferir" (`round`) e como acabou (`livre`: pode pagar; `conferindo`: sem resposta que deixe
+ * pagar no fim da espera).
+ */
+type Previous = {
+  cartID: number
+  message: string
+  until: string
+  round: number
+  end: 'livre' | 'conferindo' | null
+}
+
 /** A espera da tentativa em curso acabou sem confirmação. */
 const finished = (end: Unconfirmed, refusal?: RefusalKind) => (ongoing: Ongoing | null) =>
   ongoing && { ...ongoing, end, ...(refusal ? { refusal } : {}) }
@@ -261,6 +277,15 @@ function useGeneratingWatch(
  * - `follow(reference)`, o `em_andamento` (a tentativa anterior ainda sem resposta): a
  *   mesma espera, sem mensagem (o painel segue com a dele: no Pix, "Tentar de novo"; no
  *   Cartão, nenhum botão enquanto ela é conferida).
+ *
+ * O pagamento anterior (P-1112, o 503 `conferindo_anterior`, do Pix ou do Cartão) tem a espera
+ * dele (`usePreviousWatch`), pelo carrinho, na hora e a cada 5 s por até 2 min 30 s
+ * (`CONFIRMING_WAIT_MS`): `awaitPrevious(cartID, message)` a começa, com a mensagem do servidor
+ * em `previousWaiting` (os painéis a mostram sem nenhum botão de pagar); `comprado` → a
+ * Confirmação da tentativa que comprou o carrinho (`openConfirmation`); `livre` → `previousEnd`
+ * `livre` (o pagamento volta); no fim, sem `livre`, `previousEnd` `conferindo` (a resposta perdida
+ * e "Conferir", que recomeça a espera: `checkPrevious`). Outro pagamento que vai ao servidor a
+ * tira (`forgetPrevious`).
  */
 export function usePixWatch() {
   const router = useRouter()
@@ -294,6 +319,7 @@ export function usePixWatch() {
   const [problem, setProblem] = useState<Problem | null>(null)
   /** A recusa ainda não levou o foco (chegou agora, ou com o painel fora da tela). */
   const problemFocusRef = useRef(false)
+  const [previous, setPrevious] = useState<Previous | null>(null)
 
   /**
    * Pago (ou em análise, ou em conferência): a Confirmação. Até a tela sair, a guarda segura o
@@ -388,6 +414,24 @@ export function usePixWatch() {
       setProblem({ message: UNCHECKED, action: 'retry' })
     },
   })
+  // O pagamento anterior (P-1112): comprado → a Confirmação (`paid`); livre → o pagamento volta;
+  // no fim, sem `livre`, a resposta perdida e "Conferir".
+  usePreviousWatch(previous && !previous.end ? previous : null, {
+    answer: (read) => {
+      if (read.estado === 'comprado') {
+        paid(read.reference)
+        return true
+      }
+      if (read.estado === 'conferindo') return false
+      setPrevious((current) => current && { ...current, end: 'livre' })
+      return true
+    },
+    expired: (read) => {
+      if (read?.estado === 'comprado') return paid(read.reference)
+      const end = read?.estado === 'livre' ? 'livre' : 'conferindo'
+      setPrevious((current) => current && { ...current, end })
+    },
+  })
   // A tentativa em curso conferida pela espera do código: aqui só o prazo dela.
   useEffect(() => {
     if (!coveredUntil) return
@@ -430,6 +474,17 @@ export function usePixWatch() {
   const follow = useCallback((reference: string) => {
     setOngoing({ reference, message: null, until: confirmUntil(), end: null })
   }, [])
+  const awaitPrevious = useCallback((cartID: number, message: string) => {
+    setPrevious({ cartID, message, until: confirmUntil(), round: 0, end: null })
+  }, [])
+  /** O "Conferir" do fim da espera do pagamento anterior: pergunta de novo, por mais 2 min 30 s. */
+  const checkPrevious = useCallback(() => {
+    setPrevious(
+      (current) =>
+        current && { ...current, until: confirmUntil(), round: current.round + 1, end: null },
+    )
+  }, [])
+  const forgetPrevious = useCallback(() => setPrevious(null), [])
   const watchAgain = useCallback(() => {
     setLost(false)
     setRound((value) => value + 1)
@@ -492,7 +547,13 @@ export function usePixWatch() {
   return {
     shown,
     /** Alguma espera roda: o código na tela, conferido, o que está sendo gerado ou a tentativa em curso. */
-    watching: (shown !== null && !lost) || generating !== null || awaited !== null || leaving,
+    // O pagamento anterior também, até a rota dizer `livre` (sem resposta, pode ter cobrado).
+    watching:
+      (shown !== null && !lost) ||
+      generating !== null ||
+      awaited !== null ||
+      leaving ||
+      (previous !== null && previous.end !== 'livre'),
     /** O Pix criado sem código, à espera dele (P-1106). */
     generating: generating !== null,
     /** O código na tela venceu e segue conferido pela folga ("se já pagou, aparece aqui", item 2.1). */
@@ -522,6 +583,13 @@ export function usePixWatch() {
     confirm,
     follow,
     watchAgain,
+    /** A mensagem do 503 `conferindo_anterior` enquanto a tela pergunta pelo pagamento anterior. */
+    previousWaiting: previous && !previous.end ? previous.message : null,
+    /** Como a espera do pagamento anterior acabou: `livre` ou `conferindo` (sem resposta). */
+    previousEnd: previous?.end ?? null,
+    awaitPrevious,
+    checkPrevious,
+    forgetPrevious,
     takeProblemFocus,
     takeEndFocus,
     takeOverdueFocus,
@@ -681,6 +749,11 @@ function GeneratingNotice({ focusOnShow }: { focusOnShow: boolean }) {
  *   - `em_andamento` (a tentativa anterior ainda sem resposta): "Tentar de novo", e a
  *     tela também confere a tentativa, se o servidor a indicou (sem confirmação, o que
  *     houve no lugar da mensagem, como no `confirmando`);
+ *   - `conferindo_anterior` (503, P-1112: o pagamento anterior não confirmado, deste painel ou
+ *     do Cartão): a mensagem, sem botão de gerar nem código, enquanto a tela pergunta pelo
+ *     pagamento anterior; `livre` → "O pagamento anterior não foi concluído…" e "Tentar de
+ *     novo"; comprado → a Confirmação; sem resposta no fim → a resposta perdida e "Conferir",
+ *     como no Cartão;
  *   - Turnstile sem token (a verificação que nem carregou tem texto próprio, que diz o
  *     que fazer) ou recusado, `frete_fora`, `pix_cancelamento`, 503, sem conexão e o
  *     resto: "Tentar de novo".
@@ -796,6 +869,10 @@ export function PixPanel({
       // de novo"; a tela confere a tentativa dele (paga → a Confirmação).
       case 'generating':
         return { message, action: 'retry', generating: true }
+      // O pagamento anterior não confirmado (P-1112): a tela já pergunta por ele
+      // (`pix.previousWaiting`), sem botão de gerar.
+      case 'previous':
+        return { message, action: 'wait' }
       // Resposta perdida: o QR nunca foi visto, então tentar de novo não paga 2 vezes (o
       // servidor confere a tentativa anterior antes de cobrar).
       case 'lost':
@@ -842,37 +919,60 @@ export function PixPanel({
             ...(RENEW.has(unconfirmed) ? { action: 'renew' as const } : {}),
           }
         : problem
+  /**
+   * O pagamento anterior (P-1112, do Pix ou do Cartão): enquanto a tela pergunta, a mensagem do
+   * servidor, sem botão; `livre`, o texto do dono com "Tentar de novo"; sem resposta no fim, a
+   * resposta perdida e "Conferir" (como no Cartão).
+   */
+  const previousView: Problem | null = pix.previousWaiting
+    ? { message: pix.previousWaiting, action: 'wait' }
+    : pix.previousEnd === 'livre'
+      ? { message: EARLIER_NOT_DONE, action: 'retry' }
+      : pix.previousEnd === 'conferindo'
+        ? { message: LOST, action: 'check' }
+        : null
+  /** O pagamento anterior ainda pode ter cobrado: nenhum código à vista, nada a gerar. */
+  const previousOpen = pix.previousWaiting !== null || pix.previousEnd === 'conferindo'
   const view: Problem | null = pix.confirming
     ? { message: pix.confirming, action: 'wait' }
     : card.paying
       ? { message: card.lost ? LOST : CARD_SENDING, action: 'wait' }
-      : late
-        ? { message: OVERDUE, action: 'renew' }
-        : (refusal ?? (ended ? { message: ended, action: 'renew' } : null))
+      : (previousView ??
+        (late
+          ? { message: OVERDUE, action: 'renew' }
+          : (refusal ?? (ended ? { message: ended, action: 'renew' } : null))))
   const label =
-    view?.action === 'cart' || view?.action === 'wait' || pix.leaving
+    view?.action === 'cart' || view?.action === 'wait' || view?.action === 'check' || pix.leaving
       ? null
       : GENERATE_LABEL[view?.action ?? 'first']
+  /** O "Conferir" do pagamento anterior: pergunta de novo, com o foco na mensagem. */
+  const checkPrevious = () => {
+    pix.checkPrevious()
+    messageRef.current?.focus()
+  }
   /**
    * O que o leitor ouve sem o foco mudar (a espera que parou, o código que saiu, o fim da
    * espera do "sendo confirmado"): só o que está à vista, nada enquanto a mensagem da
    * tentativa sendo confirmada o cobre.
    */
-  const said = visible
-    ? lost
-      ? UNCHECKED
-      : visible.arrived
-        ? READY
-        : ''
-    : late
-      ? OVERDUE
-      : (unconfirmed ?? ended ?? '')
-  const notice = pix.confirming || card.paying ? '' : said
+  const said =
+    visible && !previousOpen
+      ? lost
+        ? UNCHECKED
+        : visible.arrived
+          ? READY
+          : ''
+      : late
+        ? OVERDUE
+        : pix.previousEnd
+          ? (previousView?.message ?? '')
+          : (unconfirmed ?? ended ?? '')
+  const notice = pix.confirming || card.paying || pix.previousWaiting ? '' : said
 
   return (
     <div data-slot="pix-panel" className="grid justify-items-start gap-3.5">
       {/* Uma tentativa sendo confirmada (a do Cartão, por exemplo) ou o Cartão em envio: a mensagem no lugar do código. */}
-      {visible && !pix.confirming && !card.paying ? (
+      {visible && !pix.confirming && !card.paying && !previousOpen ? (
         <>
           <PixResult
             key={visible.reference}
@@ -894,7 +994,7 @@ export function PixPanel({
             </div>
           ) : null}
         </>
-      ) : pix.generating && !pix.confirming && !card.paying ? (
+      ) : pix.generating && !pix.confirming && !card.paying && !previousOpen ? (
         <GeneratingNotice focusOnShow={fresh} />
       ) : (
         <>
@@ -907,9 +1007,11 @@ export function PixPanel({
                 // 07/12/2026)
                 view.action === 'confirm' ||
                 view.action === 'wait' ||
+                view.action === 'check' ||
                 view.generating ||
                 view.message === NOT_CHARGED ||
                 view.message === OVERDUE ||
+                view.message === EARLIER_NOT_DONE ||
                 view.message === EARLIER_NOT_DONE_PIX
                   ? 'warning'
                   : 'error'
@@ -924,6 +1026,15 @@ export function PixPanel({
               <Link href="/carrinho" onClick={openCartFresh}>
                 Voltar ao carrinho
               </Link>
+            </Button>
+          ) : view?.action === 'check' ? (
+            <Button
+              variant="highlight"
+              size="lg"
+              onClick={checkPrevious}
+              className="w-full sm:w-auto"
+            >
+              Conferir
             </Button>
           ) : label ? (
             <Button

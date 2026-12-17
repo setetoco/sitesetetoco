@@ -4,6 +4,7 @@ import {
   fetchCheckoutAttempt,
   fetchCheckoutStatus,
   fetchOpenPix,
+  fetchPreviousAttempt,
   initiateCheckoutPayment,
   type InitiateInput,
   type InitiateOutcome,
@@ -593,6 +594,62 @@ describe('fetchCheckoutAttempt', () => {
   test('rede caiu → null', async () => {
     offline()
     expect(await fetchCheckoutAttempt(input)).toBeNull()
+  })
+})
+
+describe('fetchPreviousAttempt', () => {
+  test('POST à rota da loja só com o carrinho, sem cache e com o cookie só da loja', async () => {
+    json({ estado: 'livre' })
+    await fetchPreviousAttempt(12)
+    const { url, init, body } = sent()
+    expect(url).toBe('/checkout/anterior')
+    expect(init.method).toBe('POST')
+    expect(init.cache).toBe('no-store')
+    expect(init.credentials).toBe('same-origin')
+    expect(body).toEqual({ cartID: 12 })
+  })
+
+  test.each([
+    [
+      { estado: 'comprado', reference: REF },
+      { estado: 'comprado', reference: REF },
+    ],
+    [{ estado: 'conferindo' }, { estado: 'conferindo' }],
+    [{ estado: 'livre' }, { estado: 'livre' }],
+    [{ estado: 'livre', extra: 1 }, { estado: 'livre' }],
+  ])('%j → %j', async (reply, expected) => {
+    json(reply)
+    expect(await fetchPreviousAttempt(12)).toEqual(expected)
+  })
+
+  test.each([
+    ['comprado sem referência', { estado: 'comprado' }],
+    ['comprado com referência vazia', { estado: 'comprado', reference: '' }],
+    ['estado desconhecido', { estado: 'nenhuma' }],
+    ['não é objeto', ['livre']],
+  ])('%s → null (a tela não conclui nada)', async (_, reply) => {
+    json(reply)
+    expect(await fetchPreviousAttempt(12)).toBeNull()
+  })
+
+  test.each([400, 404, 429, 503])('%i → null', async (code) => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: code }))
+    expect(await fetchPreviousAttempt(12)).toBeNull()
+  })
+
+  test('rede caiu → null', async () => {
+    offline()
+    expect(await fetchPreviousAttempt(12)).toBeNull()
+  })
+
+  test('abortar não vira resultado: propaga o AbortError, que a tela ignora', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    abortedFetch()
+    await expect(fetchPreviousAttempt(12, controller.signal)).rejects.toMatchObject({
+      name: 'AbortError',
+    })
+    expect(sent().init.signal).toBe(controller.signal)
   })
 })
 

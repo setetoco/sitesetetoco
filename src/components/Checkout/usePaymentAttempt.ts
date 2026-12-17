@@ -45,7 +45,9 @@ function cartSecret(): string | null {
  *   `watched` diz se há essa espera); em `lost`, a resposta se perdeu; em `paused`, o cartão
  *   está pausado pelo teto de recusas (D-0044); em `generating`, um Pix desta compra ainda sendo
  *   gerado (`pix_gerando`, P-1106): a tela confere a tentativa dele, se o servidor a indicou
- *   (paga → a Confirmação), sem que o fim dessa espera mude a mensagem. Em `lost`, `wait` e
+ *   (paga → a Confirmação), sem que o fim dessa espera mude a mensagem; em `previous`, a tentativa
+ *   anterior não confirmada (o 503 `conferindo_anterior`, P-1112): a tela já pergunta pelo
+ *   pagamento anterior (`watch.awaitPrevious`), sem botão de pagar. Em `lost`, `wait` e
  *   `ongoing`, `click` é o código deste clique (o "Conferir" do Cartão pergunta por ele).
  */
 export type AttemptEnd =
@@ -53,7 +55,16 @@ export type AttemptEnd =
   | { kind: 'answered'; outcome: Extract<InitiateOutcome, { ok: true }> }
   | {
       kind: 'refused'
-      step: 'retry' | 'confirm' | 'cart' | 'wait' | 'ongoing' | 'generating' | 'lost' | 'paused'
+      step:
+        | 'retry'
+        | 'confirm'
+        | 'cart'
+        | 'wait'
+        | 'ongoing'
+        | 'generating'
+        | 'lost'
+        | 'paused'
+        | 'previous'
       message: string
       productsCents?: number
       watched?: boolean
@@ -98,10 +109,12 @@ export function usePaymentAttempt({
 }: {
   lines: CartLineData[]
   turnstileSiteKey: string
-  /** A espera pela tentativa em curso (`usePixWatch`). */
+  /** A espera pela tentativa em curso e pelo pagamento anterior (`usePixWatch`). */
   watch: {
     confirm: (message: string, reference?: string) => void
     follow: (reference: string) => void
+    awaitPrevious: (cartID: number, message: string) => void
+    forgetPrevious: () => void
   }
 }) {
   const { email, cpf, contact, delivery, shipping, save, readLatest, requestFocus } =
@@ -148,6 +161,8 @@ export function usePaymentAttempt({
     const changedMeanwhile = toConfirm(payment.method)
     if (changedMeanwhile) return changedMeanwhile
     if (cartID === undefined || !email || !contact || !delivery || !shipping) return retry(GENERIC)
+    // Este pagamento vai ao servidor: a espera do pagamento anterior (P-1112) não fala por ele.
+    watch.forgetPrevious()
     beforeSend?.()
     // Um código por clique (G10a-2): fica na tentativa, e o "Conferir" pergunta por ele.
     const click = crypto.randomUUID()
@@ -279,6 +294,11 @@ export function usePaymentAttempt({
         // a tentativa dele (paga → a Confirmação); a mensagem é a do servidor.
         if (refused.reference) watch.follow(refused.reference)
         return { kind: 'refused', step: 'generating', message }
+      case 'previous':
+        // O pagamento anterior não confirmado (P-1112): nada cobrado agora; a tela pergunta à rota
+        // só de leitura do pagamento anterior, sem botão de pagar, com a mensagem do servidor.
+        watch.awaitPrevious(cartID, message)
+        return { kind: 'refused', step: 'previous', message }
       case 'lost':
         return { kind: 'refused', step: 'lost', message, click }
       case 'paused':

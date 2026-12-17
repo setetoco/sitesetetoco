@@ -1,0 +1,113 @@
+import configPromise from '@payload-config'
+import { createLocalReq, getPayload } from 'payload'
+import { z } from 'zod'
+
+import { MAX_DB_ID } from '@/lib/cart/rules'
+import type { CheckoutPrevious } from '@/lib/checkout/contract'
+import { purchaseReference } from '@/lib/checkout/purchase'
+import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
+import { firstInSeconds } from '@/lib/rateLimit'
+import { limitRoute } from '@/lib/rateLimit/route'
+import { safeErrorFields } from '@/lib/safeErrorFields'
+import { mercadoPagoGateway } from '@/payments/mercadopago/client'
+import { sourceContext } from '@/payments/mercadopago/history'
+import {
+  checkPreviousAttempts,
+  type PreviousCheck,
+  previousAttemptsOf,
+} from '@/payments/mercadopago/initiate/previousAttempts'
+import type { Cart } from '@/payload-types'
+
+/**
+ * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
+ * Mercado Pago ou mandam e-mail depois da resposta (tests/int/max-duration.int.spec.ts).
+ */
+export const maxDuration = 120
+
+/**
+ * O pagamento anterior (P-1112, opção 1 do dono): `POST /checkout/anterior` com `{ cartID }`,
+ * depois do 503 `conferindo_anterior` do pagamento ("Estamos conferindo seu pagamento anterior").
+ * Só lê: nunca cobra, nunca cancela Pix. Responde `CheckoutPrevious`:
+ * - o carrinho já comprado → `{ estado: 'comprado', reference }`, a tentativa que o comprou (a tela
+ *   vai à Confirmação dela);
+ * - senão, as tentativas que o pagamento confere antes de cobrar (`previousAttemptsOf`) lidas no
+ *   Mercado Pago (`checkPreviousAttempts`): o aprovado vira pedido só pelo `settlePayment` (o mesmo
+ *   caminho do webhook) → `comprado`; ainda pode cobrar → `{ estado: 'conferindo' }`; senão, ou na
+ *   dúvida (leitura que falhou, resposta ambígua), `{ estado: 'livre' }`: o próximo "Pagar" passa
+ *   de novo pela conferência do servidor, que nunca cobra em dobro.
+ * No Mercado Pago, no máximo 1 leitura a cada 10 s por carrinho (`previousRead`, a tabela dos
+ * limites: vale para todos os servidores e abas). Na vez de outra leitura, responde só pelo banco:
+ * sem tentativa a conferir, `livre`; com ela, `conferindo` (a tela pergunta de novo em 5 s).
+ * Mesmo acesso das rotas irmãs: só a conta dona do carrinho, logada (P-1152); carrinho de
+ * convidado (mesmo com o segredo), de outra conta, ou sem login → 404. Corpo inválido → 400. Banco
+ * fora → 503. Só POST, sempre sem cache. No log, só ids.
+ */
+
+const requestSchema = z.object({
+  cartID: z.number().int().min(1).max(MAX_DB_ID),
+})
+
+const noStore = { 'Cache-Control': 'no-store' }
+const fail = (status: number) => new Response(null, { status, headers: noStore })
+const reply = (previous: CheckoutPrevious) => Response.json(previous, { headers: noStore })
+
+export async function POST(request: Request): Promise<Response> {
+  const limited = await limitRoute('checkoutPrevious', request)
+  if (limited) return limited
+  let body: unknown
+  try {
+    const text = await readBody(request, MAX_JSON_BODY_BYTES)
+    if (text === null) return fail(400)
+    body = JSON.parse(text)
+  } catch {
+    return fail(400)
+  }
+  const parsed = requestSchema.safeParse(body)
+  if (!parsed.success) return fail(400)
+
+  try {
+    const payload = await getPayload({ config: configPromise })
+    const { user } = await payload.auth({ headers: request.headers })
+    // Só a conta dona do carrinho (P-1152): sem login, carrinho de convidado ou de outra conta,
+    // o mesmo 404. Um `secret` no corpo fica de fora (o esquema não o lê).
+    if (!user) return fail(404)
+    const cart = await payload.db.findOne<Cart>({
+      collection: 'carts',
+      where: {
+        and: [{ id: { equals: parsed.data.cartID } }, { customer: { equals: user.id } }],
+      },
+    })
+    if (!cart) return fail(404)
+
+    /** O carrinho comprado: a Confirmação da tentativa que o comprou. Sem ela, nada a esperar. */
+    const purchased = async () => {
+      const reference = await purchaseReference(payload, cart.id)
+      return reply(reference ? { estado: 'comprado', reference } : { estado: 'livre' })
+    }
+    if (cart.purchasedAt) return await purchased()
+
+    const req = await createLocalReq({ context: sourceContext('estado') }, payload)
+    const attempts = await previousAttemptsOf(req, cart.id)
+    if (attempts.length === 0) return reply({ estado: 'livre' })
+    // Outra leitura deste carrinho há menos de 10 s: a tentativa segue a conferir.
+    if (!(await firstInSeconds(payload, 'previousRead', `carrinho:${cart.id}`))) {
+      return reply({ estado: 'conferindo' })
+    }
+
+    let checked: PreviousCheck
+    try {
+      checked = await checkPreviousAttempts(req, mercadoPagoGateway(), attempts)
+    } catch (error) {
+      // Access Token ausente ou falha fora das leituras: na dúvida, `livre` (o "Pagar" confere
+      // de novo, e nunca cobra em dobro).
+      console.error('Pagamento anterior: a conferência falhou', safeErrorFields(error))
+      checked = 'livre'
+    }
+    if (checked === 'comprado') return await purchased()
+    return reply({ estado: checked })
+  } catch (error) {
+    // Banco fora: só o nome e o código do erro, nada do cliente.
+    console.error('Pagamento anterior: falhou', safeErrorFields(error))
+    return fail(503)
+  }
+}

@@ -414,6 +414,11 @@ type CardProblem = {
   until?: string
   /** Um Pix desta compra sendo gerado (`pix_gerando`, P-1106): espera, em cor de aviso. */
   generating?: true
+  /**
+   * O pagamento anterior (o 503 `conferindo_anterior`, P-1112): o que a tela mostra vem da espera
+   * dele (`watch.previousWaiting`, `watch.previousEnd`); acabada, a mensagem guardada sai.
+   */
+  previous?: true
 }
 
 /** O fim de uma tentativa: cobrou, a tela saiu sem cobrar (nada a mostrar), ou o que mostrar. */
@@ -600,6 +605,11 @@ type CardPanelProps = {
  *   também não gera. Sem tentativa indicada: no `em_andamento`, a mensagem com o Brick
  *   pronto; no `confirmando`, a resposta perdida e "Conferir" pelo clique. A recusa entra em
  *   cor de erro (a espera, em cor de aviso).
+ * - o pagamento anterior não confirmado (o 503 `conferindo_anterior`, P-1112, deste painel ou do
+ *   Pix): sem o Brick nem botão, a mensagem do servidor enquanto a tela pergunta pelo pagamento
+ *   anterior (`watch.previousWaiting`); `livre` → "O pagamento anterior não foi concluído…" e
+ *   "Tentar de novo" traz o Brick; comprado → a Confirmação; sem resposta no fim → `LOST` e
+ *   "Conferir", que volta a perguntar.
  * Com uma tentativa sendo confirmada (`watch.confirming`, também a que veio do Pix), o
  * painel mostra só a mensagem dela: nada a pagar de novo.
  */
@@ -644,8 +654,15 @@ export function CardPanel({
   const showBrick = () => {
     // O "Confirmar" do frete novo: a cliente o viu no resumo e no Brick que volta.
     if (problem?.action === 'confirm') confirmShown(problem.message)
+    // O "Tentar de novo" do pagamento anterior que acabou `livre` (P-1112): a espera dele sai.
+    watch.forgetPrevious()
     card.forget()
     panelRef.current?.focus()
+  }
+  /** O "Conferir" do pagamento anterior (P-1112): pergunta de novo, com o foco na mensagem. */
+  const checkPrevious = () => {
+    watch.checkPrevious()
+    messageRef.current?.focus()
   }
 
   /** A Confirmação da tentativa; o roteador falhou, ela abre numa carga nova. */
@@ -740,6 +757,10 @@ export function CardPanel({
       // não foi ao Mercado Pago. A mensagem do servidor com o Brick pronto, nunca "Conferir".
       case 'generating':
         return { message, action: 'retry', generating: true }
+      // O pagamento anterior não confirmado (P-1112): este cartão não foi ao Mercado Pago, e a tela
+      // já pergunta pelo anterior (`watch.previousWaiting`), sem o Brick nem botão.
+      case 'previous':
+        return { message, action: 'wait', previous: true }
       case 'lost':
         // Nunca "tente de novo" no cartão sem saber se cobrou: "Conferir" (G10a-2).
         return { message: LOST, action: 'check', ...(end.click ? { click: end.click } : {}) }
@@ -819,23 +840,39 @@ export function CardPanel({
    * sem confirmação, o que houve no lugar da mensagem guardada. O "Confirmar" do
    * `total_mudou` só com o resumo já no total que o servidor vai cobrar.
    */
+  /**
+   * O pagamento anterior (P-1112, do Cartão ou do Pix): enquanto a tela pergunta, a mensagem do
+   * servidor, sem o Brick nem botão; `livre`, o texto do dono e "Tentar de novo" (o Brick volta);
+   * sem resposta no fim, a resposta perdida e "Conferir" (nunca "tente de novo" sem saber).
+   */
+  const previousView: CardProblem | null = watch.previousWaiting
+    ? { message: watch.previousWaiting, action: 'wait', previous: true }
+    : watch.previousEnd === 'livre'
+      ? { message: EARLIER_NOT_DONE, action: 'wait', ended: true, previous: true }
+      : watch.previousEnd === 'conferindo'
+        ? { message: LOST, action: 'check', previous: true }
+        : null
   const shown: CardProblem | null = watch.confirming
     ? { message: watch.confirming, action: 'wait' }
-    : problem?.productsCents !== undefined && problem.productsCents !== productsCents
-      ? { message: GENERIC, action: 'retry' }
-      : problem && unconfirmed
-        ? unchecked
-          ? {
-              message: LOST,
-              action: 'check',
-              click: problem.click,
-              reference: problem.reference,
-              ...(problem.earlier ? { earlier: true } : {}),
-            }
-          : { ...problem, message: unconfirmed, ended: true }
-        : waiting
-          ? { message: CARD_SENDING, action: 'wait' }
-          : problem
+    : previousView
+      ? previousView
+      : problem?.previous
+        ? null
+        : problem?.productsCents !== undefined && problem.productsCents !== productsCents
+          ? { message: GENERIC, action: 'retry' }
+          : problem && unconfirmed
+            ? unchecked
+              ? {
+                  message: LOST,
+                  action: 'check',
+                  click: problem.click,
+                  reference: problem.reference,
+                  ...(problem.earlier ? { earlier: true } : {}),
+                }
+              : { ...problem, message: unconfirmed, ended: true }
+            : waiting
+              ? { message: CARD_SENDING, action: 'wait' }
+              : problem
   const view = shown
   const brick = !view || view.action === 'retry'
   /** A pausa do cartão acabou (P-1190): o Brick pode voltar. */
@@ -849,7 +886,11 @@ export function CardPanel({
   const brickBack =
     view?.action === 'confirm'
       ? 'Confirmar'
-      : view?.action === 'wait' && !watch.confirming && !waiting && (view.ended || !view.awaited)
+      : view?.action === 'wait' &&
+          !watch.confirming &&
+          !watch.previousWaiting &&
+          !waiting &&
+          (view.ended || !view.awaited)
         ? 'Tentar de novo'
         : view?.action === 'paused' && pauseOver
           ? 'Tentar o cartão de novo'
@@ -923,12 +964,12 @@ export function CardPanel({
           {brickBack}
         </Button>
       ) : null}
-      {view?.action === 'check' && (view.click || view.reference) ? (
+      {view?.action === 'check' && (view.click || view.reference || view.previous) ? (
         <Button
           variant="highlight"
           size="lg"
           pending={card.checking !== null}
-          onClick={() => void confer(view)}
+          onClick={view.previous ? checkPrevious : () => void confer(view)}
           className="w-full justify-self-start sm:w-auto"
         >
           Conferir
@@ -954,7 +995,7 @@ export function CardPanel({
       {/* O fim da espera troca a mensagem sem mexer no foco: o leitor ouve por aqui. Desde o
           1º desenho, para o anúncio sair (docs/04-frontend/formularios.md, Formulários 6). */}
       <p data-slot="card-notice" aria-live="polite" className="sr-only">
-        {unconfirmed ?? ''}
+        {(watch.previousEnd ? previousView?.message : null) ?? unconfirmed ?? ''}
       </p>
       {/* O desafio da Cloudflare, se ela pedir interação (sem ela, nada aparece). */}
       <TurnstileSlot container={container} interactive={interactive} />
