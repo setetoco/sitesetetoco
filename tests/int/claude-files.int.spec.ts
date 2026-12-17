@@ -104,6 +104,11 @@ describe('arquivos do Claude Code', () => {
     expect(bad).toEqual([])
   })
 
+  test('todo agente do projeto roda no Opus', () => {
+    const notOpus = AGENTS.filter((f) => frontmatter(read(f)).fields.get('model') !== 'opus')
+    expect(notOpus).toEqual([])
+  })
+
   test('o agente revisor não tem ferramenta de edição; modelo fixo', () => {
     const { fields } = frontmatter(read('.claude/agents/revisor.md'))
     expect(fields.get('disallowedTools')).toMatch(/Edit/)
@@ -133,6 +138,15 @@ describe('arquivos do Claude Code', () => {
     // a exceção vem depois da regra que ela abre
     expect(deny.indexOf('Read(!.env.example)')).toBeGreaterThan(deny.indexOf('Read(.env*)'))
     expect(settings.attribution).toEqual({ commit: '', pr: '', sessionUrl: false })
+  })
+
+  test('settings.json prende o security-guidance no Opus e sem o revisor que abre o ambiente', () => {
+    // Sem modelo fixo, a revisão do diff do plugin tenta de novo com Sonnet; o revisor
+    // "agêntico" de commit/push roda sem este settings.json e pode abrir os arquivos de
+    // ambiente. Detalhes em docs/09-engenharia/claude-code.md.
+    const { env } = JSON.parse(read('.claude/settings.json')) as { env?: Record<string, string> }
+    expect(env?.SECURITY_REVIEW_MODEL).toMatch(/^claude-opus-/)
+    expect(env?.SG_AGENTIC_COMMIT_REVIEW).toBe('0')
   })
 
   test('os detectores acham o que devem', () => {

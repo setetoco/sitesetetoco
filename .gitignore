@@ -46,3 +46,6 @@ next-env.d.ts
 
 # superpowers (desenhos e rascunhos locais)
 .superpowers/
+
+# Relatório do spec-compliance (workflow em .claude/workflows/)
+/spec-compliance/
