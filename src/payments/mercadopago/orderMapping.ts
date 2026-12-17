@@ -76,6 +76,13 @@ export type GatewayPayment = {
    * Mercado Pago (`challengeUrl`). Vale 40 min a partir da criação.
    */
   challenge_url?: string
+  /**
+   * A order nasceu `processing`/`in_process` sem o código do Pix (P-1106): a criação do pagamento
+   * ficou assíncrona no Mercado Pago, e o código chega depois (doc "Pix" da API de Orders). Para a
+   * loja ela é `in_process`, como a análise; só esta marca as separa. Quem decide se é um Pix
+   * sendo gerado é `pixAwaitingCode`, com o que a tentativa gravou.
+   */
+  awaiting_code?: true
 }
 
 /** A parte de uma order que a loja lê (a resposta do Mercado Pago traz mais). */
@@ -165,6 +172,14 @@ export function fromOrder(order: OrderData): GatewayPayment {
     order.status === 'action_required' && detail === 'pending_challenge'
       ? challengeUrl(method?.transaction_security?.url)
       : undefined
+  // Ainda sem nada do meio de pagamento, ou já Pix sem o código: a criação assíncrona. A análise
+  // (`in_review`, `pending_review_manual`, a order `in_review`) fica de fora: pode virar paga. O
+  // código só conta pronto inteiro, o copia e cola e a imagem (a tela só o mostra assim).
+  const awaitingCode =
+    order.status === 'processing' &&
+    detail === 'in_process' &&
+    (method?.id === undefined || method.id === 'pix') &&
+    !(method?.qr_code && method.qr_code_base64)
   return {
     id: order.id,
     status: timedOut ? (method?.id === 'pix' ? 'cancelled' : 'rejected') : status,
@@ -183,7 +198,30 @@ export function fromOrder(order: OrderData): GatewayPayment {
     date_last_updated: order.last_updated_date,
     ...(pix ? { point_of_interaction: pix } : {}),
     ...(challenge ? { challenge_url: challenge } : {}),
+    ...(awaitingCode ? { awaiting_code: true as const } : {}),
   }
+}
+
+/** O que a tentativa gravou do Mercado Pago (`transactions.mercadopago`). */
+type AttemptRecord = { paymentMethodId?: string | null; statusDetail?: string | null }
+
+/**
+ * Pix sendo gerado (P-1106): criado no Mercado Pago, ainda sem o código, então ninguém o viu nem
+ * pagou. A order nessa hora pode vir sem o meio: vale o meio gravado na tentativa, e o da order
+ * vale mais que ele. A leitura sozinha não basta: um Pix com o código já mostrado, pago e de
+ * passagem por `processing`, poderia vir igual. Por isso a tentativa não pode ter gravado outro
+ * detalhe que não o da criação sem código (`in_process`) ou nenhum (a resposta da criação se perdeu).
+ */
+export function pixAwaitingCode(
+  payment: Pick<GatewayPayment, 'awaiting_code' | 'payment_method_id'>,
+  attempt: AttemptRecord | null | undefined,
+): boolean {
+  const stored = attempt?.statusDetail
+  return (
+    payment.awaiting_code === true &&
+    (payment.payment_method_id ?? attempt?.paymentMethodId) === 'pix' &&
+    (stored == null || stored === 'in_process')
+  )
 }
 
 /**

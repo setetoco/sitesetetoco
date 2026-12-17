@@ -5,7 +5,12 @@ import config from '@/payload.config'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
 import { sourceContext, writeAttempt } from '@/payments/mercadopago/history'
-import { closeNotFound, NOT_FOUND_IN_MP, settlePayment } from '@/payments/mercadopago/settle'
+import {
+  closeNotFound,
+  NOT_FOUND_IN_MP,
+  settlePayment,
+  updatePending,
+} from '@/payments/mercadopago/settle'
 import type { PaymentEvent, Transaction, User } from '@/payload-types'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
@@ -329,6 +334,26 @@ describe('cada mudança da tentativa vira um evento', () => {
     })
     expect(docs.at(-1)?.changes).toBe('mercadopago.statusDetail')
     expect(await reload(tx.id)).toMatchObject({ status: 'pending' })
+  })
+
+  test('Pix criado sem código (P-1106): a resposta sem o meio não apaga o `pix` gravado na criação', async () => {
+    const { tx } = await pending(undefined)
+    const req = await createLocalReq({ context: sourceContext('pagamento') }, payload)
+    // Como o initiatePayment grava a tentativa nova: o meio pedido já na criação.
+    await writeAttempt(req, { id: { equals: tx.id } }, { mercadopago: { paymentMethodId: 'pix' } })
+    // A order `processing` "sem informações": sem o meio, gravada como a resposta da criação.
+    const paymentId = nextId()
+    await updatePending(
+      req,
+      tx.id,
+      { mercadopago: { paymentId, paymentMethodId: undefined, statusDetail: 'in_process' } },
+      'in_process',
+    )
+    expect((await reload(tx.id)).mercadopago).toMatchObject({
+      paymentId,
+      paymentMethodId: 'pix',
+      statusDetail: 'in_process',
+    })
   })
 })
 

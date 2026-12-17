@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { PAYMENT } from '@/lib/payment'
-import { fromOrder, fromRefusalBody, toOrderBody } from '@/payments/mercadopago/orderMapping'
+import {
+  fromOrder,
+  fromRefusalBody,
+  pixAwaitingCode,
+  toOrderBody,
+} from '@/payments/mercadopago/orderMapping'
 
 /**
  * A tradução entre a loja e a API de Orders do Mercado Pago. Os formatos das orders vêm
@@ -474,6 +479,134 @@ const pixBody = (change: Record<string, unknown> = {}) => {
     ...change,
   }
 }
+
+/**
+ * O Pix criado sem código (P-1106): a order nasce `processing`/`in_process`, "sem informações",
+ * e o código chega depois (doc "Pix" da API de Orders, lida em 17/12/2026). A tradução junta
+ * esse caso com a análise (`in_process` para a loja); só aqui se separa um do outro: a análise
+ * pode virar pago, o Pix sendo gerado ainda nem foi mostrado.
+ */
+describe('Pix sendo gerado, sem código ainda (pixAwaitingCode)', () => {
+  /** A tentativa de Pix gravada na criação, antes de qualquer resposta do Mercado Pago. */
+  const PIX_SENT = { paymentMethodId: 'pix' }
+  /** A order recém-criada sem nada do meio de pagamento, como a documentação descreve. */
+  const generating = (payment: Record<string, unknown> = {}) =>
+    fromOrder(
+      order(
+        { status: 'processing', status_detail: 'in_process' },
+        {
+          status: 'processing',
+          status_detail: 'in_process',
+          payment_method: undefined,
+          ...payment,
+        },
+      ),
+    )
+
+  test('order processing/in_process sem código e sem o meio: gerando, pelo meio gravado na tentativa', () => {
+    const payment = generating()
+    expect(payment.status).toBe('in_process')
+    expect(payment.payment_method_id).toBeUndefined()
+    expect(pixAwaitingCode(payment, PIX_SENT)).toBe(true)
+  })
+
+  test('o mesmo, sem o detalhe no pagamento (vale o da order): gerando', () => {
+    expect(pixAwaitingCode(generating({ status_detail: undefined }), PIX_SENT)).toBe(true)
+  })
+
+  test('com o meio Pix na order e ainda sem código: gerando', () => {
+    const payment = generating({ payment_method: { id: 'pix', type: 'bank_transfer' } })
+    expect(pixAwaitingCode(payment, PIX_SENT)).toBe(true)
+    // O meio da order vale mais que o da tentativa.
+    expect(pixAwaitingCode(payment, {})).toBe(true)
+  })
+
+  test('tentativa de cartão em processing: nunca é Pix sendo gerado (é cartão em análise)', () => {
+    expect(pixAwaitingCode(generating(), { paymentMethodId: 'master' })).toBe(false)
+    expect(pixAwaitingCode(generating(), {})).toBe(false)
+    expect(pixAwaitingCode(generating(), null)).toBe(false)
+    expect(
+      pixAwaitingCode(
+        generating({ payment_method: { id: 'master', type: 'credit_card' } }),
+        PIX_SENT,
+      ),
+    ).toBe(false)
+  })
+
+  test.each([
+    // A análise e a revisão manual podem virar pagas: continuam "em análise".
+    ['processing', 'in_process', 'processing', 'in_review'],
+    ['processing', 'in_process', 'processing', 'pending_review_manual'],
+    // A order em análise: o Pix pago no instante do cancelamento.
+    ['in_review', 'in_review', 'in_review', 'in_review'],
+    ['in_review', 'in_review', 'processing', 'in_process'],
+  ])(
+    'order %s/%s (pagamento %s/%s): em análise, nunca "gerando"',
+    (status, statusDetail, paymentStatus, paymentDetail) => {
+      const payment = fromOrder(
+        order(
+          { status, status_detail: statusDetail },
+          {
+            status: paymentStatus,
+            status_detail: paymentDetail,
+            payment_method: { id: 'pix', type: 'bank_transfer' },
+          },
+        ),
+      )
+      expect(payment.status).toBe('in_process')
+      expect(pixAwaitingCode(payment, PIX_SENT)).toBe(false)
+    },
+  )
+
+  test('com o código: não é mais "gerando", nem em processing', () => {
+    const payment = generating({
+      payment_method: {
+        id: 'pix',
+        type: 'bank_transfer',
+        qr_code: '000201',
+        qr_code_base64: 'aW1n',
+      },
+    })
+    expect(pixAwaitingCode(payment, PIX_SENT)).toBe(false)
+  })
+
+  test('a resposta da criação sem código já gravada (`in_process`): continua gerando', () => {
+    expect(
+      pixAwaitingCode(generating(), { paymentMethodId: 'pix', statusDetail: 'in_process' }),
+    ).toBe(true)
+  })
+
+  test.each(['waiting_transfer', 'accredited', 'in_review'])(
+    'a tentativa já gravou outro detalhe (%s, o código já foi mostrado): a leitura sem código não volta a "gerando"',
+    (statusDetail) => {
+      expect(pixAwaitingCode(generating(), { paymentMethodId: 'pix', statusDetail })).toBe(false)
+    },
+  )
+
+  test.each([
+    ['só o copia e cola', { qr_code: '000201' }],
+    ['só a imagem', { qr_code_base64: 'aW1n' }],
+    ['só o link', { ticket_url: 'https://www.mercadopago.com.br/payments/1/ticket' }],
+  ])('código pela metade (%s): ainda gerando, a tela só mostra o código inteiro', (_, parts) => {
+    const payment = generating({ payment_method: { id: 'pix', type: 'bank_transfer', ...parts } })
+    expect(pixAwaitingCode(payment, PIX_SENT)).toBe(true)
+  })
+
+  test.each([
+    ['action_required', 'waiting_transfer'],
+    ['processed', 'accredited'],
+    ['failed', 'failed'],
+    ['canceled', 'canceled'],
+  ])('order %s/%s sem código: não é "gerando"', (status, statusDetail) => {
+    const payment = fromOrder(
+      order(
+        { status, status_detail: statusDetail },
+        { status, status_detail: statusDetail, payment_method: undefined },
+      ),
+    )
+    expect(pixAwaitingCode(payment, PIX_SENT)).toBe(false)
+  })
+})
 
 describe('corpo de ida: do formato da loja para a API de Orders (toOrderBody)', () => {
   afterEach(() => {
