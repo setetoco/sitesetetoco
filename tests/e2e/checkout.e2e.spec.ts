@@ -135,6 +135,11 @@ const watermarks = async (page: Page) => {
   )
 }
 
+// O caminho do dinheiro: a 1ª tentativa que falha guarda a gravação (a repetição costuma passar e
+// a falha sumia sem prova; "Pix do começo ao fim", 17/12/2026, P-2046). Só neste arquivo: no e2e
+// inteiro a gravação pesa na máquina. No topo: a gravação vale para o processo inteiro.
+test.use({ trace: 'retain-on-first-failure' })
+
 test.describe('moldura do checkout', () => {
   test("marca-d'água do heptagrama só no checkout, fora do leitor e sem clique", async ({
     page,

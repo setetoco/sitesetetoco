@@ -163,6 +163,32 @@ async function holdStatus(page: Page): Promise<() => void> {
   return release
 }
 
+/**
+ * Espera a página ficar 10 quadros sem rolar. No Firefox, a rolagem que traz de volta à vista o
+ * campo recém-digitado chega dezenas de ms depois do `fill`: caída entre o apertar e o soltar do
+ * clique no PAC, ela tirou o cartão de baixo do ponteiro e o clique se perdeu (P-2045, trace de
+ * 17/12/2026: a página voltou 104 px no meio do clique). A cliente rola com a mão, depois.
+ */
+async function scrollAtRest(page: Page) {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        let last = window.scrollY
+        let still = 0
+        const tick = () => {
+          if (window.scrollY === last) still++
+          else {
+            still = 0
+            last = window.scrollY
+          }
+          if (still >= 10) resolve()
+          else requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      }),
+  )
+}
+
 /** A Entrega aberta e vazia preenchida do zero com `name` e o PAC; segue até o Pagamento pronto. */
 async function deliveryToPayment(page: Page, name: string) {
   await field(page, 'Nome completo').fill(name)
@@ -173,6 +199,7 @@ async function deliveryToPayment(page: Page, name: string) {
   await field(page, 'Rua / Avenida').fill(BUYER.street)
   await field(page, 'Número').fill(BUYER.number)
   await field(page, 'Bairro').fill(BUYER.district)
+  await scrollAtRest(page)
   // O rádio fica sob o desenho do cartão da opção: o clique vai ao cartão.
   await form(page)
     .locator('[data-slot="shipping-option"]')
