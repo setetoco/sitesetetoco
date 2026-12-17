@@ -22,9 +22,11 @@ export const JOIN_TIMEOUT_MS = 10_000
 /**
  * O prazo da entrada inteira, com todos os convidados guardados (P-1169): uma junção só começa
  * com o prazo inteiro dela sobrando; as outras ficam guardadas, para a próxima vez. Cabe uma
- * junção sem resposta e a pergunta de novo.
+ * junção sem resposta e a pergunta de novo, com folga: no navegador o relógio anda alguns ms
+ * entre um prazo e outro, e sem ela a pergunta de novo nunca sairia (P-1176).
  */
-export const JOIN_TOTAL_TIMEOUT_MS = 2 * JOIN_TIMEOUT_MS
+const JOIN_SLACK_MS = 2_000
+export const JOIN_TOTAL_TIMEOUT_MS = 2 * JOIN_TIMEOUT_MS + JOIN_SLACK_MS
 
 type GuestCart = { cartID: string; secret: string }
 type PendingJoin = GuestCart & { userID: string; savedAt: number }

@@ -276,6 +276,28 @@ describe('junção do carrinho depois do login (useJoinGuestCart)', () => {
     },
   )
 
+  // No navegador, o relógio anda alguns ms entre calcular o prazo total, armar o prazo da junção
+  // e tratar a desistência: a 2ª pergunta não pode depender de sobrar o prazo cheio "exato".
+  test('com alguns ms de atraso do navegador, a 2ª pergunta ainda vai ao servidor (P-1176)', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    guest()
+    fetchMock
+      .mockImplementationOnce((url: string, init: RequestInit) => {
+        // o relógio da página anda 5 ms além do prazo armado
+        vi.setSystemTime(Date.now() + 5)
+        return hang(url, init)
+      })
+      .mockImplementationOnce(
+        async () => new Response(JSON.stringify({ error: 'x' }), { status: 404 }),
+      )
+    const { state, running, advance } = runOnFakeClock()
+    await advance(JOIN_TIMEOUT_MS)
+    await act(async () => void (await running))
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(state.out).toEqual({ status: 'none' })
+    expect(localStorage.getItem(PENDING_JOIN_KEY)).toBeNull()
+  })
+
   test('a falha que não é de prazo (503) não pergunta de novo', async () => {
     guest()
     answer(503, { error: 'x' })
@@ -286,7 +308,7 @@ describe('junção do carrinho depois do login (useJoinGuestCart)', () => {
   // P-1169: vários convidados guardados e o servidor lento: a entrada não espera a soma dos
   // prazos. Cada junção começa só com o prazo inteiro dela sobrando no prazo total; as outras
   // ficam guardadas, sem ir ao servidor.
-  test('o prazo total da entrada: com 3 guardados e a rota sem responder, o login segue em JOIN_TOTAL_TIMEOUT_MS', async () => {
+  test('o prazo total da entrada: com 3 guardados e a rota sem responder, o login segue dentro de JOIN_TOTAL_TIMEOUT_MS', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     const savedAt = Date.now()
     localStorage.setItem(
@@ -302,12 +324,14 @@ describe('junção do carrinho depois do login (useJoinGuestCart)', () => {
     )
     fetchMock.mockImplementation(hang)
     const { state, running, advance } = runOnFakeClock()
-    await advance(JOIN_TOTAL_TIMEOUT_MS - 1)
+    // o 1º sem resposta e a pergunta de novo dele: 2 prazos; os outros não cabem no que sobra
+    await advance(2 * JOIN_TIMEOUT_MS - 1)
     expect(state.out).toBeUndefined()
     await advance(1)
     await act(async () => void (await running))
     expect(state.out).toEqual({ status: 'failed' })
-    expect(JOIN_TOTAL_TIMEOUT_MS).toBeGreaterThanOrEqual(2 * JOIN_TIMEOUT_MS)
+    expect(JOIN_TOTAL_TIMEOUT_MS).toBeGreaterThan(2 * JOIN_TIMEOUT_MS)
+    expect(JOIN_TOTAL_TIMEOUT_MS).toBeLessThan(3 * JOIN_TIMEOUT_MS)
     // o 1º e a 2ª pergunta dele; os outros nem foram ao servidor, e seguem guardados
     expect(sent().map((body: { cartID: string }) => body.cartID)).toEqual(['41', '41'])
     expect(
