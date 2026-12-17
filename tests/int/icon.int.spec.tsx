@@ -67,6 +67,13 @@ const OWN_ICONS: Record<
     paths: ['m21 2-9.6 9.6', 'm15.5 7.5 3 3L22 7l-3-3'],
     circles: [{ cx: 7.5, cy: 15.5, r: 5.5 }],
   },
+  // "Naturais: folha" (o Lucide 1.x redesenhou a folha; o protótipo usa a do 0.563)
+  leaf: {
+    paths: [
+      'M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z',
+      'M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12',
+    ],
+  },
   // "Velas: chama" (chama + corpo da vela)
   candle: {
     paths: [

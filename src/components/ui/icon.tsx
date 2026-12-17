@@ -7,7 +7,6 @@ import {
   createLucideIcon,
   Droplet,
   Info,
-  Leaf,
   LoaderCircle,
   Minus,
   Package,
@@ -77,6 +76,21 @@ const Gem = createLucideIcon('gem', [
   ['path', { d: 'M6 3h12l4 6-10 13L2 9Z', key: 'stone' }],
   ['path', { d: 'M11 3 8 9l4 13 4-13-3-6', key: 'facets' }],
   ['path', { d: 'M2 9h20', key: 'girdle' }],
+])
+
+/**
+ * Folha (Naturais), de docs/prototypes/home.html: o Lucide 1.x redesenhou a folha; o
+ * protótipo usa o desenho antigo (o do Lucide 0.563), então fica própria.
+ */
+const Leaf = createLucideIcon('leaf', [
+  [
+    'path',
+    {
+      d: 'M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z',
+      key: 'blade',
+    },
+  ],
+  ['path', { d: 'M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12', key: 'stem' }],
 ])
 
 /** Chave (Chaveiros), de docs/prototypes/home.html: argola x 2–13, y 10–21; dentes até (22, 7). */

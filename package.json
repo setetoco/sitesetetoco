@@ -55,7 +55,7 @@
     "embla-carousel-autoplay": "8.6.0",
     "embla-carousel-react": "^8.5.2",
     "graphql": "^16.8.2",
-    "lucide-react": "0.563.0",
+    "lucide-react": "1.94.0",
     "mercadopago": "3.7.0",
     "next": "16.5.3",
     "next-cloudinary": "7.1.1",
