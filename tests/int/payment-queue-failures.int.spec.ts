@@ -1,11 +1,12 @@
 // @vitest-environment node
 import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
-import { createLocalReq, getPayload, type Payload } from 'payload'
+import { _internal_jobSystemGlobals, createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
   CUSTOMER_WITHDRAWAL_TASK,
   OTHER_PIX_TASK,
+  OWNER_ALERT_TASK,
   PAYMENT_CHECK_TASK,
   PAYMENT_QUEUE,
 } from '@/payments/jobs/names'
@@ -24,6 +25,7 @@ import { clearPaymentJobs, queuedOwnerAlerts } from '../helpers/paymentQueue'
  */
 let payload: Payload
 const startedAt = new Date()
+const MIN = 60_000
 
 beforeAll(async () => {
   payload = await getPayload({ config })
@@ -173,5 +175,90 @@ describe('tarefa que derruba o processo (presa em `processing`)', () => {
     expect(after.processing).toBe(false)
     expect(after.totalTried).toBe(0)
     expect(after.log).toHaveLength(1)
+  })
+})
+
+/**
+ * As rodadas de verdade da fila (`payload.jobs.run`), sem números inventados (P-1161): a tarefa
+ * falha em todas, e o aviso final sai uma vez, na última. O relógio da fila anda 1 dia por
+ * rodada, para passar da espera crescente entre as tentativas.
+ */
+describe('a tarefa falha em todas as rodadas da fila', () => {
+  const realDate = _internal_jobSystemGlobals.getCurrentDate
+  // Cada falha vai ao log do Payload, com a pilha: aqui, só se conta.
+  beforeEach(() => {
+    vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
+  })
+  afterEach(() => {
+    _internal_jobSystemGlobals.getCurrentDate = realDate
+  })
+
+  /** Roda só esta tarefa, `runs` vezes; depois de cada rodada, `check(rodada)`. */
+  async function runRounds(
+    id: number | string,
+    runs: number,
+    check: (run: number) => Promise<void>,
+  ) {
+    const start = Date.now()
+    for (let run = 1; run <= runs; run++) {
+      _internal_jobSystemGlobals.getCurrentDate = () => new Date(start + run * 24 * 60 * MIN)
+      await payload.jobs.run({ queue: PAYMENT_QUEUE, where: { id: { equals: id } } })
+      expect((await job(id)).totalTried).toBe(Math.min(run, OTHER_PIX_RUNS))
+      await check(run)
+    }
+  }
+
+  test('outros Pix: o aviso "Pix aberto" ao dono entra na fila uma vez, na 6ª falha', async () => {
+    // A busca dos outros Pix do carrinho falha (banco fora): a tarefa falha de verdade.
+    const find = payload.find.bind(payload)
+    vi.spyOn(payload, 'find').mockImplementation(((args: Parameters<typeof find>[0]) =>
+      args.collection === 'transactions'
+        ? Promise.reject(new Error('banco fora'))
+        : find(args)) as typeof find)
+    const id = await queueOtherPix(41)
+    await runRounds(id, OTHER_PIX_RUNS + 1, async (run) => {
+      expect((await job(id)).hasError ?? false).toBe(run >= OTHER_PIX_RUNS)
+      expect(await queuedOwnerAlerts(payload)).toEqual(
+        run >= OTHER_PIX_RUNS ? [{ kind: 'pix-aberto', cart: 41 }] : [],
+      )
+    })
+  })
+
+  test('confirmação da desistência: o aviso ao dono entra na fila uma vez, na 6ª falha', async () => {
+    // Pedido que não existe: o envio falha de verdade a cada rodada.
+    const { id } = await payload.jobs.queue({
+      task: CUSTOMER_WITHDRAWAL_TASK,
+      queue: PAYMENT_QUEUE,
+      input: { order: 999_999_998 },
+    })
+    await runRounds(id, OTHER_PIX_RUNS + 1, async (run) => {
+      expect(await queuedOwnerAlerts(payload)).toEqual(
+        run >= OTHER_PIX_RUNS ? [{ kind: 'desistencia-sem-email', order: 999_999_998 }] : [],
+      )
+    })
+  })
+
+  test('aviso ao dono: o alerta "falhou de vez" vai ao log uma vez, na 6ª falha', async () => {
+    vi.spyOn(payload, 'sendEmail').mockRejectedValue(new Error('Resend fora'))
+    const error = vi.spyOn(payload.logger, 'error')
+    const { id } = await payload.jobs.queue({
+      task: OWNER_ALERT_TASK,
+      queue: PAYMENT_QUEUE,
+      input: { kind: 'sem-estoque', order: 51 },
+    })
+    const finalAlerts = () =>
+      error.mock.calls.filter(
+        ([arg]) =>
+          (arg as { msg?: string }).msg ===
+          'ALERTA: o aviso ao dono por e-mail falhou de vez: conferir',
+      )
+    await runRounds(id, OTHER_PIX_RUNS + 1, async (run) => {
+      expect(finalAlerts()).toHaveLength(run >= OTHER_PIX_RUNS ? 1 : 0)
+    })
+    expect(finalAlerts()[0]![0]).toEqual({
+      msg: 'ALERTA: o aviso ao dono por e-mail falhou de vez: conferir',
+      kind: 'sem-estoque',
+      order: 51,
+    })
   })
 })
