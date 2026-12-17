@@ -4,23 +4,45 @@ import type { MercadoPagoGateway } from '@/payments/mercadopago/client'
 import { jobRequest } from '@/payments/mercadopago/history'
 import { cancelOtherPix } from '@/payments/mercadopago/otherPix'
 
-import { OTHER_PIX_TASK } from './names'
+import { OTHER_PIX_TASK, PAYMENT_QUEUE } from './names'
 import { queueOwnerAlert } from './ownerAlert'
 
 export type OtherPixInput = { cart: number; paid: number }
 
 /**
+ * A volta da fila a um Pix ainda sendo gerado no MP (P-1106): o código costuma chegar em
+ * segundos, e até ele chegar ninguém paga o Pix.
+ */
+export const GENERATING_RETRY_MS = 30_000
+
+/**
  * Cancela os outros Pix do carrinho comprado (`cancelOtherPix`). Com falha (rede, MP fora,
  * banco), a tarefa falha e a fila tenta de novo, com espera crescente: o que já foi cancelado
- * não está mais pendente e não é lido outra vez.
+ * não está mais pendente e não é lido outra vez. Sem falha e com um Pix ainda sendo gerado
+ * (dentro da validade), a mesma tarefa volta à fila marcada para daqui a
+ * `GENERATING_RETRY_MS` (`waitUntil`): não é falha, e não gasta as tentativas da fila nem dá
+ * o aviso final, que valem para o MP fora.
  */
 export async function runOtherPix(
   req: PayloadRequest,
   client: MercadoPagoGateway,
-  { cart, paid }: OtherPixInput,
+  input: OtherPixInput,
 ): Promise<void> {
-  const failures = await cancelOtherPix(jobRequest(req, 'fila'), client, cart, paid)
+  const { failures, generating } = await cancelOtherPix(
+    jobRequest(req, 'fila'),
+    client,
+    input.cart,
+    input.paid,
+  )
   if (failures > 0) throw new Error(`Outros Pix do carrinho: ${failures} falha(s), tentar de novo`)
+  if (generating === 0) return
+  await req.payload.jobs.queue({
+    task: OTHER_PIX_TASK,
+    queue: PAYMENT_QUEUE,
+    input,
+    waitUntil: new Date(Date.now() + GENERATING_RETRY_MS),
+    req,
+  })
 }
 
 /** Tentativas da fila depois da 1ª; na última falha, o aviso ao dono. */

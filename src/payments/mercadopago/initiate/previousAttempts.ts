@@ -133,16 +133,19 @@ const approvedWithoutOrder = (
  * porque o cliente pode tê-lo pago agora mesmo; pago → vira pedido (`paid`). Devolve
  * como o Pix ficou (`open`: continua pendente ou a leitura falhou; `reviewing`: em análise
  * no MP, `in_review`, e pode virar pago; `unsettled`: aprovado no MP e sem pedido aqui,
- * `approvedWithoutOrder`); quem chama decide o que isso impede.
+ * `approvedWithoutOrder`; `generating`: criado sem código ainda, `pixAwaitingCode`, que a API
+ * não cancela e que ninguém paga até o código chegar, P-1106); quem chama decide o que isso
+ * impede. Sabido sendo gerado (`known`), nem tenta cancelar.
  * O que fica aberto vai ao log aqui (`logOpenPix`), com `known`, a última leitura que quem chama
- * já tinha, quando a de agora falhou.
+ * já tinha, quando a de agora falhou. O Pix sendo gerado não é alerta: vai como aviso.
  */
 export async function cancelPix(
   req: PayloadRequest,
   client: MercadoPagoGateway,
   tx: Transaction,
   known?: PaymentResponse,
-): Promise<'cancelled' | 'paid' | 'unsettled' | 'reviewing' | 'open'> {
+): Promise<'cancelled' | 'paid' | 'unsettled' | 'reviewing' | 'open' | 'generating'> {
+  if (known && pixAwaitingCode(known, tx.mercadopago)) return logGenerating(req, tx)
   const paymentId = tx.mercadopago!.paymentId!
   let payment: PaymentResponse | undefined
   try {
@@ -179,9 +182,19 @@ export async function cancelPix(
     if (approvedWithoutOrder(payment, applied)) return 'unsettled'
     if (payment.status === 'approved') return 'paid'
     if (payment.status === 'cancelled') return 'cancelled'
+    if (pixAwaitingCode(payment, tx.mercadopago)) return logGenerating(req, tx)
   }
   logOpenPix(req, tx, payment ?? known)
   return payment?.status === 'in_process' ? 'reviewing' : 'open'
+}
+
+/** O Pix sendo gerado que não se cancela agora: aviso, só com o id da tentativa (P-1106). */
+function logGenerating(req: PayloadRequest, tx: Transaction): 'generating' {
+  req.payload.logger.warn({
+    msg: 'Pix ainda sendo gerado no Mercado Pago: o cancelamento espera o código',
+    transactionID: tx.id,
+  })
+  return 'generating'
 }
 
 /**
@@ -478,6 +491,8 @@ export async function settlePreviousAttempts(
     if (result === 'unsettled') throw new PaymentError(UNCONFIRMED, 503)
     // Em análise no cancelamento: pode virar pago, vencido ou não. Espera.
     if (result === 'reviewing') throw confirming(tx.mercadopago?.reference)
+    // Voltou a ser gerado no meio (o MP refez o código): espera, como na leitura.
+    if (result === 'generating') throw pixGenerating(tx.mercadopago?.reference)
     if (result === 'open' && !pixExpired(payment)) {
       throw new PaymentError(SWITCH_FAILED, 503, { code: 'pix_cancelamento' })
     }
@@ -556,6 +571,7 @@ export async function settlePreviousAttempts(
       const result = await cancelPix(req, client, unseen, read)
       if (result === 'unsettled') throw new PaymentError(UNCONFIRMED, 503)
       if (result === 'reviewing') throw confirming(reference)
+      if (result === 'generating') throw pixGenerating(reference)
     }
     // Troca atômica: se o webhook chegou antes, não fecha; o createAttempt decide pelo
     // estado atual (succeeded → "já comprado", processing → "sendo confirmado"). Busca vazia

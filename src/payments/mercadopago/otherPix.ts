@@ -5,7 +5,8 @@ import type { Transaction } from '@/payload-types'
 
 import type { MercadoPagoGateway } from './client'
 import { attemptsOf, cancelPix, isPixShown } from './initiate/previousAttempts'
-import { sameReference, settlePayment } from './settle'
+import { pixAwaitingCode } from './orderMapping'
+import { generatingPixExpired, sameReference, settlePayment } from './settle'
 
 /**
  * Um pagamento do carrinho virou pedido: os outros Pix com QR mostrado que ainda estão
@@ -15,14 +16,16 @@ import { sameReference, settlePayment } from './settle'
  * antes: só o da própria tentativa (mesma referência) é cancelado; o que já não está pendente
  * é aplicado como o webhook (pago vira o pedido "pagamento em dobro"). O `cancelPix` aplica a
  * resposta e manda ao log o que ficar aberto. Só o carrinho pago: o Pix de outro carrinho da
- * conta é outra compra. Devolve quantas falhas houve (cada uma já no log): a fila tenta de novo.
+ * conta é outra compra. Devolve quantas falhas houve (cada uma já no log: a fila tenta de novo)
+ * e quantos Pix ainda estão sendo gerados dentro da validade (P-1106: a API não os cancela, e
+ * o código pode chegar a qualquer instante; quem chama volta a eles mais tarde).
  */
 export async function cancelOtherPix(
   req: PayloadRequest,
   client: MercadoPagoGateway,
   cartID: number,
   paidID: number,
-): Promise<number> {
+): Promise<{ failures: number; generating: number }> {
   let open
   try {
     // A tentativa paga já está `succeeded`: fica de fora.
@@ -33,12 +36,13 @@ export async function cancelOtherPix(
       transactionID: paidID,
       ...safeErrorFields(error),
     })
-    return 1
+    return { failures: 1, generating: 0 }
   }
   let failures = 0
+  let generating = 0
   for (const tx of open) {
     try {
-      await cancelOne(req, client, tx)
+      if ((await cancelOne(req, client, tx)) === 'generating') generating++
     } catch (error) {
       failures++
       req.payload.logger.error({
@@ -48,7 +52,7 @@ export async function cancelOtherPix(
       })
     }
   }
-  return failures
+  return { failures, generating }
 }
 
 const PIX_STILL_OPEN = 'O outro Pix do carrinho comprado continua aberto no Mercado Pago'
@@ -56,11 +60,18 @@ const PIX_STILL_OPEN = 'O outro Pix do carrinho comprado continua aberto no Merc
 const OTHER_PIX_IN_REVIEW =
   'ALERTA: outro Pix do carrinho comprado está em análise no Mercado Pago: pode ser aprovado'
 
+/** O Pix sendo gerado que passou da validade: ninguém o paga mais (a conferência o fecha). */
+const GENERATING_EXPIRED = 'Pix sem código passou da validade: ninguém o paga'
+
+/**
+ * Cancela um outro Pix. `generating`: ainda sendo gerado no MP e dentro da validade, sem
+ * cancelar (a API não cancela) e sem alerta; passou da validade, só o aviso, e nada a esperar.
+ */
 async function cancelOne(
   req: PayloadRequest,
   client: MercadoPagoGateway,
   tx: Transaction,
-): Promise<void> {
+): Promise<'generating' | void> {
   const read = await client.getPayment(tx.mercadopago!.paymentId!)
   if (!sameReference(tx, read)) {
     req.payload.logger.error({
@@ -70,9 +81,16 @@ async function cancelOne(
     })
     return
   }
+  if (pixAwaitingCode(read, tx.mercadopago)) {
+    if (!generatingPixExpired(tx, read)) return 'generating'
+    req.payload.logger.warn({ msg: GENERATING_EXPIRED, transactionID: tx.id })
+    return
+  }
   if (read.status === 'pending') {
+    const result = await cancelPix(req, client, tx, read)
     // Ficou aberto no MP (o alerta já foi ao log): a falha faz a fila tentar de novo.
-    if ((await cancelPix(req, client, tx, read)) === 'open') throw new Error(PIX_STILL_OPEN)
+    if (result === 'open') throw new Error(PIX_STILL_OPEN)
+    if (result === 'generating') return 'generating'
     return
   }
   await settlePayment(req, read)

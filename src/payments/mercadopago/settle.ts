@@ -12,6 +12,7 @@ import {
 import { lockCart } from '@/collections/Carts/lockCart'
 import { itemKey, unitsByItem } from '@/lib/cart/itemUnits'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
+import { PAYMENT } from '@/lib/payment'
 import {
   ATTEMPT_ISSUES,
   type AttemptIssue,
@@ -346,6 +347,20 @@ export const pixExpired = (
 ): boolean =>
   !!payment.date_of_expiration &&
   Date.parse(payment.date_of_expiration) + PIX_EXPIRY_MARGIN_MS <= now
+
+/**
+ * O Pix criado sem código (P-1106) passou da validade, com a folga: pela validade da leitura,
+ * ou, sem ela, pela da criação da tentativa (`PAYMENT.pixExpirationMinutes`, a que o corpo da
+ * order pede). Daí em diante ninguém o paga, mesmo que o código chegue.
+ */
+export const generatingPixExpired = (
+  tx: Pick<Transaction, 'createdAt'>,
+  payment: Pick<PaymentResponse, 'date_of_expiration'>,
+  now = Date.now(),
+): boolean =>
+  payment.date_of_expiration
+    ? pixExpired(payment, now)
+    : Date.parse(tx.createdAt) + PAYMENT.pixExpirationMinutes * 60_000 + PIX_EXPIRY_MARGIN_MS <= now
 
 /**
  * Tentativa sem notícia (sem o id do pagamento gravado): até esse tempo depois de criada, o

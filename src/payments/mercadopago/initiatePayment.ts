@@ -23,7 +23,7 @@ import { markPaymentWork, queuedPaymentWork } from '@/payments/jobs/queued'
 
 import { cartCharge, chargeFor, PaymentError, PURCHASED } from './amount'
 import { assertMercadoPagoAccount } from './account'
-import type { MercadoPagoGateway } from './client'
+import type { MercadoPagoGateway, PaymentResponse } from './client'
 import { setPaymentSource } from './history'
 import { arrivalOf } from './initiateGuard'
 import { buyerOf, createAttempt } from './initiate/attempt'
@@ -274,7 +274,7 @@ export const initiatePayment =
         !closedAs &&
         (await cartPurchased(req, data.cart.id as number, transaction.id))
       ) {
-        await cancelPurchasedPix(req, client, transaction.id, data.cart.id as number)
+        await cancelPurchasedPix(req, client, transaction.id, data.cart.id as number, created)
         throw new PaymentError(PURCHASED, 409)
       }
 
@@ -441,15 +441,17 @@ async function cartPurchased(
 
 /**
  * Cancela no MP o Pix recém-criado num carrinho já comprado (o cliente nunca viu o QR). O
- * `cancelPix` aplica a resposta e manda ao log o que ficar aberto. Ficou aberto ou o banco
- * falhou: a fila tenta de novo (a tarefa `outrosPix` do carrinho, que lê este Pix pelo id já
- * gravado). A resposta não muda: o carrinho está comprado de qualquer jeito.
+ * `cancelPix` aplica a resposta e manda ao log o que ficar aberto. Ficou aberto, ainda sendo
+ * gerado (`created` sem código, P-1106: a API não o cancela agora) ou o banco falhou: a fila
+ * tenta de novo (a tarefa `outrosPix` do carrinho, que lê este Pix pelo id já gravado). A
+ * resposta não muda: o carrinho está comprado de qualquer jeito.
  */
 async function cancelPurchasedPix(
   req: PayloadRequest,
   client: MercadoPagoGateway,
   transactionID: number,
   cartID: number,
+  created: PaymentResponse,
 ): Promise<void> {
   const { payload } = req
   try {
@@ -459,8 +461,8 @@ async function cancelPurchasedPix(
       depth: 0,
       req,
     })
-    const result = await cancelPix(req, client, tx)
-    if (result !== 'open' && result !== 'unsettled') return
+    const result = await cancelPix(req, client, tx, created)
+    if (result !== 'open' && result !== 'unsettled' && result !== 'generating') return
   } catch (error) {
     payload.logger.error({
       msg: 'Falha ao cancelar o Pix de um carrinho já comprado',

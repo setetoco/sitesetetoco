@@ -7,7 +7,8 @@ import { type OtherPixInput, runOtherPix } from '@/payments/jobs/otherPixTask'
 /**
  * Roda, com o MP falso do teste, as tarefas "outros Pix" que a liquidação enfileirou (a fila de
  * verdade usa o cliente real do MP). Cada tarefa sai da fila depois de rodar, como no Payload
- * (`deleteJobOnComplete`). Devolve as entradas rodadas, na ordem.
+ * (`deleteJobOnComplete`). A tarefa marcada para depois (`waitUntil` no futuro) fica, como no
+ * Payload: `dueOtherPixJobs` a adianta. Devolve as entradas rodadas, na ordem.
  */
 export async function runOtherPixJobs(
   payload: Payload,
@@ -18,7 +19,16 @@ export async function runOtherPixJobs(
     const { docs } = await payload.find({
       collection: 'payload-jobs',
       where: {
-        and: [{ taskSlug: { equals: OTHER_PIX_TASK } }, { queue: { equals: PAYMENT_QUEUE } }],
+        and: [
+          { taskSlug: { equals: OTHER_PIX_TASK } },
+          { queue: { equals: PAYMENT_QUEUE } },
+          {
+            or: [
+              { waitUntil: { exists: false } },
+              { waitUntil: { less_than_equal: new Date().toISOString() } },
+            ],
+          },
+        ],
       },
       sort: 'createdAt',
       limit: 1,
@@ -32,6 +42,31 @@ export async function runOtherPixJobs(
     await runOtherPix(await createLocalReq({}, payload), gateway(), input)
     ran.push(input)
   }
+}
+
+/** As tarefas "outros Pix" marcadas para depois (`waitUntil`), com a hora delas. */
+export async function laterOtherPix(
+  payload: Payload,
+): Promise<(OtherPixInput & { waitUntil: string })[]> {
+  const { docs } = await payload.find({
+    collection: 'payload-jobs',
+    where: { and: [{ taskSlug: { equals: OTHER_PIX_TASK } }, { waitUntil: { exists: true } }] },
+    sort: 'createdAt',
+    limit: 100,
+    depth: 0,
+    overrideAccess: true,
+  })
+  return docs.map((job) => ({ ...(job.input as OtherPixInput), waitUntil: job.waitUntil! }))
+}
+
+/** Adianta as tarefas "outros Pix" marcadas para depois: ficam prontas para rodar agora. */
+export async function dueOtherPixJobs(payload: Payload): Promise<void> {
+  await payload.update({
+    collection: 'payload-jobs',
+    where: { and: [{ taskSlug: { equals: OTHER_PIX_TASK } }, { waitUntil: { exists: true } }] },
+    data: { waitUntil: new Date(Date.now() - 1000).toISOString() },
+    overrideAccess: true,
+  })
 }
 
 /** As tarefas "outros Pix" na fila, sem rodar. */

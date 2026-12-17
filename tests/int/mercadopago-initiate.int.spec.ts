@@ -65,6 +65,8 @@ let fail: Error | null
 let duringCreate: ((reference: string | undefined) => Promise<void>) | null
 /** A validade que o MP falso devolve na criação de um Pix (por padrão, daqui a 1 h). */
 let pixExpiry: () => string | undefined
+/** O que o MP falso troca na resposta da criação de um Pix (ex.: criado sem código, P-1106). */
+let createdPix: Partial<PaymentResponse> | null
 /** Busca por `external_reference` no MP (reconciliação da tentativa anterior do carrinho). */
 let searched: string[]
 /** A data da tentativa que cada busca recebeu (a janela da busca fica em volta dela). */
@@ -139,6 +141,7 @@ const fakeGateway = (): MercadoPagoGateway => ({
             },
           }
         : undefined,
+      ...(pix && createdPix ? createdPix : {}),
     } as never
   },
   async getPayment(id) {
@@ -377,6 +380,7 @@ beforeEach(() => {
   calls = []
   fail = null
   duringCreate = null
+  createdPix = null
   pixExpiry = () => new Date(Date.now() + 60 * 60_000).toISOString()
   searched = []
   searchedAt = []
@@ -4180,6 +4184,22 @@ describe('carrinho comprado durante a criação do Pix (P-1155)', () => {
     expect(txs[0]!.status).toBe('cancelled')
     expect(await queuedOtherPix(payload)).toEqual([])
     expect(kick).not.toHaveBeenCalled()
+  })
+
+  test('o Pix novo veio sem código (sendo gerado): nada de cancelar nem de alerta falso; 409 "já comprado" e o cancelamento vai para a fila (P-1106)', async () => {
+    purchasedDuringCreate()
+    createdPix = { ...GENERATING, point_of_interaction: undefined }
+    const error = vi.spyOn(payload.logger, 'error')
+    const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
+    expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+    // A API só cancela a order `created`/`action_required`: nem tenta.
+    expect(events.filter((e) => e.startsWith('cancel:'))).toEqual([])
+    expect(txs[0]!.status).toBe('pending')
+    expect(error).not.toHaveBeenCalled()
+    expect(await queuedOtherPix(payload)).toEqual([
+      { cart: txs[0]!.cart as number, paid: txs[0]!.id },
+    ])
+    expect(kick).toHaveBeenCalledTimes(1)
   })
 
   test('o cancelamento falha: 409 "já comprado" mesmo assim (o QR nunca é mostrado) e o alerta vai ao log', async () => {

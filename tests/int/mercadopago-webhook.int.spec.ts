@@ -21,6 +21,8 @@ import {
   queuedOtherPix,
   queuedOwnerAlerts,
   runOtherPixJobs,
+  laterOtherPix,
+  dueOtherPixJobs,
 } from '../helpers/paymentQueue'
 
 /** O "adiantar a fila" (o `after` do Next), espiado: o teste roda a fila na mão. */
@@ -1656,6 +1658,102 @@ describe('pago um pagamento do carrinho, os outros Pix abertos dele são cancela
     })
     // Em análise não é falha da tarefa: a conferência periódica acompanha (Parte 2.6).
     expect(queueError).toBeUndefined()
+  })
+
+  /** O Pix criado sem código ainda (`processing`/`in_process`), como a tradução o entrega (P-1106). */
+  const GENERATING = {
+    status: 'in_process',
+    status_detail: 'in_process',
+    awaiting_code: true as const,
+  }
+
+  test('o Pix B ainda está sendo gerado (sem código): nada de cancelar nem de alerta falso; a fila volta a ele em 30 s e, com o código pronto, o cancela (P-1106)', async () => {
+    const a = nextId()
+    const b = nextId()
+    const { cart, tx: txA } = await pending(a, { pix: true })
+    const { tx: txB } = await pending(b, { pix: true, cart, mp: GENERATING })
+    const error = vi.spyOn(payload.logger, 'error')
+    const before = Date.now()
+    await notifyThenQueue(a)
+    expect(cancelled).toEqual([])
+    expect((await reload(txB.id)).status).toBe('pending')
+    // Nenhum alerta sobre o Pix B (o de estoque do pedido A, se vier, é de outro assunto).
+    const aboutB = expect.objectContaining({ transactionID: txB.id })
+    expect(error).not.toHaveBeenCalledWith(aboutB)
+    expect(queueError).toBeUndefined()
+    const later = await laterOtherPix(payload)
+    expect(later).toEqual([{ cart: cart.id, paid: txA.id, waitUntil: expect.any(String) }])
+    const wait = Date.parse(later[0]!.waitUntil) - before
+    expect(wait).toBeGreaterThanOrEqual(30_000)
+    expect(wait).toBeLessThan(40_000)
+    // Ainda sem código na volta: marca de novo, sem alerta.
+    await dueOtherPixJobs(payload)
+    await runOtherPixJobs(payload, gateway)
+    expect(cancelled).toEqual([])
+    expect(await laterOtherPix(payload)).toHaveLength(1)
+    // O código chegou: a próxima volta o cancela, e a fila para.
+    payments.set(b, { ...payments.get(b), ...PIX_PENDING, awaiting_code: undefined })
+    await dueOtherPixJobs(payload)
+    await runOtherPixJobs(payload, gateway)
+    expect(cancelled).toEqual([b])
+    expect((await reload(txB.id)).status).toBe('cancelled')
+    expect(await queuedOtherPix(payload)).toEqual([])
+    expect(error).not.toHaveBeenCalledWith(aboutB)
+  })
+
+  test.each([
+    ['sem a validade na leitura (conta da criação da tentativa)', {}],
+    [
+      'com a validade na leitura',
+      { date_of_expiration: new Date(Date.now() - 3 * 60_000).toISOString() },
+    ],
+  ])(
+    'o Pix B segue sem código depois da validade (%s): a fila para, com o aviso no log (a conferência o fecha)',
+    async (_, read) => {
+      const a = nextId()
+      const b = nextId()
+      const { cart } = await pending(a, { pix: true })
+      const { tx: txB } = await pending(b, { pix: true, cart, mp: { ...GENERATING, ...read } })
+      // Criada há 63 min: 60 de validade e os 2 de folga já passaram.
+      await payload.update({
+        collection: 'transactions',
+        id: txB.id,
+        data: { createdAt: new Date(Date.now() - 63 * 60_000).toISOString() },
+      })
+      try {
+        const warn = vi.spyOn(payload.logger, 'warn')
+        const error = vi.spyOn(payload.logger, 'error')
+        await notifyThenQueue(a)
+        expect(cancelled).toEqual([])
+        expect(await laterOtherPix(payload)).toEqual([])
+        expect(queueError).toBeUndefined()
+        expect(error).not.toHaveBeenCalledWith(expect.objectContaining({ transactionID: txB.id }))
+        expect(warn).toHaveBeenCalledWith({
+          msg: 'Pix sem código passou da validade: ninguém o paga',
+          transactionID: txB.id,
+        })
+      } finally {
+        // Com a data de antes do início do arquivo, a limpeza do fim não a acharia.
+        await payload.update({
+          collection: 'transactions',
+          id: txB.id,
+          data: { createdAt: new Date().toISOString() },
+        })
+      }
+    },
+  )
+
+  test('o Pix B sendo gerado e o Pix C falha na leitura: a fila tenta de novo pela falha (o B volta junto)', async () => {
+    const a = nextId()
+    const b = nextId()
+    const c = nextId()
+    const { cart } = await pending(a, { pix: true })
+    await pending(b, { pix: true, cart, mp: GENERATING })
+    await pending(c, { pix: true, cart })
+    payments.set(c, Object.assign(new Error('fetch failed'), { code: 'ECONNRESET' }) as never)
+    await notifyThenQueue(a)
+    expect(queueError).toEqual(RETRY)
+    expect(await laterOtherPix(payload)).toEqual([])
   })
 
   test('o Pix B já estava pago na leitura: vira o pedido em dobro sem pedir cancelamento', async () => {
