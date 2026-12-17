@@ -10,7 +10,7 @@ import { openCartFresh } from '@/components/Cart/purchasedCart'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { cartSummary, type CartLineData } from '@/lib/cart/lines'
-import { orderTotals } from '@/lib/payment'
+import { orderTotals, PIX_EXPIRY_MARGIN_MS } from '@/lib/payment'
 import type { RefusalKind } from '@/lib/checkout/cardMessages'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 import type { Cart } from '@/payload-types'
@@ -19,6 +19,7 @@ import { fetchOpenPix, type InitiateOutcome } from './api'
 import { CardAlert } from './CardAlert'
 import {
   CARD_SENDING,
+  CONFIRMING,
   CONFIRMING_WAIT_MS,
   EARLIER_NOT_DONE_PIX,
   GENERIC,
@@ -112,6 +113,19 @@ const GENERATE_LABEL = {
   retry: 'Tentar de novo',
   renew: 'Gerar novo código',
 } as const
+
+/** O maior prazo do `setTimeout` (acima dele, dispara na hora). */
+const MAX_TIMEOUT_MS = 2 ** 31 - 1
+
+/**
+ * Até quando o código na tela é conferido: a validade mais a folga do servidor
+ * (`PIX_EXPIRY_MARGIN_MS`; item 2.1 da auditoria: o Pix pago nos últimos segundos aparece
+ * aprovado um instante depois). Validade ilegível: ela mesma (o relógio não a conta).
+ */
+const watchedUntil = (expiresAt: string) => {
+  const at = Date.parse(expiresAt)
+  return Number.isNaN(at) ? expiresAt : new Date(at + PIX_EXPIRY_MARGIN_MS).toISOString()
+}
 
 /** O fim da espera por uma tentativa em curso, contado de agora (`CONFIRMING_WAIT_MS`). */
 const confirmUntil = () => new Date(Date.now() + CONFIRMING_WAIT_MS).toISOString()
@@ -216,7 +230,9 @@ function useGeneratingWatch(
  * seja a forma marcada (o `PixPanel` só existe com o Pix marcado, e o código segue
  * valendo com o Cartão). Pago ou em análise → a Confirmação. Vencido, cancelado ou
  * recusado → o código sai e fica o motivo (`ended`), até outro código. Referência
- * desconhecida → a espera para (`lost`) até o `watchAgain`.
+ * desconhecida → a espera para (`lost`) até o `watchAgain`. Na validade pelo relógio, o código
+ * sai da tela (`overdue`) e a espera segue pela folga do servidor (`PIX_EXPIRY_MARGIN_MS`, item
+ * 2.1): pago nela → a Confirmação; no fim dela (ou com a referência desconhecida), "venceu".
  *
  * A tentativa em curso (a recusa de uma tentativa nova, do Pix ou do Cartão) tem a
  * espera dela, na hora e a cada 5 s, por até 2 min 30 s (`CONFIRMING_WAIT_MS`). As duas esperas são independentes:
@@ -248,6 +264,13 @@ export function usePixWatch() {
   const [leaving, setLeaving] = useState(false)
   const [lost, setLost] = useState(false)
   /**
+   * O código na tela que passou da validade (a referência dele): sai da tela, e a espera segue
+   * pela folga (`watchedUntil`), com "sendo confirmado" no lugar dele (item 2.1).
+   */
+  const [overdue, setOverdue] = useState<string | null>(null)
+  /** O código venceu com o foco no painel: o foco vai à mensagem que fica no lugar. */
+  const overdueFocusRef = useRef(false)
+  /**
    * O código que saiu por não valer mais (`useOutdatedPix`): nunca volta à tela, nem depois do
    * "Confirmar" (com o mesmo valor, quando só o prazo mudou); a espera dele segue.
    */
@@ -264,31 +287,60 @@ export function usePixWatch() {
   /** A recusa ainda não levou o foco (chegou agora, ou com o painel fora da tela). */
   const problemFocusRef = useRef(false)
 
-  const paid = (reference: string) =>
+  /**
+   * Pago (ou em análise, ou em conferência): a Confirmação. Até a tela sair, a guarda segura o
+   * carrinho comprado, e o código na tela não vence (nada a gerar).
+   */
+  const paid = (reference: string) => {
+    setLeaving(true)
     router.replace(`/checkout/confirmacao/${encodeURIComponent(reference)}`)
+  }
   /** A tentativa em curso com a espera ainda rodando. */
   const awaited = ongoing?.end ? null : ongoing
   /** A tentativa em curso é a do código na tela, e a espera dele, rodando, já a confere. */
   const covered = awaited !== null && awaited.reference === shown?.reference && !lost
   const coveredUntil = covered ? awaited.until : null
 
-  // O código na tela.
+  /** O código na tela venceu: a espera dele segue só pela folga. */
+  const late = shown !== null && overdue === shown.reference
+  /** O código sai da tela, com o motivo. */
+  const endShown = (state: keyof typeof ENDED) => {
+    if (!shown) return
+    endFocusRef.current = document.activeElement?.closest('[data-slot="pix-panel"]') != null
+    setShown(null)
+    setLost(false)
+    setEnded({ reference: shown.reference, message: ENDED[state] })
+  }
+  // O código na tela, até a validade mais a folga.
   usePaymentWatch(
-    shown ? { reference: shown.reference, until: shown.pix.expiresAt, now: false } : null,
+    shown
+      ? { reference: shown.reference, until: watchedUntil(shown.pix.expiresAt), now: false }
+      : null,
     round,
     {
       paid,
-      // Sem estado final no vencimento (o servidor ainda diz "aguardando", ou nada): venceu.
-      ended: (state) => {
-        if (!shown) return
-        endFocusRef.current = document.activeElement?.closest('[data-slot="pix-panel"]') != null
-        setShown(null)
-        setLost(false)
-        setEnded({ reference: shown.reference, message: ENDED[state ?? 'expirado'] })
-      },
-      lost: () => setLost(true),
+      // Sem estado final no fim da folga (o servidor ainda diz "aguardando", ou nada): venceu.
+      ended: (state) => endShown(state ?? 'expirado'),
+      // Vencido e a referência desconhecida: nada mais a esperar, venceu.
+      lost: () => (late ? endShown('expirado') : setLost(true)),
     },
   )
+  // Na validade, o código sai da tela (ninguém o paga mais); a espera segue pela folga.
+  const shownReference = shown?.reference
+  const shownExpiresAt = shown?.pix.expiresAt
+  useEffect(() => {
+    if (!shownReference || !shownExpiresAt || leaving) return
+    const left = Date.parse(shownExpiresAt) - Date.now()
+    if (Number.isNaN(left) || left > MAX_TIMEOUT_MS) return
+    const timer = setTimeout(
+      () => {
+        overdueFocusRef.current = document.activeElement?.closest('[data-slot="pix-panel"]') != null
+        setOverdue(shownReference)
+      },
+      Math.max(0, left),
+    )
+    return () => clearTimeout(timer)
+  }, [shownReference, shownExpiresAt, leaving])
   // A tentativa em curso.
   usePaymentWatch(
     awaited && !covered ? { reference: awaited.reference, until: awaited.until, now: true } : null,
@@ -342,14 +394,6 @@ export function usePixWatch() {
     setOngoing(null)
     setLost(false)
   }, [])
-  /**
-   * O Pix pago na própria criação (o `initiate` aprovado, item 1.9 da auditoria): a Confirmação
-   * dele, como o cartão aprovado. Até a tela sair, a guarda segura o carrinho comprado.
-   */
-  const leave = (reference: string) => {
-    setLeaving(true)
-    paid(reference)
-  }
   /** O Pix criado sem código (P-1106): a tela espera o código dele (`GENERATING_WAIT_MS`). */
   const awaitCode = useCallback((reference: string) => {
     setShown(null)
@@ -420,6 +464,12 @@ export function usePixWatch() {
     problemFocusRef.current = false
     return focus
   }, [])
+  /** O foco pedido pelo código que venceu, lido uma vez só. */
+  const takeOverdueFocus = useCallback(() => {
+    const focus = overdueFocusRef.current
+    overdueFocusRef.current = false
+    return focus
+  }, [])
   /** O foco pedido pelo código que saiu, lido uma vez só. */
   const takeEndFocus = useCallback(() => {
     const focus = endFocusRef.current
@@ -433,6 +483,8 @@ export function usePixWatch() {
     watching: (shown !== null && !lost) || generating !== null || awaited !== null || leaving,
     /** O Pix criado sem código, à espera dele (P-1106). */
     generating: generating !== null,
+    /** O código na tela venceu e segue conferido pela folga ("sendo confirmado", item 2.1). */
+    overdue: late,
     ended: ended?.message ?? null,
     confirming: awaited?.message ?? null,
     unconfirmed: ongoing?.end ?? null,
@@ -451,7 +503,8 @@ export function usePixWatch() {
     idle,
     show,
     awaitCode,
-    leave,
+    /** O Pix pago na própria criação (o `initiate` aprovado, item 1.9): a Confirmação dele. */
+    leave: paid,
     /** A tela está saindo para a Confirmação do Pix pago na criação: nada a gerar. */
     leaving,
     confirm,
@@ -459,6 +512,7 @@ export function usePixWatch() {
     watchAgain,
     takeProblemFocus,
     takeEndFocus,
+    takeOverdueFocus,
   }
 }
 
@@ -635,7 +689,7 @@ export function PixPanel({
    */
   card: { forget: () => void; paying: boolean; lost: boolean }
 }) {
-  const { shown, ended, lost, problem, takeProblemFocus, takeEndFocus } = pix
+  const { shown, ended, lost, problem, takeProblemFocus, takeEndFocus, takeOverdueFocus } = pix
   const { attempt, container, interactive, productsCents, confirmShown } = usePaymentAttempt({
     lines,
     turnstileSiteKey,
@@ -644,10 +698,12 @@ export function PixPanel({
   const { shipping, productsConfirm } = useCheckoutState()
   // O código que não bate mais com o total de agora não fica na tela (`useOutdatedPix`, no
   // Pagamento, pede o cancelamento e põe a mensagem com "Confirmar").
-  const visible =
+  const outdated =
     shown?.reference === pix.retired || pixOutdated(shown, productsCents, shipping, productsConfirm)
-      ? null
-      : shown
+  // O código vencido também sai (ninguém o paga mais); nos 2 min da folga, "sendo confirmado"
+  // no lugar dele (item 2.1: pago no último instante → a Confirmação).
+  const visible = outdated || pix.overdue ? null : shown
+  const late = pix.overdue && !outdated
 
   /** O código foi gerado neste painel agora (só ele leva o foco ao aparecer). */
   const [fresh, setFresh] = useState(false)
@@ -661,6 +717,10 @@ export function PixPanel({
   useEffect(() => {
     if (problem && !cardPaying && takeProblemFocus()) messageRef.current?.focus()
   }, [problem, cardPaying, takeProblemFocus])
+  // O código venceu com o foco no painel: o foco vai à mensagem que fica no lugar dele.
+  useEffect(() => {
+    if (late && !cardPaying && takeOverdueFocus()) messageRef.current?.focus()
+  }, [late, cardPaying, takeOverdueFocus])
   // O código saiu com o foco no painel: o foco vai ao "Gerar novo código".
   useEffect(() => {
     if (ended && takeEndFocus()) actionRef.current?.focus()
@@ -772,7 +832,9 @@ export function PixPanel({
     ? { message: pix.confirming, action: 'wait' }
     : card.paying
       ? { message: card.lost ? LOST : CARD_SENDING, action: 'wait' }
-      : (refusal ?? (ended ? { message: ended, action: 'renew' } : null))
+      : late
+        ? { message: CONFIRMING, action: 'wait' }
+        : (refusal ?? (ended ? { message: ended, action: 'renew' } : null))
   const label =
     view?.action === 'cart' || view?.action === 'wait' || pix.leaving
       ? null
@@ -788,7 +850,9 @@ export function PixPanel({
       : visible.arrived
         ? READY
         : ''
-    : (unconfirmed ?? ended ?? '')
+    : late
+      ? CONFIRMING
+      : (unconfirmed ?? ended ?? '')
   const notice = pix.confirming || card.paying ? '' : said
 
   return (

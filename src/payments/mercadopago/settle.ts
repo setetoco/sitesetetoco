@@ -12,7 +12,7 @@ import {
 import { lockCart } from '@/collections/Carts/lockCart'
 import { itemKey, unitsByItem } from '@/lib/cart/itemUnits'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
-import { PAYMENT } from '@/lib/payment'
+import { PAYMENT, PIX_EXPIRY_MARGIN_MS } from '@/lib/payment'
 import {
   ATTEMPT_ISSUES,
   type AttemptIssue,
@@ -405,11 +405,8 @@ export function closedStatus(
   return undefined
 }
 
-/**
- * Folga depois da validade do Pix: o relógio do MP pode estar atrás do nosso e um Pix
- * pago no último segundo leva um instante para aparecer como aprovado.
- */
-export const PIX_EXPIRY_MARGIN_MS = 120_000
+/** A folga depois da validade do Pix (`src/lib/payment.ts`: a tela do Pagamento usa a mesma). */
+export { PIX_EXPIRY_MARGIN_MS }
 
 /**
  * Pix vencido há mais que a folga: ninguém o paga mais, mas o MP ainda o mantém

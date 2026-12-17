@@ -278,7 +278,7 @@ O aviso entra na mesma transação do que o causou (o pedido, a marca, o detalhe
 | Anti-robô | 5 s | `TIMEOUT_MS` em `src/lib/turnstile.ts` |
 | Cotação do frete | 8 s (Melhor Envio), 4 s (ViaCEP) | `src/lib/shipping/melhorEnvio.ts`, `src/lib/shipping/viaCep.ts` |
 | Espera por notícia de uma tentativa sem id | 2 min | `PREVIOUS_ATTEMPT_GRACE_MS` em `src/payments/mercadopago/settle.ts` |
-| Folga depois da validade do Pix | 2 min | `PIX_EXPIRY_MARGIN_MS` |
+| Folga depois da validade do Pix (o servidor e o Pagamento, que confere o código vencido por ela) | 2 min | `PIX_EXPIRY_MARGIN_MS` em `src/lib/payment.ts` |
 | Validade do Pix | 60 min | `PAYMENT.pixExpirationMinutes` em `src/lib/payment.ts` |
 | Desafio do 3DS (o Mercado Pago o vence); a tela o confere por mais 1 min | 40 min | `CHALLENGE_MINUTES` em `src/lib/checkout/challenge.ts`, `CHALLENGE_WAIT_MS` em `src/components/Checkout/CardPanel.tsx` |
 | Conferência periódica: intervalo; idade mínima da tentativa com id; da sem id | 10 min; 10 min; 60 min + folga | `CHECK_EVERY_MS`, `CHECK_AFTER_MS`, `CHECK_UNANSWERED_AFTER_MS` em `src/payments/jobs/paymentCheck.ts` |

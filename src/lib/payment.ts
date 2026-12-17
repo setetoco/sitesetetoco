@@ -13,6 +13,14 @@ export const PAYMENT = {
   pixExpirationMinutes: 60,
 } as const
 
+/**
+ * Folga depois da validade do Pix: o relógio do MP pode estar atrás do nosso e um Pix
+ * pago no último segundo leva um instante para aparecer como aprovado. O servidor não conta o
+ * Pix como vencido antes dela (`pixExpired`), e o Pagamento segue conferindo o código vencido
+ * por ela (item 2.1 da auditoria de 17/12/2026).
+ */
+export const PIX_EXPIRY_MARGIN_MS = 120_000
+
 /** Preço no Pix, em centavos inteiros (meio centavo arredonda para cima). */
 export function pixPrice(cents: number): number {
   return Math.round((cents * (100 - PAYMENT.pixDiscountPercent)) / 100)
