@@ -1122,9 +1122,10 @@ describe('iniciar pagamento no Mercado Pago', () => {
     )
   })
 
-  // Sem a página do banco e com a gravação falhando: nada foi cobrado, então nunca "recebido";
-  // o desafio vai sem página, como sem a falha (P-1190).
-  test('desafio do 3DS sem URL e a gravação no banco falhou → o desafio sem página e o alerta, nunca "recebido"', async () => {
+  // Sem a página do banco e com a gravação falhando: nada foi cobrado, então nunca "recebido". E
+  // nunca o desafio sem página: a tentativa não gravou o id nem o motivo, e o próximo pagamento
+  // não cancelaria o desafio; a tela espera esta tentativa ("sendo confirmado").
+  test('desafio do 3DS sem URL e a gravação no banco falhou → "sendo confirmado" com a referência e o alerta, nunca "recebido"', async () => {
     failPaymentWrite(new Error('banco indisponível'))
     const logError = vi.spyOn(payload.logger, 'error')
     const { result, txs } = await initiate({
@@ -1132,12 +1133,12 @@ describe('iniciar pagamento no Mercado Pago', () => {
       payment: { ...CARD.payment, token: 'tok_challenge_no_url' },
     })
     expect(result).toEqual({
-      message: 'Pagamento iniciado.',
+      error: true,
+      status: 502,
+      code: 'confirmando',
+      details: { reference: txs[0]!.mercadopago!.reference },
       transactionID: txs[0]!.id,
-      paymentID: paymentIdOf(calls[0]!.key),
-      reference: txs[0]!.mercadopago!.reference,
-      status: 'pending',
-      desafio: {},
+      message: CONFIRMING,
     })
     expect(logError).toHaveBeenCalledWith({
       msg: 'ALERTA: desafio do 3DS sem URL do Mercado Pago: a cliente não o vê',

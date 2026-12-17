@@ -399,13 +399,15 @@ export const initiatePayment =
       // id, e o estado da compra a acha pela referência. "Tente de novo" levaria a pagar 2×.
       // No Pix o cliente ainda não viu o QR, então pode tentar de novo sem risco.
       if (paymentCreated && method === 'card') {
-        // O banco pediu o desafio do 3DS (nada cobrado ainda): a resposta de sempre, com ele,
-        // para a cliente o concluir; sem ele, a order venceria em 40 min com a tela esperando.
+        // O banco pediu o desafio do 3DS (nada cobrado ainda): a resposta de sempre, com a página
+        // dele, para a cliente o concluir. Sem a página, nunca `desafio: {}` aqui: a tentativa
+        // não gravou o id nem o motivo, e o próximo pagamento não cancelaria o desafio (a tela
+        // espera, com "sendo confirmado", nunca "recebido").
         const challenge =
           created && !closedStatus(created)
             ? challengeOf(created, () => alertNoChallengePage(transactionID))
             : undefined
-        if (created && challenge) {
+        if (created && challenge && 'url' in challenge) {
           return {
             message: 'Pagamento iniciado.',
             transactionID,
@@ -425,7 +427,7 @@ export const initiatePayment =
           details: { reference },
           transactionID,
           message:
-            created && closedStatus(created)
+            created && (closedStatus(created) || challenge)
               ? CONFIRMING
               : 'Seu pagamento foi recebido pelo Mercado Pago, mas houve uma falha ao registrá-lo aqui. Não pague de novo: o pedido será confirmado em instantes.',
         }
