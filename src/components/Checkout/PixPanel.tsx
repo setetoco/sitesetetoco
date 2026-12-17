@@ -8,9 +8,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { openCartFresh } from '@/components/Cart/purchasedCart'
 import { Button } from '@/components/ui/button'
+import { Icon } from '@/components/ui/icon'
 import { cartSummary, type CartLineData } from '@/lib/cart/lines'
 import { orderTotals } from '@/lib/payment'
 import type { RefusalKind } from '@/lib/checkout/cardMessages'
+import type { CheckoutStatus } from '@/lib/checkout/contract'
 import type { Cart } from '@/payload-types'
 
 import { fetchOpenPix, type InitiateOutcome } from './api'
@@ -33,8 +35,14 @@ import { useStatusWatch } from './useStatusWatch'
 
 type PixCode = NonNullable<Extract<InitiateOutcome, { ok: true }>['pix']>
 
-/** O Pix na tela: a tentativa (a Confirmação a lê pela `reference`) e o código. */
-type ShownPix = { reference: string; pix: PixCode }
+/**
+ * O Pix na tela: a tentativa (a Confirmação a lê pela `reference`) e o código. `arrived`: o
+ * código do Pix que a tela viu sendo gerado, chegado pelo estado da compra (P-1106).
+ */
+type ShownPix = { reference: string; pix: PixCode; arrived?: true }
+
+/** O Pix criado sem código que a tela espera (P-1106): a tentativa e até quando. */
+type Generating = { reference: string; until: string }
 
 /**
  * O que a tela faz com a recusa: confirmar o valor novo, tentar de novo, voltar ao
@@ -67,6 +75,15 @@ const ENDED = {
 const RENEW: ReadonlySet<string> = new Set([ENDED.expirado, ENDED.cancelado, ENDED.recusado])
 /** A referência que o servidor não conhece (400/404): a espera para. */
 const UNCHECKED = 'Não foi possível conferir o pagamento. Tente de novo.'
+/** O Pix criado sem código ainda (P-1106): a tela busca o código (texto do dono, 17/12/2026). */
+const GENERATING = 'Gerando seu código Pix. Isso leva alguns segundos. Não feche esta página.'
+/** O código do Pix que estava sendo gerado chegou: só para o leitor de tela (texto do dono). */
+const READY = 'Código Pix pronto.'
+/**
+ * Quanto a tela espera o código do Pix sendo gerado (decisão B do dono, 17/12/2026): sem ele, a
+ * Confirmação da referência, que segue consultando ("Gerando seu código Pix…").
+ */
+const GENERATING_WAIT_MS = 90_000
 
 /**
  * Como a espera de uma tentativa em curso acabou sem confirmação: o estado final dela, ou
@@ -147,6 +164,51 @@ function usePaymentWatch(
 }
 
 /**
+ * Espera pelo código do Pix criado sem ele (P-1106, item 1.1 da auditoria de 17/12/2026), pelo
+ * `useStatusWatch` a cada 5 s, até o `until`:
+ * - `gerando`, ou `aguardando` sem o `pix` (a leitura do Mercado Pago falhou) → segue esperando;
+ * - `aguardando` com o `pix` → `arrived` (o código entra na tela);
+ * - `pago`/`em_analise`/`conferindo` → `paid` (a Confirmação diz o que houve);
+ * - `expirado`/`cancelado`/`recusado`/`sem_cobranca` → `ended` com o estado;
+ * - 400/404 → `lost`.
+ * No `until`, a última consulta decide do mesmo jeito; sem o código nem um fim, a Confirmação da
+ * referência (`paid`; decisão B do dono), que segue consultando.
+ */
+function useGeneratingWatch(
+  generating: Generating | null,
+  on: {
+    arrived: (reference: string, code: PixCode) => void
+    paid: (reference: string) => void
+    ended: (reference: string, state: keyof typeof ENDED) => void
+    lost: () => void
+  },
+) {
+  /** O que fazer com um estado lido: `true` se a espera acabou. */
+  const decide = (status: CheckoutStatus, reference: string): boolean => {
+    const { estado, pix: code } = status
+    if (estado === 'gerando') return false
+    if (estado === 'aguardando') {
+      if (!code) return false
+      on.arrived(reference, code)
+      return true
+    }
+    if (estado === 'pago' || estado === 'em_analise' || estado === 'conferindo') {
+      on.paid(reference)
+      return true
+    }
+    on.ended(reference, estado)
+    return true
+  }
+  useStatusWatch(generating && { ...generating, now: false }, 0, {
+    status: decide,
+    expired: (status, reference) => {
+      if (!status || !decide(status, reference)) on.paid(reference)
+    },
+    lost: on.lost,
+  })
+}
+
+/**
  * O Pix da tela do Pagamento e a espera pelo pagamento dele, para quem monta a tela
  * (a `PaymentStep`): a espera roda enquanto houver um código pagável, qualquer que
  * seja a forma marcada (o `PixPanel` só existe com o Pix marcado, e o código segue
@@ -179,6 +241,7 @@ export function usePixWatch() {
   const [shown, setShown] = useState<ShownPix | null>(null)
   const [ended, setEnded] = useState<{ reference: string; message: string } | null>(null)
   const [ongoing, setOngoing] = useState<Ongoing | null>(null)
+  const [generating, setGenerating] = useState<Generating | null>(null)
   const [lost, setLost] = useState(false)
   /**
    * O código que saiu por não valer mais (`useOutdatedPix`): nunca volta à tela, nem depois do
@@ -232,6 +295,31 @@ export function usePixWatch() {
       lost: () => setOngoing(finished('unchecked')),
     },
   )
+  // O Pix criado sem código (P-1106): o código chega pelo estado da compra.
+  useGeneratingWatch(generating, {
+    arrived: (reference, code) => {
+      setGenerating(null)
+      setShown({ reference, pix: code, arrived: true })
+    },
+    paid,
+    ended: (reference, state) => {
+      endFocusRef.current = document.activeElement?.closest('[data-slot="pix-panel"]') != null
+      setGenerating(null)
+      // O Mercado Pago recusou o Pix que gerava: nenhum código foi visto (o genérico de sempre).
+      if (state === 'recusado') {
+        problemFocusRef.current = endFocusRef.current
+        endFocusRef.current = false
+        setProblem({ message: GENERIC, action: 'retry' })
+        return
+      }
+      setEnded({ reference, message: ENDED[state] })
+    },
+    lost: () => {
+      problemFocusRef.current = document.activeElement?.closest('[data-slot="pix-panel"]') != null
+      setGenerating(null)
+      setProblem({ message: UNCHECKED, action: 'retry' })
+    },
+  })
   // A tentativa em curso conferida pela espera do código: aqui só o prazo dela.
   useEffect(() => {
     if (!coveredUntil) return
@@ -245,6 +333,18 @@ export function usePixWatch() {
   /** O código gerado ou reaberto entra na tela. */
   const show = useCallback((pix: ShownPix) => {
     setShown(pix)
+    setGenerating(null)
+    setEnded(null)
+    setOngoing(null)
+    setLost(false)
+  }, [])
+  /** O Pix criado sem código (P-1106): a tela espera o código dele (`GENERATING_WAIT_MS`). */
+  const awaitCode = useCallback((reference: string) => {
+    setShown(null)
+    setGenerating({
+      reference,
+      until: new Date(Date.now() + GENERATING_WAIT_MS).toISOString(),
+    })
     setEnded(null)
     setOngoing(null)
     setLost(false)
@@ -317,8 +417,10 @@ export function usePixWatch() {
 
   return {
     shown,
-    /** Alguma espera roda: o código na tela, conferido, ou a tentativa em curso. */
-    watching: (shown !== null && !lost) || awaited !== null,
+    /** Alguma espera roda: o código na tela, conferido, o que está sendo gerado ou a tentativa em curso. */
+    watching: (shown !== null && !lost) || generating !== null || awaited !== null,
+    /** O Pix criado sem código, à espera dele (P-1106). */
+    generating: generating !== null,
     ended: ended?.message ?? null,
     confirming: awaited?.message ?? null,
     unconfirmed: ongoing?.end ?? null,
@@ -336,6 +438,7 @@ export function usePixWatch() {
     send,
     idle,
     show,
+    awaitCode,
     confirm,
     follow,
     watchAgain,
@@ -432,6 +535,30 @@ export function useOutdatedPix(
 }
 
 /**
+ * O Pix criado sem código, à espera dele (P-1106): o texto do dono com o indicador de
+ * carregamento (decorativo) numa região viva. Ao aparecer depois do "Gerar código Pix" deste
+ * painel, leva o foco (o botão que o tinha saiu da tela).
+ */
+function GeneratingNotice({ focusOnShow }: { focusOnShow: boolean }) {
+  const ref = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (focusOnShow) ref.current?.focus()
+  }, [focusOnShow])
+  return (
+    <p
+      ref={ref}
+      tabIndex={-1}
+      role="status"
+      data-slot="pix-generating"
+      className="flex items-start gap-1.5 text-sm text-pretty text-texto-primario"
+    >
+      <Icon name="loading" className="mt-0.5 shrink-0 motion-safe:animate-spin" />
+      <span>{GENERATING}</span>
+    </p>
+  )
+}
+
+/**
  * O painel do Pix na tela do Pagamento (spec "Telas" 15 e 16; `.pay-panel` do Pix em
  * checkout-pagamento.html):
  * - "Gerar código Pix" pede um token novo ao Turnstile e inicia o pagamento com o que a
@@ -449,6 +576,12 @@ export function useOutdatedPix(
  *   mesmo código). Vencido, cancelado, recusado ou sem cobrança → o código sai, com o motivo em 1
  *   linha (anunciado uma vez) e "Gerar novo código" (o foco vai a ele se estava no
  *   painel); referência desconhecida → a espera para, com "Tentar de novo";
+ * - criado sem código (`pixGenerating`, P-1106): "Gerando seu código Pix…" com o indicador,
+ *   no lugar do botão e do código, enquanto a tela busca o código no estado da compra
+ *   (`useGeneratingWatch`). Chegou: o código, como o gerado agora, e "Código Pix pronto." para
+ *   o leitor de tela; sem ele em 90 s, a Confirmação da referência (decisão B do dono); pago,
+ *   em análise ou em conferência, a Confirmação; vencido, cancelado ou sem cobrança, o motivo
+ *   de sempre; recusado (nenhum código visto), o texto genérico com "Tentar de novo";
  * - recusa: a mensagem perto do botão, com o foco nela, e o que fazer:
  *   - `frete_mudou`/`total_mudou`: o resumo já mostra o valor novo (frete gravado no
  *     estado, com o prazo da cotação nova quando o servidor o manda; carrinho lido de novo) e "Confirmar" gera de novo com ele, nunca antes. O
@@ -524,7 +657,13 @@ export function PixPanel({
     const end = await attempt({ method: 'pix' }, card.forget)
     if (end.kind === 'left') return null
     if (end.kind === 'answered') {
-      const { reference, pix: code } = end.outcome
+      const { reference, pix: code, pixGenerating } = end.outcome
+      // Criado sem código (P-1106): a tela o busca no estado da compra.
+      if (pixGenerating) {
+        pix.awaitCode(reference)
+        setFresh(true)
+        return null
+      }
       if (!code) return { message: GENERIC, action: 'retry' }
       pix.show({ reference, pix: code })
       setFresh(true)
@@ -618,7 +757,13 @@ export function PixPanel({
    * espera do "sendo confirmado"): só o que está à vista, nada enquanto a mensagem da
    * tentativa sendo confirmada o cobre.
    */
-  const said = visible ? (lost ? UNCHECKED : '') : (unconfirmed ?? ended ?? '')
+  const said = visible
+    ? lost
+      ? UNCHECKED
+      : visible.arrived
+        ? READY
+        : ''
+    : (unconfirmed ?? ended ?? '')
   const notice = pix.confirming || card.paying ? '' : said
 
   return (
@@ -643,6 +788,8 @@ export function PixPanel({
             </div>
           ) : null}
         </>
+      ) : pix.generating && !pix.confirming && !card.paying ? (
+        <GeneratingNotice focusOnShow={fresh} />
       ) : (
         <>
           {view ? (

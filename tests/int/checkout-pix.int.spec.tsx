@@ -9,6 +9,7 @@ import type { CartLineData } from '@/lib/cart/lines'
 import type { CheckoutContact, CheckoutDelivery } from '@/lib/checkout/contract'
 import { TURNSTILE_TEST_SITE_KEY } from '@/lib/turnstile'
 
+import { axeViolations } from '../helpers/axe'
 import { memoryStorage } from '../helpers/memoryStorage'
 
 /**
@@ -361,6 +362,27 @@ describe('PixPanel — gerar', () => {
   })
 
   // G10a-2 (texto do dono, 07/12/2026): o envio que passa de 10 s.
+  // Decisão D do dono (17/12/2026): como pagar, sob o QR.
+  test('sob o QR, os 3 passos do dono numa lista ordenada', async () => {
+    initiate.mockResolvedValue({ status: 200, body: CREATED })
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+
+    const steps = within(panel()).getByRole('list')
+    expect(steps.tagName).toBe('OL')
+    expect(
+      within(steps)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      'Abra o app do seu banco.',
+      'Escolha pagar com Pix e use o QR Code ou o código copia e cola.',
+      'Confirme. A confirmação aqui é automática, sem enviar comprovante.',
+    ])
+  })
+
   test('"Gerar" que passa de 10 s: "Ainda processando. Não feche esta página." até a resposta; o código leva um código de clique (UUID)', async () => {
     const STILL = 'Ainda processando. Não feche esta página.'
     let answer!: (reply: Reply) => void
@@ -2395,6 +2417,149 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     expect(initiate).not.toHaveBeenCalled()
     expect(router.push).toHaveBeenCalledWith('/checkout/entrega')
     expect(checkout.takeFocusRequest()).toBe('cpf')
+  })
+})
+
+/**
+ * O Pix criado sem código (P-1106, item 1.1 da auditoria de 17/12/2026): o `initiate` responde
+ * `pixGerando` com a referência e o prazo, sem `pix`. A tela diz que está gerando (texto do dono) e
+ * busca o código no estado da compra; sem ele em ~90 s, a Confirmação (decisão B do dono).
+ */
+describe('PixPanel — o código Pix sendo gerado (P-1106)', () => {
+  const REF = CREATED.reference
+  const PAID_URL = `/checkout/confirmacao/${REF}`
+  const GENERATING = 'Gerando seu código Pix. Isso leva alguns segundos. Não feche esta página.'
+  const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
+  const GENERATING_BODY = {
+    reference: REF,
+    status: 'in_process',
+    pixGerando: true,
+    days: { prazoMin: 3, prazoMax: 5, chegaAte: '2026-12-08' },
+  }
+  const ARRIVED = { status: 200, body: { estado: 'aguardando', pix: PIX } }
+  const GERANDO = { status: 200, body: { estado: 'gerando' } }
+
+  const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+  const checks = () => estado.mock.calls.length
+  const notice = () => panel().querySelector('[data-slot="pix-notice"]')!
+  const generatingBlock = () => panel().querySelector<HTMLElement>('[data-slot="pix-generating"]')
+  const qr = () => within(panel()).queryByRole('img', { name: /QR Code do Pix/ })
+
+  /** A tela depois do "Gerar código Pix" com o Pix criado sem código. */
+  async function generating() {
+    initiate.mockResolvedValueOnce({ status: 200, body: GENERATING_BODY })
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+  }
+
+  beforeEach(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+  })
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'visibilityState')
+    vi.useRealTimers()
+  })
+
+  test('pixGerando → "Gerando seu código Pix…" com o indicador (região viva, com o foco), nunca "Não foi possível iniciar"; o prazo gravado; a guarda segura', async () => {
+    estado.mockReturnValue(GERANDO)
+    await generating()
+
+    const block = generatingBlock()!
+    expect(block.getAttribute('role')).toBe('status')
+    expect(block.textContent).toBe(GENERATING)
+    // o indicador de carregamento, decorativo: o texto é o que se ouve
+    expect(block.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
+    expect(document.activeElement).toBe(block)
+    expect(panel().textContent).not.toContain(GENERIC)
+    expect(within(panel()).queryByRole('button')).toBeNull()
+    expect(qr()).toBeNull()
+    expect(checkout.shipping).toMatchObject({ minDays: 3, maxDays: 5, chegaAte: '2026-12-08' })
+    expect(guard.paying).toBe(true)
+
+    vi.useRealTimers()
+    expect(await axeViolations(panel())).toEqual([])
+  })
+
+  test('o código chega no estado da compra (aguardando com o pix) → o QR, o foco no "Copiar código" e "Código Pix pronto." só para o leitor', async () => {
+    estado.mockReturnValueOnce(GERANDO).mockReturnValue(ARRIVED)
+    await generating()
+    expect(checks()).toBe(0)
+    await advance(5_000)
+    expect(estado.mock.calls).toEqual([[REF]])
+    expect(generatingBlock()).not.toBeNull()
+    expect(qr()).toBeNull()
+
+    await advance(5_000)
+    expect(generatingBlock()).toBeNull()
+    expect(qr()).not.toBeNull()
+    const code = within(panel()).getByRole('textbox', { name: 'Código Pix copia e cola' })
+    expect((code as HTMLInputElement).value).toBe(PIX.qrCode)
+    expect(document.activeElement).toBe(button('Copiar código'))
+    expect(notice().textContent).toBe('Código Pix pronto.')
+    expect(panel().textContent).toContain('Vale até 15:30')
+    expect(router.replace).not.toHaveBeenCalled()
+    // a espera segue, agora a do código na tela
+    await advance(5_000)
+    expect(checks()).toBe(3)
+    expect(guard.paying).toBe(true)
+  })
+
+  test('aguardando sem o pix (a leitura do Mercado Pago falhou) → segue gerando', async () => {
+    estado.mockReturnValue({ status: 200, body: { estado: 'aguardando' } })
+    await generating()
+    await advance(20_000)
+    expect(checks()).toBe(4)
+    expect(generatingBlock()?.textContent).toBe(GENERATING)
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
+  test('sem o código em 90 s → a Confirmação da referência (decisão B do dono)', async () => {
+    estado.mockReturnValue(GERANDO)
+    await generating()
+    await advance(89_999)
+    expect(router.replace).not.toHaveBeenCalled()
+    await advance(1)
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith(PAID_URL)
+    expect(panel().textContent).not.toContain(GENERIC)
+  })
+
+  test.each(['pago', 'em_analise', 'conferindo'])(
+    '%s durante a espera → a Confirmação da referência',
+    async (state) => {
+      estado.mockReturnValue({ status: 200, body: { estado: state } })
+      await generating()
+      await advance(5_000)
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith(PAID_URL)
+      await advance(60_000)
+      expect(checks()).toBe(1)
+    },
+  )
+
+  test.each([
+    ['expirado', 'Este código Pix venceu. Gere um novo para pagar.', 'Gerar novo código'],
+    ['cancelado', 'Este código Pix foi cancelado. Gere um novo para pagar.', 'Gerar novo código'],
+    [
+      'sem_cobranca',
+      'Não encontramos cobrança deste pagamento. Você pode tentar de novo com o cartão ou pagar com Pix.',
+      'Gerar novo código',
+    ],
+    // o Mercado Pago recusou o Pix que gerava: nenhum código foi visto (o genérico de sempre)
+    ['recusado', GENERIC, 'Tentar de novo'],
+  ])('%s durante a espera → "%s" e "%s"', async (state, text, action) => {
+    estado.mockReturnValue({ status: 200, body: { estado: state } })
+    await generating()
+    await advance(5_000)
+    expect(generatingBlock()).toBeNull()
+    expect(panel().textContent).toContain(text)
+    expect(button(action)).toBeTruthy()
+    // o foco estava no aviso que saiu: vai à mensagem ou ao botão, nunca ao `body`
+    expect(document.activeElement).not.toBe(document.body)
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(guard.paying).toBe(false)
+    await advance(30_000)
+    expect(checks()).toBe(1)
   })
 })
 

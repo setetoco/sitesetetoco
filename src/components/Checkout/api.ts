@@ -94,6 +94,11 @@ export type InitiateOutcome =
        */
       challengeMissing?: true
       pix?: Pix & { ticketUrl?: string }
+      /**
+       * O Pix criado sem código ainda (`pixGerando`, P-1106): sem `pix`; o código vem pelo estado
+       * da compra (`gerando` → `aguardando` com o `pix`).
+       */
+      pixGenerating?: true
       /** O prazo gravado no Pix gerado (o da recotação do servidor), quando vem inteiro. */
       days?: ShippingDays
     }
@@ -257,6 +262,7 @@ export async function initiateCheckoutPayment(input: InitiateInput): Promise<Ini
     isObject(data.pix) && isText(data.pix.ticketUrl) ? data.pix.ticketUrl : undefined
   const challenge = isObject(data.desafio) ? challengeUrl(data.desafio.url) : undefined
   const challengeMissing = isObject(data.desafio) && !challenge
+  const generating = !pix && data.pixGerando === true
   return {
     ok: true,
     reference,
@@ -266,7 +272,8 @@ export async function initiateCheckoutPayment(input: InitiateInput): Promise<Ini
     ...(challenge ? { challengeUrl: challenge } : {}),
     ...(challengeMissing ? { challengeMissing: true as const } : {}),
     ...(pix ? { pix: { ...pix, ...(ticketUrl ? { ticketUrl } : {}) } } : {}),
-    ...(pix ? daysOf(isObject(data.days) ? data.days : undefined) : {}),
+    ...(generating ? { pixGenerating: true as const } : {}),
+    ...(pix || generating ? daysOf(isObject(data.days) ? data.days : undefined) : {}),
   }
 }
 

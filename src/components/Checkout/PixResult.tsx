@@ -16,6 +16,13 @@ const timeFormatter = new Intl.DateTimeFormat(LOCALE, {
   timeZone: TIME_ZONE,
 })
 
+/** Como pagar, em 3 passos, sob o QR (decisão D do dono, 17/12/2026). */
+const STEPS = [
+  'Abra o app do seu banco.',
+  'Escolha pagar com Pix e use o QR Code ou o código copia e cola.',
+  'Confirme. A confirmação aqui é automática, sem enviar comprovante.',
+] as const
+
 /** "15:30" no fuso da loja; data fora do formato → `null` (a linha não aparece). */
 function validUntil(expiresAt: string): string | null {
   const date = new Date(expiresAt)
@@ -26,6 +33,7 @@ function validUntil(expiresAt: string): string | null {
  * O código gerado (`.pix-result` de checkout-pagamento.html): "Copiar código" com o
  * código num campo só leitura, o QR e a validade. No celular o botão vem antes do QR
  * (a pessoa paga no mesmo aparelho; é a ordem do DOM); a partir de `lg`, o QR antes.
+ * Abaixo, como pagar, em 3 passos (lista ordenada; decisão D do dono).
  * Copiou: "Código copiado." à vista e anunciado. Sem área de transferência: o campo
  * recebe o foco com o código selecionado. Ao aparecer gerado agora, o foco vai ao
  * "Copiar código", que traz a validade como descrição. Usado no Pagamento (`PixPanel`) e na
@@ -110,6 +118,11 @@ export function PixResult({
         {fullDuration ? `Este código vale por ${PAYMENT.pixExpirationMinutes} minutos.` : null}
         {until ? `${fullDuration ? ' ' : ''}Vale até ${until}` : null}
       </p>
+      <ol className="list-decimal space-y-1 ps-5 text-sm text-pretty text-texto-secundario">
+        {STEPS.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
     </div>
   )
 }

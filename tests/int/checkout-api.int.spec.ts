@@ -230,6 +230,25 @@ describe('initiateCheckoutPayment', () => {
     })
   })
 
+  // P-1106: o Pix criado sem código ainda; a tela o espera pelo estado da compra.
+  test('200 do Pix sendo gerado → `pixGenerating`, com o prazo e sem pix; outro valor, nada', async () => {
+    const days = { prazoMin: 3, prazoMax: 5, chegaAte: '2026-12-08' }
+    json({ reference: REF, status: 'in_process', pixGerando: true, days })
+    expect(await initiateCheckoutPayment(pixInput)).toEqual({
+      ok: true,
+      reference: REF,
+      status: 'in_process',
+      pixGenerating: true,
+      days: { minDays: 3, maxDays: 5, chegaAte: '2026-12-08' },
+    })
+    json({ reference: REF, status: 'in_process', pixGerando: 'sim', days })
+    expect(await initiateCheckoutPayment(pixInput)).toEqual({
+      ok: true,
+      reference: REF,
+      status: 'in_process',
+    })
+  })
+
   test('200 de sucesso traz reference, status e o pix (o status_detail cru não passa)', async () => {
     const pix = {
       qrCode: '000201...',

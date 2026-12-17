@@ -713,6 +713,23 @@ describe('Confirmação — o Pix pendente', () => {
     expect(document.activeElement).toBe(title())
   })
 
+  // Decisão D do dono (17/12/2026): como pagar, sob o QR, também aqui.
+  test('com o Pix: os 3 passos do dono numa lista ordenada', async () => {
+    answer(PENDENTE)
+    await renderView()
+    const steps = screen.getByRole('list')
+    expect(steps.tagName).toBe('OL')
+    expect(
+      within(steps)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      'Abra o app do seu banco.',
+      'Escolha pagar com Pix e use o QR Code ou o código copia e cola.',
+      'Confirme. A confirmação aqui é automática, sem enviar comprovante.',
+    ])
+  })
+
   // Decisão B do dono (07/12/2026): o valor e para quem é, sem dado pessoal além do
   // primeiro nome e da cidade/UF (a página abre para quem tem o link).
   test('com o Pix: "Pix de R$ X" e "Entrega para <primeiro nome> — <cidade>/<UF>"; o QR leva o valor no nome', async () => {
