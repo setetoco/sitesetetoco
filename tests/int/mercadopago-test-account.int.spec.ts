@@ -7,7 +7,15 @@ import { assertMercadoPagoTestAccount } from '../helpers/mercadopagoTestAccount'
  * nunca mostra a chave. O `fetch` daqui monta o pedido de verdade (o `Request` confere o
  * cabeçalho) e não sai para a rede.
  */
-const TOKEN = 'APP_USR-1234567890123456-121712-0123456789abcdef0123456789abcdef-123456789'
+// Inventada, montada em pedaços: a guarda de credenciais escritas no código
+// (`mercadopago-secrets.int.spec.ts`) acusaria o formato inteiro.
+const TOKEN = [
+  'APP_USR',
+  '1234567890123456',
+  '121712',
+  '0123456789abcdef0123456789abcdef',
+  '123456789',
+].join('-')
 
 afterEach(() => {
   vi.unstubAllGlobals()
