@@ -1,6 +1,7 @@
 import type { PayloadRequest, TaskConfig } from 'payload'
 
 import { brand } from '@/lib/brand'
+import { formatBRL } from '@/lib/locale'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 
 import { OWNER_ALERT_TASK, PAYMENT_QUEUE } from './names'
@@ -9,8 +10,9 @@ import { markPaymentWork } from './queued'
 /**
  * O aviso ao dono por e-mail (D-0045, P-1129, P-1139): o alerta de dinheiro que não pode ficar
  * só no log. Vai pela fila do pagamento, gravado na mesma transação do que o causou (pedido sem
- * estoque, pagamento em dobro, estorno, contestação, aprovado sem pedido). O texto diz o que
- * houve e o que fazer; o e-mail leva só números e links do painel, nunca dado do cliente.
+ * estoque, pagamento em dobro, total pago diferente, estorno, contestação, aprovado sem pedido).
+ * O texto diz o que houve e o que fazer; o e-mail leva só números e links do painel (e, no total
+ * pago diferente, os 2 valores), nunca dado do cliente.
  */
 /** O fim dos avisos que saem no máximo 1 vez por hora (`alarmOwner`). */
 const HOURLY = 'Este aviso volta no máximo 1 vez por hora.'
@@ -47,6 +49,10 @@ export const OWNER_ALERTS = {
   'valor-diferente': {
     subject: 'pagamento com valor diferente',
     body: 'O Mercado Pago aprovou um pagamento com valor ou moeda diferente da tentativa. A loja não criou pedido. Confira no painel do Mercado Pago e reembolse.',
+  },
+  'total-pago-diferente': {
+    subject: 'pedido com total pago diferente',
+    body: 'Um pedido foi criado de um pagamento cujo total pago no Mercado Pago é diferente do valor da compra na loja (os dois valores estão abaixo). Se o total pago for maior, a cliente pode ter pago juros, mas a loja oferece parcelas sem juros: confira no painel do Mercado Pago e devolva a diferença a ela. Se for menor, confira antes de enviar o pedido. Se o pedido tiver marca no painel (pagamento em dobro ou sem estoque), siga a marca.',
   },
   'cartao-em-analise': {
     subject: 'cartão em análise há mais de 48 h',
@@ -87,13 +93,17 @@ export const OWNER_ALERTS = {
 
 export type OwnerAlertKind = keyof typeof OWNER_ALERTS
 
-/** O que o aviso aponta: só números da loja e o id do pagamento no MP. */
+/** O que o aviso aponta: só números da loja, o id do pagamento no MP e valores em centavos. */
 export type OwnerAlertInput = {
   kind: OwnerAlertKind
   order?: number
   transaction?: number
   cart?: number
   payment?: string
+  /** O valor da compra na loja (o da tentativa). */
+  amount?: number
+  /** O total pago no MP (`total_paid_amount`). */
+  paid?: number
 }
 
 /**
@@ -132,6 +142,8 @@ function alertText(req: PayloadRequest, body: string, input: OwnerAlertInput): s
       `Tentativa nº ${input.transaction}: ${link('transactions', input.transaction)}`,
     input.cart !== undefined && `Carrinho nº ${input.cart}: ${link('carts', input.cart)}`,
     input.payment && `Pagamento no Mercado Pago: ${input.payment}`,
+    input.amount !== undefined && `Valor da compra: ${formatBRL(input.amount)}`,
+    input.paid !== undefined && `Total pago no Mercado Pago: ${formatBRL(input.paid)}`,
   ].filter((line): line is string => !!line)
   const links = lines.length > 0 ? ['', ...lines] : []
   return [body, ...links, '', `Aviso automático da ${brand.name}.`].join('\n')
@@ -184,6 +196,8 @@ export const ownerAlertTask: TaskConfig<typeof OWNER_ALERT_TASK> = {
     { name: 'transaction', type: 'number' },
     { name: 'cart', type: 'number' },
     { name: 'payment', type: 'text' },
+    { name: 'amount', type: 'number' },
+    { name: 'paid', type: 'number' },
   ],
   // 5 tentativas, de 1 min em diante, dobrando: cobre o Resend fora por uma meia hora.
   retries: { attempts: OWNER_ALERT_ATTEMPTS, backoff: { type: 'exponential', delay: 60_000 } },

@@ -9,6 +9,7 @@ import { closeNotFound, NOT_FOUND_IN_MP, settlePayment } from '@/payments/mercad
 import type { PaymentEvent, Transaction, User } from '@/payload-types'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { clearPaymentJobs, queuedOwnerAlerts } from '../helpers/paymentQueue'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
 import { webhookRequest } from '../helpers/mercadopagoWebhook'
@@ -332,12 +333,18 @@ describe('cada mudança da tentativa vira um evento', () => {
 })
 
 describe('o total pago (P-1125)', () => {
+  beforeEach(() => clearPaymentJobs(payload))
+  /** Os avisos de total pago diferente na fila (escolha do dono, 17/12/2026). */
+  const paidAlerts = async () =>
+    (await queuedOwnerAlerts(payload)).filter((a) => a.kind === 'total-pago-diferente')
+
   test('igual ao da tentativa: gravado, sem alerta', async () => {
     const { tx, paymentId } = await pending(nextId(), { mp: { total_paid_amount: 50 } })
     const error = vi.spyOn(payload.logger, 'error')
     await notify(paymentId)
     expect((await reload(tx.id)).mercadopago?.paidAmount).toBe(5000)
     expect(error).not.toHaveBeenCalled()
+    expect(await paidAlerts()).toEqual([])
   })
 
   test('diferente do da tentativa (juros ou arredondamento): gravado, liquidado e o alerta só com ids e valores', async () => {
@@ -357,6 +364,20 @@ describe('o total pago (P-1125)', () => {
       },
     ])
     expect(JSON.stringify(error.mock.calls)).not.toContain(reference)
+    // E o aviso ao dono por e-mail, uma vez, com o pedido, a tentativa e o pagamento.
+    const order = (await reload(tx.id)).order
+    expect(await paidAlerts()).toEqual([
+      {
+        kind: 'total-pago-diferente',
+        order,
+        transaction: tx.id,
+        payment: paymentId,
+        amount: 5000,
+        paid: 5337,
+      },
+    ])
+    await notify(paymentId)
+    expect(await paidAlerts()).toHaveLength(1)
   })
 
   test('pedido já criado para a tentativa (gravação antiga a devolveu a pendente): só corrige a tentativa, com o total pago, o alerta e o evento', async () => {
@@ -385,6 +406,16 @@ describe('o total pago (P-1125)', () => {
       source: 'webhook',
       status: 'succeeded',
     })
+    expect(await paidAlerts()).toEqual([
+      {
+        kind: 'total-pago-diferente',
+        order: order.id,
+        transaction: tx.id,
+        payment: paymentId,
+        amount: 5000,
+        paid: 5001,
+      },
+    ])
   })
 
   test('sem o total pago na order: nada gravado, sem alerta', async () => {
@@ -393,6 +424,7 @@ describe('o total pago (P-1125)', () => {
     await notify(paymentId)
     expect((await reload(tx.id)).mercadopago?.paidAmount ?? null).toBeNull()
     expect(error).not.toHaveBeenCalled()
+    expect(await paidAlerts()).toEqual([])
   })
 })
 
@@ -441,6 +473,7 @@ describe('a mudança e o evento andam juntos', () => {
   })
 
   test('o commit falha: a liquidação é desfeita e o alerta do total pago não sai', async () => {
+    await clearPaymentJobs(payload)
     const { tx, paymentId } = await pending(nextId(), { mp: { total_paid_amount: 53.37 } })
     vi.spyOn(payload.db, 'commitTransaction').mockRejectedValueOnce(
       new Error('falha simulada no commit'),
@@ -452,6 +485,10 @@ describe('a mudança e o evento andam juntos', () => {
     )
     expect(await reload(tx.id)).toMatchObject({ status: 'pending' })
     expect(JSON.stringify(error.mock.calls)).not.toContain('Total pago')
+    // O aviso por e-mail entrou na fila dentro da transação: some com ela.
+    expect(
+      (await queuedOwnerAlerts(payload)).filter((a) => a.kind === 'total-pago-diferente'),
+    ).toEqual([])
   })
 })
 

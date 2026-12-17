@@ -607,10 +607,24 @@ async function approve(
     ...(paidCents === undefined ? {} : { paidAmount: paidCents }),
   }
   // Juros que a loja não pagou ou arredondamento do MP: o pedido vale (o MP aprovou), e a loja
-  // confere. Depois do commit (uma liquidação desfeita não alerta) e só com ids e valores. Com
-  // transação de quem chama (nenhum chamador hoje), sai antes do commit dela.
+  // confere. O aviso ao dono por e-mail (escolha do dono, 17/12/2026) entra na fila dentro da
+  // transação da liquidação, junto com o pedido (`queuePaidAlert`); o log, depois do commit (uma
+  // liquidação desfeita não alerta) e só com ids e valores. Com transação de quem chama (nenhum
+  // chamador hoje), o log sai antes do commit dela.
+  const paidDiffers = paidCents !== undefined && paidCents !== transaction.amount
+  const queuePaidAlert = async (order: number) => {
+    if (!paidDiffers) return
+    await queueOwnerAlert(req, {
+      kind: 'total-pago-diferente',
+      order,
+      transaction: transaction.id,
+      payment: String(payment.id),
+      amount: transaction.amount ?? undefined,
+      paid: paidCents,
+    })
+  }
   const alertPaid = () => {
-    if (paidCents === undefined || paidCents === transaction.amount) return
+    if (!paidDiffers) return
     payload.logger.error({
       msg: 'Total pago no Mercado Pago diferente do valor da tentativa: conferir',
       transactionID: transaction.id,
@@ -693,6 +707,7 @@ async function approve(
     })
     if (existing[0]) {
       await setTransaction({ order: existing[0].id, status: 'succeeded', mercadopago: approval })
+      await queuePaidAlert(existing[0].id)
       if (shouldCommit) await commitTransaction(req)
       alertPaid()
       return 'already-settled'
@@ -797,6 +812,7 @@ async function approve(
         payment: String(payment.id),
       })
     }
+    await queuePaidAlert(order.id)
     if (shouldCommit) await commitTransaction(req)
     alertPaid()
     // A vitrine e o catálogo mostram o estoque novo na hora (P-1406). Depois do commit: antes,

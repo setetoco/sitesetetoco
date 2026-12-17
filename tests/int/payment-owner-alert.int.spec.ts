@@ -63,6 +63,19 @@ describe('o e-mail do aviso', () => {
     expect(message.text).not.toMatch(/@/)
   })
 
+  test('total pago diferente: o e-mail traz o valor da compra e o total pago, em reais', async () => {
+    const send = captureEmail()
+    await sendOwnerAlert(await createLocalReq({}, payload), {
+      kind: 'total-pago-diferente',
+      order: 41,
+      amount: 5780,
+      paid: 5781,
+    })
+    const { text } = send.mock.calls[0]![0] as { text: string }
+    expect(text).toMatch(/Valor da compra: R\$\s57,80\n/u)
+    expect(text).toMatch(/Total pago no Mercado Pago: R\$\s57,81\n/u)
+  })
+
   test('aviso sem número: o texto e a assinatura, sem linhas em branco sobrando', async () => {
     const send = captureEmail()
     await sendOwnerAlert(await createLocalReq({}, payload), { kind: 'sem-ip' })

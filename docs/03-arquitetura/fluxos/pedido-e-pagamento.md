@@ -130,7 +130,7 @@ A tentativa pendente cujo pagamento o MP lê estornado ou contestado fecha como 
 
 O Mercado Pago aprovou e a loja não criou pedido: a tentativa ganha a marca `paymentIssue` (`aprovado sem pedido` se estava cancelada ou vencida; `valor diferente` se o valor ou a moeda não batem; `ATTEMPT_ISSUES` em `src/lib/orderIssue.ts`, P-1129, D-0045), gravada numa troca só, com o evento do histórico. O alerta no log e o aviso ao dono saem só quando a marca é gravada: o mesmo aviso do MP de novo não repete. A tentativa encerrada com marca aparece na tela da compra como "confirmando", nunca "vencido" nem "cancelado"; a marca aparece no topo da tentativa no painel (`PaymentIssueAlert`). O pedido não nasce sozinho: o dono confere e reembolsa, ou combina o pedido (manual até a etapa 15).
 
-A aprovação grava na tentativa as parcelas, o total pago e a hora da aprovação (`mercadopago.installments`, `mercadopago.paidAmount` e `mercadopago.approvedAt`). Total pago diferente do valor da tentativa (juros que a loja não pagou, arredondamento) não impede o pedido: vai ao log como erro, só com ids e valores. A API de Orders não tem `date_approved`: vale a última mudança da order lida como aprovada (`last_updated_date`); sem ela, a hora fica vazia, nunca a da liquidação. O id do pagamento é único no banco (P-1123).
+A aprovação grava na tentativa as parcelas, o total pago e a hora da aprovação (`mercadopago.installments`, `mercadopago.paidAmount` e `mercadopago.approvedAt`). Total pago diferente do valor da tentativa (juros que a loja não pagou, arredondamento) não impede o pedido: vai ao log como erro, só com ids e valores, e por e-mail ao dono (`total-pago-diferente`, escolha do dono em 17/12/2026; ver [Aviso ao dono](#aviso-ao-dono-por-e-mail)). A API de Orders não tem `date_approved`: vale a última mudança da order lida como aprovada (`last_updated_date`); sem ela, a hora fica vazia, nunca a da liquidação. O id do pagamento é único no banco (P-1123).
 
 ### Histórico (P-1130, D-0046)
 
@@ -237,6 +237,7 @@ Todo alerta de dinheiro vai também por e-mail a todas as contas de admin, pela 
 | `estornado`, `estorno-parcial`, `contestado` | Marca nova no pedido pago, ou detalhe novo da contestação (na mesma transação da marca) |
 | `estorno-sem-pedido` | Estorno ou contestação de pagamento sem pedido na loja |
 | `aprovado-sem-pedido`, `valor-diferente` | Marca gravada na tentativa; ou aprovado sem tentativa livre na loja (um aviso por notificação do MP, só com o id do pagamento) |
+| `total-pago-diferente` | Pedido criado (ou já criado, se a tentativa voltou a pendente) de um pagamento cujo total pago no MP (`total_paid_amount`) é diferente do valor da tentativa: juros pagos pela cliente (a loja oferece parcelas sem juros) ou arredondamento; o e-mail traz o valor da compra e o total pago, e diz que a marca do pedido (dobro, sem estoque) vale mais (na mesma transação do pedido; um aviso por liquidação) |
 | `cartao-em-analise` | Cartão em análise há mais de 48 h que o MP não deixou cancelar (conferência periódica) |
 | `pix-aberto` | A fila desistiu de cancelar os outros Pix do carrinho pago (5 falhas, P-1157) |
 

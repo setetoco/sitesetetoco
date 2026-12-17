@@ -3352,6 +3352,7 @@ export interface TaskAvisoAoDono {
       | 'estorno-sem-pedido'
       | 'aprovado-sem-pedido'
       | 'valor-diferente'
+      | 'total-pago-diferente'
       | 'cartao-em-analise'
       | 'desistencia'
       | 'desistencia-sem-email'
@@ -3364,6 +3365,8 @@ export interface TaskAvisoAoDono {
     transaction?: number | null;
     cart?: number | null;
     payment?: string | null;
+    amount?: number | null;
+    paid?: number | null;
   };
   output?: unknown;
 }
