@@ -16,8 +16,8 @@ import { alarmOwner, LIMITS, type LimitName, limiterFor, rateLimitsOff } from '.
  *   recusas mais os em curso acima do teto, o pagamento novo nem vai ao MP (pedidos ao mesmo
  *   tempo não passam do teto). Sem pausa, isso é "pagamento em andamento". O contador dos em
  *   curso tem janela curta (10 min): um servidor que morre no meio não o deixa preso por 1 h;
- * - a recusa no desafio do 3DS chega depois, sem o IP do pedido: conta só na conta
- *   (`countLateCardRefusal`);
+ * - a recusa tardia (o desafio do 3DS, a análise ou a contingência que o MP recusa depois) chega
+ *   sem o IP do pedido: conta só na conta (`countLateCardRefusal`);
  * - toda recusa conta também na loja inteira: passou de 15 numa hora, o dono é avisado (1 vez
  *   por hora), sem pausar ninguém.
  * Falha ao contar ou ler: deixa pagar e registra, nunca a chave (que tem a conta ou o IP).
@@ -187,9 +187,10 @@ async function countRefusal(payload: Payload, k: CardKey): Promise<boolean> {
 }
 
 /**
- * A recusa no desafio do 3DS (`cc_rejected_3ds_challenge`), lida depois pelo aviso, pelo estado
- * ou pela conferência, sem o IP do pedido: conta só na conta da tentativa, e na loja inteira.
- * Quem chama garante uma vez por tentativa (a troca de `pending` para `failed`). Nunca lança.
+ * A recusa tardia do cartão (o desafio do 3DS, a análise ou a contingência que o MP recusa
+ * depois; `lateCardRefusal` em settle.ts), lida pelo aviso, pelo estado ou pela conferência, sem
+ * o IP do pedido: conta só na conta da tentativa, e na loja inteira. Quem chama garante uma vez
+ * por tentativa (a troca de `pending` para `failed`). Nunca lança.
  */
 export async function countLateCardRefusal(payload: Payload, accountId: number): Promise<void> {
   if (rateLimitsOff()) return

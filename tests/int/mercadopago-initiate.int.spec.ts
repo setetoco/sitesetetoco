@@ -19,7 +19,7 @@ import { CONFIRMING_WAIT_MS } from '@/components/Checkout/paymentRefusal'
 import { markArrival } from '@/payments/mercadopago/initiateGuard'
 import type { CheckoutDeps } from '@/payments/mercadopago/initiatePayment'
 import { PREVIOUS_ATTEMPT_GRACE_MS, settlePayment } from '@/payments/mercadopago/settle'
-import type { Cart, Shipping as ShippingDoc, User } from '@/payload-types'
+import type { Cart, Shipping as ShippingDoc, Transaction, User } from '@/payload-types'
 
 import { checkoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
@@ -90,6 +90,9 @@ const CARD_OUTCOME: Record<string, { status: string; detail: string }> = {
   // O desafio do 3DS (D-0039): a order `action_required`/`pending_challenge`, lida como pendente.
   tok_challenge: { status: 'pending', detail: 'pending_challenge' },
   tok_challenge_no_url: { status: 'pending', detail: 'pending_challenge' },
+  // Em processamento no MP (análise): a resposta não fecha; a recusa, se vier, chega depois.
+  tok_in_review: { status: 'in_process', detail: 'pending_review_manual' },
+  tok_contingency: { status: 'in_process', detail: 'pending_contingency' },
 }
 /** A URL do desafio que o MP falso devolve (`fromOrder` só a passa se for do Mercado Pago). */
 const CHALLENGE_URL =
@@ -4368,8 +4371,8 @@ describe('carrinho comprado durante a criação do Pix (P-1155)', () => {
 /**
  * O teto de recusas do cartão (decisão 4 da parte 6): a 3ª recusa numa hora na conta (a 10ª no
  * IP) pausa o cartão por 1 h (só Pix). A recusa conta só o que o MP recusou: a order `rejected`,
- * o 402 que o gateway não conseguiu ler e a recusa no desafio do 3DS. Cada cartão reserva a
- * recusa antes de ir ao MP.
+ * o 402 que o gateway não conseguiu ler e a recusa tardia (o desafio do 3DS, a análise ou a
+ * contingência que o MP recusa depois). Cada cartão reserva a recusa antes de ir ao MP.
  */
 describe('teto de recusas do cartão', () => {
   let n = 0
@@ -4579,6 +4582,114 @@ describe('teto de recusas do cartão', () => {
     await payFrom(ip, { ...CARD, payment: { ...CARD.payment, token: 'tok_challenge' } })
     duringCreate = null
     // A tentativa foi fechada pelo aviso, sem contar: 2 recusas, o cartão segue.
+    expect((await payFrom(freshIp(), CARD)).result).toMatchObject({ status: 'approved' })
+  })
+
+  /** A leitura do MP do pagamento da tentativa, `rejected` com o detalhe dado (ou outro status). */
+  const lateRead = (
+    tx: Transaction,
+    status_detail: string,
+    status = 'rejected',
+    method = 'master',
+  ) =>
+    ({
+      id: tx.mercadopago!.paymentId!,
+      status,
+      status_detail,
+      transaction_amount: tx.amount! / 100,
+      currency_id: 'BRL',
+      external_reference: tx.mercadopago!.reference!,
+      payment_method_id: method,
+    }) as PaymentResponse
+
+  // P-1187 estendida: o cartão que a criação deixou em processamento (contingência, análise
+  // manual) e o MP recusa depois é recusa do cartão como a do desafio; antes não contava.
+  test('cartão em processamento recusado depois: cada recusa conta 1 vez na conta, e depois de 3 o cartão pausa (429)', async () => {
+    const tokens = ['tok_in_review', 'tok_contingency', 'tok_in_review']
+    for (const token of tokens) {
+      const { result, txs } = await payFrom(freshIp(), {
+        ...CARD,
+        payment: { ...CARD.payment, token },
+      })
+      expect(result).toMatchObject({ status: 'in_process' })
+      expect(result).not.toHaveProperty('recusa')
+      const refused = lateRead(txs[0]!, 'cc_rejected_high_risk')
+      const req = await createLocalReq({}, payload)
+      expect(await settlePayment(req, refused)).toBe('failed')
+      // O aviso repetido (o MP reenvia, o estado e a conferência releem) não conta de novo.
+      expect(await settlePayment(req, refused)).toBe('already-settled')
+    }
+    expect((await payFrom(freshIp(), CARD)).result).toEqual(PAUSED)
+  })
+
+  test('cartão em processamento recusado depois: 2 assim e o cartão segue; a 3ª recusa (na hora) pausa', async () => {
+    for (let i = 0; i < 2; i++) {
+      const { txs } = await payFrom(freshIp(), {
+        ...CARD,
+        payment: { ...CARD.payment, token: 'tok_contingency' },
+      })
+      const req = await createLocalReq({}, payload)
+      expect(await settlePayment(req, lateRead(txs[0]!, 'cc_rejected_other_reason'))).toBe('failed')
+    }
+    expect((await payFrom(freshIp(), CARD)).result).toMatchObject({ status: 'approved' })
+    expect((await payFrom(freshIp(), REJECTED)).result).toMatchObject({ cartaoPausado: true })
+  })
+
+  test('o cartão em processamento que vence (tempo esgotado) ou é cancelado depois não conta', async () => {
+    const ip = freshIp()
+    for (let i = 0; i < 2; i++) await payFrom(ip, REJECTED)
+    const later: [string, string][] = [
+      ['expired', 'rejected'],
+      ['by_collector', 'cancelled'],
+    ]
+    for (const [detail, status] of later) {
+      const { txs } = await payFrom(ip, {
+        ...CARD,
+        payment: { ...CARD.payment, token: 'tok_in_review' },
+      })
+      await settlePayment(await createLocalReq({}, payload), lateRead(txs[0]!, detail, status))
+    }
+    expect((await payFrom(ip, CARD)).result).toMatchObject({ status: 'approved' })
+  })
+
+  test('Pix recusado depois pelo MP não conta', async () => {
+    const ip = freshIp()
+    for (let i = 0; i < 2; i++) await payFrom(ip, REJECTED)
+    for (let i = 0; i < 2; i++) {
+      const { txs } = await payFrom(ip, { payment: { method: 'pix' }, payer: { cpf: CPF } })
+      const refused = lateRead(txs[0]!, 'cc_rejected_other_reason', 'rejected', 'pix')
+      expect(await settlePayment(await createLocalReq({}, payload), refused)).toBe('failed')
+    }
+    expect((await payFrom(ip, CARD)).result).toMatchObject({ status: 'approved' })
+  })
+
+  test('recusa lida antes de o pagamento gravar a resposta da criação, que também foi recusa: conta 1 vez só (a do pagamento)', async () => {
+    const ip = freshIp()
+    await payFrom(ip, REJECTED)
+    const req = await createLocalReq({}, payload)
+    duringCreate = async (reference) => {
+      const { docs } = await payload.find({
+        collection: 'transactions',
+        depth: 0,
+        where: { 'mercadopago.reference': { equals: reference } },
+      })
+      const tx = docs[0]!
+      const refused = {
+        id: `${RUN}corrida-recusa`,
+        status: 'rejected',
+        status_detail: 'cc_rejected_other_reason',
+        transaction_amount: tx.amount! / 100,
+        currency_id: 'BRL',
+        external_reference: reference,
+        payment_method_id: 'master',
+      }
+      expect(await settlePayment(req, refused as PaymentResponse)).toBe('failed')
+    }
+    const { result } = await payFrom(ip, REJECTED)
+    duringCreate = null
+    expect(result).toMatchObject({ status: 'rejected' })
+    expect(result).not.toHaveProperty('cartaoPausado')
+    // 2 recusas (contada 2 vezes, seriam 3 e o cartão pausaria): o cartão segue.
     expect((await payFrom(freshIp(), CARD)).result).toMatchObject({ status: 'approved' })
   })
 

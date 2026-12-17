@@ -124,15 +124,14 @@ export async function settlePayment(
     { status: closedAs, mercadopago: { statusDetail: payment.status_detail } },
     payment.status,
   )
-  // O banco recusou no desafio do 3DS: a recusa chega por aqui, depois do pedido, sem o IP dele.
-  // Conta no teto da conta da tentativa, uma vez só (só quem fechou a tentativa conta; P-1187),
-  // e só se o pagamento já esperava o desafio: a recusa que veio na própria resposta da criação
-  // o pagamento já contou. O desafio que vence ou que a loja cancela não é recusa do banco.
+  // A recusa tardia do cartão (o desafio do 3DS, a análise ou a contingência que acabam
+  // recusados) chega por aqui, depois do pedido, sem o IP dele. Conta no teto da conta da
+  // tentativa, uma vez só (só quem fechou a tentativa conta; P-1187).
   const customer = idOf(transaction.customer)
   if (
     closed &&
-    payment.status_detail === CHALLENGE_REFUSED &&
-    transaction.mercadopago?.statusDetail === CHALLENGE_PENDING &&
+    !!docs[0] &&
+    lateCardRefusal(transaction, payment) &&
     typeof customer === 'number'
   ) {
     await countLateCardRefusal(payload, customer)
@@ -186,10 +185,32 @@ async function recordPixCode(
 /** O detalhe gravado do Pix criado sem código (a resposta da criação, P-1106). */
 const GENERATING_DETAIL = 'in_process'
 
-/** O `status_detail` da recusa do banco no desafio do 3DS (D-0039). */
-const CHALLENGE_REFUSED = 'cc_rejected_3ds_challenge'
-/** O pagamento à espera do desafio do 3DS (a resposta da criação, D-0039). */
-const CHALLENGE_PENDING = 'pending_challenge'
+/**
+ * Fim por tempo, não recusa do banco: o desafio do 3DS que a cliente não concluiu e a order do
+ * cartão encerrada por tempo (`fromOrder`).
+ */
+const TIMED_OUT = new Set(['3ds_challenge_expired', 'expired'])
+
+/**
+ * O MP recusou depois um cartão que a resposta da criação deixou pendente (o desafio do 3DS,
+ * `pending_challenge`; a análise ou a contingência, `in_process`): a tentativa achada pelo id
+ * gravado (quem chama confere) guarda o detalhe dessa resposta, e ele não é o desta recusa. A
+ * recusa que veio na própria resposta da criação (ou no 402) o pagamento já contou: a tentativa
+ * que ela fechou não está mais pendente; a que um aviso fechou antes da resposta ser gravada não
+ * tem detalhe gravado (e é achada pela referência). O Pix, o cancelado e o fim por tempo não contam.
+ */
+function lateCardRefusal(transaction: Transaction, payment: PaymentResponse): boolean {
+  const stored = transaction.mercadopago?.statusDetail
+  const method = payment.payment_method_id ?? transaction.mercadopago?.paymentMethodId
+  return (
+    payment.status === 'rejected' &&
+    method !== 'pix' &&
+    transaction.mercadopago?.paymentMethodId !== 'pix' &&
+    !!stored &&
+    stored !== payment.status_detail &&
+    !TIMED_OUT.has(payment.status_detail ?? '')
+  )
+}
 
 /** A marca que o pagamento lido pede no pedido: estornado, estornado em parte ou contestado. */
 function paymentIssueOf(payment: PaymentResponse): PaymentIssue | undefined {
