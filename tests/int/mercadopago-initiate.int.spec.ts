@@ -1072,6 +1072,56 @@ describe('iniciar pagamento no Mercado Pago', () => {
     })
   })
 
+  // Auditoria do checkout, item 2.6: depois de uma recusa (nada cobrado), "foi recebido" é falso.
+  test.each([
+    ['recusou', 'tok_rejected'],
+    ['cancelou', 'tok_cancelled'],
+  ])(
+    'cartão: MP %s e a gravação no banco falhou → 502 `confirmando` com "sendo confirmado", nunca "recebido"',
+    async (_, token) => {
+      failPaymentWrite(new Error('banco indisponível'))
+      const { result, txs } = await initiate({ ...CARD, payment: { ...CARD.payment, token } })
+      expect(calls).toHaveLength(1)
+      expect(txs[0]?.status).toBe('pending')
+      expect(result).toEqual({
+        error: true,
+        status: 502,
+        code: 'confirmando',
+        details: { reference: txs[0]!.mercadopago!.reference },
+        transactionID: txs[0]!.id,
+        message: CONFIRMING,
+      })
+    },
+  )
+
+  test('cartão com o desafio do 3DS e a gravação no banco falhou → a resposta traz o desafio, como sem a falha (a cliente não espera 40 min por nada)', async () => {
+    failPaymentWrite(new Error('banco indisponível'))
+    const logError = vi.spyOn(payload.logger, 'error')
+    const { result, txs } = await initiate({
+      ...CARD,
+      payment: { ...CARD.payment, token: 'tok_challenge' },
+    })
+    expect(calls).toHaveLength(1)
+    // A tentativa segue pendente, sem o id: o estado da compra a acha pela referência.
+    expect(txs[0]).toMatchObject({ status: 'pending' })
+    expect(txs[0]?.mercadopago?.paymentId).toBeFalsy()
+    expect(result).toEqual({
+      message: 'Pagamento iniciado.',
+      transactionID: txs[0]!.id,
+      paymentID: paymentIdOf(calls[0]!.key),
+      reference: txs[0]!.mercadopago!.reference,
+      status: 'pending',
+      desafio: { url: CHALLENGE_URL },
+    })
+    // A falha da gravação segue no log, só com a tentativa e o erro.
+    expect(logError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        msg: 'Pagamento criado no Mercado Pago, mas não registrado na transação',
+        transactionID: txs[0]!.id,
+      }),
+    )
+  })
+
   test('webhook pegou a transação antes de o initiate gravar a resposta do MP → o initiate não desfaz o que o webhook gravou', async () => {
     const updateOne = payload.db.updateOne.bind(payload.db)
     let raced = false

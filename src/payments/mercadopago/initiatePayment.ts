@@ -98,6 +98,8 @@ export const initiatePayment =
     let transactionID: number | undefined
     let paymentSent = false // createPayment chamado: daqui em diante o pagamento pode existir
     let paymentCreated = false
+    // A resposta da criação: se a gravação dela falhar, a resposta à tela ainda sai por ela.
+    let created: PaymentResponse | undefined
     let method: 'pix' | 'card' | undefined
     // A recusa reservada no teto do cartão: fecha uma vez só, como recusa ou devolvida.
     let reservation: CardReservation | undefined
@@ -230,7 +232,7 @@ export const initiatePayment =
       })
       // Chave de idempotência = referência: o SDK repete a mesma chamada com a mesma chave.
       paymentSent = true
-      const created = await client.createPayment(body, reference, {
+      created = await client.createPayment(body, reference, {
         meliSessionId: parsed.data.deviceId,
       })
       paymentCreated = true // daqui em diante, erro (mesmo 4xx do Payload) não pode fechar a transação
@@ -298,7 +300,7 @@ export const initiatePayment =
       // O desafio do 3DS (D-0039) sem uma URL do Mercado Pago que a tela possa abrir: a cliente
       // não o vê, e a order vence em 40 min sem cobrar. Vai ao log, só com o id da tentativa.
       // A tradução só dá a URL com a order à espera do desafio (`fromOrder`).
-      const challenge = created.challenge_url
+      const challenge = challengeOf(created)
       if (!challenge && created.status_detail === 'pending_challenge') {
         payload.logger.error({
           msg: 'ALERTA: desafio do 3DS sem URL do Mercado Pago: a cliente não o vê',
@@ -320,7 +322,7 @@ export const initiatePayment =
         // Esta recusa pausou o cartão: a tela tira o formulário do cartão e oferece o Pix.
         ...(pausedNow ? { cartaoPausado: true } : {}),
         // O banco pede a confirmação da compra (3DS): a tela abre a página do desafio.
-        ...(challenge ? { desafio: { url: challenge } } : {}),
+        ...(challenge ? { desafio: challenge } : {}),
         ...(pixGenerating ? { pixGerando: true, days: shippingDays(shipping) } : {}),
         ...(payment.method === 'pix' && pix
           ? {
@@ -384,10 +386,26 @@ export const initiatePayment =
         transactionID,
         ...safeErrorFields(error),
       })
-      // Cartão já cobrado (ou em cobrança) no MP: "tente de novo" levaria a pagar 2×; a
-      // tela espera por esta tentativa (`confirmando` + referência), como na recusa 409.
+      // Cartão criado no MP e a resposta não gravada aqui: a tentativa segue `pending`, sem o
+      // id, e o estado da compra a acha pela referência. "Tente de novo" levaria a pagar 2×.
       // No Pix o cliente ainda não viu o QR, então pode tentar de novo sem risco.
       if (paymentCreated && method === 'card') {
+        // O banco pediu o desafio do 3DS (nada cobrado ainda): a resposta de sempre, com ele,
+        // para a cliente o concluir; sem ele, a order venceria em 40 min com a tela esperando.
+        const challenge = created && !closedStatus(created) ? challengeOf(created) : undefined
+        if (created && challenge) {
+          return {
+            message: 'Pagamento iniciado.',
+            transactionID,
+            paymentID: String(created.id),
+            reference,
+            status: created.status,
+            desafio: challenge,
+          }
+        }
+        // A tela espera por esta tentativa (`confirmando` + referência), como na recusa 409.
+        // Recusado ou cancelado na resposta, nada foi cobrado: "sendo confirmado" (a tela mostra
+        // a recusa quando o estado da compra a ler), nunca "recebido".
         return {
           error: true,
           status: 502,
@@ -395,7 +413,9 @@ export const initiatePayment =
           details: { reference },
           transactionID,
           message:
-            'Seu pagamento foi recebido pelo Mercado Pago, mas houve uma falha ao registrá-lo aqui. Não pague de novo: o pedido será confirmado em instantes.',
+            created && closedStatus(created)
+              ? CONFIRMING
+              : 'Seu pagamento foi recebido pelo Mercado Pago, mas houve uma falha ao registrá-lo aqui. Não pague de novo: o pedido será confirmado em instantes.',
         }
       }
       // Cartão sem resposta definitiva do MP: pode ter cobrado. Nunca "tente de novo"
@@ -429,6 +449,13 @@ export const initiatePayment =
       if (queuedPaymentWork(req)) kickPaymentQueue(payload)
     }
   }
+
+/**
+ * O desafio do 3DS da resposta (D-0039): a URL só vem com a order à espera dele, e só se for uma
+ * página do Mercado Pago (`fromOrder`).
+ */
+const challengeOf = (created: PaymentResponse): { url: string } | undefined =>
+  created.challenge_url ? { url: created.challenge_url } : undefined
 
 /**
  * O carrinho já foi comprado (`purchasedAt`, gravado com a tentativa paga). Lido do banco agora.
