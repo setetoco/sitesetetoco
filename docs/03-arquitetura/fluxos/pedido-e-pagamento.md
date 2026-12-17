@@ -82,7 +82,7 @@ Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code
 | Situação | Status | `code` |
 | --- | --- | --- |
 | Passou do limite por IP (`payment`), antes de ler o corpo | 429 | — |
-| Passou do limite do pagamento por conta (`paymentAccount`, 10 a cada 10 min) | 429 | — |
+| Passou do limite do pagamento por conta (`paymentAccount`, 10 a cada 10 min), com `Retry-After` e sem cache, como o do IP (P-1195; no HTTP 200 do plugin) | 429 | — |
 | Corpo acima de 16 KB | 413 | — |
 | Sem login (compra só com conta, D-0036): pela rede, o guarda recusa antes do plugin (sem ele, o plugin não acha o carrinho da conta e responde 403 fora do formato, e a tela não pedia o login: achado da parte 7); pela Local API, o `buyerOf` | 401 | `login` |
 | Conta sem o papel de cliente, ou carrinho de outra conta ou de convidado (antes do anti-robô e de novo com a linha travada) | 403 | `conta` |

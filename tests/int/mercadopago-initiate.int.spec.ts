@@ -4775,6 +4775,36 @@ describe('teto de recusas do cartão', () => {
     expect(txs).toHaveLength(0)
   })
 
+  // P-1195 (item 4.9 da auditoria): como o limite por IP (o envelope), o da conta manda o
+  // `Retry-After` (segundos até a janela liberar) e nada de cache.
+  test('o 429 do limite por conta manda o Retry-After, como o do IP', async () => {
+    for (let i = 0; i < 10; i++) await payFrom(freshIp(), PIX)
+    let seen: PayloadRequest | undefined
+    beforeInitiate = (req) => (seen = req)
+    try {
+      const { result } = await payFrom(freshIp(), PIX)
+      expect(result).toMatchObject({ error: true, status: 429 })
+    } finally {
+      beforeInitiate = undefined
+    }
+    const retryAfter = Number(seen?.responseHeaders?.get('Retry-After'))
+    expect(Number.isInteger(retryAfter)).toBe(true)
+    expect(retryAfter).toBeGreaterThanOrEqual(1)
+    expect(retryAfter).toBeLessThanOrEqual(10 * 60)
+    expect(seen?.responseHeaders?.get('Cache-Control')).toBe('no-store')
+  })
+
+  test('dentro do limite por conta: nenhum Retry-After', async () => {
+    let seen: PayloadRequest | undefined
+    beforeInitiate = (req) => (seen = req)
+    try {
+      await payFrom(freshIp(), PIX)
+    } finally {
+      beforeInitiate = undefined
+    }
+    expect(seen?.responseHeaders?.get('Retry-After') ?? null).toBeNull()
+  })
+
   test('recusa no Pix (MP rejeitou o Pix) não conta', async () => {
     const ip = freshIp()
     fail = Object.assign(new Error('recusado'), { status: 402 })

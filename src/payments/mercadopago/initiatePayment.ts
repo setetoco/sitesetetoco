@@ -111,7 +111,13 @@ export const initiatePayment =
     try {
       const buyer = await buyerOf(req, data.cart.id)
       // O limite do pagamento também pela conta (o do IP fica no envelope, initiateGuard.ts).
-      if (!(await consumeAccountLimit(payload, 'paymentAccount', buyer.id)).ok) {
+      const accountLimit = await consumeAccountLimit(payload, 'paymentAccount', buyer.id)
+      if (!accountLimit.ok) {
+        // Como o do IP: o `Retry-After` e nada de cache (P-1195). O endpoint do plugin responde
+        // 200 com o erro no corpo; o Payload junta estes cabeçalhos à resposta.
+        req.responseHeaders ??= new Headers()
+        req.responseHeaders.set('Retry-After', String(accountLimit.retryAfter))
+        req.responseHeaders.set('Cache-Control', 'no-store')
         throw new PaymentError(TOO_MANY_REQUESTS, 429)
       }
       // Mensagem padrão só desta validação (o locale global do zod fica como está).
