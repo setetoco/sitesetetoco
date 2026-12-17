@@ -10,7 +10,8 @@ import { STORE_URL } from './storeUrl'
  * - as páginas da loja e do checkout, que um teste pode abrir pela 1ª vez num clique
  *   (ex.: "Voltar ao pagamento" da Confirmação leva ao `/checkout/pagamento`): com a
  *   compilação fria e a máquina ocupada, ela passou dos 30 s do teste uma vez
- *   (fechamento da etapa 11, 07/12/2026);
+ *   (fechamento da etapa 11, 07/12/2026); "Meus pedidos" (`/orders` e o pedido) entrou depois de,
+ *   com o cache frio, a `/orders` ficar 25,7 s compilando (atualização do Next, 17/12/2026);
  * - as rotas da conta que um clique chama pela 1ª vez (só POST: o GET responde 405, mas compila):
  *   a desistência ("Confirmar desistência"; medido: 8,5 s fria, 0,1 s depois), a saída ("Sair da
  *   conta" da `/logout`: ficou mais de 5 s em "Saindo da sua conta…" na 1ª da rodada, /pronto da
@@ -30,6 +31,8 @@ const ROUTES = [
   '/checkout/entrega',
   '/checkout/pagamento',
   `/checkout/confirmacao/${crypto.randomUUID()}`,
+  '/orders',
+  '/orders/aquecimento-da-rota',
   '/login',
   '/create-account',
   '/logout',
