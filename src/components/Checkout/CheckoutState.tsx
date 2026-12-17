@@ -12,6 +12,8 @@ import {
 } from '@/lib/checkout/contract'
 import { SHIPPING_SERVICES, type ShippingServiceKey } from '@/lib/shipping/services'
 
+import { forgetDeliveryDraft } from './DeliveryForm/deliveryDraft'
+
 /** O que o cliente preencheu na Entrega e o Pagamento usa (spec, "Telas" 14). */
 export type CheckoutData = {
   email: string | null
@@ -189,10 +191,13 @@ function writeStored({ email, contact, delivery, shipping, productsConfirm }: Ch
 }
 
 /**
- * Os dados do checkout guardados nesta aba saem (a conta saiu: `useSignOut`). O estado em
- * memória é do layout do checkout, que monta de novo vazio.
+ * Os dados do checkout guardados nesta aba saem, com o rascunho da Entrega (a conta saiu:
+ * `useSignOut`). O estado em memória é do layout do checkout, que monta de novo vazio.
  */
-export const forgetStoredCheckout = () => removeStored()
+export const forgetStoredCheckout = () => {
+  removeStored()
+  forgetDeliveryDraft()
+}
 
 function removeStored() {
   try {
@@ -245,10 +250,12 @@ function createCheckoutStore() {
       set(next)
       writeStored(next)
     },
+    // A compra paga (`forgetPurchasedCart`): o estado e o rascunho da Entrega saem.
     clear: () => {
       focus = null
       set(EMPTY)
       removeStored()
+      forgetDeliveryDraft()
     },
     requestFocus: (field: FocusField) => {
       focus = field

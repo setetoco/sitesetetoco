@@ -610,7 +610,7 @@ test.describe('Entrega do checkout', () => {
     await expect(summaryShipping(page)).toHaveText('EntregaCorreios SEDEX R$ 39,90')
   })
 
-  test('preenchimento do navegador logo que o campo aparece, vindo do carrinho: nada se perde nem vai ao armazenamento', async ({
+  test('preenchimento do navegador logo que o campo aparece, vindo do carrinho: nada se perde, e só o rascunho da aba o guarda', async ({
     page,
   }) => {
     await autofillOnAppear(page, AUTOFILL)
@@ -621,9 +621,14 @@ test.describe('Entrega do checkout', () => {
     await expect(field(page, 'Nome completo')).toHaveValue(AUTOFILL.name)
     await expect(field(page, 'E-mail')).toHaveValue(email)
     await expect(field(page, 'Celular / WhatsApp')).toHaveValue(AUTOFILL_PHONE)
-    const storage = await allStorage(page)
-    expect(storage).not.toContain('Joana')
-    expect(storage).not.toContain(AUTOFILL['tel-national'])
+    // O rascunho da Entrega, na aba, guarda o que foi preenchido (auditoria 2.8); fora dele (o
+    // `localStorage`, o estado do checkout), nada.
+    const outsideDraft = (await allStorage(page))
+      .split('\n')
+      .filter((entry) => !entry.startsWith('checkout_entrega='))
+      .join('\n')
+    expect(outsideDraft).not.toContain('Joana')
+    expect(outsideDraft).not.toContain(AUTOFILL['tel-national'])
   })
 
   test('preenchimento do navegador logo que o campo aparece, no F5 com dados salvos: fica o do navegador', async ({

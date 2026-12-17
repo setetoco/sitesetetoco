@@ -36,6 +36,7 @@ import { CardAlert } from '../CardAlert'
 import { DELIVERY_COPY } from '../deliveryCopy'
 import { useCheckoutState } from '../CheckoutState'
 import { Card } from './DeliveryCard'
+import { readDeliveryDraft, writeDeliveryDraft } from './deliveryDraft'
 import {
   ACCOUNT_HINT,
   CEP_SEARCH_URL,
@@ -63,7 +64,9 @@ import { useShippingChoice } from './useShippingChoice'
  * Formulário da Entrega (spec "Telas" 13; cartões Identificação e Endereço de
  * checkout-entrega.html): react-hook-form + Zod, validação no blur e no envio.
  * - Os campos nascem do estado do checkout depois da hidratação, uma vez só e
- *   só nos campos vazios (o que o cliente já digitou fica).
+ *   só nos campos vazios (o que o cliente já digitou fica). O rascunho da aba
+ *   (`deliveryDraft.ts`: o digitado e ainda não enviado, sem o CPF) vence o estado:
+ *   é o mais novo. Daí em diante, cada mudança regrava o rascunho.
  * - Cliente logado: o e-mail da conta, só leitura (`readOnly`, segue focável),
  *   também quando o login chega depois.
  * - "Sem número": grava `S/N` e desliga o campo. O `disabled` vai só no input
@@ -147,6 +150,7 @@ export function DeliveryForm({
     setError,
     clearErrors,
     getFieldState,
+    subscribe,
     formState: { errors, submitCount, isSubmitting },
   } = useForm<Values, Validation, z.output<typeof schema>>({
     resolver,
@@ -178,21 +182,38 @@ export function DeliveryForm({
     onStaleItems,
   })
 
-  /** O CEP com que a tela abriu (o do estado ou o do carrinho; vazio sem nenhum). */
+  /** O CEP com que a tela abriu (o do rascunho, o do estado ou o do carrinho; vazio sem nenhum). */
   const openingCepRef = useRef('')
   // Valores iniciais: depois de ler o `sessionStorage` (`hydrated`), uma vez só.
   const startedRef = useRef(false)
+  // O rascunho: cada mudança dos campos, só depois dos valores iniciais (antes, o e-mail da conta
+  // ou um campo preenchido cedo gravariam um rascunho quase vazio por cima do guardado).
+  useEffect(
+    () =>
+      subscribe({
+        formState: { values: true },
+        callback: ({ values }) => {
+          if (startedRef.current) writeDeliveryDraft(values)
+        },
+      }),
+    [subscribe],
+  )
   useEffect(() => {
     if (!hydrated || startedRef.current) return
     startedRef.current = true
-    const start = startValues(checkout, accountEmail)
+    const draft = readDeliveryDraft()
+    // O rascunho é o mais novo: vence o estado (o campo que ela apagou fica vazio).
+    const start = { ...startValues(checkout, accountEmail), ...draft }
     for (const name of FIELD_ORDER) {
       const value = start[name]
       if (value && !getValues(name)) setValue(name, value)
     }
     if (getValues('number') === NO_NUMBER) setValue('noNumber', true)
-    // O endereço salvo é do CEP salvo.
-    filledRef.current.cep = checkout.delivery?.postalCode ?? null
+    // O endereço salvo é do CEP salvo; o do rascunho, do CEP do rascunho (a resposta dele só
+    // preenche o campo vazio, nunca apaga nem troca o que ela digitou).
+    filledRef.current.cep = draft
+      ? draft.postalCode || null
+      : (checkout.delivery?.postalCode ?? null)
     openingCepRef.current = getValues('postalCode')
     // O serviço do estado, senão o do carrinho: o hook só o marca se vier na cotação.
     const service = checkout.shipping?.service ?? readSaved()?.servico

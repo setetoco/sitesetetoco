@@ -360,7 +360,8 @@ describe('DeliveryForm: valores iniciais (spec "Telas" 14)', () => {
     expect(field('E-mail').value).toBe(EMAIL)
     expect(field('Celular / WhatsApp').value).toBe('(11) 98765-4321')
     expect(field('Rua / Avenida').value).toBe('Avenida Paulista')
-    // nada pessoal é gravado: nem no `localStorage`, nem o nome novo no `sessionStorage`
+    // nada pessoal é gravado no `localStorage`, nem o nome novo no estado do checkout (só no
+    // rascunho da Entrega, da aba: auditoria 2.8)
     expect(writes()).toEqual(NO_WRITES)
     expect(sessionStorage.getItem('checkout')).not.toContain('Joana')
   })
@@ -372,6 +373,9 @@ describe('DeliveryForm: valores iniciais (spec "Telas" 14)', () => {
     const first = render(page())
     expect(field('Comece pelo CEP').value).toBe('09010-000')
     first.unmount()
+    // O estado nasce do envio da Entrega, que regrava o rascunho com os mesmos valores; aqui ele
+    // é gravado direto, e o rascunho da 1ª visita (com o CEP do carrinho) sai antes.
+    sessionStorage.removeItem('checkout_entrega')
 
     const { rerender } = render(page(false))
     act(() => checkout.save({ delivery: DELIVERY }))
@@ -2947,5 +2951,186 @@ describe('Entrega: anúncios ao leitor de tela (rodada 11B)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }))
     await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(heard).toEqual(['Carregando…']))
+  })
+})
+
+/**
+ * Auditoria do checkout, item 2.8: o rascunho da Entrega. O que a cliente digitou e ainda não
+ * enviou fica na aba (`sessionStorage['checkout_entrega']`) e volta quando ela sai para o
+ * carrinho e volta, ou dá F5. Nunca o CPF. Sai com o estado do checkout (a compra paga, a saída
+ * da conta). O frete marcado continua vindo de onde vinha (o estado, senão o carrinho).
+ */
+describe('DeliveryForm: rascunho da Entrega (auditoria 2.8)', () => {
+  const DRAFT_KEY = 'checkout_entrega'
+  /** Tudo o que foi gravado no `sessionStorage` (chave e valor), desde agora. */
+  const watchSession = () => {
+    const setItem = vi.spyOn(sessionStorage, 'setItem')
+    return () => setItem.mock.calls.map(([key, value]) => `${key}=${value}`)
+  }
+  /** Sai da tela (o carrinho fora do layout do checkout: o estado em memória some) e volta. */
+  const leaveAndReturn = (tree = page()) => {
+    cleanup()
+    render(tree)
+  }
+
+  test('volta do carrinho sem ter enviado: o que ela digitou volta, menos o CPF', () => {
+    const writes = watchSession()
+    render(page())
+    fillValid({ email: false })
+    change('Complemento (opcional)', 'Apto 12')
+    change('Quem vai receber (opcional)', 'Joana Souza')
+    leaveAndReturn()
+    expect(field('Nome completo').value).toBe('Maria Silva')
+    expect(field('Celular / WhatsApp').value).toBe('(11) 98765-4321')
+    expect(field('Comece pelo CEP').value).toBe('01310-100')
+    expect(field('Rua / Avenida').value).toBe('Avenida Paulista')
+    expect(field('Número').value).toBe('1000')
+    expect(field('Complemento (opcional)').value).toBe('Apto 12')
+    expect(field('Bairro').value).toBe('Bela Vista')
+    expect(field('Cidade').value).toBe('São Paulo')
+    expect(field('UF').value).toBe('SP')
+    expect(field('Quem vai receber (opcional)').value).toBe('Joana Souza')
+    expect(field('CPF').value).toBe('')
+    // o CPF nunca foi gravado, em nenhuma chave (nem com a máscara)
+    const written = writes()
+    expect(written.some((entry) => entry.startsWith(`${DRAFT_KEY}=`))).toBe(true)
+    for (const entry of written) {
+      expect(entry).not.toContain(CPF)
+      expect(entry).not.toContain('529.982.247-25')
+    }
+  })
+
+  test('"Sem número" volta marcado', () => {
+    render(page())
+    change('Nome completo', CONTACT.name)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sem número' }))
+    leaveAndReturn()
+    expect(field('Número').value).toBe('S/N')
+    expect(field('Número').disabled).toBe(true)
+  })
+
+  test('F5 (hidratação): o rascunho entra depois de hidratar, sem diferença do HTML do servidor', () => {
+    render(page())
+    change('Nome completo', 'Joana Souza')
+    change('Comece pelo CEP', '20010000')
+    change('Rua / Avenida', 'Rua Primeiro de Março')
+    cleanup()
+    const consoleError = vi.spyOn(console, 'error')
+    const container = document.createElement('div')
+    container.innerHTML = renderToString(page())
+    document.body.append(container)
+    render(page(), { container, hydrate: true })
+    expect(field('Nome completo').value).toBe('Joana Souza')
+    expect(field('Comece pelo CEP').value).toBe('20010-000')
+    expect(field('Rua / Avenida').value).toBe('Rua Primeiro de Março')
+    expect(consoleError).not.toHaveBeenCalled()
+  })
+
+  test('F5 com login: o e-mail da conta, que chega antes de o rascunho ser lido, não o apaga', () => {
+    auth.user = { email: ACCOUNT_EMAIL }
+    render(page())
+    change('Nome completo', 'Joana Souza')
+    cleanup()
+    const container = document.createElement('div')
+    container.innerHTML = renderToString(page())
+    document.body.append(container)
+    render(page(), { container, hydrate: true })
+    expect(field('E-mail').value).toBe(ACCOUNT_EMAIL)
+    expect(field('Nome completo').value).toBe('Joana Souza')
+    // o e-mail é o da conta: fica fora do rascunho
+    expect(sessionStorage.getItem(DRAFT_KEY)).not.toContain(ACCOUNT_EMAIL)
+  })
+
+  test('o rascunho vence o estado enviado antes: o campo mudado e o apagado ficam como ela deixou', () => {
+    const { rerender } = render(page(false))
+    act(() =>
+      checkout.save({
+        email: EMAIL,
+        contact: CONTACT,
+        delivery: { ...DELIVERY, complement: 'Apto 12' },
+      }),
+    )
+    rerender(page())
+    change('Nome completo', 'Joana Souza')
+    change('Complemento (opcional)', '')
+    leaveAndReturn()
+    expect(field('Nome completo').value).toBe('Joana Souza')
+    expect(field('Complemento (opcional)').value).toBe('')
+    expect(field('Rua / Avenida').value).toBe('Avenida Paulista')
+  })
+
+  test('F5 com o rascunho: o frete salvo segue marcado (o defeito antigo da recarga não volta)', async () => {
+    local.setItem('frete', JSON.stringify({ cep: DELIVERY.postalCode, servico: 'pac' }))
+    sessionStorage.setItem(
+      'checkout',
+      JSON.stringify({
+        version: 2,
+        email: EMAIL,
+        contact: CONTACT,
+        delivery: DELIVERY,
+        shipping: {
+          service: 'sedex',
+          seenCents: 3450,
+          minDays: 2,
+          maxDays: 3,
+          chegaAte: '2026-11-20',
+        },
+      }),
+    )
+    route.mockResolvedValue(ok(BOTH))
+    render(shop())
+    await waitFor(() => expect(radio('SEDEX').checked).toBe(true))
+    change('Número', '2000')
+    cleanup()
+    const container = document.createElement('div')
+    container.innerHTML = renderToString(shop())
+    document.body.append(container)
+    render(shop(), { container, hydrate: true })
+    await waitFor(() => expect(radio('SEDEX').checked).toBe(true))
+    expect(radio('PAC').checked).toBe(false)
+    expect(field('Número').value).toBe('2000')
+  })
+
+  test('rascunho com outro CEP: a resposta dele não apaga nem troca o endereço que ela digitou', async () => {
+    const { rerender } = render(page(false))
+    act(() => checkout.save({ email: EMAIL, contact: CONTACT, delivery: DELIVERY }))
+    route.mockResolvedValue(ok(CENTRO_RIO))
+    rerender(shop())
+    fireEvent.click(changeCepButton())
+    typeCep('20010000')
+    await revealed()
+    change('Rua / Avenida', 'Rua da Quitanda')
+    change('Número', '50')
+    cleanup()
+    render(shop())
+    await revealed()
+    await settle()
+    expect(field('Comece pelo CEP').value).toBe('20010-000')
+    expectAddress('Rua da Quitanda', 'Centro', 'Rio de Janeiro', 'RJ')
+    expect(field('Número').value).toBe('50')
+  })
+
+  test('sai com o estado do checkout: a compra paga (clear) e a saída da conta', async () => {
+    const { forgetStoredCheckout } = await import('@/components/Checkout/CheckoutState')
+    render(page())
+    change('Nome completo', 'Joana Souza')
+    expect(sessionStorage.getItem(DRAFT_KEY)).toContain('Joana')
+    act(() => checkout.clear())
+    expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull()
+
+    change('Nome completo', 'Ana Lima')
+    expect(sessionStorage.getItem(DRAFT_KEY)).toContain('Ana')
+    forgetStoredCheckout()
+    expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull()
+  })
+
+  test('rascunho torto (outro formato, JSON quebrado): descartado, a tela abre vazia', () => {
+    for (const raw of ['{', JSON.stringify({ version: 99, values: { name: 'X' } })]) {
+      sessionStorage.setItem(DRAFT_KEY, raw)
+      render(page())
+      expect(field('Nome completo').value).toBe('')
+      expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull()
+      cleanup()
+    }
   })
 })
