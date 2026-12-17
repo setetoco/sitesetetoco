@@ -98,7 +98,11 @@ const pixCode = (page: Page) => page.getByRole('textbox', { name: 'Código Pix c
  * `securitypolicyviolation` do documento, que vale nos 3 navegadores; e o console, onde o Chromium
  * acusa também a do que nem chegou a carregar. O console sozinho não basta: o Playwright só ouve
  * o `console.*` da página no Firefox, e o aviso de CSP dele não passa por ali. Chamar antes do 1º
- * `goto` da página (o ouvinte entra a cada documento novo).
+ * `goto` da página (o ouvinte entra a cada documento novo). O ouvinte conta só os documentos da
+ * origem da loja: o `addInitScript` roda também nos iframes do Mercado Pago, que têm a CSP deles
+ * (medido no Chromium: a violação num iframe de outra origem fica de fora, a da loja entra). O
+ * console do Chromium não separa a origem; nas rodadas no PC (17/12/2026) ele nunca acusou nada
+ * dos iframes do Brick.
  */
 async function watchCsp(page: Page): Promise<string[]> {
   const violations: string[] = []
@@ -106,13 +110,14 @@ async function watchCsp(page: Page): Promise<string[]> {
     if (message.text().includes('Content Security Policy')) violations.push(message.text())
   })
   await page.exposeFunction('__cspViolation', (text: string) => violations.push(text))
-  await page.addInitScript(() => {
+  await page.addInitScript((origin) => {
+    if (location.origin !== origin) return
     document.addEventListener('securitypolicyviolation', (event) => {
       const report = (window as unknown as { __cspViolation?: (text: string) => void })
         .__cspViolation
       report?.(`${event.effectiveDirective} bloqueou ${event.blockedURI || 'inline'}`)
     })
-  })
+  }, new URL(base).origin)
   return violations
 }
 
