@@ -76,6 +76,30 @@ describe('página de erro', () => {
   })
 })
 
+// P-1192: o 404 de um endereço sem rota dentro da zona rígida (`/checkout/xyz`) era estático, sem
+// o nonce da CSP: os scripts dele seriam bloqueados. Renderizado a cada pedido, o Next põe o nonce.
+describe('404 global', () => {
+  test('é renderizado a cada pedido (`connection`), para levar o nonce da CSP', async () => {
+    vi.resetModules()
+    const connection = vi.fn(async () => undefined)
+    vi.doMock('next/server', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('next/server')>()),
+      connection,
+    }))
+    vi.doMock('next/font/local', () => ({ default: () => ({ variable: 'fonte' }) }))
+    try {
+      const { default: GlobalNotFound } = await import('@/app/global-not-found')
+      const page = await GlobalNotFound()
+      expect(connection).toHaveBeenCalledTimes(1)
+      render(page)
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Página não encontrada')
+    } finally {
+      vi.doUnmock('next/server')
+      vi.doUnmock('next/font/local')
+    }
+  })
+})
+
 describe('textos sem inglês (check:launch)', () => {
   test.each([
     'src/app/(app)/error.tsx',

@@ -88,3 +88,30 @@ test('CSP: rígida com nonce em todo script no checkout e na conta; básica na v
     expect(response.headers()[header], path).toBe(contentSecurityPolicy({ dev: false }))
   }
 })
+
+/**
+ * P-1192: o 404 de endereço sem rota dentro da zona rígida leva o nonce em todo script (antes,
+ * estático, nenhum: a política bloqueava todos); e o pré-carregamento do navegador
+ * (`Purpose: prefetch`) sai com a CSP, porque o documento dele é o que a navegação usa.
+ */
+test('CSP: o 404 da zona rígida com nonce em todo script; o pré-carregamento com a CSP', async ({
+  request,
+}) => {
+  const header = CSP_HEADER.toLowerCase()
+  for (const path of ['/checkout/nao-existe', '/conta/nao-existe']) {
+    const response = await request.get(`${STORE_URL}${path}`, { maxRedirects: 0 })
+    expect(response.status(), path).toBe(404)
+    const nonce = /'nonce-([^']+)'/.exec(response.headers()[header] ?? '')?.[1]
+    expect(nonce, path).toBeDefined()
+    const scripts = (await response.text()).match(/<script\b[^>]*>/g) ?? []
+    expect(scripts.length, path).toBeGreaterThan(0)
+    for (const tag of scripts) expect(tag, path).toContain(`nonce="${nonce}"`)
+  }
+  for (const path of ['/checkout/entrega', '/']) {
+    const response = await request.get(`${STORE_URL}${path}`, {
+      maxRedirects: 0,
+      headers: { Purpose: 'prefetch' },
+    })
+    expect(response.headers()[header], path).toBeDefined()
+  }
+})

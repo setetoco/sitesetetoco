@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import localFont from 'next/font/local'
+import { connection } from 'next/server'
 
 import NotFound from './(app)/not-found'
 import { icons } from './(app)/siteMetadata'
@@ -20,6 +21,10 @@ export { viewport } from './(app)/siteMetadata'
  * de src/app/(app)/fonts.ts) com `preload: false`, e o CSS vem de
  * global-not-found.css: assim nem o `@font-face` da loja nem seu chunk de CSS
  * caem no grafo do /admin, que não pré-carrega Inter nem Lora.
+ *
+ * Renderizado a cada pedido (`connection`, P-1192): um endereço sem rota dentro da zona rígida da
+ * CSP (`/checkout/xyz`, `/conta/xyz`) recebe o nonce do pedido (`src/proxy.ts`), e o Next o põe
+ * nos scripts; estático, sem nonce, a política bloquearia todos eles (guia de CSP do Next).
  */
 const fonteTexto = localFont({
   src: '../fonts/InterVariable-4.1-latin.woff2',
@@ -44,7 +49,8 @@ export const metadata: Metadata = {
   icons,
 }
 
-export default function GlobalNotFound() {
+export default async function GlobalNotFound() {
+  await connection()
   return (
     <html className={`${fonteTexto.variable} ${fonteTitulo.variable}`} lang="pt-BR">
       <body>

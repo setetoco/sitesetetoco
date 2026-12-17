@@ -115,6 +115,17 @@ describe('proxy', () => {
     expect(unstable_doesMiddlewareMatch({ config, url: path })).toBe(expected)
   })
 
+  // P-1192: o pré-carregamento do navegador (`Purpose: prefetch`) traz o documento que a
+  // navegação usa; sem o proxy, ele saía sem a CSP (e, na zona rígida, sem nonce).
+  test.each(['/checkout/pagamento', '/account', '/produto/vela'])(
+    '%s: o pré-carregamento do navegador passa pelo proxy (o documento sai com a CSP)',
+    (path) => {
+      expect(
+        unstable_doesMiddlewareMatch({ config, url: path, headers: { purpose: 'prefetch' } }),
+      ).toBe(true)
+    },
+  )
+
   test('o prefetch do `Link` não passa (não precisa da CSP)', () => {
     expect(
       unstable_doesMiddlewareMatch({

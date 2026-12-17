@@ -79,15 +79,18 @@ function isStrict(pathname: string): boolean {
   }
 }
 
+/**
+ * Fica de fora só o prefetch do `Link` (`next-router-prefetch`, dados do roteador: a navegação do
+ * Next não troca a política do documento). O pré-carregamento do navegador (`Purpose: prefetch`)
+ * passa: ele traz o documento que a navegação usa, que precisa da CSP e, na zona rígida, do nonce
+ * (P-1192).
+ */
 export const config = {
   matcher: [
     '/admin/:path*',
     {
       source: '/((?!api(?:/|$)|admin(?:/|$)|_next/static|_next/image|favicon.ico).*)',
-      missing: [
-        { type: 'header', key: 'next-router-prefetch' },
-        { type: 'header', key: 'purpose', value: 'prefetch' },
-      ],
+      missing: [{ type: 'header', key: 'next-router-prefetch' }],
     },
   ],
 }
