@@ -3,7 +3,7 @@
 > Objetivo: o que precisa passar antes de dizer "pronto", fazer commit, fazer push e fechar uma etapa. · Ler antes de: commit, push ou fechar etapa. · Fonte de verdade de: os 3 níveis de verificação e as revisões.
 > Conferido contra o código em: 2026-12-09, commit fa12fbb.
 
-São 3 níveis (D-0032). Cada nível inclui o anterior. A bateria completa roda uma vez, antes do push, e não a cada lote: nada chega ao GitHub sem ela.
+São 3 níveis (D-0032). Cada nível inclui o anterior. A bateria completa roda uma vez, antes do push, e não a cada lote: nada chega ao GitHub sem ela. Exceção (D-0060): o ramo feito na nuvem pode ir ao GitHub antes dela, só para chegar ao PC; aí a bateria roda no PC antes do PR e da `main`.
 
 ## Os níveis
 
