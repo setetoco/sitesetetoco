@@ -818,6 +818,55 @@ describe('PixPanel — respostas de erro', () => {
     expect(initiate).toHaveBeenCalledTimes(1)
   })
 
+  // P-1113 (item 4.2 da auditoria): o CEP trocado na Entrega enquanto o pedido ia, com o mesmo
+  // serviço e valor e outro prazo. A recotação que volta é a do endereço antigo: não grava o prazo
+  // dela por cima do frete do CEP novo, nem pede "Confirmar"; o próximo clique cota o de agora.
+  test('CEP trocado enquanto o pedido ia (mesmo serviço e valor, outro prazo): o frete_mudou atrasado não grava o prazo do endereço antigo', async () => {
+    const message = 'O prazo de entrega mudou: chega até 16 de dez. Confira e confirme.'
+    let answer!: (reply: Reply) => void
+    initiate.mockReturnValueOnce(new Promise<Reply>((resolve) => (answer = resolve)))
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+    const moved = { ...DELIVERY, postalCode: '01310100', city: 'São Paulo', state: 'SP' as const }
+    const chosen = { ...PAC, minDays: 2, maxDays: 4, chegaAte: '2026-11-21' } as const
+    act(() => checkout.save({ delivery: moved, shipping: chosen }))
+    await act(async () =>
+      answer({
+        status: 200,
+        body: refused(409, message, {
+          code: 'frete_mudou',
+          details: { cents: PAC.seenCents, prazoMin: 8, prazoMax: 11, chegaAte: '2026-12-16' },
+        }),
+      }),
+    )
+    await settle()
+
+    expect(checkout.shipping).toEqual(chosen)
+    expect(screen.queryByText(message)).toBeNull()
+    expect(within(panel()).queryByRole('button', { name: 'Confirmar' })).toBeNull()
+  })
+
+  test('CEP trocado enquanto o código era gerado (mesmo frete): o prazo do Pix do endereço antigo não é gravado', async () => {
+    let answer!: (reply: Reply) => void
+    initiate.mockImplementationOnce(() => new Promise<Reply>((resolve) => (answer = resolve)))
+    await renderStep()
+    await choosePix()
+    await generate()
+    const moved = { ...DELIVERY, postalCode: '01310100', city: 'São Paulo', state: 'SP' as const }
+    act(() => checkout.save({ delivery: moved }))
+    await act(async () => {
+      answer({
+        status: 200,
+        body: { ...CREATED, days: { prazoMin: 3, prazoMax: 5, chegaAte: '2026-12-08' } },
+      })
+    })
+    await settle()
+
+    expect(checkout.shipping).toEqual(PAC)
+  })
+
   describe('a recusa é guardada com o Pix, não com o painel (que sai da tela com o Cartão marcado)', () => {
     const message = 'O frete mudou para R$ 31,90. Confira o novo total e confirme.'
     const changed = {

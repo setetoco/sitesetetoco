@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { MAX_DB_ID } from '@/lib/cart/rules'
 import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
+import { shippingHolds } from '@/lib/checkout/pendingValidity'
 import { shippingDays } from '@/lib/checkout/shippingCharge'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { safeErrorFields } from '@/lib/safeErrorFields'
@@ -179,11 +180,14 @@ export async function POST(request: Request): Promise<Response> {
       return none()
     }
     const seen = parsed.data.shipping
+    // A regra da validade do pagamento pendente (P-1113): o frete gravado no Pix diante do que a
+    // tela mostra agora. O prazo da tela cresceu (o frete recotado chega depois): o Pix promete o
+    // de antes.
     if (
-      shipping.service !== seen.service ||
-      shipping.cents !== seen.seenCents ||
-      // O prazo da tela cresceu (o frete recotado chega depois): o Pix promete o de antes.
-      (seen.seenMaxDays !== undefined && seen.seenMaxDays > shipping.maxDays)
+      !shippingHolds(
+        { service: shipping.service, cents: shipping.cents, maxDays: shipping.maxDays },
+        { service: seen.service, cents: seen.seenCents, maxDays: seen.seenMaxDays },
+      )
     ) {
       return await stale()
     }
@@ -202,9 +206,10 @@ export async function POST(request: Request): Promise<Response> {
       email: user.email,
       contact,
       delivery,
+      // O serviço e o valor gravados são os da tela (`shippingHolds` acima).
       shipping: {
-        service: shipping.service,
-        cents: shipping.cents,
+        service: seen.service,
+        cents: seen.seenCents,
         minDays: shipping.minDays,
         maxDays: shipping.maxDays,
       },

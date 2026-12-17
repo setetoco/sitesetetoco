@@ -2,6 +2,7 @@ import type { PayloadRequest } from 'payload'
 
 import { addressMatchesCep } from '@/lib/checkout/address'
 import type { CheckoutDelivery, CheckoutShipping } from '@/lib/checkout/contract'
+import { shippingChange, shippingHolds } from '@/lib/checkout/pendingValidity'
 import { formatBRL, saoPauloDayKey } from '@/lib/locale'
 import { addBusinessDays } from '@/lib/shipping/deliveryDate'
 import { arrival } from '@/lib/shipping/deliveryText'
@@ -78,10 +79,16 @@ export async function shippingForCharge(
     })
     throw new PaymentError(UNAVAILABLE, 503, { code: 'frete_fora' })
   }
-  const priceChanged = cents !== input.shipping.seenCents
-  const { seenMaxDays } = input.shipping
-  const arrivesLater = seenMaxDays !== undefined && option.prazoMax > seenMaxDays
-  if (priceChanged || arrivesLater) {
+  // A regra da validade do pagamento pendente (P-1113): o frete que a tela mostra diante da
+  // recotação de agora (o serviço já é o mesmo).
+  const seen = {
+    service: option.servico,
+    cents: input.shipping.seenCents,
+    maxDays: input.shipping.seenMaxDays,
+  }
+  const quoted = { service: option.servico, cents, maxDays: option.prazoMax }
+  if (!shippingHolds(seen, quoted)) {
+    const { price: priceChanged, later: arrivesLater } = shippingChange(seen, quoted)
     // Textos do dono (07/12/2026). O mês abreviado já termina em ponto ("dez."): ele mesmo
     // fecha a frase, sem um segundo ponto.
     const day = arrival(option.chegaAte).replace(/\.$/, '')

@@ -4,6 +4,7 @@ import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import { useRouter } from 'next/navigation'
 
 import { cartSummary, type CartLineData } from '@/lib/cart/lines'
+import { sameDeliveryChoice } from '@/lib/checkout/pendingValidity'
 import { orderTotals } from '@/lib/payment'
 import type { Cart } from '@/payload-types'
 import { useAuth } from '@/providers/Auth'
@@ -170,12 +171,26 @@ export function usePaymentAttempt({
       turnstileToken: turnstile.token,
       click,
     })
+    // A escolha da Entrega do clique (o CEP e o frete): a resposta fala dela, não da de agora se
+    // a cliente trocou o CEP ou o frete enquanto o pedido ia (P-1113).
+    const clicked = { postalCode: delivery.postalCode, shipping }
+    const latestChoice = () => {
+      const latest = readLatest()
+      return latest.delivery && latest.shipping
+        ? { postalCode: latest.delivery.postalCode, shipping: latest.shipping }
+        : null
+    }
     if (outcome.ok) {
       // O prazo gravado no Pix gerado (o servidor aceita um prazo menor sem aviso): a tela grava o
-      // mesmo, como no Pix reaberto, se o frete gravado ainda é o do clique; senão o F5 mandaria
-      // o prazo maior ao Pix aberto, que cancelaria este Pix.
+      // mesmo, como no Pix reaberto, se o frete gravado ainda é o do clique, no mesmo CEP; senão o
+      // F5 mandaria o prazo maior ao Pix aberto, que cancelaria este Pix.
       const now = readLatest().shipping
-      if (outcome.days && now && sameShipping(now, shipping)) {
+      if (
+        outcome.days &&
+        now &&
+        sameShipping(now, shipping) &&
+        sameDeliveryChoice(clicked, latestChoice())
+      ) {
         save({ shipping: { ...now, ...outcome.days } })
       }
       return { kind: 'answered', outcome }
@@ -198,9 +213,11 @@ export function usePaymentAttempt({
             confirmMessage: message,
           }
           const latest = readLatest().shipping
-          // O mesmo frete (serviço e valor): o prazo gravado pode ser o do Pix que esta tentativa
-          // esperou (o servidor aceita um prazo menor), sem a cliente ter trocado nada.
-          if (latest?.service === shipping.service && latest.seenCents === shipping.seenCents) {
+          // O mesmo frete (serviço e valor) no mesmo CEP: o prazo gravado pode ser o do Pix que
+          // esta tentativa esperou (o servidor aceita um prazo menor), sem a cliente ter trocado
+          // nada. Com o CEP trocado no meio do "Pagar", a recotação é a do endereço antigo
+          // (P-1113): o frete do CEP novo fica.
+          if (sameDeliveryChoice(clicked, latestChoice())) {
             save({ shipping: requoted })
             return { kind: 'refused', step: 'confirm', message }
           }

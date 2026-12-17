@@ -29,7 +29,7 @@ Mexer em qualquer um destes é mudança de pagamento (revisão com `/code-review
 | `src/payments/mercadopago/client.ts`, `src/payments/mercadopago/orderMapping.ts` | Cliente da API de Orders e a tradução de/para ela |
 | `src/payments/mercadopago/amount.ts` | Valor dos produtos e do total |
 | `src/payments/mercadopago/initiateGuard.ts` | Limite por IP, login e teto de 16 KB no corpo do `initiate` |
-| `src/lib/checkout/` | Contrato da tela, frete cobrado, estado da compra, impressão do checkout, prazos |
+| `src/lib/checkout/` | Contrato da tela, frete cobrado, estado da compra, impressão do checkout, prazos, a validade do pagamento pendente (`pendingValidity.ts`, P-1113: o frete de antes diante do mais novo, no `shippingForCharge` e no Pix aberto; a escolha da Entrega do clique, nas respostas do "Pagar") |
 | `src/lib/payment.ts` | Desconto do Pix, parcelas, validade do Pix |
 | `src/app/(app)/checkout/estado/route.ts`, `src/app/(app)/checkout/pix-aberto/route.ts`, `src/app/(app)/checkout/tentativa/route.ts` | Rotas do checkout |
 | `src/plugins/index.ts` | Campos e hooks das coleções `carts`, `transactions` e `orders` |
