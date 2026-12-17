@@ -10,7 +10,7 @@ Ferramenta nova ou troca de ferramenta: proposta com motivo, alternativas e impa
 | Área | Ferramenta | Versão instalada | Estado | Detalhe |
 | --- | --- | --- | --- | --- |
 | Framework | Next.js (App Router), React | 16.5.3, 19.3.1 | Em uso | [visão geral](../03-arquitetura/visao-geral.md) |
-| Linguagem | TypeScript, `strict` | 5.7.2 | Em uso | `tsconfig.json` |
+| Linguagem | TypeScript, `strict` | 6.0.3 (o máximo que o `typescript-eslint` e o `eslint-config-next` aceitam, `<6.1`; o 7 fica de fora até eles aceitarem. O `tsconfck` do `vite-tsconfig-paths` pede `^5` como par opcional e só avisa) | Em uso | `tsconfig.json` |
 | Pacotes | pnpm, regra dos 7 dias | 12.29.0 (fixo) | Em uso | [dependências](dependencias.md) |
 | Núcleo, painel e login | Payload 3 (coleções, painel, permissões, auth de admin e clientes) | 3.97.0 | Em uso | [Payload](../05-backend/payload.md) |
 | Banco | Postgres pelo `@payloadcms/db-postgres`, extensão `pg_trgm` | 3.97.0 | Local no dev e nos testes; Neon na produção (D-0007) | [banco](../08-operacao/banco-e-migracoes.md) |
