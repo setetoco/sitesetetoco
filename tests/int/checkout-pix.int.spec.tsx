@@ -341,6 +341,26 @@ describe('PixPanel — gerar', () => {
     expect(guard.paying).toBe(true)
   })
 
+  // P-1190: o painel a caminho da Confirmação fica vazio; o roteador que falha o deixaria assim.
+  test('o Pix pago na criação e o roteador falha → a Confirmação numa carga nova', async () => {
+    initiate.mockResolvedValue({
+      status: 200,
+      body: { reference: 'ref/pix-1', status: 'approved' },
+    })
+    router.replace.mockImplementationOnce(() => {
+      throw new Error('roteador')
+    })
+    const replace = vi.fn()
+    vi.stubGlobal('location', { ...window.location, replace })
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref%2Fpix-1')
+    expect(replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref%2Fpix-1')
+  })
+
   test('Pix sem o valor → nenhum QR (nunca um QR sem dizer quanto cobra): o erro e "Tentar de novo"', async () => {
     const { totalCents: _, ...withoutAmount } = PIX
     initiate.mockResolvedValue({ status: 200, body: { ...CREATED, pix: withoutAmount } })
@@ -1319,6 +1339,9 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     recusado: 'O pagamento deste código Pix não foi aprovado. Gere um novo para pagar.',
   }
   const UNCHECKED = 'Não foi possível conferir o pagamento. Tente de novo.'
+  /** O código que venceu na tela, nos 2 min da folga (item 2.1; texto do dono, 17/12/2026). */
+  const OVERDUE =
+    'Este código Pix venceu. Se você já pagou, a confirmação aparece aqui em instantes.'
   /**
    * O código de teste vence em 2 min, e a tela o confere por mais 2 min de folga (item 2.1 da
    * auditoria, `PIX_EXPIRY_MARGIN_MS`): só aí ele sai de vez, com "venceu".
@@ -1487,7 +1510,7 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       estado.mockReturnValue(reply)
       await advance(ENDS_MS - 1)
       expect(checks()).toBe(0)
-      expect(within(panel()).queryByRole('button', { name: 'Gerar novo código' })).toBeNull()
+      expect(notice().textContent).toBe(OVERDUE)
       await advance(1)
       expect(checks()).toBe(1)
       expect(qr()).toBeNull()
@@ -1541,7 +1564,7 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  test('venceu pelo relógio, com o servidor ainda em "aguardando" → "sendo confirmado" e, depois da folga, "Gerar novo código", cada um anunciado uma vez', async () => {
+  test('venceu pelo relógio, com o servidor ainda em "aguardando" → "venceu, se já pagou aparece aqui" e, depois da folga, "venceu, gere um novo", cada um anunciado uma vez', async () => {
     await generated()
     const said: string[] = []
     new MutationObserver(() => said.push(notice().textContent ?? '')).observe(notice(), {
@@ -1555,29 +1578,27 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
 
     await advance(60_000)
     expect(qr()).toBeNull()
-    expect(said).toEqual(['Seu pagamento está sendo confirmado. Não pague de novo.'])
+    expect(said).toEqual([OVERDUE])
     await advance(2 * 60_000)
     expect(button('Gerar novo código')).toBeTruthy()
     expect(panel().textContent).toContain(ENDED.expirado)
     const before = checks()
     // mais 10 minutos com a tela parada: nada é dito de novo, nada é consultado
     await advance(10 * 60_000)
-    expect(said).toEqual([
-      'Seu pagamento está sendo confirmado. Não pague de novo.',
-      ENDED.expirado,
-    ])
+    expect(said).toEqual([OVERDUE, ENDED.expirado])
     expect(checks()).toBe(before)
   })
 
   /**
    * Item 2.1 da auditoria: o Pix pago nos últimos segundos aparece aprovado um instante depois
    * (o servidor e a Confirmação dão 2 min de folga). Na validade, o código sai (ninguém o paga
-   * mais) e a tela segue conferindo por 2 min, com o texto de quem espera uma confirmação.
+   * mais) e a tela segue conferindo por 2 min: "venceu, se já pagou aparece aqui", com "Gerar
+   * novo código" (texto do dono, 17/12/2026: a maioria só deixou vencer).
    */
   describe('Pix vencido: mais 2 min conferindo (item 2.1)', () => {
     const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo.'
 
-    test('na validade, o código sai e fica "sendo confirmado" (cor de aviso, sem botão), com o foco que estava no código; segue a cada 5 s; pago → a Confirmação', async () => {
+    test('na validade, o código sai e fica "venceu, se já pagou aparece aqui" (cor de aviso) com "Gerar novo código", com o foco que estava no código; segue a cada 5 s; pago → a Confirmação', async () => {
       await generated()
       expect(document.activeElement).toBe(button('Copiar código'))
       await advance(2 * 60_000 - 1)
@@ -1585,12 +1606,13 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       await advance(1)
       expect(qr()).toBeNull()
       expect(within(panel()).queryByRole('textbox')).toBeNull()
-      expect(message()).toBe(CONFIRMING)
+      expect(message()).toBe(OVERDUE)
+      expect(panel().textContent).not.toContain(CONFIRMING)
       expect(panel().querySelector('p[tabindex="-1"]')!.className).toContain(
         'text-feedback-aviso-texto',
       )
       expect(document.activeElement).toBe(panel().querySelector('p[tabindex="-1"]'))
-      expect(within(panel()).queryAllByRole('button')).toEqual([])
+      expect(button('Gerar novo código')).toBeTruthy()
       expect(panel().textContent).not.toContain(ENDED.expirado)
       expect(guard.paying).toBe(true)
       const before = checks()
@@ -1602,18 +1624,40 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       expect(router.replace).toHaveBeenCalledExactlyOnceWith(PAID_URL)
     })
 
-    test('sem pagamento nos 2 min → "Este código Pix venceu" e "Gerar novo código", só então', async () => {
+    test('sem pagamento nos 2 min → "Este código Pix venceu. Gere um novo para pagar.", só então', async () => {
       await generated()
       await advance(2 * 60_000)
-      expect(message()).toBe(CONFIRMING)
+      expect(message()).toBe(OVERDUE)
       await advance(2 * 60_000 - 1)
-      expect(message()).toBe(CONFIRMING)
-      expect(within(panel()).queryAllByRole('button')).toEqual([])
+      expect(message()).toBe(OVERDUE)
+      expect(button('Gerar novo código')).toBeTruthy()
+      expect(guard.paying).toBe(true)
       await advance(1)
       expect(message()).toBe(ENDED.expirado)
       expect(notice().textContent).toBe(ENDED.expirado)
       expect(button('Gerar novo código')).toBeTruthy()
       expect(guard.paying).toBe(false)
+    })
+
+    test('"Gerar novo código" na folga: um código novo na tela, conferido pela referência dele (o servidor cancela o vencido antes)', async () => {
+      await generated()
+      await advance(2 * 60_000)
+      expect(message()).toBe(OVERDUE)
+      initiate.mockResolvedValueOnce({
+        status: 200,
+        body: {
+          ...CREATED,
+          reference: 'ref-pix-2',
+          pix: { ...PIX, expiresAt: new Date(Date.now() + 60 * 60_000).toISOString() },
+        },
+      })
+      await click(button('Gerar novo código'))
+      await settle()
+      expect(qr()).toBeTruthy()
+      expect(panel().textContent).not.toContain(OVERDUE)
+      estado.mockClear()
+      await advance(5_000)
+      expect(estado.mock.calls).toEqual([['ref-pix-2']])
     })
 
     test('o servidor diz `expirado` antes dos 2 min (a folga dele acabou) → "venceu" na hora', async () => {
@@ -1625,13 +1669,26 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       expect(button('Gerar novo código')).toBeTruthy()
     })
 
-    test('a referência some (404) depois de vencer → "venceu", nunca "sendo confirmado" parado', async () => {
+    test('a referência some (404) depois de vencer → "venceu, gere um novo" na hora', async () => {
       await generated()
       await advance(2 * 60_000)
       estado.mockReturnValue({ status: 404, body: null })
       await advance(5_000)
       expect(message()).toBe(ENDED.expirado)
       expect(button('Gerar novo código')).toBeTruthy()
+    })
+
+    // A referência some ANTES da validade: a espera para de vez ("Tentar de novo"); na validade,
+    // o código sai com "venceu" e "Gerar novo código", nunca "sendo confirmado" sem botão.
+    test('a referência some (404) antes de vencer → na validade, "venceu" e "Gerar novo código"', async () => {
+      await generated()
+      estado.mockReturnValue({ status: 404, body: null })
+      await advance(5_000)
+      expect(button('Tentar de novo')).toBeTruthy()
+      await advance(2 * 60_000)
+      expect(message()).toBe(ENDED.expirado)
+      expect(button('Gerar novo código')).toBeTruthy()
+      expect(guard.paying).toBe(false)
     })
 
     test('o Cartão segue livre nesses 2 min (o servidor cancela o Pix antes de cobrar)', async () => {
@@ -2386,11 +2443,11 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       expect(qr()).toBeTruthy()
       await advance(1)
       expect(qr()).toBeNull()
-      // vencido, conferido pela folga (item 2.1): "sendo confirmado", sem botão
-      expect(notice().textContent).toBe(CONFIRMING)
-      expect(actions()).toEqual([])
+      // vencido, conferido pela folga (item 2.1): "venceu, se já pagou aparece aqui", com o botão
+      expect(notice().textContent).toBe(OVERDUE)
+      expect(actions()).toEqual(['Gerar novo código'])
       await advance(119_999)
-      expect(notice().textContent).toBe(CONFIRMING)
+      expect(notice().textContent).toBe(OVERDUE)
     })
 
     // No Cartão, o fim da espera troca a mensagem do `em_andamento` pelo que houve.

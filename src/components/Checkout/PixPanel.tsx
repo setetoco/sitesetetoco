@@ -4,7 +4,7 @@ import { TurnstileSlot } from '@/components/Turnstile/TurnstileSlot'
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 
 import { openCartFresh } from '@/components/Cart/purchasedCart'
 import { Button } from '@/components/ui/button'
@@ -19,7 +19,6 @@ import { fetchOpenPix, type InitiateOutcome } from './api'
 import { CardAlert } from './CardAlert'
 import {
   CARD_SENDING,
-  CONFIRMING,
   CONFIRMING_WAIT_MS,
   EARLIER_NOT_DONE_PIX,
   GENERIC,
@@ -29,6 +28,7 @@ import {
   SLOW_SEND_MS,
   STILL_PROCESSING,
 } from './paymentRefusal'
+import { openConfirmation } from './openConfirmation'
 import { PixResult } from './PixResult'
 import { useCheckoutState } from './CheckoutState'
 import { usePaymentAttempt } from './usePaymentAttempt'
@@ -76,6 +76,12 @@ const ENDED = {
   // fechada sem nada no Mercado Pago: não é recusa (texto do dono, 07/12/2026)
   sem_cobranca: NOT_CHARGED,
 } as const
+/**
+ * O código que venceu na tela, nos 2 min da folga (item 2.1; texto do dono, cartão de
+ * 17/12/2026): a maioria só deixou vencer (o botão gera outro; o servidor cancela este antes),
+ * e quem pagou no último instante vai à Confirmação sozinha, porque a tela segue conferindo.
+ */
+const OVERDUE = 'Este código Pix venceu. Se você já pagou, a confirmação aparece aqui em instantes.'
 /** Os motivos que mandam gerar um código novo ("Gere um novo para pagar."). */
 const RENEW: ReadonlySet<string> = new Set([ENDED.expirado, ENDED.cancelado, ENDED.recusado])
 /** A referência que o servidor não conhece (400/404): a espera para. */
@@ -267,7 +273,7 @@ export function usePixWatch() {
   const [lost, setLost] = useState(false)
   /**
    * O código na tela que passou da validade (a referência dele): sai da tela, e a espera segue
-   * pela folga (`watchedUntil`), com "sendo confirmado" no lugar dele (item 2.1).
+   * pela folga (`watchedUntil`), com "venceu, se já pagou aparece aqui" no lugar dele (item 2.1).
    */
   const [overdue, setOverdue] = useState<string | null>(null)
   /** O código venceu com o foco no painel: o foco vai à mensagem que fica no lugar. */
@@ -295,7 +301,7 @@ export function usePixWatch() {
    */
   const paid = (reference: string) => {
     setLeaving(true)
-    router.replace(`/checkout/confirmacao/${encodeURIComponent(reference)}`)
+    openConfirmation(router, reference)
   }
   /** A tentativa em curso com a espera ainda rodando. */
   const awaited = ongoing?.end ? null : ongoing
@@ -327,20 +333,24 @@ export function usePixWatch() {
       lost: () => (late ? endShown('expirado') : setLost(true)),
     },
   )
-  // Na validade, o código sai da tela (ninguém o paga mais); a espera segue pela folga.
+  // Na validade, o código sai da tela (ninguém o paga mais); a espera segue pela folga. Com a
+  // referência sumida antes (a espera parou), nada mais a esperar: venceu (sem isso, a folga
+  // esconderia o "Tentar de novo" e a tela ficaria sem botão).
+  const reachExpiry = useEffectEvent((reference: string) => {
+    if (lost) {
+      endShown('expirado')
+      return
+    }
+    overdueFocusRef.current = document.activeElement?.closest('[data-slot="pix-panel"]') != null
+    setOverdue(reference)
+  })
   const shownReference = shown?.reference
   const shownExpiresAt = shown?.pix.expiresAt
   useEffect(() => {
     if (!shownReference || !shownExpiresAt || leaving) return
     const left = Date.parse(shownExpiresAt) - Date.now()
     if (Number.isNaN(left) || left > MAX_TIMEOUT_MS) return
-    const timer = setTimeout(
-      () => {
-        overdueFocusRef.current = document.activeElement?.closest('[data-slot="pix-panel"]') != null
-        setOverdue(shownReference)
-      },
-      Math.max(0, left),
-    )
+    const timer = setTimeout(() => reachExpiry(shownReference), Math.max(0, left))
     return () => clearTimeout(timer)
   }, [shownReference, shownExpiresAt, leaving])
   // A tentativa em curso.
@@ -485,7 +495,7 @@ export function usePixWatch() {
     watching: (shown !== null && !lost) || generating !== null || awaited !== null || leaving,
     /** O Pix criado sem código, à espera dele (P-1106). */
     generating: generating !== null,
-    /** O código na tela venceu e segue conferido pela folga ("sendo confirmado", item 2.1). */
+    /** O código na tela venceu e segue conferido pela folga ("se já pagou, aparece aqui", item 2.1). */
     overdue: late,
     ended: ended?.message ?? null,
     confirming: awaited?.message ?? null,
@@ -703,8 +713,9 @@ export function PixPanel({
   // Pagamento, pede o cancelamento e põe a mensagem com "Confirmar").
   const outdated =
     shown?.reference === pix.retired || pixOutdated(shown, productsCents, shipping, productsConfirm)
-  // O código vencido também sai (ninguém o paga mais); nos 2 min da folga, "sendo confirmado"
-  // no lugar dele (item 2.1: pago no último instante → a Confirmação).
+  // O código vencido também sai (ninguém o paga mais); nos 2 min da folga, "venceu, se já pagou
+  // aparece aqui" no lugar dele, com "Gerar novo código" (item 2.1: pago no último instante → a
+  // Confirmação).
   const visible = outdated || pix.overdue ? null : shown
   const late = pix.overdue && !outdated
 
@@ -836,7 +847,7 @@ export function PixPanel({
     : card.paying
       ? { message: card.lost ? LOST : CARD_SENDING, action: 'wait' }
       : late
-        ? { message: CONFIRMING, action: 'wait' }
+        ? { message: OVERDUE, action: 'renew' }
         : (refusal ?? (ended ? { message: ended, action: 'renew' } : null))
   const label =
     view?.action === 'cart' || view?.action === 'wait' || pix.leaving
@@ -854,7 +865,7 @@ export function PixPanel({
         ? READY
         : ''
     : late
-      ? CONFIRMING
+      ? OVERDUE
       : (unconfirmed ?? ended ?? '')
   const notice = pix.confirming || card.paying ? '' : said
 
@@ -898,6 +909,7 @@ export function PixPanel({
                 view.action === 'wait' ||
                 view.generating ||
                 view.message === NOT_CHARGED ||
+                view.message === OVERDUE ||
                 view.message === EARLIER_NOT_DONE_PIX
                   ? 'warning'
                   : 'error'
