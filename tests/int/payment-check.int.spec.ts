@@ -283,6 +283,105 @@ test('mais tentativas que uma rodada lê: rodízio por página, todas lidas em p
   for (const a of txs) expect(reads).toContain(a.paymentId)
 })
 
+describe('Pix criado sem código (sendo gerado no MP, P-1106)', () => {
+  /** A order criada sem código ainda, como a tradução a entrega: o meio pode nem vir. */
+  const generating = {
+    status: 'in_process',
+    status_detail: 'in_process',
+    awaiting_code: true,
+    payment_method_id: undefined,
+    date_of_expiration: undefined,
+  } as const
+  const GENERATING_EXPIRED =
+    'ALERTA: Pix sem código passou da validade: tentativa fechada como vencida'
+
+  test('dentro da validade: fica aberto, sem cancelar nem alerta (o código pode chegar)', async () => {
+    const { tx, paymentId, payment } = await attempt()
+    payments.set(paymentId!, payment(generating))
+    const error = vi.spyOn(payload.logger, 'error')
+    await check(tx, 30)
+    expect(reads).toContain(paymentId)
+    expect(cancels).toEqual([])
+    expect((await reload(tx.id)).status).toBe('pending')
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['sem a validade na leitura (conta da criação da tentativa)', {}],
+    ['com a validade na leitura', { payment_method_id: 'pix' }],
+  ])(
+    'passou da validade e da folga (%s): fecha como vencido, com o alerta no log (decisão C do dono), sem e-mail',
+    async (_, change) => {
+      const { tx, paymentId, payment } = await attempt()
+      const read = payment({ ...generating, ...change })
+      if ('payment_method_id' in change) {
+        read.date_of_expiration = new Date(Date.parse(tx.createdAt) + 60 * MIN).toISOString()
+      }
+      payments.set(paymentId!, read)
+      const error = vi.spyOn(payload.logger, 'error')
+      await check(tx, 61)
+      expect((await reload(tx.id)).status).toBe('pending')
+      await check(tx, 63)
+      expect(cancels).toEqual([])
+      expect(await reload(tx.id)).toMatchObject({
+        status: 'expired',
+        mercadopago: { statusDetail: 'expired' },
+      })
+      expect(error).toHaveBeenCalledWith({ msg: GENERATING_EXPIRED, transactionID: tx.id })
+      expect(await queuedOwnerAlerts(payload)).toEqual([])
+    },
+  )
+
+  test('há mais de 48 h e sem o meio na leitura: nunca vira "cartão em análise" (o meio vem da tentativa)', async () => {
+    const { tx, paymentId, payment } = await attempt()
+    payments.set(paymentId!, payment(generating))
+    await check(tx, 49 * 60)
+    expect(cancels).toEqual([])
+    const after = await reload(tx.id)
+    expect(after.paymentIssue ?? null).toBeNull()
+    expect(after.status).toBe('expired')
+  })
+
+  test('Pix com código, vencido, e a leitura sem o meio: fecha como vencido pelo meio da tentativa', async () => {
+    const { tx, paymentId, payment } = await attempt()
+    payments.set(paymentId!, payment({ payment_method_id: undefined }))
+    await check(tx, 63)
+    expect((await reload(tx.id)).status).toBe('expired')
+  })
+
+  test('cartão em análise com a leitura sem o meio: segue cartão (o meio da tentativa), análise longa', async () => {
+    const { tx, paymentId, payment } = await attempt({ card: true })
+    payments.set(
+      paymentId!,
+      payment({ status: 'in_process', status_detail: 'in_review', payment_method_id: undefined }),
+    )
+    await check(tx, 49 * 60)
+    expect(cancels).toEqual([paymentId])
+    expect((await reload(tx.id)).paymentIssue).toBe('análise longa')
+  })
+
+  test('Pix com código e válido num carrinho já comprado (a fila desistiu): a conferência o cancela', async () => {
+    const { tx, paymentId, payment } = await attempt()
+    payments.set(paymentId!, payment())
+    cancelResult = () => payment({ status: 'cancelled', status_detail: 'by_collector' })
+    await payload.db.updateOne({
+      collection: 'carts',
+      where: { id: { equals: typeof tx.cart === 'object' ? tx.cart!.id : tx.cart } },
+      data: { purchasedAt: new Date().toISOString() },
+    })
+    await check(tx, 30)
+    expect(cancels).toEqual([paymentId])
+    expect((await reload(tx.id)).status).toBe('cancelled')
+  })
+
+  test('Pix com código e válido num carrinho aberto: fica (a cliente pode estar pagando)', async () => {
+    const { tx, paymentId, payment } = await attempt()
+    payments.set(paymentId!, payment())
+    await check(tx, 30)
+    expect(cancels).toEqual([])
+  })
+})
+
 describe('tentativa sem resposta do MP (sem id, P-1402)', () => {
   test('mais velha que a validade do Pix e nada no MP: fecha como não encontrada', async () => {
     const { tx } = await attempt({ paymentId: null })

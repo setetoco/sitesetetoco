@@ -3,11 +3,14 @@ import type { PayloadRequest, TaskConfig, Where } from 'payload'
 import { ATTEMPT_ISSUES } from '@/lib/orderIssue'
 import { PAYMENT } from '@/lib/payment'
 import { safeErrorFields } from '@/lib/safeErrorFields'
-import type { Transaction } from '@/payload-types'
+import type { Cart, Transaction } from '@/payload-types'
 import { settleByReference } from '@/payments/mercadopago/byReference'
 import type { MercadoPagoGateway } from '@/payments/mercadopago/client'
 import { jobRequest } from '@/payments/mercadopago/history'
+import { cancelPix } from '@/payments/mercadopago/initiate/previousAttempts'
+import { pixAwaitingCode } from '@/payments/mercadopago/orderMapping'
 import {
+  generatingPixExpired,
   markAttempt,
   NOT_FOUND_IN_MP,
   pixExpired,
@@ -58,6 +61,9 @@ const LONG_REVIEW_MS = 48 * 60 * MIN
 const RUN_BUDGET_MS = 2 * MIN
 
 const CHECK_FAILED = 'Conferência periódica: falha ao conferir a tentativa'
+/** O Pix sendo gerado que passou da validade (decisão C do dono, 17/12/2026, P-1106). */
+const GENERATING_EXPIRED =
+  'ALERTA: Pix sem código passou da validade: tentativa fechada como vencida'
 
 /**
  * A conferência periódica (D-0037, P-1121): relê no MP, a mais velha primeiro, as tentativas que
@@ -206,15 +212,28 @@ async function checkAttempt(
   }
   const payment = await client.getPayment(paymentId)
   const open = tx.status === 'pending' && sameReference(tx, payment)
+  // O meio: o da leitura, ou o gravado na tentativa (a order do Pix sendo gerado pode vir sem
+  // ele, P-1106); sem nenhum dos dois, cartão (só o Pix fica de fora).
+  const pix = (payment.payment_method_id ?? tx.mercadopago?.paymentMethodId) === 'pix'
+  // O Pix criado sem código que o MP ainda gera (P-1106): ninguém o paga até o código chegar,
+  // e a API não o cancela. Passada a validade com a folga, fecha como vencido (decisão C do dono,
+  // 17/12/2026: libera o carrinho), com o alerta no log e sem e-mail; se o MP um dia o aprovar,
+  // a liquidação marca o "aprovado sem pedido" e avisa o dono. Antes disso, espera.
+  if (open && pixAwaitingCode(payment, tx.mercadopago)) {
+    if (!generatingPixExpired(tx, payment, now)) return
+    const closed = await updatePending(
+      req,
+      tx.id,
+      { status: 'expired', mercadopago: { statusDetail: 'expired' } },
+      payment.status,
+    )
+    if (closed) req.payload.logger.error({ msg: GENERATING_EXPIRED, transactionID: tx.id })
+    return
+  }
   // O Pix vencido que o MP ainda mantém pendente (ele o fecha sozinho só até 30 dias depois):
   // ninguém o paga mais. Fecha como vencido; se o MP um dia o aprovar, a liquidação marca o
   // "aprovado sem pedido" e avisa o dono.
-  if (
-    open &&
-    payment.status === 'pending' &&
-    payment.payment_method_id === 'pix' &&
-    pixExpired(payment, now)
-  ) {
+  if (open && payment.status === 'pending' && pix && pixExpired(payment, now)) {
     await updatePending(
       req,
       tx.id,
@@ -223,10 +242,17 @@ async function checkAttempt(
     )
     return
   }
+  // O Pix ainda pagável de um carrinho já comprado: a fila (`outrosPix`) devia tê-lo cancelado e
+  // desistiu, ou o código chegou depois. A conferência o cancela, como a fila faria; o que ficar
+  // aberto vai ao log no `cancelPix`.
+  if (open && payment.status === 'pending' && pix && (await cartPurchased(req, tx))) {
+    await cancelPix(req, client, tx, payment)
+    return
+  }
   if (
     open &&
     payment.status === 'in_process' &&
-    payment.payment_method_id !== 'pix' &&
+    !pix &&
     now - Date.parse(tx.createdAt) >= LONG_REVIEW_MS &&
     !tx.paymentIssue
   ) {
@@ -234,6 +260,18 @@ async function checkAttempt(
     return
   }
   await settlePayment(req, payment)
+}
+
+/** O carrinho da tentativa já foi comprado (`purchasedAt`), ou nem existe mais. */
+async function cartPurchased(req: PayloadRequest, tx: Transaction): Promise<boolean> {
+  const cartID = typeof tx.cart === 'object' && tx.cart ? tx.cart.id : tx.cart
+  if (cartID == null) return false
+  const cart = await req.payload.db.findOne<Cart>({
+    collection: 'carts',
+    where: { id: { equals: cartID } },
+    req,
+  })
+  return !cart || Boolean(cart.purchasedAt)
 }
 
 /**
