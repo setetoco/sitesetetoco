@@ -12,7 +12,7 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 | Etapa | Pendências | Bloqueiam o lançamento |
 | --- | --- | --- |
 | 11 Checkout (fechamento) | 5 (1 feita) | — |
-| 11.1 Organização do checkout e checkout novo | 86 (39 feitas, descartadas ou em parte) | 1 (P-1156) |
+| 11.1 Organização do checkout e checkout novo | 87 (40 feitas, descartadas ou em parte) | 1 (P-1156) |
 | 12 E-mails de pedido | 8 | 1 (P-1201) |
 | 13 Conta do cliente | 20 (15 feitas ou em parte) | — |
 | 14 Admin | 17 (5 feitas) | — |
@@ -139,6 +139,7 @@ A preparação do checkout novo (requisitos R1 a R30, auditoria do código antig
 | P-1196 | Quem divide o IP (operadora no celular) com 10 pagamentos com cartão em curso ao mesmo tempo recebe "pagamento em andamento" (409) sem ter pagamento seu: raro (janela de 10 min, `cardInFlight`). Conferir com tráfego real | `src/lib/rateLimit/cardRefusals.ts` | revisão do passo 8 da parte 6 (16/12/2026) |
 | P-1197 | O desafio do 3DS abandonado (a cliente fecha a página no desafio) não conta no teto de recusas: só a recusa lida no desafio (`cc_rejected_3ds_challenge`, vinda de `pending_challenge`) conta na conta. Quem abre desafios sem concluir gasta só o limite do pagamento (`paymentAccount`, por conta) e o do IP. Ver com o desafio real (P-2425) se o abandono gasta algo do MP e se precisa contar | `src/lib/rateLimit/cardRefusals.ts`, `src/payments/mercadopago/initiatePayment.ts` | revisão final de segurança da parte 6 (16/12/2026) |
 | P-1184 | **feita** (parte 6, passo 8, 15/12/2026): `refundLimit` só devolve com gasto na chave, e o contador dos pagamentos com cartão em curso só desce enquanto a janela dele vale e se há o que tirar. Antes: `refundLimit` devolve 1 ponto com `reward` do `rate-limiter-flexible`. Se a janela do limite vence entre o gasto e a devolução, a chave nasce com -1 e a próxima janela ganha 1 tentativa a mais. Efeito pequeno (1 tentativa, só depois da senha certa); conferir na etapa dos limites se vale devolver só quando o gasto ainda está na janela | `src/lib/rateLimit/index.ts` | revisão do passo 3.6.5 (15/12/2026) |
+| P-1198 | **feita** (parte 7, passo 1, 17/12/2026): sessão vencida no Pagamento (login que saiu noutra aba ou venceu) com carrinho da conta: o `initiate` respondia 403 do plugin (`findByID` sem acesso), e a tela mostrava "Não foi possível iniciar o pagamento. Tente de novo." para sempre, sem pedir o login. Agora a guarda do `initiate` responde 401 `login` antes de tudo, e a tela leva à Entrega, que pede o login com o mesmo carrinho. Achado pelo e2e novo da sessão vencida; os testes do adaptador não viam, porque chamam o adaptador direto | `src/payments/mercadopago/initiateGuard.ts` | e2e da parte 7 (17/12/2026) |
 
 ## 12 — E-mails de pedido
 

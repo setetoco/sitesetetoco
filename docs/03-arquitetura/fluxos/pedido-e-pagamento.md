@@ -28,7 +28,7 @@ Mexer em qualquer um destes é mudança de pagamento (revisão com `/code-review
 | `src/payments/mercadopago/webhook.ts` | `POST /api/payments/mercadopago/webhooks` |
 | `src/payments/mercadopago/client.ts`, `src/payments/mercadopago/orderMapping.ts` | Cliente da API de Orders e a tradução de/para ela |
 | `src/payments/mercadopago/amount.ts` | Valor dos produtos e do total |
-| `src/payments/mercadopago/initiateGuard.ts` | Limite por IP e teto de 16 KB no corpo do `initiate` |
+| `src/payments/mercadopago/initiateGuard.ts` | Limite por IP, login e teto de 16 KB no corpo do `initiate` |
 | `src/lib/checkout/` | Contrato da tela, frete cobrado, estado da compra, impressão do checkout, prazos |
 | `src/lib/payment.ts` | Desconto do Pix, parcelas, validade do Pix |
 | `src/app/(app)/checkout/estado/route.ts`, `src/app/(app)/checkout/pix-aberto/route.ts`, `src/app/(app)/checkout/tentativa/route.ts` | Rotas do checkout |
@@ -77,14 +77,14 @@ Quem paga é a cliente logada, com o carrinho da conta dela (compra só com cont
 
 ### O que o `initiate` devolve
 
-Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code }`, mensagem em pt-BR: o endpoint do plugin devolve como veio o que o adaptador retorna. A coluna "Status" abaixo é o `status` do corpo. HTTP de erro de verdade só no guarda do `initiate` (`initiateGuard.ts`: limite por IP, 429 com `Retry-After`, e teto de 16 KB, 413), nas conferências do próprio plugin antes do adaptador (400, 404) e em erro não esperado do adaptador (500). As telas do Pix e do Cartão chamam o endpoint por `fetch` próprio (`initiateCheckoutPayment` em `src/components/Checkout/api.ts`), que sempre lê o corpo. O `initiatePayment` do provider React do plugin não serve: com `error: true` ele lança `Error("true")` e perde a mensagem.
+Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code }`, mensagem em pt-BR: o endpoint do plugin devolve como veio o que o adaptador retorna. A coluna "Status" abaixo é o `status` do corpo. HTTP de erro de verdade só no guarda do `initiate` (`initiateGuard.ts`: limite por IP, 429 com `Retry-After`; sem login, 401 `login`; e teto de 16 KB, 413), nas conferências do próprio plugin antes do adaptador (400, 404) e em erro não esperado do adaptador (500). As telas do Pix e do Cartão chamam o endpoint por `fetch` próprio (`initiateCheckoutPayment` em `src/components/Checkout/api.ts`), que sempre lê o corpo. O `initiatePayment` do provider React do plugin não serve: com `error: true` ele lança `Error("true")` e perde a mensagem.
 
 | Situação | Status | `code` |
 | --- | --- | --- |
 | Passou do limite por IP (`payment`), antes de ler o corpo | 429 | — |
 | Passou do limite do pagamento por conta (`paymentAccount`, 10 a cada 10 min) | 429 | — |
 | Corpo acima de 16 KB | 413 | — |
-| Sem login (compra só com conta, D-0036) | 401 | `login` |
+| Sem login (compra só com conta, D-0036): pela rede, o guarda recusa antes do plugin (sem ele, o plugin não acha o carrinho da conta e responde 403 fora do formato, e a tela não pedia o login: achado da parte 7); pela Local API, o `buyerOf` | 401 | `login` |
 | Conta sem o papel de cliente, ou carrinho de outra conta ou de convidado (antes do anti-robô e de novo com a linha travada) | 403 | `conta` |
 | Corpo inválido, carrinho vazio, quantidade inválida, variação não escolhida ou parcelas indisponíveis | 400 | — |
 | Carrinho não encontrado | 404 | — |

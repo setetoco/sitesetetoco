@@ -36,7 +36,7 @@ A ordem importa: os três últimos precisam do que o e-commerce cria. Lista em `
 | 2 | SEO | Título e URL do Google em produtos e páginas | `generateTitle` (nome + marca), `generateURL` |
 | 3 | Formulários | Formulário de contato | Sem campo de pagamento, país e estado; textos em pt-BR; só o admin lê os envios; limite `contact` por IP no envio |
 | 4 | E-commerce | Produtos, variações, carrinho, pagamento, pedidos | Muitas: tabela abaixo |
-| 5 | `guardInitiate` (da loja) | Limite `payment` por IP e teto de 16 KB no corpo do `initiate`, nessa ordem | `src/payments/mercadopago/initiateGuard.ts` |
+| 5 | `guardInitiate` (da loja) | Limite `payment` por IP, login (401 `login`) e teto de 16 KB no corpo do `initiate`, nessa ordem | `src/payments/mercadopago/initiateGuard.ts` |
 | 6 | Busca (`productSearchPlugin`) | Índice dos produtos publicados | `src/plugins/search.ts`; ver [busca](../03-arquitetura/fluxos/busca.md) |
 | 7 | `adminDatesPlugin` (da loja) | Datas de criação e mudança no padrão brasileiro em toda coleção | `src/plugins/adminDates.ts`, `src/components/admin/AdminDates.tsx` |
 

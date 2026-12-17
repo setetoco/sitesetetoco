@@ -2,10 +2,12 @@ import { expect, test, type Page } from '@playwright/test'
 
 import { BUYER_CPF } from '../helpers/checkoutData'
 import {
+  asAccount,
   base,
   CART_READ,
   cartSummary,
   cartToDelivery,
+  CUSTOMER_PASSWORD,
   deleteCheckoutCatalog,
   entrega,
   expectCheckoutWithoutScripts,
@@ -840,6 +842,53 @@ test.describe('Pagamento do checkout', () => {
         expect(await smallTouchTargets(page)).toEqual([])
       }
     }
+  })
+
+  // Plano do checkout (11/12/2026), "casos ruins": a sessão que cai no meio da compra (o login
+  // vencido, a saída noutra aba ou noutro aparelho). Nada é respondido aqui: o servidor de verdade
+  // recusa o `initiate` sem login (401 `login`) antes do anti-robô e de qualquer ida ao Mercado
+  // Pago, e a tela tira a conta da memória e volta à Entrega, que pede o login (P-1151).
+  test('sessão vencida no Pagamento: "Gerar código Pix" → 401 do servidor → a Entrega pede o login, com o mesmo carrinho; entrar de novo volta ao formulário com o e-mail da conta', async ({
+    page,
+  }) => {
+    await openPayment(page)
+    const me = (await (await asAccount(page, '/api/users/me')).json()) as {
+      user?: { email?: string } | null
+    }
+    const email = me.user?.email
+    expect(email, 'a conta logada').toBeTruthy()
+    const [cartID] = await page.evaluate(() => [localStorage.getItem('cart')])
+
+    // A sessão cai com a tela aberta: a saída de todas as sessões da conta (como noutro aparelho)
+    // revoga o login no servidor; a tela ainda acha que está logada.
+    const logout = await page.request.post(`${base}/api/users/logout?allSessions=true`, {
+      headers: { Origin: base },
+    })
+    expect(logout.ok(), 'a saída das sessões').toBe(true)
+    await methods(page).getByRole('radio', { name: 'Pix' }).check()
+    const initiate = page.waitForResponse(INITIATE)
+    await page.getByRole('button', { name: 'Gerar código Pix' }).click()
+    const refused = await initiate
+    expect(refused.status()).toBe(401)
+    expect(await refused.json()).toMatchObject({ code: 'login' })
+
+    await expect(page).toHaveURL(entrega)
+    const gate = page.locator('[data-slot="account-gate"]')
+    await expect(gate.getByRole('heading', { level: 2, name: 'Entrar' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Continuar para o pagamento' })).toHaveCount(0)
+    // o mesmo carrinho, no resumo e no aparelho
+    await expect(cartSummary(page)).toContainText('R$ 32,90')
+    expect(await page.evaluate(() => localStorage.getItem('cart'))).toBe(cartID)
+
+    await gate.getByLabel('E-mail', { exact: true }).fill(email!)
+    await gate.getByLabel('Senha', { exact: true }).fill(CUSTOMER_PASSWORD)
+    await gate.getByRole('button', { name: 'Entrar', exact: true }).click()
+    await expectDeliveryReady(page)
+    await expect(gate).toHaveCount(0)
+    await expect(
+      page.locator('main form').getByRole('textbox', { name: 'E-mail', exact: true }),
+    ).toHaveValue(email!)
+    await expect(cartSummary(page)).toContainText('R$ 32,90')
   })
 
   test('toque mínimo de 44 px e sem rolagem lateral (320 px)', async ({ page }) => {

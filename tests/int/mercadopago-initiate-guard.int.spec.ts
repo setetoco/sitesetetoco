@@ -15,6 +15,7 @@ import { MAX_JSON_BODY_BYTES } from '@/lib/http/readBody'
 import { LIMITS, NO_CLIENT_IP, resetRateLimiters, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
 import type { Cart } from '@/payload-types'
 import config from '@/payload.config'
+import { LOGIN } from '@/payments/mercadopago/initiate/attempt'
 import { arrivalOf, guardInitiate } from '@/payments/mercadopago/initiateGuard'
 
 import { BUYER_CPF, checkoutData } from '../helpers/checkoutData'
@@ -87,8 +88,10 @@ describe('envelope do endpoint initiate: teto de bytes antes de o plugin ler o c
     const endpoints = guardInitiate({ endpoints: [other, inner] } as never).endpoints!
     return { read, other, inner, endpoint: endpoints.find((e) => e.path === PATH)!, endpoints }
   }
+  /** A cliente logada (só compra quem tem conta, D-0036): sem ela, o envelope recusa antes do teto. */
+  const CUSTOMER = { id: 1, roles: ['customer'] }
   const call = (endpoint: Endpoint, request: Request) =>
-    endpoint.handler(request as unknown as PayloadRequest)
+    endpoint.handler(Object.assign(request, { user: CUSTOMER }) as unknown as PayloadRequest)
 
   test('o teto é o das outras rotas da loja (16 KB) e só o initiate ganha o envelope', () => {
     const { endpoint, endpoints, other, inner } = wrapped()
@@ -156,14 +159,17 @@ describe('envelope do endpoint initiate: teto de bytes antes de o plugin ler o c
     }
     const [endpoint] = guardInitiate({ endpoints: [inner] } as never).endpoints!
     const before = Date.now()
-    await endpoint!.handler({ data: {} } as unknown as PayloadRequest)
+    await endpoint!.handler({ data: {}, user: CUSTOMER } as unknown as PayloadRequest)
     expect(arrived).toBeGreaterThanOrEqual(before)
     expect(arrived).toBeLessThanOrEqual(readAt!)
   })
 
   test('pedido da Local API (sem corpo de rede, dados já em req.data) → segue para o plugin', async () => {
     const { endpoint, read } = wrapped()
-    const response = await endpoint.handler({ data: { cartID: 1 } } as unknown as PayloadRequest)
+    const response = await endpoint.handler({
+      data: { cartID: 1 },
+      user: CUSTOMER,
+    } as unknown as PayloadRequest)
     expect(response.status).toBe(200)
     expect(read).toEqual([''])
   })
@@ -312,6 +318,40 @@ describe('POST /api/payments/mercadopago/initiate de verdade (config da loja)', 
     expect(fetched).toHaveBeenCalledTimes(1)
     expect(created).not.toHaveBeenCalled()
   })
+
+  // A sessão que cai no meio da compra (o cookie vencido, a saída noutra aba ou noutro aparelho):
+  // sem conta, o plugin nem acha o carrinho da conta (o `findByID` dele confere o acesso) e
+  // respondia 403 sem o formato do pagamento, e a tela mostrava "Tente de novo" para sempre, sem
+  // pedir o login (achado do e2e da sessão vencida, parte 7). O envelope recusa antes, com o
+  // `login` que a tela entende (volta à Entrega, que pede o login).
+  test.each([
+    ['sem o cabeçalho de login', {}],
+    ['com um login que não vale mais', { Authorization: 'JWT token-que-nao-vale' }],
+  ])(
+    'sem conta (%s), com o carrinho da conta → 401 `login` no formato do pagamento, antes do plugin, do Turnstile e do MP; nada criado',
+    async (_, headers) => {
+      const { fetched, created } = watch()
+      const response = await handleEndpoints({
+        config,
+        request: post(JSON.stringify(valid()), headers),
+      })
+      expect(response.status).toBe(401)
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      expect(await response.json()).toEqual({
+        error: true,
+        status: 401,
+        message: LOGIN,
+        code: 'login',
+      })
+      expect(fetched).not.toHaveBeenCalled()
+      expect(created).not.toHaveBeenCalled()
+      const { totalDocs } = await payload.count({
+        collection: 'transactions',
+        where: { cart: { equals: cart.id } },
+      })
+      expect(totalDocs).toBe(0)
+    },
+  )
 
   test('limite por IP: passou dele → 429 no formato do pagamento, antes do corpo, do Turnstile e do MP', async () => {
     vi.stubEnv('RATE_LIMITS_OFF', '0')

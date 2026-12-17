@@ -144,11 +144,14 @@ export function asAccount(page: Page, path: string) {
   return page.request.get(`${base}${path}`, { headers: { Origin: base } })
 }
 
+/** A senha de toda conta de `newCustomer` (o teste que entra de novo a usa). */
+export const CUSTOMER_PASSWORD = 'senha-do-e2e-do-checkout'
+
 /** Uma conta de cliente nova, confirmada, pela API local (sai no `afterAll`). */
 export async function newCustomer(): Promise<{ email: string; password: string }> {
   const payload = await getPayload({ config })
   const email = `e2e-checkout-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`
-  const password = 'senha-do-e2e-do-checkout'
+  const password = CUSTOMER_PASSWORD
   await payload.create({
     collection: 'users',
     data: { email, password, name: 'Cliente do e2e', roles: ['customer'] },

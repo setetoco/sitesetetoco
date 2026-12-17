@@ -17,7 +17,7 @@ import { PaymentError, PURCHASED } from '../amount'
 import { attemptsOf, confirming, inProgress, isCard, purchasedOrChanged } from './previousAttempts'
 
 /** Compra só com conta (D-0036): sem login. Texto da D-0051, no "Entrar ou cadastrar" do topo. */
-const LOGIN = 'Entre ou cadastre-se para finalizar a compra.'
+export const LOGIN = 'Entre ou cadastre-se para finalizar a compra.'
 /**
  * Carrinho de outra pessoa ou de convidado, ou conta sem o papel de cliente (D-0051). Atualizar
  * a página abre o carrinho da conta (o de convidado já foi juntado a ele no login).

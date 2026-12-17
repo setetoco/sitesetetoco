@@ -2,6 +2,9 @@ import type { Config, Endpoint, PayloadRequest } from 'payload'
 
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { consumeLimit, NO_CLIENT_IP, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
+import type { User } from '@/payload-types'
+
+import { LOGIN } from './initiate/attempt'
 
 const PATH = '/payments/mercadopago/initiate'
 /** A mesma mensagem da entrada inválida do `initiatePayment`. */
@@ -32,6 +35,11 @@ export function markArrival(req: Pick<PayloadRequest, 'context'>, at = Date.now(
  *    erro do pagamento, com `Retry-After` e sem cache, sem ler o corpo nem chamar o Turnstile ou
  *    o MP. Sem o IP do cliente na loja no ar, 503 (P-1136).
  *    Pedido da Local API (servidor e testes) não conta.
+ * 1b. Sem conta (a sessão caiu: o cookie vencido, a saída noutra aba ou noutro aparelho), ou com o
+ *    e-mail por confirmar: 401 `login` no formato do pagamento, sem ler o corpo. Só compra quem tem
+ *    conta (D-0036); sem isto, o plugin nem acha o carrinho da conta (o `findByID` dele confere o
+ *    acesso) e responde 403 fora do formato, e a tela pedia "Tente de novo" em vez do login. É a
+ *    mesma regra do `buyerOf`, que segue valendo para a Local API.
  * 2. Teto de bytes: o handler do plugin lê o corpo inteiro (`addDataAndFileToRequest`) antes do
  *    nosso Zod. Lê uma cópia do corpo só até o teto (`readBody`: recusa pelo `Content-Length` e
  *    conta os bytes, porque ele pode faltar ou mentir); acima dele, 413, sem chamar o plugin.
@@ -56,6 +64,14 @@ const withGuard = (endpoint: Endpoint): Endpoint => ({
           },
         )
       }
+    }
+    const user = req.user as User | null | undefined
+    if (req.payloadAPI !== 'local' && (!user || user.emailUnconfirmed)) {
+      void req.body?.cancel().catch(() => undefined)
+      return Response.json(
+        { error: true, status: 401, message: LOGIN, code: 'login' },
+        { status: 401, headers: { 'Cache-Control': 'no-store' } },
+      )
     }
     const copy = req.clone?.()
     if (copy && (await readBody(copy, MAX_JSON_BODY_BYTES)) === null) {
