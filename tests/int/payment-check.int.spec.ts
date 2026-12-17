@@ -333,6 +333,26 @@ describe('Pix criado sem código (sendo gerado no MP, P-1106)', () => {
     },
   )
 
+  // A order sendo processada pode vir sem a referência (P-1106): a leitura é a do id gravado na
+  // própria tentativa. Sem fechar pela validade, o carrinho ficaria preso para sempre (o
+  // pagamento novo responde 503 enquanto a leitura não confirma a referência).
+  test('sem a referência na leitura, passou da validade: fecha como vencido (o carrinho não fica preso)', async () => {
+    const { tx, paymentId, payment } = await attempt()
+    payments.set(paymentId!, payment({ ...generating, external_reference: undefined }))
+    await check(tx, 30)
+    expect((await reload(tx.id)).status).toBe('pending')
+    await check(tx, 63)
+    expect(cancels).toEqual([])
+    expect((await reload(tx.id)).status).toBe('expired')
+  })
+
+  test('com OUTRA referência na leitura: nunca fecha (não é desta tentativa)', async () => {
+    const { tx, paymentId, payment } = await attempt()
+    payments.set(paymentId!, payment({ ...generating, external_reference: 'outra-referencia' }))
+    await check(tx, 63)
+    expect((await reload(tx.id)).status).toBe('pending')
+  })
+
   test('há mais de 48 h e sem o meio na leitura: nunca vira "cartão em análise" (o meio vem da tentativa)', async () => {
     const { tx, paymentId, payment } = await attempt()
     payments.set(paymentId!, payment(generating))

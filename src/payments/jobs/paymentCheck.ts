@@ -229,8 +229,12 @@ async function checkAttempt(
   // O Pix criado sem código que o MP ainda gera (P-1106): ninguém o paga até o código chegar,
   // e a API não o cancela. Passada a validade com a folga, fecha como vencido (decisão C do dono,
   // 17/12/2026: libera o carrinho), com o alerta no log e sem e-mail; se o MP um dia o aprovar,
-  // a liquidação marca o "aprovado sem pedido" e avisa o dono. Antes disso, espera.
-  if (open && pixAwaitingCode(payment, tx.mercadopago)) {
+  // a liquidação marca o "aprovado sem pedido" e avisa o dono. Antes disso, espera. A order
+  // sendo processada pode vir sem a referência (P-1106): a leitura é a do id gravado nesta
+  // tentativa, e só uma referência DIFERENTE diz que não é dela (sem isso, o carrinho ficaria
+  // preso: o pagamento novo responde 503 enquanto a leitura não confirma a referência).
+  const ownGenerating = tx.status === 'pending' && (open || !payment.external_reference)
+  if (ownGenerating && pixAwaitingCode(payment, tx.mercadopago)) {
     if (!generatingPixExpired(tx, payment, now)) return
     const closed = await updatePending(
       req,
