@@ -103,6 +103,13 @@ export const initiatePayment =
     let method: 'pix' | 'card' | undefined
     // A recusa reservada no teto do cartão: fecha uma vez só, como recusa ou devolvida.
     let reservation: CardReservation | undefined
+    // O desafio do 3DS (D-0039) sem uma URL do Mercado Pago que a tela possa abrir: a cliente
+    // não o vê. Vai ao log, só com o id da tentativa.
+    const alertNoChallengePage = (id: number | undefined) =>
+      payload.logger.error({
+        msg: 'ALERTA: desafio do 3DS sem URL do Mercado Pago: a cliente não o vê',
+        transactionID: id,
+      })
     const finishCard = async (refused: boolean): Promise<boolean> => {
       const open = reservation
       reservation = undefined
@@ -307,14 +314,7 @@ export const initiatePayment =
       // à tela sem a página (`desafio: {}`): ela não espera por ele (P-1190). A tentativa fica
       // aberta com o motivo: o próximo pagamento do carrinho cancela o desafio antes de cobrar.
       // A tradução só dá a URL com a order à espera do desafio (`fromOrder`).
-      const page = challengeOf(created)
-      const challenge = page ?? (created.status_detail === 'pending_challenge' ? {} : undefined)
-      if (challenge && !page) {
-        payload.logger.error({
-          msg: 'ALERTA: desafio do 3DS sem URL do Mercado Pago: a cliente não o vê',
-          transactionID: transaction.id,
-        })
-      }
+      const challenge = challengeOf(created, () => alertNoChallengePage(transaction.id))
 
       const pix = created.point_of_interaction?.transaction_data
       return {
@@ -401,7 +401,10 @@ export const initiatePayment =
       if (paymentCreated && method === 'card') {
         // O banco pediu o desafio do 3DS (nada cobrado ainda): a resposta de sempre, com ele,
         // para a cliente o concluir; sem ele, a order venceria em 40 min com a tela esperando.
-        const challenge = created && !closedStatus(created) ? challengeOf(created) : undefined
+        const challenge =
+          created && !closedStatus(created)
+            ? challengeOf(created, () => alertNoChallengePage(transactionID))
+            : undefined
         if (created && challenge) {
           return {
             message: 'Pagamento iniciado.',
@@ -461,10 +464,18 @@ export const initiatePayment =
 
 /**
  * O desafio do 3DS da resposta (D-0039): a URL só vem com a order à espera dele, e só se for uma
- * página do Mercado Pago (`fromOrder`).
+ * página do Mercado Pago (`fromOrder`). À espera do desafio sem essa página, `{}` (a tela não
+ * espera por ele, P-1190), e `noPage` avisa.
  */
-const challengeOf = (created: PaymentResponse): { url: string } | undefined =>
-  created.challenge_url ? { url: created.challenge_url } : undefined
+const challengeOf = (
+  created: PaymentResponse,
+  noPage: () => void,
+): { url: string } | Record<string, never> | undefined => {
+  if (created.challenge_url) return { url: created.challenge_url }
+  if (created.status_detail !== 'pending_challenge') return undefined
+  noPage()
+  return {}
+}
 
 /**
  * O carrinho já foi comprado (`purchasedAt`, gravado com a tentativa paga). Lido do banco agora.
