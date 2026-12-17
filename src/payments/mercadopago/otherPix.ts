@@ -18,18 +18,22 @@ import { generatingPixExpired, sameReference, settlePayment } from './settle'
  * resposta e manda ao log o que ficar aberto. Só o carrinho pago: o Pix de outro carrinho da
  * conta é outra compra. Devolve quantas falhas houve (cada uma já no log: a fila tenta de novo)
  * e quantos Pix ainda estão sendo gerados dentro da validade (P-1106: a API não os cancela, e
- * o código pode chegar a qualquer instante; quem chama volta a eles mais tarde).
+ * o código pode chegar a qualquer instante; quem chama volta a eles mais tarde). `only`: só
+ * esta tentativa (o Pix sendo gerado de um checkout que mudou, `pix-aberto`).
  */
 export async function cancelOtherPix(
   req: PayloadRequest,
   client: MercadoPagoGateway,
   cartID: number,
   paidID: number,
+  only?: number | null,
 ): Promise<{ failures: number; generating: number }> {
   let open
   try {
-    // A tentativa paga já está `succeeded`: fica de fora.
-    open = (await attemptsOf(req, cartID, ['pending'])).filter(isPixShown)
+    // A tentativa paga já está `succeeded`: fica de fora. Com `only`, só ela.
+    open = (await attemptsOf(req, cartID, ['pending'])).filter(
+      (tx) => isPixShown(tx) && (only == null || tx.id === only),
+    )
   } catch (error) {
     req.payload.logger.error({
       msg: 'Falha ao buscar os outros Pix do carrinho comprado',

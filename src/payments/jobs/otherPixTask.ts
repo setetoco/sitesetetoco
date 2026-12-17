@@ -7,7 +7,11 @@ import { cancelOtherPix } from '@/payments/mercadopago/otherPix'
 import { OTHER_PIX_TASK, PAYMENT_QUEUE } from './names'
 import { queueOwnerAlert } from './ownerAlert'
 
-export type OtherPixInput = { cart: number; paid: number }
+/**
+ * `only`: só esta tentativa do carrinho (o Pix sendo gerado de um checkout que mudou, que o
+ * `pix-aberto` não pôde cancelar, P-1106): o Pix novo que a cliente criar depois não é tocado.
+ */
+export type OtherPixInput = { cart: number; paid: number; only?: number | null }
 
 /**
  * A volta da fila a um Pix ainda sendo gerado no MP (P-1106): o código costuma chegar em
@@ -33,6 +37,7 @@ export async function runOtherPix(
     client,
     input.cart,
     input.paid,
+    input.only,
   )
   if (failures > 0) throw new Error(`Outros Pix do carrinho: ${failures} falha(s), tentar de novo`)
   if (generating === 0) return
@@ -56,6 +61,7 @@ export const otherPixTask = (
   inputSchema: [
     { name: 'cart', type: 'number', required: true },
     { name: 'paid', type: 'number', required: true },
+    { name: 'only', type: 'number' },
   ],
   // Uma de cada vez por carrinho: o `after` e o agendador não leem nem cancelam o mesmo Pix
   // ao mesmo tempo (a 2ª espera na fila).

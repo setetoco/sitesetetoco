@@ -3334,6 +3334,7 @@ export interface TaskOutrosPix {
   input: {
     cart: number;
     paid: number;
+    only?: number | null;
   };
   output?: unknown;
 }

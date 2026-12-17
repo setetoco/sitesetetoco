@@ -12,6 +12,7 @@ import config from '@/payload.config'
 
 import { BUYER_CPF, checkoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { clearPaymentJobs, queuedOtherPix } from '../helpers/paymentQueue'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
 
@@ -593,6 +594,40 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     expect(warn).not.toHaveBeenCalledWith(
       expect.objectContaining({ msg: 'Pix anterior não cancelado no Mercado Pago' }),
     )
+  })
+
+  /** O Pix como o MP o lê criado sem código ainda (order `processing`/`in_process`, P-1106). */
+  const generating =
+    (pix: typeof mpPayment) =>
+    (id: string): MpPix => ({
+      ...pix(id),
+      status: 'processing',
+      status_detail: 'in_process',
+      qr: undefined,
+    })
+
+  test('o checkout mudou e o Pix ainda está sendo gerado (sem código) → { reference: null } sem cancelar (a API não cancela) e sem alerta falso; o cancelamento só deste Pix vai para a fila (P-1106)', async () => {
+    const { body, tx, cart } = await pendingPix()
+    await clearPaymentJobs(payload)
+    mpPayment = generating(mpPayment)
+    const error = vi.spyOn(payload.logger, 'error')
+    expect(
+      await (await post({ ...body, contact: { ...body.contact, phone: '11912345678' } })).json(),
+    ).toEqual({ reference: null })
+    expect(mpCancels).toEqual([])
+    const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
+    expect(stored.status).toBe('pending')
+    expect(error).not.toHaveBeenCalledWith(expect.objectContaining({ transactionID: tx.id }))
+    // Só este Pix: um Pix novo do carrinho, criado depois, não é tocado pela tarefa.
+    expect(await queuedOtherPix(payload)).toEqual([{ cart: cart.id, paid: tx.id, only: tx.id }])
+    await clearPaymentJobs(payload)
+  })
+
+  test('mesmo checkout e o Pix ainda sendo gerado → acompanhar na Confirmação (é o Pix deste checkout), nada cancelado', async () => {
+    const { body, reference } = await pendingPix()
+    mpPayment = generating(mpPayment)
+    expect(await (await post(body)).json()).toEqual({ reference, acompanhar: true })
+    expect(mpCancels).toEqual([])
   })
 
   // P-1128: antes, `{ reference: null }` levava a um carrinho vazio (o comprado sai do navegador).

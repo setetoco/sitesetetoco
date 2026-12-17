@@ -10,6 +10,7 @@ import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { SHIPPING_SERVICES } from '@/lib/shipping/services'
 import { limitRoute } from '@/lib/rateLimit/route'
+import { OTHER_PIX_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
 import { cartCharge, PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
 import { sourceContext } from '@/payments/mercadopago/history'
@@ -38,7 +39,9 @@ export const maxDuration = 120
  * true }`: a tela vai à Confirmação dele, onde o estado da compra concilia e diz o que houve
  * (P-1128; um pagamento novo seria recusado: o carrinho foi comprado ou espera a análise);
  * senão `{ reference: null }` (a tela segue para um pagamento novo, que confere o frete e
- * cancela este).
+ * cancela este). O Pix criado sem código ainda (P-1106): com o mesmo checkout, acompanhar (é o
+ * deste checkout); com o checkout mudado, `{ reference: null }` e o cancelamento só dele na fila
+ * (a API não cancela a order nesse estado).
  * Só a conta dona do carrinho, logada (P-1152): carrinho de convidado (mesmo com o segredo), de
  * outra conta, ou sem login → 404. O e-mail da impressão é o da conta (o que o plugin cobra); o
  * corpo não o traz. Só POST, sempre sem cache.
@@ -153,6 +156,25 @@ export async function POST(request: Request): Promise<Response> {
       // análise: nada a pagar de novo; a Confirmação diz o que houve.
       if (result === 'paid' || result === 'unsettled' || result === 'reviewing') {
         return follow(reference)
+      }
+      // Ainda sendo gerado (P-1106): a API não o cancela agora, e a Confirmação mostraria o
+      // código deste checkout antigo (decisão A). A tela segue para um pagamento novo (que espera
+      // com `pix_gerando` até o código chegar e então cancela este), e a fila o cancela mesmo que
+      // a cliente desista: só ele (`only`), nunca o Pix novo do carrinho.
+      if (result === 'generating') {
+        try {
+          await payload.jobs.queue({
+            task: OTHER_PIX_TASK,
+            queue: PAYMENT_QUEUE,
+            input: { cart: cart.id, paid: tx.id, only: tx.id },
+          })
+        } catch (error) {
+          payload.logger.error({
+            msg: 'Pix aberto: o Pix sendo gerado de um checkout que mudou não entrou na fila',
+            transactionID: tx.id,
+            ...safeErrorFields(error),
+          })
+        }
       }
       return none()
     }

@@ -1743,6 +1743,22 @@ describe('pago um pagamento do carrinho, os outros Pix abertos dele são cancela
     },
   )
 
+  test('a tarefa só de um Pix (`only`, do checkout que mudou): cancela ele e deixa o Pix novo do carrinho', async () => {
+    const b = nextId()
+    const c = nextId()
+    const { tx: txB, cart } = await pending(b, { pix: true, mp: PIX_PENDING })
+    const { tx: txC } = await pending(c, { pix: true, cart, mp: PIX_PENDING })
+    await payload.jobs.queue({
+      task: 'outrosPix',
+      queue: 'pagamentos',
+      input: { cart: cart.id, paid: txB.id, only: txB.id },
+    })
+    await runOtherPixJobs(payload, gateway)
+    expect(cancelled).toEqual([b])
+    expect((await reload(txB.id)).status).toBe('cancelled')
+    expect((await reload(txC.id)).status).toBe('pending')
+  })
+
   test('o Pix B sendo gerado e o Pix C falha na leitura: a fila tenta de novo pela falha (o B volta junto)', async () => {
     const a = nextId()
     const b = nextId()
