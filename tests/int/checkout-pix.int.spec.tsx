@@ -1757,6 +1757,8 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     await choosePix()
     const code = within(panel()).getByRole('textbox', { name: 'Código Pix copia e cola' })
     expect((code as HTMLInputElement).value).toBe(PIX.qrCode)
+    // o mesmo código gerado nesta tela: a duração cheia segue
+    expect(panel().textContent).toContain('Este código vale por 60 minutos.')
     expect(document.activeElement).not.toBe(button('Copiar código'))
     expect(initiate).toHaveBeenCalledTimes(1)
     expect(openPix).toHaveBeenCalledTimes(1)
@@ -2645,6 +2647,8 @@ describe('PixPanel — o código Pix sendo gerado (P-1106)', () => {
     expect(document.activeElement).toBe(button('Copiar código'))
     expect(notice().textContent).toBe('Código Pix pronto.')
     expect(panel().textContent).toContain('Vale até 15:30')
+    // a validade conta da criação, antes de o código chegar: só o "Vale até"
+    expect(panel().textContent).not.toContain('vale por')
     expect(router.replace).not.toHaveBeenCalled()
     // a espera segue, agora a do código na tela
     await advance(5_000)
@@ -2737,6 +2741,9 @@ describe('Pix reaberto — só com o frete que o cliente vê', () => {
     expect(
       within(panel()).getByRole('img', { name: /^QR Code do Pix de R\$\s81,90$/ }),
     ).toBeTruthy()
+    // item 2.5 da auditoria: reaberto, falta menos que a duração cheia; só o "Vale até"
+    expect(panel().textContent).not.toContain('vale por')
+    expect(panel().textContent).toContain('Vale até 15:30')
   })
 
   test('mesmo serviço recotado com outro preço → não reabre: "Gerar código Pix", com o frete novo no resumo', async () => {

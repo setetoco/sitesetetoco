@@ -51,8 +51,9 @@ export function PixResult({
   /** Só o código que o cliente acabou de gerar leva o foco (o reaberto ou o da volta à forma, não). */
   focusOnShow: boolean
   /**
-   * "Este código vale por 60 minutos." antes do "Vale até": na Confirmação, aberta bem depois
-   * de o código ser gerado, a duração cheia enganaria (só o "Vale até").
+   * "Este código vale por 60 minutos." antes do "Vale até": só no código gerado agora. Na
+   * Confirmação, aberta bem depois, e no Pix reaberto (F5), a duração cheia enganaria (só o
+   * "Vale até").
    */
   fullDuration?: boolean
 }) {

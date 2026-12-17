@@ -241,7 +241,9 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
     expect(
       within(methods()!).getByRole('img', { name: /^QR Code do Pix de R\$\s81,90$/ }),
     ).toBeTruthy()
-    expect(methods()!.textContent).toContain('Este código vale por 60 minutos.')
+    // reaberto, falta menos que a duração cheia: só o "Vale até" (item 2.5 da auditoria)
+    expect(methods()!.textContent).not.toContain('vale por')
+    expect(methods()!.textContent).toContain('Vale até')
     expect(within(methods()!).queryByRole('button', { name: 'Gerar código Pix' })).toBeNull()
     // não foi o cliente quem gerou: o foco não pula para o "Copiar código"
     expect(document.activeElement).not.toBe(

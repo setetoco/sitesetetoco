@@ -37,10 +37,12 @@ import { useStatusWatch } from './useStatusWatch'
 type PixCode = NonNullable<Extract<InitiateOutcome, { ok: true }>['pix']>
 
 /**
- * O Pix na tela: a tentativa (a Confirmação a lê pela `reference`) e o código. `arrived`: o
- * código do Pix que a tela viu sendo gerado, chegado pelo estado da compra (P-1106).
+ * O Pix na tela: a tentativa (a Confirmação a lê pela `reference`) e o código. `created`: o
+ * código que a resposta do "Gerar" trouxe agora (só ele diz a duração cheia; o reaberto e o que
+ * chegou depois, não: item 2.5 da auditoria). `arrived`: o código do Pix que a tela viu sendo
+ * gerado, chegado pelo estado da compra (P-1106).
  */
-type ShownPix = { reference: string; pix: PixCode; arrived?: true }
+type ShownPix = { reference: string; pix: PixCode; created?: true; arrived?: true }
 
 /** O Pix criado sem código que a tela espera (P-1106): a tentativa e até quando. */
 type Generating = { reference: string; until: string }
@@ -746,7 +748,7 @@ export function PixPanel({
         return null
       }
       if (!code) return { message: GENERIC, action: 'retry' }
-      pix.show({ reference, pix: code })
+      pix.show({ reference, pix: code, created: true })
       setFresh(true)
       return null
     }
@@ -867,6 +869,9 @@ export function PixPanel({
             // não bate sai da tela).
             pixCents={visible.pix.totalCents}
             focusOnShow={fresh}
+            // A duração cheia só no código gerado agora: no reaberto (F5) e no que chegou depois
+            // de gerado, falta menos (item 2.5), e fica só o "Vale até".
+            fullDuration={visible.created === true}
           />
           {lost ? (
             <div className="grid justify-items-start gap-2">
