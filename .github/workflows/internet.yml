@@ -3,22 +3,25 @@
 # Separados do `ci.yml`: esses serviços às vezes ficam lentos ou fora (o Pix do sandbox já ficou
 # pendente por minutos, P-2036), e a falha deles não pode se confundir com a do código.
 # Mesmas regras do `ci.yml`: ações fixadas por SHA, só leitura, segredo só no passo que escreve o
-# ambiente e nunca em pull request de fork.
+# ambiente, sem `pull_request`.
 name: Testes com internet
 
 on:
   push:
     branches: [main, 'claude/**']
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# Uma rodada por vez, de qualquer ramo: as compras de verdade de dois ramos nunca se misturam na
+# mesma conta de teste do Mercado Pago. Dentro da rodada, o test:net e o test:sandbox rodam juntos
+# (cada um só lê o que criou, pela própria referência). A que já começou nunca é cancelada (uma compra
+# cortada no meio deixa um Pix pendente); das que esperam, fica só a mais nova (o padrão do
+# GitHub: a espera anterior é cancelada).
 concurrency:
-  group: internet-${{ github.ref }}
-  cancel-in-progress: true
+  group: testes-com-internet
+  cancel-in-progress: false
 
 env:
   NODE_VERSION: '26'
@@ -27,7 +30,6 @@ env:
 jobs:
   test-net:
     name: test:net
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
@@ -73,14 +75,8 @@ jobs:
 
   sandbox:
     name: test:sandbox
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    # Uma compra de verdade por vez na conta de teste do Mercado Pago, de qualquer ramo (no PC
-    # nunca rodaram duas juntas). Não cancela a que já começou.
-    concurrency:
-      group: mercadopago-sandbox
-      cancel-in-progress: false
     services:
       postgres:
         image: postgres:16.15@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657
