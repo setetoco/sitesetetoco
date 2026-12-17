@@ -229,6 +229,41 @@ describe('tentativa aberta com o id do MP', () => {
     await check(processing.tx, 30)
     expect(reads).not.toContain(processing.paymentId)
   })
+
+  test('marcada "análise longa" e aprovada com valor diferente: vira "valor diferente" e avisa', async () => {
+    const { tx, paymentId, payment } = await attempt({ card: true })
+    await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: { paymentIssue: 'análise longa' },
+    })
+    payments.set(
+      paymentId!,
+      payment({ status: 'approved', status_detail: 'accredited', transaction_amount: 51 }),
+    )
+    await check(tx, 11)
+    expect((await reload(tx.id)).paymentIssue).toBe('valor diferente')
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'valor-diferente', transaction: tx.id, payment: paymentId },
+    ])
+  })
+
+  test('marcada "análise longa" e aprovada com o valor certo: vira pedido, sem aviso de dinheiro', async () => {
+    const { tx, paymentId, payment } = await attempt({ card: true })
+    await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: { paymentIssue: 'análise longa' },
+    })
+    payments.set(paymentId!, payment({ status: 'approved', status_detail: 'accredited' }))
+    await check(tx, 11)
+    expect(await reload(tx.id)).toMatchObject({
+      status: 'succeeded',
+      paymentIssue: 'análise longa',
+    })
+    expect(await ordersFor(tx.id)).toHaveLength(1)
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+  })
 })
 
 test('mais tentativas que uma rodada lê: rodízio por página, todas lidas em poucas rodadas', async () => {
@@ -375,25 +410,7 @@ describe('tentativa encerrada sem pedido (7 dias)', () => {
     expect(await queuedOwnerAlerts(payload)).toHaveLength(1)
   })
 
-  test('marcada "análise longa" e aprovada com valor diferente: vira "valor diferente" e avisa', async () => {
-    const { tx, paymentId, payment } = await attempt({ card: true })
-    await payload.update({
-      collection: 'transactions',
-      id: tx.id,
-      data: { paymentIssue: 'análise longa' },
-    })
-    payments.set(
-      paymentId!,
-      payment({ status: 'approved', status_detail: 'accredited', transaction_amount: 51 }),
-    )
-    await check(tx, 11)
-    expect((await reload(tx.id)).paymentIssue).toBe('valor diferente')
-    expect(await queuedOwnerAlerts(payload)).toEqual([
-      { kind: 'valor-diferente', transaction: tx.id, payment: paymentId },
-    ])
-  })
-
-  test('a "análise longa" não toma o lugar de outra marca, nem dela mesma', async () => {
+  test('nenhuma marca toma o lugar de outra de dinheiro, e a "análise longa" não toma nem a dela', async () => {
     const { tx, payment } = await attempt({ card: true })
     for (const existing of ['aprovado sem pedido', 'análise longa'] as const) {
       const marked = await payload.update({
@@ -406,6 +423,16 @@ describe('tentativa encerrada sem pedido (7 dias)', () => {
       expect(await markAttempt(req, marked, pay, 'análise longa', 'cartao-em-analise')).toBe(false)
       expect((await reload(tx.id)).paymentIssue).toBe(existing)
     }
+    // Marca de dinheiro também não toma o lugar de outra de dinheiro.
+    const marked = await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: { paymentIssue: 'aprovado sem pedido' },
+    })
+    const req = await createLocalReq({}, payload)
+    const pay = payment({ status: 'approved', status_detail: 'accredited' }) as PaymentResponse
+    expect(await markAttempt(req, marked, pay, 'valor diferente', 'valor-diferente')).toBe(false)
+    expect((await reload(tx.id)).paymentIssue).toBe('aprovado sem pedido')
     expect(await queuedOwnerAlerts(payload)).toEqual([])
   })
 
