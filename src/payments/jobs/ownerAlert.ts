@@ -58,6 +58,11 @@ export const OWNER_ALERTS = {
     subject: 'cartão em análise há mais de 48 h',
     body: 'Um pagamento com cartão está em análise no Mercado Pago há mais de 48 h, e o Mercado Pago não deixou a loja cancelar. Enquanto ele não sair da análise, a cliente não consegue pagar o mesmo carrinho com Pix. Confira no painel do Mercado Pago.',
   },
+  // Texto do dono (item 2.9 da auditoria, 17/12/2026).
+  'pix-em-analise': {
+    subject: 'Pix em análise há mais de 24 horas',
+    body: 'Um Pix está em análise no Mercado Pago há mais de 24 horas. Confira no painel do Mercado Pago.',
+  },
   desistencia: {
     subject: 'cliente desistiu da compra',
     body: 'Uma cliente pediu, pela loja, a desistência de um pedido (direito de arrependimento). A loja manda a ela a confirmação por e-mail. Confira se está dentro dos 7 dias a partir do recebimento, combine a devolução com ela (o frete da volta é da loja) e reembolse no painel do Mercado Pago. O estoque não volta sozinho: ajuste quando o produto voltar.',

@@ -457,6 +457,67 @@ describe('cartão em análise há mais de 48 h (D-0043)', () => {
     payments.set(paymentId!, payment({ ...inReview, date_of_expiration: undefined }))
     await check(tx, 49 * 60)
     expect(cancels).toEqual([])
+    expect(await queuedOwnerAlerts(payload)).not.toContainEqual(
+      expect.objectContaining({ kind: 'cartao-em-analise' }),
+    )
+  })
+})
+
+// Item 2.9 da auditoria (decisão do dono, 17/12/2026): o Pix em análise no MP não tem prazo e
+// prende o carrinho. Passadas 24 h, o aviso ao dono por e-mail, uma vez por tentativa, sem fechar
+// a tentativa nem pedir o cancelamento: o Pix em análise pode virar pago.
+describe('Pix em análise há mais de 24 h (item 2.9)', () => {
+  const inReview = {
+    status: 'in_process',
+    status_detail: 'in_review',
+    date_of_expiration: undefined,
+  } as const
+  const PIX_REVIEW_ALERT = 'ALERTA: Pix em análise no Mercado Pago há mais de 24 h: conferir'
+
+  test('passou de 24 h: a marca "análise longa", o aviso ao dono e o alerta uma vez só; segue aberto', async () => {
+    const { tx, paymentId, payment } = await attempt()
+    payments.set(paymentId!, payment(inReview))
+    const error = vi.spyOn(payload.logger, 'error')
+    await check(tx, 25 * 60)
+    await check(tx, 26 * 60)
+    expect(cancels).toEqual([])
+    expect(await reload(tx.id)).toMatchObject({ status: 'pending', paymentIssue: 'análise longa' })
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'pix-em-analise', transaction: tx.id, payment: paymentId },
+    ])
+    expect(
+      error.mock.calls.filter(([e]) => (e as { msg: string }).msg === PIX_REVIEW_ALERT),
+    ).toEqual([[{ msg: PIX_REVIEW_ALERT, transactionID: tx.id, paymentId }]])
+  })
+
+  test('em análise há menos de 24 h: nada', async () => {
+    const { tx, paymentId, payment } = await attempt()
+    payments.set(paymentId!, payment(inReview))
+    await check(tx, 23 * 60)
+    expect((await reload(tx.id)).paymentIssue ?? null).toBeNull()
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+  })
+
+  test('avisado e aprovado depois: vira pedido (a marca não fecha a tentativa)', async () => {
+    const { tx, paymentId, payment } = await attempt()
+    payments.set(paymentId!, payment(inReview))
+    await check(tx, 25 * 60)
+    payments.set(paymentId!, payment({ status: 'approved', status_detail: 'accredited' }))
+    await check(tx, 27 * 60)
+    expect((await reload(tx.id)).status).toBe('succeeded')
+    expect(await ordersFor(tx.id)).toHaveLength(1)
+  })
+
+  test('Pix sendo gerado não é "em análise": nunca este aviso', async () => {
+    const { tx, paymentId, payment } = await attempt()
+    payments.set(
+      paymentId!,
+      payment({ ...inReview, status_detail: 'in_process', awaiting_code: true }),
+    )
+    await check(tx, 25 * 60)
+    expect(await queuedOwnerAlerts(payload)).not.toContainEqual(
+      expect.objectContaining({ kind: 'pix-em-analise' }),
+    )
   })
 })
 

@@ -24,6 +24,10 @@ const MESSAGE: Record<string, string> = {
     'Atenção: pagamento com valor diferente. O Mercado Pago aprovou um valor ou moeda diferente desta tentativa, e a loja não criou o pedido. Confira no painel do Mercado Pago e reembolse.',
 }
 
+/** O Pix em análise há mais de 24 h (item 2.9): a mesma marca, com o texto do dono. */
+const PIX_LONG_REVIEW =
+  'Atenção: um Pix está em análise no Mercado Pago há mais de 24 horas. Confira no painel do Mercado Pago.'
+
 /**
  * Alerta no topo do pedido pago cujo pagamento o Mercado Pago estornou ou contestou depois
  * (o webhook marca `paymentIssue`, D-0038), e no topo da tentativa que o MP aprovou sem virar
@@ -34,11 +38,15 @@ export const PaymentIssueAlert: SelectFieldClientComponent = ({ path }) => {
   // A análise longa só pede ação enquanto a tentativa está pendente: aprovada ou fechada depois,
   // a marca fica como registro, sem o alerta (que diria que o Pix segue barrado).
   const { value: status } = useField<string>({ path: 'status' })
+  // A análise longa do Pix (item 2.9) tem o seu texto: a do cartão fala do cancelamento.
+  const { value: method } = useField<string>({ path: 'mercadopago.paymentMethodId' })
   if (!value) return null
   if (value === ATTEMPT_ISSUES.longReview && status !== 'pending') return null
+  const message =
+    value === ATTEMPT_ISSUES.longReview && method === 'pix' ? PIX_LONG_REVIEW : MESSAGE[value]
   return (
     <Banner type="error">
-      {MESSAGE[value] ?? `Atenção: ${value}. Confira no painel do Mercado Pago.`}
+      {message ?? `Atenção: ${value}. Confira no painel do Mercado Pago.`}
     </Banner>
   )
 }

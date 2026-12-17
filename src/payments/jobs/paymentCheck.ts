@@ -57,6 +57,12 @@ const RECHECK_PAID_MS = 120 * 24 * 60 * MIN
 const LONG_REVIEW_MS = 48 * 60 * MIN
 
 /**
+ * Pix em análise no MP há mais que isso, contado da criação (item 2.9 da auditoria, decisão do
+ * dono de 17/12/2026): o aviso ao dono, uma vez. Não se cancela: o Pix em análise pode virar pago.
+ */
+const PIX_LONG_REVIEW_MS = 24 * 60 * MIN
+
+/**
  * Tempo da rodada: depois dele, nenhuma leitura nova começa (cada uma tem o seu limite no
  * cliente do MP). Fica bem abaixo do tempo em que a tarefa conta como presa (`STUCK_AFTER_MS`).
  */
@@ -66,13 +72,16 @@ const CHECK_FAILED = 'Conferência periódica: falha ao conferir a tentativa'
 /** O Pix sendo gerado que passou da validade (decisão C do dono, 17/12/2026, P-1106). */
 const GENERATING_EXPIRED =
   'ALERTA: Pix sem código passou da validade: tentativa fechada como vencida'
+/** O Pix em análise no MP há mais de 24 h (item 2.9). */
+const PIX_LONG_REVIEW = 'ALERTA: Pix em análise no Mercado Pago há mais de 24 h: conferir'
 
 /**
  * A conferência periódica (D-0037, P-1121): relê no MP, a mais velha primeiro, as tentativas que
  * o aviso e a tela deixaram para trás, e aplica o que o MP diz, como o webhook (`settlePayment`):
  * - abertas com o id do MP, criadas há mais de 10 min: o aprovado vira pedido (aviso perdido), o
  *   recusado fecha; o Pix vencido que o MP ainda mantém pendente fecha como vencido; o cartão em
- *   análise há mais de 48 h é cancelado no MP, ou marcado e avisado (D-0043);
+ *   análise há mais de 48 h é cancelado no MP, ou marcado e avisado (D-0043); o Pix em análise
+ *   há mais de 24 h é marcado e avisado, e segue aberto (item 2.9);
  * - abertas sem o id, mais velhas que a validade do Pix: busca pela referência e aplica o que
  *   achar; nada no MP fecha como não encontrada (P-1402);
  * - encerradas sem pedido nos últimos 7 dias: a aprovação tardia vira a marca "aprovado sem
@@ -259,6 +268,22 @@ async function checkAttempt(
     !tx.paymentIssue
   ) {
     await endLongReview(req, client, tx, paymentId)
+    return
+  }
+  // O Pix em análise no MP (o Pix sendo gerado já saiu acima) não tem prazo e prende o carrinho
+  // (item 2.9): passadas 24 h, a marca "análise longa" e o aviso ao dono, uma vez. Não fecha a
+  // tentativa nem pede o cancelamento: pode virar pago, e a liquidação segue valendo.
+  if (
+    open &&
+    payment.status === 'in_process' &&
+    pix &&
+    now - Date.parse(tx.createdAt) >= PIX_LONG_REVIEW_MS &&
+    !tx.paymentIssue
+  ) {
+    const marked = await markAttempt(req, tx, payment, ATTEMPT_ISSUES.longReview, 'pix-em-analise')
+    if (marked) {
+      req.payload.logger.error({ msg: PIX_LONG_REVIEW, transactionID: tx.id, paymentId })
+    }
     return
   }
   await settlePayment(req, payment)

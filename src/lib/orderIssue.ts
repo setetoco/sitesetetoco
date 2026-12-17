@@ -25,12 +25,16 @@ export type PaymentIssue = (typeof PAYMENT_ISSUES)[keyof typeof PAYMENT_ISSUES]
  * Marcas da tentativa paga no Mercado Pago que não virou pedido (`transactions.paymentIssue`,
  * P-1129, D-0045), gravadas pela liquidação uma vez só, com o aviso ao dono: o MP aprovou uma
  * tentativa já encerrada (cancelada ou vencida), ou aprovou um valor diferente do dela; e o
- * cartão em análise há mais de 48 h que a conferência periódica não conseguiu cancelar.
+ * cartão em análise há mais de 48 h que a conferência periódica não conseguiu cancelar, e o Pix
+ * em análise há mais de 24 h.
  */
 export const ATTEMPT_ISSUES = {
   approvedWithoutOrder: 'aprovado sem pedido',
   amountMismatch: 'valor diferente',
-  /** Cartão em análise no MP há mais de 48 h que o MP não deixou cancelar (D-0043). */
+  /**
+   * Cartão em análise no MP há mais de 48 h que o MP não deixou cancelar (D-0043), ou Pix em
+   * análise há mais de 24 h (item 2.9 da auditoria): a tentativa segue aberta.
+   */
   longReview: 'análise longa',
 } as const
 export type AttemptIssue = (typeof ATTEMPT_ISSUES)[keyof typeof ATTEMPT_ISSUES]

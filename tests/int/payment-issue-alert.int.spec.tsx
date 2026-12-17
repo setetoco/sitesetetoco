@@ -9,18 +9,25 @@ import { ATTEMPT_ISSUES, PAYMENT_ISSUES } from '@/lib/orderIssue'
 const field = vi.hoisted(() => ({
   value: undefined as string | undefined,
   status: undefined as string | undefined,
+  method: undefined as string | undefined,
 }))
 vi.mock('@payloadcms/ui', () => ({
   useField: ({ path }: { path: string }) => ({
-    value: path === 'status' ? field.status : field.value,
+    value:
+      path === 'status'
+        ? field.status
+        : path === 'mercadopago.paymentMethodId'
+          ? field.method
+          : field.value,
   }),
   Banner: ({ children }: { children: React.ReactNode }) => <div role="alert">{children}</div>,
 }))
 afterEach(cleanup)
 
-const renderAlert = (value: string | undefined, status?: string) => {
+const renderAlert = (value: string | undefined, status?: string, method?: string) => {
   field.value = value
   field.status = status
+  field.method = method
   const props = { path: 'paymentIssue' } as React.ComponentProps<typeof PaymentIssueAlert>
   return render(<PaymentIssueAlert {...props} />)
 }
@@ -84,4 +91,16 @@ describe('alerta do cartão em análise há mais de 48 h (passo 2.6, D-0043)', (
       expect(container.textContent).toBe('')
     },
   )
+
+  test('Pix em análise há mais de 24 h (item 2.9): o texto do Pix, nunca o do cartão', () => {
+    renderAlert(ATTEMPT_ISSUES.longReview, 'pending', 'pix')
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Atenção: um Pix está em análise no Mercado Pago há mais de 24 horas. Confira no painel do Mercado Pago.',
+    )
+  })
+
+  test('Pix com a análise terminada: o alerta some', () => {
+    const { container } = renderAlert(ATTEMPT_ISSUES.longReview, 'succeeded', 'pix')
+    expect(container.textContent).toBe('')
+  })
 })

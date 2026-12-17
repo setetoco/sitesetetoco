@@ -3355,6 +3355,7 @@ export interface TaskAvisoAoDono {
       | 'valor-diferente'
       | 'total-pago-diferente'
       | 'cartao-em-analise'
+      | 'pix-em-analise'
       | 'desistencia'
       | 'desistencia-sem-email'
       | 'sem-ip'
