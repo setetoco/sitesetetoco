@@ -580,6 +580,8 @@ test.describe('compra inteira no sandbox do Mercado Pago', () => {
     const card = await attemptOf(cartID)
     expect(card.id).not.toBe(pix.id)
     await notifyWhenApproved(card.mercadopago!.paymentId!)
+    // A 2ª aba de novo à vista: escondida, a espera dela para (e a consulta segurada é abortada).
+    await other.bringToFront()
     await expectOrder(other, card.id, {
       stockBefore,
       cents: CARD_CENTS,

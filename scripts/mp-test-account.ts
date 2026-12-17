@@ -3,7 +3,9 @@
  * TESTE, antes da compra de teste com o aviso real pelo túnel
  * (docs/08-operacao/desenvolvimento-local.md). A mesma trava do `test:net` e do `test:sandbox`
  * (`tests/helpers/mercadopagoTestAccount.ts`). Nunca mostra a chave nem dado da conta: só "ok"
- * ou o motivo da recusa, e sai com código 1.
+ * ou o motivo da recusa, e sai com código 1. Lê só o `.env` (o arquivo do dev deste projeto) e não
+ * passa por cima de uma variável já exportada no shell: o token guardado noutro arquivo (como
+ * `.env.local`, que o `next dev` também lê) não é o conferido aqui.
  *
  * `pnpm mp:test-account`
  */
