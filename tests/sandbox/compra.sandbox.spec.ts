@@ -41,10 +41,11 @@ import { SANDBOX_WEBHOOK_SECRET } from '../helpers/sandboxPurchase'
  * estado da compra (`holdStatus`): sozinha, a tela que espera lê o Mercado Pago depois de 10 s e
  * criaria o pedido antes do aviso (origem `estado`, `src/lib/checkout/status.ts`).
  *
- * Roda em 2 telas (os projetos do config): computador e celular. O caminho até a Entrega
- * (`guideInCartPage`, `cartToDelivery`) é o do computador; dali em diante, a tela do projeto. Só
- * no computador: o axe do Pagamento com o Brick real (1440 e 320 px), o aviso perdido (a
- * conferência periódica) e as duas abas.
+ * Roda em 3 projetos do config: Chromium e Firefox do computador e o celular (Chromium). O caminho
+ * até a Entrega (`guideInCartPage`, `cartToDelivery`) é o do computador; dali em diante, a tela do
+ * projeto. Só no computador (Chromium e Firefox): o axe do Pagamento com o Brick real (1440 e
+ * 320 px). Só no Chromium do computador (a regra é do servidor): o aviso perdido (a conferência
+ * periódica) e as duas abas.
  *
  * Limite: o servidor é o `pnpm dev`, com a CSP do desenvolvimento (`'unsafe-eval'` a mais,
  * `src/lib/csp.ts`). "Nenhuma violação da CSP" aqui não prova a CSP da produção com o Mercado
@@ -92,11 +93,25 @@ const brick = (page: Page) => page.locator('[data-slot="card-brick"]')
 const heading = (page: Page) => page.getByRole('heading', { level: 1 })
 const pixCode = (page: Page) => page.getByRole('textbox', { name: 'Código Pix copia e cola' })
 
-/** As violações da CSP que o navegador acusa no console (o Brick real precisa passar por ela). */
-function watchCsp(page: Page): string[] {
+/**
+ * As violações da CSP da loja (o Brick real precisa passar por ela). Duas fontes: o evento
+ * `securitypolicyviolation` do documento, que vale nos 3 navegadores; e o console, onde o Chromium
+ * acusa também a do que nem chegou a carregar. O console sozinho não basta: o Playwright só ouve
+ * o `console.*` da página no Firefox, e o aviso de CSP dele não passa por ali. Chamar antes do 1º
+ * `goto` da página (o ouvinte entra a cada documento novo).
+ */
+async function watchCsp(page: Page): Promise<string[]> {
   const violations: string[] = []
   page.on('console', (message) => {
     if (message.text().includes('Content Security Policy')) violations.push(message.text())
+  })
+  await page.exposeFunction('__cspViolation', (text: string) => violations.push(text))
+  await page.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (event) => {
+      const report = (window as unknown as { __cspViolation?: (text: string) => void })
+        .__cspViolation
+      report?.(`${event.effectiveDirective} bloqueou ${event.blockedURI || 'inline'}`)
+    })
   })
   return violations
 }
@@ -418,7 +433,7 @@ test.describe('compra inteira no sandbox do Mercado Pago', () => {
     page,
   }) => {
     test.setTimeout(240_000)
-    const csp = watchCsp(page)
+    const csp = await watchCsp(page)
     const release = await holdStatus(page)
     const cartID = await cartToPayment(page, 'Maria da Silva')
     const stockBefore = await smallStock()
@@ -447,7 +462,7 @@ test.describe('compra inteira no sandbox do Mercado Pago', () => {
     page,
   }) => {
     test.setTimeout(240_000)
-    const csp = watchCsp(page)
+    const csp = await watchCsp(page)
     const cartID = await cartToPayment(page, 'Maria da Silva')
     const stockBefore = await smallStock()
     if (!onPhone()) {
@@ -478,7 +493,7 @@ test.describe('compra inteira no sandbox do Mercado Pago', () => {
     page,
   }) => {
     test.setTimeout(240_000)
-    const csp = watchCsp(page)
+    const csp = await watchCsp(page)
     const release = await holdStatus(page)
     // O primeiro nome "APRO" faz o sandbox aprovar o Pix sozinho.
     const cartID = await cartToPayment(page, 'APRO Teste')
@@ -540,7 +555,7 @@ test.describe('compra inteira no sandbox do Mercado Pago', () => {
     test.setTimeout(300_000)
     // 1ª aba: o Pix gerado e à espera. O nome não é "APRO": o sandbox não o aprova sozinho. As
     // consultas do estado desta aba passam: é por elas que ela fica sabendo do cancelamento.
-    const csp = watchCsp(page)
+    const csp = await watchCsp(page)
     const cartID = await cartToPayment(page, 'Maria da Silva')
     const stockBefore = await smallStock()
     await generatePix(page)
@@ -552,7 +567,7 @@ test.describe('compra inteira no sandbox do Mercado Pago', () => {
     // dados. O Pagamento reabre o Pix da 1ª (`/checkout/pix-aberto`): o mesmo código, sem gerar
     // outro. A cliente troca para o cartão e paga.
     const other = await page.context().newPage()
-    const otherCsp = watchCsp(other)
+    const otherCsp = await watchCsp(other)
     const release = await holdStatus(other)
     await fakeTurnstile(other)
     const viewport = test.info().project.use.viewport
