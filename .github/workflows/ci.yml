@@ -1,23 +1,181 @@
-# CI básica (camada de testes e segurança; P-2001 em parte, P-2003): o que roda sem chave
-# nem internet de fora. O e2e, o perf, o test:net e o build ficam para a etapa 20 (P-2001).
-# Ações fixadas por SHA (o comentário diz a versão); permissão só de leitura.
+# CI (P-2001, P-2003): a bateria do `pnpm check:full` que não depende de serviço de fora instável,
+# dividida em várias máquinas ao mesmo tempo. O `test:net` e o `test:sandbox` (internet: Mercado
+# Pago, Melhor Envio, ViaCEP, Cloudflare) ficam no `internet.yml`, para a falha de um serviço de
+# fora não pintar esta de vermelho. O que fica fora das duas: docs/07-qualidade/testes.md, "CI".
+# Ações só oficiais (e a do pnpm), fixadas por SHA (o comentário diz a versão); permissão só de
+# leitura; segredo só no passo que escreve o ambiente, só nos jobs que precisam, e nunca em pull
+# request de fork (o GitHub nem os entrega; os jobs que precisam são pulados).
 name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
   pull_request:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# Um push novo no mesmo ramo cancela a rodada anterior.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # O mesmo Node do PC do dono, onde a bateria inteira passou (engines: ^22 || ^24 || >=26.13.1).
+  NODE_VERSION: '26'
+  # O relatório HTML do Playwright nunca tenta abrir o navegador.
+  PLAYWRIGHT_HTML_OPEN: never
+
 jobs:
   verificar:
-    name: lint, tipos, formato, knip, contraste e test:int
+    name: lint, tipos, formato, knip e contraste
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A versão do pnpm vem do `packageManager` do package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Só valores falsos (o knip carrega o payload.config, que para sem as variáveis).
+      - name: Ambiente de teste (falso)
+        run: bash .github/ci/ambiente-de-teste.sh
+      - run: pnpm lint
+      - run: pnpm exec tsc --noEmit
+      - run: pnpm format:check
+      - run: pnpm exec knip
+      - run: pnpm contrast
+      # Todo arquivo do e2e num grupo só, e tantos grupos quantas máquinas do job e2e.
+      - name: Grupos do e2e
+        run: bash .github/ci/conferir-grupos-e2e.sh
+        env:
+          GRUPOS_E2E: 6
+
+  test-int:
+    name: test:int ${{ matrix.parte }}/4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3, 4]
+    services:
+      postgres:
+        image: postgres:16.15@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sitesetetoco_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # O test:int nunca fala com serviço de fora: só valores falsos.
+      - name: Ambiente de teste (falso)
+        run: bash .github/ci/ambiente-de-teste.sh
+      # Cada máquina roda 1/4 dos arquivos (o Vitest divide pelo nome; um arquivo por vez, como
+      # no PC). O log inteiro vira artefato (P-2003). `shell: bash` liga o pipefail: a falha do
+      # test:int não some atrás do `tee`.
+      - name: test:int
+        shell: bash
+        run: pnpm test:int --shard=${{ matrix.parte }}/4 2>&1 | tee test-int.log
+      - name: Guardar o log do test:int
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-int-log-${{ matrix.parte }}
+          path: test-int.log
+          retention-days: 14
+          if-no-files-found: ignore
+
+  e2e:
+    name: test:e2e ${{ matrix.grupo }}/6
+    # Precisa do Cloudinary de teste (2 testes sobem uma foto): nunca em pull request de fork.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Um grupo de arquivos por máquina (.github/ci/e2e-grupos.txt, divididos pelo tempo).
+        # Mudou a quantidade? Mude também o GRUPOS_E2E do job "verificar".
+        grupo: [1, 2, 3, 4, 5, 6]
+    services:
+      postgres:
+        image: postgres:16.15@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sitesetetoco_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # O Chromium da versão do Playwright do lockfile, com as bibliotecas do sistema.
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Ambiente de teste (Cloudinary de teste; o resto falso)
+        run: bash .github/ci/ambiente-de-teste.sh
+        env:
+          SEGREDOS_EXIGIDOS: TESTE_CLOUDINARY_CLOUD_NAME TESTE_CLOUDINARY_API_KEY TESTE_CLOUDINARY_API_SECRET
+          TESTE_CLOUDINARY_CLOUD_NAME: ${{ secrets.TESTE_CLOUDINARY_CLOUD_NAME }}
+          TESTE_CLOUDINARY_API_KEY: ${{ secrets.TESTE_CLOUDINARY_API_KEY }}
+          TESTE_CLOUDINARY_API_SECRET: ${{ secrets.TESTE_CLOUDINARY_API_SECRET }}
+      # Cada máquina roda o seu grupo, 1 worker, com o próprio Postgres e o próprio `pnpm dev`,
+      # como o PC. `github` põe a falha como anotação no commit.
+      - name: test:e2e
+        run: |
+          mapfile -t arquivos < <(bash .github/ci/conferir-grupos-e2e.sh ${{ matrix.grupo }})
+          pnpm test:e2e "${arquivos[@]}" --reporter=list,github,html
+      - name: Guardar o relatório e as gravações (só na falha)
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-${{ matrix.grupo }}
+          # Com a foto de referência da CI (`-ci`), se ela ainda não existia no repositório.
+          path: |
+            playwright-report/
+            test-results/e2e/
+            tests/e2e/*-snapshots/*-ci.png
+          retention-days: 7
+          if-no-files-found: ignore
+
+  perf:
+    name: test:perf (e build de produção)
+    # Sobe uma foto real ao Cloudinary de teste: nunca em pull request de fork.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
@@ -38,60 +196,43 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      # A versão do pnpm vem do `packageManager` do package.json.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
-
       - run: pnpm install --frozen-lockfile
-
-      # Ambiente de teste só com valores FALSOS (nada real; o test:int nunca fala com serviço de
-      # fora). O banco é o do serviço acima, com o nome do banco de teste.
-      - name: Ambiente de teste
-        run: |
-          cat > .env.test <<'ENV'
-          DATABASE_URL=postgres://postgres:postgres@localhost:5432/sitesetetoco_test
-          PAYLOAD_SECRET=ci-segredo-falso-1234567890abcdef
-          NEXT_PUBLIC_SERVER_URL=http://localhost:3000
-          PREVIEW_SECRET=ci-preview-falso
-          MERCADOPAGO_ACCESS_TOKEN=TEST-ci-falso
-          MERCADOPAGO_WEBHOOK_SECRET=ci-webhook-falso
-          NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY=TEST-ci-falso
-          CLOUDINARY_CLOUD_NAME=ci-nuvem-falsa
-          CLOUDINARY_API_KEY=000000000000000
-          CLOUDINARY_API_SECRET=ci-segredo-falso
-          CLOUDINARY_FOLDER=test
-          MELHOR_ENVIO_TOKEN=ci-token-falso
-          MELHOR_ENVIO_ENV=sandbox
-          MELHOR_ENVIO_CONTACT_EMAIL=ci@exemplo.com.br
-          NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA
-          TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
-          ENV
-          # Os mesmos valores falsos para os passos seguintes: o knip carrega o payload.config,
-          # que para sem as variáveis.
-          cat .env.test >> "$GITHUB_ENV"
-
-      - run: pnpm lint
-      - run: pnpm exec tsc --noEmit
-      - run: pnpm format:check
-      - run: pnpm exec knip
-      - run: pnpm contrast
-
-      # O log inteiro vira artefato (P-2003: a falha rara do test:int não deixou mensagem).
-      # `shell: bash` liga o pipefail: a falha do test:int não some atrás do `tee`.
-      - name: test:int
-        shell: bash
-        run: pnpm test:int 2>&1 | tee test-int.log
-
-      - name: Guardar o log do test:int
-        if: ${{ !cancelled() }}
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Ambiente de teste (Cloudinary de teste; o resto falso)
+        run: bash .github/ci/ambiente-de-teste.sh
+        env:
+          SEGREDOS_EXIGIDOS: TESTE_CLOUDINARY_CLOUD_NAME TESTE_CLOUDINARY_API_KEY TESTE_CLOUDINARY_API_SECRET
+          TESTE_CLOUDINARY_CLOUD_NAME: ${{ secrets.TESTE_CLOUDINARY_CLOUD_NAME }}
+          TESTE_CLOUDINARY_API_KEY: ${{ secrets.TESTE_CLOUDINARY_API_KEY }}
+          TESTE_CLOUDINARY_API_SECRET: ${{ secrets.TESTE_CLOUDINARY_API_SECRET }}
+      # `next build` + `next start` (o config do perf faz o build: é a prova do build da CI).
+      - name: test:perf
+        run: pnpm test:perf --reporter=list,github
+      - name: Guardar as gravações (só na falha)
+        if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-int-log
-          path: test-int.log
-          retention-days: 14
+          name: perf
+          path: test-results/perf/
+          retention-days: 7
           if-no-files-found: ignore
+
+  # Um nome só para a proteção da `main` (P-2001): verde só com todos os de cima verdes.
+  resultado:
+    name: CI completa
+    if: ${{ always() }}
+    needs: [verificar, test-int, e2e, perf]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Conferir os jobs
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          echo "::error::Algum job da CI falhou ou foi cancelado."
+          exit 1
+      - run: echo "Todos os jobs passaram."
