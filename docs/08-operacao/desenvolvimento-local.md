@@ -76,6 +76,16 @@ O Mercado Pago só alcança a máquina por um túnel público:
 
 O dev e os testes usam a mesma conta de teste: o dev pode receber avisos de pagamentos dos testes ([Mercado Pago](../06-integracoes/mercado-pago.md)).
 
+Compra de teste com o aviso real (o que o `test:sandbox` não cobre, porque lá o próprio teste assina o aviso):
+
+1. No `pnpm dev` de sempre, nunca no servidor do `test:sandbox`: ele troca o segredo do aviso pelo do teste, e o aviso real levaria 401.
+2. Antes, conferir que as credenciais do arquivo de ambiente do dev são da conta de TESTE: a trava `assertMercadoPagoTestAccount` (`tests/helpers/mercadopagoTestAccount.ts`) rodada com essas variáveis, sem mostrar a chave.
+3. Túnel e cadastro como acima; o dono cadastra o endereço e, se a chave secreta mudar, a copia ele mesmo.
+4. Comprar no navegador com o cartão `APRO` e fechar a aba logo depois do "Pagar": aberta, a Confirmação leria o Mercado Pago depois de 10 s e criaria o pedido antes do aviso.
+5. Prova: no painel, Histórico de pagamentos, o evento "succeeded" da tentativa com a origem "Aviso do Mercado Pago" (`webhook`).
+
+Depois, o Mercado Pago pode reenviar avisos dos testes para o dev por algumas horas: é esperado.
+
 ## Dados de exemplo
 
 O botão do painel inicial chama `POST /next/seed` e recria os dados de exemplo do template (só admin; 403 em produção). Apaga o que existe: nunca usar com dados reais ([rotas](../05-backend/rotas-e-api.md)).

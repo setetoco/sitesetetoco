@@ -14,7 +14,7 @@ import {
   guideInCartPage,
   seedCheckoutCatalog,
 } from '../helpers/checkoutE2e'
-import { refreshPage } from '../helpers/devCache'
+import { refreshDevCache, refreshPage, refreshProductPage } from '../helpers/devCache'
 import { fakeTurnstile } from '../helpers/fakeTurnstile'
 import { signedNotification } from '../helpers/mercadopagoWebhook'
 import { clearPaymentJobs } from '../helpers/paymentQueue'
@@ -36,17 +36,38 @@ import { SANDBOX_WEBHOOK_SECRET } from '../helpers/sandboxPurchase'
  * titular do cartão `APRO` aprova e `OTHE` recusa; o Pix do comprador "APRO" é aprovado sozinho
  * em cerca de 8 s (medido em 05/12/2026).
  *
- * Roda em 2 telas (os projetos do config): computador e celular. O caminho até o `/carrinho`
- * (`guideInCartPage`) é o do computador; dali em diante, a tela do projeto. Só no computador: o axe
- * do Pagamento com o Brick real (1440 e 320 px) e o aviso perdido (a conferência periódica).
+ * Quem cria o pedido é conferido no histórico (`paymentEvents.source`): o aviso (`webhook`) ou a
+ * conferência periódica (`conferencia`). Para isso o teste segura, no navegador, as consultas do
+ * estado da compra (`holdStatus`): sozinha, a tela que espera lê o Mercado Pago depois de 10 s e
+ * criaria o pedido antes do aviso (origem `estado`, `src/lib/checkout/status.ts`).
+ *
+ * Roda em 2 telas (os projetos do config): computador e celular. O caminho até a Entrega
+ * (`guideInCartPage`, `cartToDelivery`) é o do computador; dali em diante, a tela do projeto. Só
+ * no computador: o axe do Pagamento com o Brick real (1440 e 320 px), o aviso perdido (a
+ * conferência periódica) e as duas abas.
+ *
+ * Limite: o servidor é o `pnpm dev`, com a CSP do desenvolvimento (`'unsafe-eval'` a mais,
+ * `src/lib/csp.ts`). "Nenhuma violação da CSP" aqui não prova a CSP da produção com o Mercado
+ * Pago real; quem confere a de produção é o `test:perf` (build de produção), sem o Brick real.
  */
 const pagamento = `${base}/checkout/pagamento`
 const startedAt = new Date()
 
 /** O SKU do 13 na Pequena, o produto que a cliente compra (tests/helpers/catalogFixtures.ts). */
 const SMALL_SKU = 'E2E-CAT-13-P'
+/** O produto do `SMALL_SKU` (o 13, `guideInCartPage`). */
+const GUIDE_SLUG = 'e2e-catalogo-13'
+/** O estoque do 13 na Pequena no começo de cada projeto (o de `catalogFixtures.ts`). */
+const SMALL_STOCK = 5
 /** Mais velha que isto, a tentativa aberta com o id do MP entra na conferência (`runPaymentCheck`). */
 const CHECK_AGE_MS = 11 * 60_000
+
+/**
+ * O que cada compra cobra, em centavos: o 13 na Pequena (R$ 32,90) + o PAC (R$ 24,90); no Pix, o
+ * desconto de 5% só no produto (`pixPrice`: R$ 31,26).
+ */
+const CARD_CENTS = 3290 + 2490
+const PIX_CENTS = 3126 + 2490
 
 const onPhone = () => test.info().project.name === 'celular'
 
@@ -91,14 +112,33 @@ async function typeInto(page: Page, name: string, value: string) {
 async function cartToPayment(page: Page, name: string): Promise<number> {
   await fakeTurnstile(page)
   await guideInCartPage(page)
-  // O `guideInCartPage` abre em 1440 px: dali em diante, a tela do projeto.
-  const viewport = test.info().project.use.viewport
-  if (viewport) await page.setViewportSize(viewport)
   const cartID = Number(await page.evaluate(() => localStorage.getItem('cart')))
   expect(cartID, 'o carrinho da conta no navegador').toBeGreaterThan(0)
+  // Ainda em 1440 px: o "Finalizar compra" que o `cartToDelivery` usa é o do resumo, que só
+  // aparece no computador (`CartSummary`, `max-lg:hidden`). Da Entrega em diante, a tela do projeto.
   await cartToDelivery(page)
+  const viewport = test.info().project.use.viewport
+  if (viewport) await page.setViewportSize(viewport)
   await deliveryToPayment(page, name)
   return cartID
+}
+
+/**
+ * Segura as consultas do estado da compra (`GET /checkout/estado`) desta página até a função
+ * devolvida ser chamada; dali em diante, elas passam (as seguradas também). Sem isso, a tela que
+ * espera o pagamento lê o Mercado Pago depois de 10 s e cria o pedido antes do aviso do teste.
+ */
+async function holdStatus(page: Page): Promise<() => void> {
+  let release!: () => void
+  const gate = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/checkout/estado?ref=*', async (route) => {
+    await gate
+    // A tela pode ter desistido da consulta (abortada) enquanto esperava.
+    await route.continue().catch(() => undefined)
+  })
+  return release
 }
 
 /** A Entrega aberta e vazia preenchida do zero com `name` e o PAC; segue até o Pagamento pronto. */
@@ -195,8 +235,8 @@ async function attemptByID(id: number): Promise<Transaction> {
   return payload.findByID({ collection: 'transactions', id, depth: 0, overrideAccess: true })
 }
 
-/** O estoque do 13 na Pequena agora. */
-async function smallStock(): Promise<number> {
+/** A variação do 13 na Pequena. */
+async function smallVariant() {
   const payload = await getPayload({ config })
   const { docs } = await payload.find({
     collection: 'variants',
@@ -206,7 +246,28 @@ async function smallStock(): Promise<number> {
     overrideAccess: true,
   })
   expect(docs, `a variação ${SMALL_SKU}`).toHaveLength(1)
-  return docs[0]!.inventory ?? 0
+  return docs[0]!
+}
+
+/** O estoque do 13 na Pequena agora. */
+async function smallStock(): Promise<number> {
+  return (await smallVariant()).inventory ?? 0
+}
+
+/** Quem criou o pedido: a origem do 1º evento `succeeded` da tentativa no histórico. */
+async function settledBy(attemptID: number): Promise<string | undefined> {
+  const payload = await getPayload({ config })
+  const { docs } = await payload.find({
+    collection: 'paymentEvents',
+    where: {
+      and: [{ transaction: { equals: attemptID } }, { status: { equals: 'succeeded' } }],
+    },
+    sort: 'createdAt',
+    limit: 1,
+    depth: 0,
+    overrideAccess: true,
+  })
+  return docs[0]?.source
 }
 
 /** Os pedidos da cliente da tentativa (a conta é nova a cada teste). */
@@ -249,11 +310,21 @@ async function notifyWhenApproved(orderId: string) {
 }
 
 /**
- * O pagamento virou 1 pedido só, com o valor da tentativa, o estoque baixou 1 unidade (de
- * `stockBefore`) e a Confirmação mostra o pedido pelo código; "Ver meu pedido" leva a ele, em
+ * O pagamento virou 1 pedido só, de `cents` (o valor que a compra cobra, pago no Mercado Pago),
+ * criado por `source`; o estoque baixou 1 unidade (de `stockBefore`). Solta as consultas do
+ * estado (`release`): a Confirmação mostra o pedido pelo código, e "Ver meu pedido" leva a ele, em
  * "Meus pedidos".
  */
-async function expectOrder(page: Page, attemptID: number, stockBefore: number) {
+async function expectOrder(
+  page: Page,
+  attemptID: number,
+  {
+    stockBefore,
+    cents,
+    source,
+    release,
+  }: { stockBefore: number; cents: number; source: 'webhook' | 'conferencia'; release: () => void },
+) {
   const payload = await getPayload({ config })
   const attempt = await payload.findByID({
     collection: 'transactions',
@@ -262,14 +333,16 @@ async function expectOrder(page: Page, attemptID: number, stockBefore: number) {
     overrideAccess: true,
   })
   expect(attempt.status).toBe('succeeded')
-  expect(attempt.mercadopago?.paidAmount, 'o valor pago é o da tentativa').toBe(attempt.amount)
+  expect(attempt.amount, 'o valor da tentativa').toBe(cents)
+  expect(attempt.mercadopago?.paidAmount, 'o valor pago no Mercado Pago').toBe(cents)
+  expect(await settledBy(attemptID), 'quem criou o pedido').toBe(source)
   const order = (await payload.findByID({
     collection: 'orders',
     id: attempt.order as number,
     depth: 0,
     overrideAccess: true,
   })) as Order
-  expect(order.amount).toBe(attempt.amount)
+  expect(order.amount).toBe(cents)
   expect(order.code, 'o código curto do pedido').toBeTruthy()
   expect(
     (await ordersOf(attempt)).map(({ id }) => id),
@@ -277,7 +350,8 @@ async function expectOrder(page: Page, attemptID: number, stockBefore: number) {
   ).toEqual([order.id])
   expect(await smallStock(), 'o estoque baixa 1 unidade').toBe(stockBefore - 1)
 
-  // A Confirmação consulta o estado a cada 5 s.
+  // A tela que espera consulta o estado a cada 5 s: solta, ela acha o pedido.
+  release()
   await expect(page).toHaveURL(/\/checkout\/confirmacao\//, { timeout: 20_000 })
   await expect(heading(page)).toHaveText(`Pedido ${order.code} confirmado`, { timeout: 20_000 })
   await page.getByRole('main').getByRole('link', { name: 'Ver meu pedido' }).click()
@@ -289,14 +363,53 @@ test.describe('compra inteira no sandbox do Mercado Pago', () => {
   test.beforeAll(async ({ request }) => {
     test.setTimeout(180_000)
     await seedCheckoutCatalog(request)
+    // O catálogo de uma rodada que caiu no meio fica no banco com o estoque gasto: volta ao de
+    // começo (cada projeto compra até 4 unidades). Direto no banco, só o estoque; depois, o cache
+    // da loja relido do banco (o `seedCheckoutCatalog` gravou a página com o estoque gasto).
+    const variant = await smallVariant()
+    if (variant.inventory !== SMALL_STOCK) {
+      const payload = await getPayload({ config })
+      await payload.db.updateOne({
+        collection: 'variants',
+        id: variant.id,
+        data: { inventory: SMALL_STOCK },
+      })
+      await refreshDevCache(request)
+      expect(await refreshProductPage(request, GUIDE_SLUG)).toBe(200)
+    }
+    expect(await smallStock()).toBe(SMALL_STOCK)
     expect(await refreshPage(request, '/checkout/pagamento')).toBe(200)
   })
 
   test.afterAll(async ({ request }) => {
     test.setTimeout(120_000)
-    // O aviso deixa tarefas na fila (a fila não roda sozinha no banco de teste).
-    await clearPaymentJobs(await getPayload({ config }))
-    await deleteCheckoutCatalog(request, startedAt)
+    const payload = await getPayload({ config })
+    try {
+      // O pedido novo adianta a fila no servidor (`kickPaymentQueue`): espera a rodada desta vez
+      // acabar antes de esvaziar a fila (ela não roda sozinha no banco de teste) e apagar o
+      // catálogo. Só as tarefas mexidas nesta rodada: uma presa de outra rodada não segura a limpeza.
+      await expect
+        .poll(
+          async () =>
+            (
+              await payload.count({
+                collection: 'payload-jobs',
+                where: {
+                  and: [
+                    { processing: { equals: true } },
+                    { updatedAt: { greater_than: startedAt.toISOString() } },
+                  ],
+                },
+                overrideAccess: true,
+              })
+            ).totalDocs,
+          { timeout: 60_000, message: 'nenhuma tarefa da fila rodando' },
+        )
+        .toBe(0)
+    } finally {
+      await clearPaymentJobs(payload)
+      await deleteCheckoutCatalog(request, startedAt)
+    }
   })
 
   test('cartão aprovado: Brick real → order no Mercado Pago → aviso (repetido) → 1 pedido → Confirmação e "Meus pedidos"', async ({
@@ -304,12 +417,12 @@ test.describe('compra inteira no sandbox do Mercado Pago', () => {
   }) => {
     test.setTimeout(240_000)
     const csp = watchCsp(page)
+    const release = await holdStatus(page)
     const cartID = await cartToPayment(page, 'Maria da Silva')
     const stockBefore = await smallStock()
     await payByCard(page, 'APRO')
-    // A Confirmação da tentativa espera o aviso: sem ele, nada de pedido.
+    // A Confirmação da tentativa espera: sem o aviso, nada de pedido.
     await expect(page).toHaveURL(/\/checkout\/confirmacao\//, { timeout: 60_000 })
-    await expect(heading(page)).toHaveText('Confirmando seu pagamento…')
     const attempt = await attemptOf(cartID)
     expect(attempt.mercadopago?.paymentMethodId).toBe('master')
     expect(attempt.mercadopago?.installments).toBe(1)
@@ -319,7 +432,12 @@ test.describe('compra inteira no sandbox do Mercado Pago', () => {
     await notifyWhenApproved(orderId)
     // O Mercado Pago reenvia avisos: o 2º não cria outro pedido nem baixa o estoque de novo.
     await notify(orderId)
-    await expectOrder(page, attempt.id, stockBefore)
+    await expectOrder(page, attempt.id, {
+      stockBefore,
+      cents: CARD_CENTS,
+      source: 'webhook',
+      release,
+    })
     expect(csp, 'nenhuma violação da CSP com o Mercado Pago real').toEqual([])
   })
 
@@ -359,17 +477,26 @@ test.describe('compra inteira no sandbox do Mercado Pago', () => {
   }) => {
     test.setTimeout(240_000)
     const csp = watchCsp(page)
+    const release = await holdStatus(page)
     // O primeiro nome "APRO" faz o sandbox aprovar o Pix sozinho.
     const cartID = await cartToPayment(page, 'APRO Teste')
     const stockBefore = await smallStock()
     await generatePix(page)
     const attempt = await attemptOf(cartID)
     expect(attempt.mercadopago?.paymentMethodId).toBe('pix')
-    // Antes do aviso, a tela segue esperando no Pagamento.
-    await expect(page).toHaveURL(pagamento)
 
-    await notifyWhenApproved(attempt.mercadopago!.paymentId!)
-    await expectOrder(page, attempt.id, stockBefore)
+    const orderId = attempt.mercadopago!.paymentId!
+    await waitApproved(orderId)
+    // Aprovado no Mercado Pago e sem o aviso: a tela segue esperando no Pagamento, sem pedido.
+    await expect(page).toHaveURL(pagamento)
+    expect(await ordersOf(attempt)).toEqual([])
+    await notify(orderId)
+    await expectOrder(page, attempt.id, {
+      stockBefore,
+      cents: PIX_CENTS,
+      source: 'webhook',
+      release,
+    })
     expect(csp, 'nenhuma violação da CSP com o Mercado Pago real').toEqual([])
   })
 
@@ -378,6 +505,7 @@ test.describe('compra inteira no sandbox do Mercado Pago', () => {
   }) => {
     test.skip(onPhone(), 'a conferência não depende da tela: uma vez basta')
     test.setTimeout(240_000)
+    const release = await holdStatus(page)
     const cartID = await cartToPayment(page, 'Maria da Silva')
     const stockBefore = await smallStock()
     await payByCard(page, 'APRO')
@@ -393,30 +521,45 @@ test.describe('compra inteira no sandbox do Mercado Pago', () => {
       now: Date.now() + CHECK_AGE_MS,
       scope: { id: { equals: attempt.id } },
     })
-    expect(result).toEqual({ checked: 1, failed: 0 })
-    await expectOrder(page, attempt.id, stockBefore)
+    // `checked` conta também as já pagas que a rodada confere de novo: só a falha importa aqui.
+    expect(result.failed, 'nenhuma falha na conferência').toBe(0)
+    await expectOrder(page, attempt.id, {
+      stockBefore,
+      cents: CARD_CENTS,
+      source: 'conferencia',
+      release,
+    })
   })
 
-  test('duas abas: o Pix aberto numa aba e o cartão pago na outra → o Pix é cancelado no Mercado Pago, a 1ª aba tira o QR e sai 1 pedido só', async ({
+  test('duas abas: o Pix aberto numa aba, reaberto na outra e trocado pelo cartão → o Pix é cancelado no Mercado Pago, a 1ª aba avisa e sai 1 pedido só', async ({
     page,
   }) => {
     test.skip(onPhone(), 'a regra é do servidor: uma vez basta')
     test.setTimeout(300_000)
-    // 1ª aba: o Pix gerado e à espera. O nome não é "APRO": o sandbox não o aprova sozinho.
+    // 1ª aba: o Pix gerado e à espera. O nome não é "APRO": o sandbox não o aprova sozinho. As
+    // consultas do estado desta aba passam: é por elas que ela fica sabendo do cancelamento.
+    const csp = watchCsp(page)
     const cartID = await cartToPayment(page, 'Maria da Silva')
     const stockBefore = await smallStock()
     await generatePix(page)
+    const code = await pixCode(page).inputValue()
     const pix = await attemptOf(cartID)
     expect(pix.mercadopago?.paymentMethodId).toBe('pix')
 
-    // 2ª aba, a mesma conta e o mesmo carrinho: a Entrega é da aba (nada vem da 1ª) e o cartão.
+    // 2ª aba, a mesma conta e o mesmo carrinho: a Entrega é da aba (nada vem da 1ª), com os mesmos
+    // dados. O Pagamento reabre o Pix da 1ª (`/checkout/pix-aberto`): o mesmo código, sem gerar
+    // outro. A cliente troca para o cartão e paga.
     const other = await page.context().newPage()
+    const otherCsp = watchCsp(other)
+    const release = await holdStatus(other)
     await fakeTurnstile(other)
     const viewport = test.info().project.use.viewport
     if (viewport) await other.setViewportSize(viewport)
     await other.goto(`${base}/checkout/entrega`)
     await expect(other.getByRole('button', { name: 'Continuar para o pagamento' })).toBeVisible()
     await deliveryToPayment(other, 'Maria da Silva')
+    await expect(methods(other).getByRole('radio', { name: 'Pix' })).toBeChecked()
+    await expect(pixCode(other)).toHaveValue(code)
     await payByCard(other, 'APRO')
     await expect(other).toHaveURL(/\/checkout\/confirmacao\//, { timeout: 60_000 })
 
@@ -425,12 +568,22 @@ test.describe('compra inteira no sandbox do Mercado Pago', () => {
     expect((await mercadoPagoGateway().getPayment(pix.mercadopago!.paymentId!)).status).toBe(
       'cancelled',
     )
-    // A 1ª aba, que confere o Pix, tira o código da tela.
-    await expect(pixCode(page)).toHaveCount(0, { timeout: 30_000 })
+    // A 1ª aba, que confere o Pix, tira o código e manda gerar outro (`PixPanel`).
+    await expect(
+      page.getByText('Este código Pix foi cancelado. Gere um novo para pagar.'),
+    ).toBeVisible({ timeout: 30_000 })
+    await expect(pixCode(page)).toHaveCount(0)
 
     const card = await attemptOf(cartID)
     expect(card.id).not.toBe(pix.id)
     await notifyWhenApproved(card.mercadopago!.paymentId!)
-    await expectOrder(other, card.id, stockBefore)
+    await expectOrder(other, card.id, {
+      stockBefore,
+      cents: CARD_CENTS,
+      source: 'webhook',
+      release,
+    })
+    expect(csp, 'nenhuma violação da CSP na 1ª aba').toEqual([])
+    expect(otherCsp, 'nenhuma violação da CSP na 2ª aba').toEqual([])
   })
 })

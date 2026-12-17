@@ -1,5 +1,5 @@
 /**
- * Trava do `test:net` do Mercado Pago: só roda numa conta de TESTE. Na API de Orders a chave
+ * Trava do `test:net` e do `test:sandbox` do Mercado Pago: só roda numa conta de TESTE. Na API de Orders a chave
  * de teste e a de produção têm o mesmo prefixo (`APP_USR-`), então o prefixo não diz mais
  * qual é; a conta de teste traz a marca `test_user` em `GET /users/me` (medido em
  * 05/12/2026). Com as credenciais da conta real por engano, o teste criaria orders reais.
@@ -16,7 +16,7 @@ export async function assertMercadoPagoTestAccount(accessToken: string): Promise
   const { tags } = (await response.json()) as { tags?: unknown }
   if (!Array.isArray(tags) || !tags.includes('test_user')) {
     throw new Error(
-      'As credenciais do Mercado Pago do .env.test não são de uma conta de teste (falta a marca "test_user"): o test:net criaria orders reais.',
+      'As credenciais do Mercado Pago do .env.test não são de uma conta de teste (falta a marca "test_user"): o test:net e o test:sandbox criariam orders reais.',
     )
   }
 }
