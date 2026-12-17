@@ -9,9 +9,9 @@ O que precisa passar em cada momento (mudança, commit, push) está no [Pronto](
 
 | Comando | Ferramenta e config | O que roda | Fala com | Ritmo |
 | --- | --- | --- | --- | --- |
-| `pnpm test:int` | Vitest 4.1, `vitest.config.mts`, ambiente jsdom | Os `*.int.spec.ts(x)` de `tests/int/`, mais os `*.test.ts` de `scripts/check/`, `scripts/contrast/` e `scripts/launch/` | Banco de teste. Nunca serviço de fora | Um arquivo por vez (`fileParallelism: false`); 60 s por gancho |
-| `pnpm test:net` | Vitest 4.1, `vitest.net.config.mts` (cópia da base, `include` próprio) | Os `*.net.spec.ts(x)` de `tests/net/` | Internet: sandbox do Mercado Pago, Cloudinary (pasta `test`), sandbox do Melhor Envio, ViaCEP | 60 s por teste, 120 s por gancho |
-| `pnpm test:e2e` | Playwright 1.63, `playwright.config.ts`, Chromium de computador | Os `*.e2e.spec.ts` de `tests/e2e/` | `pnpm dev` na porta 3000 e o frete falso na 3999 | 1 worker; 1 nova tentativa e instável reprova |
+| `pnpm test:int` | Vitest 5.1, `vitest.config.mts`, ambiente jsdom | Os `*.int.spec.ts(x)` de `tests/int/`, mais os `*.test.ts` de `scripts/check/`, `scripts/contrast/` e `scripts/launch/` | Banco de teste. Nunca serviço de fora | Um arquivo por vez (`fileParallelism: false`); 60 s por gancho |
+| `pnpm test:net` | Vitest 5.1, `vitest.net.config.mts` (cópia da base, `include` próprio) | Os `*.net.spec.ts(x)` de `tests/net/` | Internet: sandbox do Mercado Pago, Cloudinary (pasta `test`), sandbox do Melhor Envio, ViaCEP | 60 s por teste, 120 s por gancho |
+| `pnpm test:e2e` | Playwright 1.66, `playwright.config.ts`, Chromium de computador | Os `*.e2e.spec.ts` de `tests/e2e/` | `pnpm dev` na porta 3000 e o frete falso na 3999 | 1 worker; 1 nova tentativa e instável reprova |
 | `pnpm test:sandbox` | Playwright, `playwright.sandbox.config.ts` (o do e2e, com outra pasta de testes, o segredo do aviso e a conta do Mercado Pago conferida antes, `tests/helpers/sandboxSetup.ts`) | Os `*.sandbox.spec.ts` de `tests/sandbox/`: a compra inteira de verdade (abaixo) | O mesmo servidor do e2e (portas 3000 e 3999) e a internet: sandbox do Mercado Pago (SDK, Brick e API de Orders) e a Cloudflare (o `siteverify`) | 1 worker; 1 nova tentativa e instável reprova |
 | `pnpm test:perf` | Playwright, `playwright.perf.config.ts`, celular Moto G4 | Os `*.spec.ts` de `tests/perf/` (abaixo) | `pnpm build` + `pnpm start` na porta 3000; Cloudinary (uma foto real por rodada) | 1 worker; 1 nova tentativa e instável reprova |
 

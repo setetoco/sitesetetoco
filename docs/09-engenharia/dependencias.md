@@ -75,7 +75,7 @@ O patch vale só para a versão exata. Ao trocar a versão do plugin, refazer as
 | `typescript`, `@types/*` | Tipos |
 | `tsx` | Carrega o TypeScript do e2e e do `test:perf` (`--import=tsx/esm`), roda o seed dos testes (`tests/helpers/seedHomeCli.ts`), o frete falso (`tests/helpers/fakeShipping.ts`) e `scripts/backfill-search-index.ts` |
 | `eslint`, `eslint-config-next`, `prettier` | Lint e formatação (`pnpm format` e `pnpm format:check`) |
-| `vitest`, `@vitejs/plugin-react`, `vite-tsconfig-paths`, `jsdom`, `@testing-library/react` | `test:int` e `test:net` |
+| `vitest`, `@vitejs/plugin-react`, `vite-tsconfig-paths`, `jsdom`, `@testing-library/react` | `test:int` e `test:net`. O `vite` vem como par do `vitest` 5 (instalado sozinho pelo pnpm, versão fixa no `pnpm-lock.yaml`) |
 | `@playwright/test`, `@axe-core/playwright` | E2e, `test:sandbox`, acessibilidade e `test:perf`; o axe-core deste pacote também serve ao `test:int` (`tests/helpers/axe.ts`) |
 | `knip` | Código e dependência sem uso |
 | `cloudinary` | Testes de mídia: conferem e apagam arquivos de teste no Cloudinary |

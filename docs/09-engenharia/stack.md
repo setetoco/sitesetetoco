@@ -27,7 +27,7 @@ Ferramenta nova ou troca de ferramenta: proposta com motivo, alternativas e impa
 | Anti-robô | Cloudflare Turnstile pelo script oficial e `siteverify` (sem pacote) | — | Em uso; chaves reais no lançamento | [Turnstile](../06-integracoes/turnstile.md) |
 | Limite de chamadas por IP | `rate-limiter-flexible` (`RateLimiterPostgres`, tabela `rate_limits` no Postgres da loja; memória como reserva se o banco cair). Escolhido por não pedir serviço novo (Redis) e valer para vários servidores | 11.8.0 (fixo; publicado em 15/12/2026, exceção da D-0062) | Em uso | `src/lib/rateLimit/` |
 | Datas do painel | Plugin próprio `src/plugins/adminDates.ts` (horário de São Paulo) | — | Em uso | [painel](../05-backend/painel-admin.md) |
-| Testes | Vitest + Testing Library + jsdom; Playwright + `@axe-core/playwright` | 4.1.12; 1.63.0 | Em uso | [testes](../07-qualidade/testes.md) |
+| Testes | Vitest + Testing Library + jsdom; Playwright + `@axe-core/playwright` | 5.1.2 (jsdom 31.3.0); 1.66.0 | Em uso | [testes](../07-qualidade/testes.md) |
 | Qualidade | ESLint (`eslint-config-next`), Prettier, knip | 9.39.5, 3.10.3, 6.56.2 | Em uso | [guardas](../07-qualidade/guardas.md), [convenções](convencoes.md) |
 | Contraste e marca | Scripts próprios `pnpm contrast` e `pnpm brand` | — | Em uso | [guardas](../07-qualidade/guardas.md), [logo](../04-frontend/logo.md) |
 | Fontes | `pyftsubset` (fonttools) por `uvx`, uso único; fora do `package.json` | 4.68.0 | Usado na etapa 8 | `src/fonts/FONTES.md` |

@@ -18,6 +18,29 @@ process.env.RATE_LIMITS_OFF = '1'
 // Cloudflare de verdade (`REAL_SITEVERIFY`, vitest.net.config.mts).
 if (process.env.REAL_SITEVERIFY !== '1') installFakeSiteverify()
 
+// O jsdom 31 passou a ter `animation` e `WebkitAnimation` no estilo, mas ainda não tem o
+// `AnimationEvent`. Sem ele o React escuta `webkitAnimationEnd` em vez de `animationend` (o
+// navegador de verdade tem o `AnimationEvent` e usa o nome sem prefixo), e o `onAnimationEnd`
+// nunca dispara no teste. Precisa vir antes de o React carregar. O `TransitionEvent` já existe.
+if (typeof window !== 'undefined' && !('AnimationEvent' in window)) {
+  class AnimationEvent extends Event {
+    readonly animationName: string
+    readonly elapsedTime: number
+    readonly pseudoElement: string
+    constructor(type: string, init: AnimationEventInit = {}) {
+      super(type, init)
+      this.animationName = init.animationName ?? ''
+      this.elapsedTime = init.elapsedTime ?? 0
+      this.pseudoElement = init.pseudoElement ?? ''
+    }
+  }
+  Object.defineProperty(window, 'AnimationEvent', {
+    value: AnimationEvent,
+    configurable: true,
+    writable: true,
+  })
+}
+
 // Fora de uma requisição do Next, revalidateTag/revalidatePath lançam erro (nos testes não há
 // cache a limpar) e o unstable_cache real exige o cache incremental do servidor: vira passagem
 // direta. O resto do módulo segue original. Coberto por tests/int/next-cache-mock.int.spec.ts.
