@@ -3128,7 +3128,9 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
 // sem botão de gerar, pergunta à rota só de leitura do pagamento anterior.
 describe('PixPanel — 503 `conferindo_anterior` (o pagamento anterior)', () => {
   const PREVIOUS = 'Estamos conferindo seu pagamento anterior. Não pague de novo.'
-  const FREE = 'O pagamento anterior não foi concluído. Você pode pagar com o cartão ou com Pix.'
+  // o texto do dono para o Pix (07/12/2026), o mesmo do fim da espera da tentativa anterior
+  const FREE =
+    'O pagamento anterior não foi concluído. Você pode gerar um código Pix ou pagar com o cartão.'
   const LOST = 'Não conseguimos confirmar se o pagamento passou. Não pague de novo.'
   const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
   const actions = () =>

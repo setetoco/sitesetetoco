@@ -21,7 +21,6 @@ import { openConfirmation } from './openConfirmation'
 import {
   CARD_SENDING,
   CONFIRMING_WAIT_MS,
-  EARLIER_NOT_DONE,
   EARLIER_NOT_DONE_PIX,
   GENERIC,
   LOST,
@@ -927,7 +926,7 @@ export function PixPanel({
   const previousView: Problem | null = pix.previousWaiting
     ? { message: pix.previousWaiting, action: 'wait' }
     : pix.previousEnd === 'livre'
-      ? { message: EARLIER_NOT_DONE, action: 'retry' }
+      ? { message: EARLIER_NOT_DONE_PIX, action: 'retry' }
       : pix.previousEnd === 'conferindo'
         ? { message: LOST, action: 'check' }
         : null
@@ -1011,7 +1010,6 @@ export function PixPanel({
                 view.generating ||
                 view.message === NOT_CHARGED ||
                 view.message === OVERDUE ||
-                view.message === EARLIER_NOT_DONE ||
                 view.message === EARLIER_NOT_DONE_PIX
                   ? 'warning'
                   : 'error'
