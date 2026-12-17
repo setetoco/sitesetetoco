@@ -268,14 +268,31 @@ export const initiatePayment =
       )
       // O carrinho foi comprado por outra tentativa enquanto o MP criava este Pix (P-1155): a
       // fila daquela compra só cancela Pix com id gravado, e este ainda não tinha. O QR não vai
-      // para a tela: cancelado aqui, "se der".
+      // para a tela: cancelado aqui, "se der". Comprado por ESTA tentativa (o Pix pago e liquidado
+      // pelo aviso antes de a criação voltar, item 1.9): aprovado, e a tela vai à Confirmação.
       if (
         payment.method === 'pix' &&
         !closedAs &&
         (await cartPurchased(req, data.cart.id as number, transaction.id))
       ) {
+        if (await paidHere(req, transaction.id)) {
+          return {
+            message: 'Pagamento iniciado.',
+            transactionID: transaction.id,
+            paymentID,
+            reference,
+            status: 'approved',
+          }
+        }
         await cancelPurchasedPix(req, client, transaction.id, data.cart.id as number, created)
         throw new PaymentError(PURCHASED, 409)
+      }
+
+      // O Pix criado sem código ainda (P-1106): o MP o gera depois. A tela espera por ele pelo
+      // estado da compra (a referência), com o prazo deste Pix; a resposta não traz QR.
+      const pixGenerating = payment.method === 'pix' && created.awaiting_code === true
+      if (pixGenerating) {
+        payload.logger.info({ msg: 'Pix criado sem código', transactionID: transaction.id })
       }
 
       // O desafio do 3DS (D-0039) sem uma URL do Mercado Pago que a tela possa abrir: a cliente
@@ -304,6 +321,7 @@ export const initiatePayment =
         ...(pausedNow ? { cartaoPausado: true } : {}),
         // O banco pede a confirmação da compra (3DS): a tela abre a página do desafio.
         ...(challenge ? { desafio: { url: challenge } } : {}),
+        ...(pixGenerating ? { pixGerando: true, days: shippingDays(shipping) } : {}),
         ...(payment.method === 'pix' && pix
           ? {
               pix: {
@@ -432,6 +450,29 @@ async function cartPurchased(
   } catch (error) {
     req.payload.logger.error({
       msg: 'Falha ao reler o carrinho depois de criar o Pix',
+      transactionID,
+      ...safeErrorFields(error),
+    })
+    return false
+  }
+}
+
+/**
+ * A tentativa foi paga e liquidada aqui (o aviso do MP chegou antes de a criação voltar). A
+ * leitura falhou: não (segue o caminho do carrinho comprado, que não cobra de novo).
+ */
+async function paidHere(req: PayloadRequest, transactionID: number): Promise<boolean> {
+  try {
+    const tx = await req.payload.findByID({
+      collection: 'transactions',
+      id: transactionID,
+      depth: 0,
+      req,
+    })
+    return tx.status === 'succeeded'
+  } catch (error) {
+    req.payload.logger.error({
+      msg: 'Falha ao reler a tentativa depois de criar o Pix',
       transactionID,
       ...safeErrorFields(error),
     })

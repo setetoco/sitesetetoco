@@ -601,6 +601,15 @@ describe('fetchCheckoutStatus', () => {
     })
   })
 
+  // P-1106: o Pix sendo gerado e a compra em conferência entram como estados da compra.
+  test.each(['gerando', 'conferindo'] as const)(
+    '200 com `%s` → ok, com o estado',
+    async (estado) => {
+      json({ estado })
+      expect(await fetchCheckoutStatus(REF)).toEqual({ ok: true, status: { estado } })
+    },
+  )
+
   test('200 com estado desconhecido → não é ok', async () => {
     json({ estado: 'qualquer' })
     expect(await fetchCheckoutStatus(REF)).toEqual({ ok: false, httpStatus: 200 })

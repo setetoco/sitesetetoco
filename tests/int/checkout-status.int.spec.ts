@@ -329,7 +329,7 @@ describe('estado a partir da transação e do pedido', () => {
   // P-1129: a tentativa fechada que o MP aprovou depois (marcada "aprovado sem pedido") nunca
   // diz "cancelado" nem "vencido": o dinheiro entrou, e o dono confere (D-0045).
   test.each(['cancelled', 'expired'] as const)(
-    'tentativa %s marcada "aprovado sem pedido" → aguardando (sem ler o MP)',
+    'tentativa %s marcada "aprovado sem pedido" → conferindo (sem ler o MP; nunca a promessa do nº do pedido, 2.2)',
     async (closed) => {
       const { tx, reference } = await attempt({ status: closed })
       await payload.update({
@@ -337,7 +337,7 @@ describe('estado a partir da transação e do pedido', () => {
         id: tx.id,
         data: { paymentIssue: 'aprovado sem pedido' },
       })
-      expect(await status(reference)).toEqual({ estado: 'aguardando' })
+      expect(await status(reference)).toEqual({ estado: 'conferindo' })
       expect(reads).toEqual([])
     },
   )
@@ -359,7 +359,7 @@ describe('estado a partir da transação e do pedido', () => {
     const { reference, tx, payment } = await attempt({ method: 'card' })
     mp = () => payment({ status: 'approved', status_detail: 'accredited', transaction_amount: 1 })
     clock += 11_000
-    expect(await status(reference)).toEqual({ estado: 'aguardando' })
+    expect(await status(reference)).toEqual({ estado: 'conferindo' })
     expect(kick).toHaveBeenCalledTimes(1)
     expect(await queuedOwnerAlerts(payload)).toEqual([
       { kind: 'valor-diferente', transaction: tx.id, payment: tx.mercadopago!.paymentId },
@@ -370,7 +370,7 @@ describe('estado a partir da transação e do pedido', () => {
     ['cartão recusado', 'aprovado sem pedido', { method: 'card', status: 'failed' }],
     ['Pix pendente', 'valor diferente', {}],
   ] as const)(
-    '%s marcado "%s" → aguardando, nunca "recusado" nem um QR para pagar de novo',
+    '%s marcado "%s" → conferindo, nunca "recusado" nem um QR para pagar de novo',
     async (_, issue, opts) => {
       const { tx, reference, payment } = await attempt({
         ...opts,
@@ -380,7 +380,7 @@ describe('estado a partir da transação e do pedido', () => {
       // Mesmo depois de ler o MP (o Pix pendente com o QR à mostra).
       mp = () => payment(pixShown(new Date(clock + 600_000).toISOString()))
       clock += 11_000
-      expect(await status(reference)).toEqual({ estado: 'aguardando' })
+      expect(await status(reference)).toEqual({ estado: 'conferindo' })
     },
   )
 
@@ -661,6 +661,62 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
         uf: 'SP',
       },
     })
+  })
+
+  /** A order criada sem código ainda, como a tradução a entrega (P-1106). */
+  const GENERATING = {
+    status: 'in_process',
+    status_detail: 'in_process',
+    awaiting_code: true,
+    payment_method_id: undefined,
+  } as const
+
+  test('Pix criado sem código (gravado "in_process") antes da 1ª leitura → gerando, sem QR (P-1106)', async () => {
+    const a = await attempt({ statusDetail: 'in_process' })
+    expect(await status(a.reference)).toEqual({ estado: 'gerando' })
+    expect(reads).toEqual([])
+  })
+
+  test('Pix ainda sendo gerado na leitura do MP → gerando; com o código pronto → aguardando com o QR, e o detalhe gravado', async () => {
+    const a = await attempt({ statusDetail: 'in_process' })
+    mp = () => a.payment(GENERATING)
+    clock = a.created + 11_000
+    expect(await status(a.reference)).toEqual({ estado: 'gerando' })
+    const expiresAt = new Date(a.created + 3_600_000).toISOString()
+    mp = () => a.payment(pixShown(expiresAt))
+    clock = a.created + 22_000
+    expect(await status(a.reference)).toMatchObject({
+      estado: 'aguardando',
+      pix: { qrCode: 'copia-e-cola', expiresAt, totalCents: 11850 },
+    })
+    const tx = await payload.findByID({ collection: 'transactions', id: a.tx.id, depth: 0 })
+    expect(tx.mercadopago?.statusDetail).toBe('pending_waiting_transfer')
+  })
+
+  test('Pix gravado "in_process" que o MP lê em análise (não sendo gerado) → aguardando, nunca gerando', async () => {
+    const a = await attempt({ statusDetail: 'in_process' })
+    mp = () => a.payment({ status: 'in_process', status_detail: 'in_review' })
+    clock = a.created + 11_000
+    expect(await status(a.reference)).toEqual({ estado: 'aguardando' })
+  })
+
+  test('o código chega com o carrinho já comprado por outra tentativa → nenhum QR (ninguém paga duas vezes)', async () => {
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: productID, quantity: 2 }], currency: 'BRL' },
+    })
+    const a = await attempt({ statusDetail: 'in_process', cart: cart.id })
+    await payload.db.updateOne({
+      collection: 'carts',
+      where: { id: { equals: cart.id } },
+      data: { purchasedAt: new Date().toISOString() },
+    })
+    mp = () => a.payment(pixShown(new Date(a.created + 3_600_000).toISOString()))
+    clock = a.created + 11_000
+    const result = await status(a.reference)
+    expect(result).not.toHaveProperty('pix')
+    // "Estamos conferindo… Não pague de novo.": a fila cancela este Pix (vira "cancelado").
+    expect(result).toEqual({ estado: 'conferindo' })
   })
 
   test('Pix pendente de uma tentativa sem entrega gravada (anterior ao checkout) → o QR com o valor, sem nome nem cidade', async () => {

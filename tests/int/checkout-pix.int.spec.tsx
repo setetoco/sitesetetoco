@@ -1290,6 +1290,17 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     expect(qr()).toBeTruthy()
   })
 
+  // P-1106: o estado ainda diz "gerando" (a leitura do MP atrasada): segue esperando.
+  test('gerando → segue conferindo, sem Confirmação e sem tirar o código', async () => {
+    estado.mockReturnValue({ status: 200, body: { estado: 'gerando' } })
+    await generated()
+    await advance(10_000)
+    expect(checks()).toBe(2)
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(qr()).toBeTruthy()
+    expect(notice().textContent).toBe('')
+  })
+
   test('aba escondida: para; ao voltar, confere na hora e segue a cada 5 s', async () => {
     await generated()
     await setVisibility('hidden')
@@ -1301,7 +1312,7 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     expect(checks()).toBe(2)
   })
 
-  test.each(['pago', 'em_analise'])(
+  test.each(['pago', 'em_analise', 'conferindo'])(
     '%s → a Confirmação da referência, e a espera para',
     async (state) => {
       estado.mockReturnValue({ status: 200, body: { estado: state } })
@@ -1348,7 +1359,7 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     },
   )
 
-  test.each(['pago', 'em_analise'])(
+  test.each(['pago', 'em_analise', 'conferindo'])(
     'no vencimento confere o estado uma última vez: %s → a Confirmação, sem "venceu"',
     async (state) => {
       await generated()

@@ -12,13 +12,14 @@ import { settleByReference } from '@/payments/mercadopago/byReference'
 import { sourceContext } from '@/payments/mercadopago/history'
 import { kickPaymentQueue } from '@/payments/jobs/kick'
 import { queuedPaymentWork } from '@/payments/jobs/queued'
+import { pixAwaitingCode } from '@/payments/mercadopago/orderMapping'
 import {
   NOT_FOUND_IN_MP,
   pixExpired,
   sameReference,
   settlePayment,
 } from '@/payments/mercadopago/settle'
-import type { Order, Transaction } from '@/payload-types'
+import type { Cart, Order, Transaction } from '@/payload-types'
 
 /**
  * Estado da compra pela referência da tentativa (spec do checkout, Servidor 7): lido
@@ -39,7 +40,11 @@ const READ_INTERVAL_MS = 10_000
 /** O QR lido no MP: o código, a imagem e a validade (o resto vem da tentativa). */
 type PixRead = Pick<NonNullable<CheckoutStatus['pix']>, 'qrCode' | 'qrCodeBase64' | 'expiresAt'>
 
-type LastRead = { at: number; pix?: PixRead; expired?: boolean }
+/**
+ * `generating`: o que a última leitura do MP disse do Pix sendo gerado (P-1106); sem leitura, ou
+ * com ela falhando, `undefined` (vale o que a tentativa tem gravado).
+ */
+type LastRead = { at: number; pix?: PixRead; expired?: boolean; generating?: boolean }
 
 export type StatusDeps = { gateway: () => MercadoPagoGateway; now: () => number }
 
@@ -77,7 +82,7 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
         if (paymentId) {
           const payment = await mp.getPayment(paymentId)
           await settle(payment)
-          if (sameReference(tx, payment)) Object.assign(last, pixOf(payment, at))
+          if (sameReference(tx, payment)) Object.assign(last, pixOf(tx, payment, at))
         } else {
           // Sem resposta do MP gravada: busca pela referência e aplica o que achar
           // (`settleByReference`); nada depois da espera fecha como não cobrada.
@@ -108,13 +113,19 @@ async function findAttempt(payload: Payload, reference: string): Promise<Transac
   return docs[0]
 }
 
-/** Pix ainda pendente no MP: o QR e a validade, ou só "vencido". */
-function pixOf(payment: PaymentResponse, at: number): Omit<LastRead, 'at'> {
-  if (payment.status !== 'pending' || payment.payment_method_id !== 'pix') return {}
-  if (pixExpired(payment, at)) return { expired: true }
+/** Pix ainda pendente no MP: o QR e a validade, ou só "vencido"; ou ainda sendo gerado. */
+function pixOf(tx: Transaction, payment: PaymentResponse, at: number): Omit<LastRead, 'at'> {
+  if (pixAwaitingCode(payment, tx.mercadopago)) return { generating: true }
+  if (payment.status !== 'pending' || payment.payment_method_id !== 'pix') {
+    return { generating: false }
+  }
+  if (pixExpired(payment, at)) return { generating: false, expired: true }
   const qr = payment.point_of_interaction?.transaction_data
-  if (!qr?.qr_code || !qr.qr_code_base64 || !payment.date_of_expiration) return {}
+  if (!qr?.qr_code || !qr.qr_code_base64 || !payment.date_of_expiration) {
+    return { generating: false }
+  }
   return {
+    generating: false,
     pix: {
       qrCode: qr.qr_code,
       qrCodeBase64: qr.qr_code_base64,
@@ -142,6 +153,17 @@ function pendingPixOf(
   }
 }
 
+/** O carrinho da tentativa já foi comprado (`purchasedAt`). Sem carrinho: não. */
+async function cartPurchased(payload: Payload, tx: Transaction): Promise<boolean> {
+  const cartID = idOf(tx.cart)
+  if (cartID === undefined) return false
+  const cart = await payload.db.findOne<Cart>({
+    collection: 'carts',
+    where: { id: { equals: cartID } },
+  })
+  return !cart || Boolean(cart.purchasedAt)
+}
+
 async function statusOf(
   payload: Payload,
   tx: Transaction,
@@ -154,12 +176,13 @@ async function statusOf(
   // O MP aprovou e a loja não criou pedido (tentativa encerrada antes, ou valor diferente;
   // P-1129): o dinheiro entrou e o dono confere. A tela segue em "confirmando", nunca "vencido",
   // "cancelado", "recusado" nem um QR para pagar de novo (D-0045).
+  // Nunca "o número do pedido aparece aqui": não aparece sozinho (item 2.2 da auditoria).
   if (
     tx.paymentIssue &&
     tx.paymentIssue !== ATTEMPT_ISSUES.longReview &&
     tx.status !== 'succeeded'
   ) {
-    return status('aguardando')
+    return status('conferindo')
   }
   switch (tx.status) {
     case 'succeeded': {
@@ -188,11 +211,21 @@ async function statusOf(
         )
       }
       if (last?.expired) return status('expirado')
-      // Sem o valor gravado, nenhum QR: a tela nunca mostra um Pix sem dizer quanto ele cobra.
-      return {
-        ...status('aguardando'),
-        ...(last?.pix && tx.amount ? { pix: pendingPixOf(tx, tx.amount, last.pix) } : {}),
+      // O Pix criado sem código (P-1106): gravado assim pela criação e, se já lido, ainda sendo
+      // gerado no MP (a leitura em análise, não). O código chega no `aguardando` com o `pix`.
+      if (
+        tx.mercadopago?.paymentMethodId === 'pix' &&
+        tx.mercadopago.statusDetail === 'in_process' &&
+        last?.generating !== false
+      ) {
+        return status('gerando')
       }
+      // Sem o valor gravado, nenhum QR: a tela nunca mostra um Pix sem dizer quanto ele cobra.
+      if (!last?.pix || !tx.amount) return status('aguardando')
+      // O carrinho já comprado por outra tentativa: nenhum QR (ninguém paga duas vezes); a fila
+      // cancela este Pix (P-1106: o código pode chegar depois da compra).
+      if (await cartPurchased(payload, tx)) return status('conferindo')
+      return { ...status('aguardando'), pix: pendingPixOf(tx, tx.amount, last.pix) }
     }
     case 'processing':
       return status('aguardando')

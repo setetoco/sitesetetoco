@@ -67,6 +67,8 @@ let duringCreate: ((reference: string | undefined) => Promise<void>) | null
 let pixExpiry: () => string | undefined
 /** O que o MP falso troca na resposta da criação de um Pix (ex.: criado sem código, P-1106). */
 let createdPix: Partial<PaymentResponse> | null
+// O mesmo para o cartão: o MP devolve um cartão com a forma da order sem código (defensivo).
+let createdCard: Partial<PaymentResponse> | null = null
 /** Busca por `external_reference` no MP (reconciliação da tentativa anterior do carrinho). */
 let searched: string[]
 /** A data da tentativa que cada busca recebeu (a janela da busca fica em volta dela). */
@@ -142,6 +144,7 @@ const fakeGateway = (): MercadoPagoGateway => ({
           }
         : undefined,
       ...(pix && createdPix ? createdPix : {}),
+      ...(!pix && createdCard ? createdCard : {}),
     } as never
   },
   async getPayment(id) {
@@ -381,6 +384,7 @@ beforeEach(() => {
   fail = null
   duringCreate = null
   createdPix = null
+  createdCard = null
   pixExpiry = () => new Date(Date.now() + 60 * 60_000).toISOString()
   searched = []
   searchedAt = []
@@ -4150,6 +4154,66 @@ describe('carrinho comprado com sobra: a tentativa nova vai no carrinho novo e c
     })
     expect(calls).toHaveLength(1)
     expect(txs.map((t) => t.id)).toEqual([old.id])
+  })
+})
+
+describe('Pix criado sem código (P-1106)', () => {
+  test('a resposta diz "sendo gerado", sem QR, com a referência e o prazo deste Pix; o log diz "Pix criado sem código" só com o id', async () => {
+    createdPix = { ...GENERATING, point_of_interaction: undefined }
+    const info = vi.spyOn(payload.logger, 'info')
+    const { result, txs } = await initiate(PIX)
+    expect(result).toMatchObject({
+      status: 'in_process',
+      reference: txs[0]!.mercadopago!.reference,
+      pixGerando: true,
+      days: expect.objectContaining({ prazoMin: expect.any(Number), prazoMax: expect.any(Number) }),
+    })
+    expect(result).not.toHaveProperty('pix')
+    expect(result).not.toHaveProperty('error')
+    expect(txs[0]).toMatchObject({
+      status: 'pending',
+      mercadopago: { statusDetail: 'in_process', paymentMethodId: 'pix' },
+    })
+    expect(info).toHaveBeenCalledWith({ msg: 'Pix criado sem código', transactionID: txs[0]!.id })
+  })
+
+  test('Pix com o código na criação: nada de "sendo gerado"', async () => {
+    const { result } = await initiate(PIX)
+    expect(result).not.toHaveProperty('pixGerando')
+  })
+
+  test('cartão em processamento: nunca "sendo gerado"', async () => {
+    createdCard = { ...GENERATING }
+    const { result } = await initiate(CARD)
+    expect(result).not.toHaveProperty('pixGerando')
+  })
+})
+
+describe('o Pix desta tentativa foi pago durante a própria criação (item 1.9)', () => {
+  test('o carrinho foi comprado por ESTA tentativa: aprovado (a tela vai à Confirmação), nunca "já comprado", nada cancelado', async () => {
+    duringCreate = async (reference) => {
+      const { docs } = await payload.find({
+        collection: 'transactions',
+        depth: 0,
+        where: { 'mercadopago.reference': { equals: reference } },
+      })
+      // O aviso do MP liquida a própria tentativa antes de a criação voltar.
+      await payload.db.updateOne({
+        collection: 'transactions',
+        where: { id: { equals: docs[0]!.id } },
+        data: { status: 'succeeded' },
+      })
+      await payload.db.updateOne({
+        collection: 'carts',
+        where: { id: { equals: docs[0]!.cart as number } },
+        data: { purchasedAt: new Date().toISOString() },
+      })
+    }
+    const { result, txs } = await initiate(PIX)
+    expect(result).toMatchObject({ status: 'approved', reference: txs[0]!.mercadopago!.reference })
+    expect(result).not.toHaveProperty('error')
+    expect(result).not.toHaveProperty('pix')
+    expect(events.filter((e) => e.startsWith('cancel:'))).toEqual([])
   })
 })
 

@@ -2438,7 +2438,7 @@ describe('CardPanel — envio', () => {
 
     test.each(
       confirmingCases.flatMap(([name, outcome]) =>
-        ['pago', 'em_analise'].map((estado) => [name, estado, outcome] as const),
+        ['pago', 'em_analise', 'conferindo'].map((estado) => [name, estado, outcome] as const),
       ),
     )('%s, a tentativa em curso %s → a Confirmação dela', async (_, estado, outcome) => {
       attemptState(estado)
@@ -3013,6 +3013,14 @@ describe('CardPanel — envio', () => {
         expect(checked()).toEqual(['ref-1'])
         expect(frame()).not.toBeNull()
         attemptState({ estado: 'em_analise' })
+        await advance(5_000)
+        expect(router.replace).toHaveBeenCalledWith('/checkout/confirmacao/ref-1')
+      })
+
+      // Paga mas em conferência (carrinho comprado, pagamento com problema): a Confirmação diz.
+      test('em conferência → a Confirmação, nunca "tente de novo"', async () => {
+        await challengedOnFakeClock()
+        attemptState({ estado: 'conferindo' })
         await advance(5_000)
         expect(router.replace).toHaveBeenCalledWith('/checkout/confirmacao/ref-1')
       })

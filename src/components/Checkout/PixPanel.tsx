@@ -100,7 +100,8 @@ const confirmUntil = () => new Date(Date.now() + CONFIRMING_WAIT_MS).toISOString
 /**
  * Espera pelo pagamento de uma tentativa (spec "Telas" 15; Servidor 7), pelo
  * `useStatusWatch`. Para em estado final:
- * - `pago`/`em_analise` → `paid`;
+ * - `pago`/`em_analise`/`conferindo` → `paid` (a Confirmação diz o que houve);
+ * - `aguardando`/`gerando` → segue esperando (o código deste Pix ainda vem, P-1106);
  * - `expirado`/`cancelado`/`recusado`/`sem_cobranca` → `ended` com o estado;
  * - 400/404 (referência que o servidor não conhece) → `lost`.
  * No `until`, a última consulta: o Pix pago no último instante vai ao `paid`; expirado,
@@ -118,17 +119,19 @@ function usePaymentWatch(
 ) {
   useStatusWatch(watch, round, {
     status: ({ estado, recusa }, reference) => {
-      if (estado === 'pago' || estado === 'em_analise') {
+      if (estado === 'pago' || estado === 'em_analise' || estado === 'conferindo') {
         on.paid(reference)
         return true
       }
-      if (estado === 'aguardando') return false
+      if (estado === 'aguardando' || estado === 'gerando') return false
       on.ended(estado, recusa)
       return true
     },
     expired: (status, reference) => {
       const estado = status?.estado
-      if (estado === 'pago' || estado === 'em_analise') return on.paid(reference)
+      if (estado === 'pago' || estado === 'em_analise' || estado === 'conferindo') {
+        return on.paid(reference)
+      }
       on.ended(
         estado === 'expirado' ||
           estado === 'cancelado' ||

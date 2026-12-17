@@ -112,9 +112,22 @@ export type CheckoutStatus = {
   /**
    * `sem_cobranca`: a tentativa sem resposta fechada porque o Mercado Pago não tinha nada dela
    * depois da espera do servidor (não é recusa; decisão do dono, 07/12/2026).
+   * `gerando`: o Pix criado sem código, que o Mercado Pago ainda gera (P-1106); nada a pagar
+   * ainda, e o código vem no `aguardando` com o `pix`.
+   * `conferindo`: o dinheiro pode ter entrado e a loja confere à mão (aprovado sem pedido, valor
+   * diferente: D-0045), ou o Pix pendente de um carrinho já comprado por outra tentativa; nunca a
+   * promessa do número do pedido (item 2.2 da auditoria de 17/12/2026).
    */
   estado:
-    'aguardando' | 'pago' | 'em_analise' | 'recusado' | 'expirado' | 'cancelado' | 'sem_cobranca'
+    | 'aguardando'
+    | 'gerando'
+    | 'conferindo'
+    | 'pago'
+    | 'em_analise'
+    | 'recusado'
+    | 'expirado'
+    | 'cancelado'
+    | 'sem_cobranca'
   /** Como a cliente chama o pedido: o código curto (`orderRefOf`); o id em texto só no pedido sem código (dev). */
   pedido?: string
   /**

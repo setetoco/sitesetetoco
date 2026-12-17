@@ -168,6 +168,27 @@ function screenOf(shown: CheckoutStatus | 'lost'): Screen {
         tone: 'info',
         next: null,
       }
+    // O Pix criado sem código (P-1106): o Mercado Pago ainda o gera; a tela segue consultando.
+    case 'gerando':
+      return {
+        key: estado,
+        title: 'Gerando seu código Pix…',
+        lead: 'Assim que ele ficar pronto, aparece aqui para você pagar.',
+        icon: 'loading',
+        tone: 'info',
+        next: null,
+      }
+    // Algo do pagamento pede conferência (o carrinho já comprado, o pagamento com problema):
+    // nunca "pague de novo" (textos do dono, 17/12/2026).
+    case 'conferindo':
+      return {
+        key: estado,
+        title: 'Estamos conferindo seu pagamento',
+        lead: 'Não pague de novo. Se precisar, fale com a gente pelos contatos no fim da página.',
+        icon: 'info',
+        tone: 'aviso',
+        next: null,
+      }
     case 'em_analise':
       return {
         key: estado,

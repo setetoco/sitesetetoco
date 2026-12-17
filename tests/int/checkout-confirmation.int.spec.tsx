@@ -287,6 +287,30 @@ describe('Confirmação — cada estado', () => {
     expect(calls()).toBe(3)
   })
 
+  // P-1106: o Pix criado sem código. Textos do dono (17/12/2026).
+  test('gerando → "Gerando seu código Pix…", sem botão; a espera continua e o QR entra quando chega', async () => {
+    answer({ estado: 'gerando' })
+    await renderView()
+    expect(title().textContent).toBe('Gerando seu código Pix…')
+    expect(text()).toContain('Assim que ele ficar pronto, aparece aqui para você pagar.')
+    expect(screen.queryByRole('link', { name: 'Voltar ao pagamento' })).toBeNull()
+    await advance(10_000)
+    expect(calls()).toBe(3)
+  })
+
+  // Carrinho já comprado ou pagamento com problema: nunca "pague de novo" (texto do dono).
+  test('conferindo → "Estamos conferindo seu pagamento", "Não pague de novo", sem botão de pagar; a espera continua', async () => {
+    answer({ estado: 'conferindo' })
+    await renderView()
+    expect(title().textContent).toBe('Estamos conferindo seu pagamento')
+    expect(text()).toContain(
+      'Não pague de novo. Se precisar, fale com a gente pelos contatos no fim da página.',
+    )
+    expect(screen.queryByRole('link', { name: 'Voltar ao pagamento' })).toBeNull()
+    await advance(10_000)
+    expect(calls()).toBe(3)
+  })
+
   test('em análise → o que acontece, sem prazo inventado; a espera continua', async () => {
     answer({ estado: 'em_analise' })
     await renderView()
