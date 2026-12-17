@@ -38,16 +38,30 @@ minimumReleaseAgeExclude:
   - '@payloadcms/richtext-lexical@3.97.0'
   - '@payloadcms/translations@3.97.0'
   - '@payloadcms/ui@3.97.0'
+  - '@radix-ui/react-checkbox@1.4.5'
+  - '@radix-ui/react-dialog@1.3.5'
+  - '@radix-ui/react-id@1.1.7'
+  - '@radix-ui/react-popper@1.5.0'
+  - '@radix-ui/react-portal@1.3.0'
+  - '@radix-ui/react-presence@1.1.14'
+  - '@radix-ui/react-select@2.5.0'
+  - '@radix-ui/react-use-size@1.1.8'
+  - '@types/react@19.3.4'
+  - cloudinary@2.12.0
   - eslint-config-next@16.5.3
   - knip@6.56.2
   - next@16.5.3
   - payload@3.97.0
   - postcss@8.5.35
   - prettier@3.10.3
+  - rate-limiter-flexible@11.8.0
+  - tsx@4.23.16
+  - tw-animate-css@1.5.0
+  - ws@8.23.3
 
 overrides:
-  dompurify: 3.5.0
-  ws: 8.23.1
+  dompurify: 3.5.1
+  ws: 8.23.3
 
 patchedDependencies:
   '@payloadcms/plugin-ecommerce@3.97.0': patches/@payloadcms__plugin-ecommerce@3.97.0.patch

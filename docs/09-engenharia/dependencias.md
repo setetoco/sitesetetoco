@@ -19,7 +19,7 @@ Pacote novo entra nesta tabela no mesmo commit. A escolha de uma ferramenta nova
 | --- | --- | --- |
 | `pnpm-workspace.yaml` | `minimumReleaseAge` | Em vigor; exceções da D-0062 em `minimumReleaseAgeExclude` até 25/12/2026 |
 | `pnpm-workspace.yaml` | `allowBuilds`: `esbuild`, `sharp`, `unrs-resolver`, `workerd` podem rodar script de instalação | Em vigor. Pacote fora da lista não roda script |
-| `pnpm-workspace.yaml` | `overrides`: `dompurify` 3.5.0, `ws` 8.23.1 | Em vigor (abaixo) |
+| `pnpm-workspace.yaml` | `overrides`: `dompurify` 3.5.1, `ws` 8.23.3 | Em vigor (abaixo) |
 | `pnpm-workspace.yaml` | `patchedDependencies`: patch do plugin de e-commerce | Em vigor (abaixo) |
 | `package.json` → `packageManager` | `pnpm@12.29.0` | Em vigor ([ADR 0002](../10-decisoes/adr/0002-fixar-versao-do-pnpm.md)) |
 
@@ -27,7 +27,7 @@ Toda configuração do pnpm fica no `pnpm-workspace.yaml`: desde o pnpm 11 ele n
 
 ## Override
 
-`dompurify` não é dependência direta: vem do editor de código do painel (`@payloadcms/ui` → `@monaco-editor/react` → `monaco-editor`). Fixado em 3.5.0 (alertas GHSA de `SAFE_FOR_TEMPLATES`, corrigidos na 3.4.18 e na 3.5.0). `ws` vem do próprio `payload` (pede `^8.16.0`); fixado em 8.23.1 (alerta de memória sem teto na resposta ao ping, corrigido na 8.23.0). Tirar cada override quando o Payload trouxer sozinho a versão corrigida. Conferido com `pnpm why` em 17/12/2026, no Payload 3.97.0: o `monaco-editor` ainda pede o `dompurify` 3.4.15 e o `payload` ainda aceita `ws` `^8.16.0`; os dois ficam.
+`dompurify` não é dependência direta: vem do editor de código do painel (`@payloadcms/ui` → `@monaco-editor/react` → `monaco-editor`). Fixado na versão mais nova, 3.5.1 desde 17/12/2026 (alertas GHSA de `SAFE_FOR_TEMPLATES`, corrigidos na 3.4.18 e na 3.5.0). `ws` vem do próprio `payload` (pede `^8.16.0`); fixado na versão mais nova, 8.23.3 desde 17/12/2026 (alerta de memória sem teto na resposta ao ping, corrigido na 8.23.0). Tirar cada override quando o Payload trouxer sozinho a versão corrigida. Conferido com `pnpm why` em 17/12/2026, no Payload 3.97.0: o `monaco-editor` ainda pede o `dompurify` 3.4.15 e o `payload` ainda aceita `ws` `^8.16.0`; os dois ficam.
 
 Ficam alertas sem override quando a versão corrigida é de outra versão maior que o pacote pai não aceita: `happy-dom` (do `@lexical/headless` do editor, que pede `^20.9.0`; corrigido na 21) e `esbuild` 0.18 (do `drizzle-kit`). Esses e os de ferramenta de desenvolvimento, com o risco de cada um, estão na P-1710.
 

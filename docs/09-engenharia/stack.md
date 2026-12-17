@@ -25,7 +25,7 @@ Ferramenta nova ou troca de ferramenta: proposta com motivo, alternativas e impa
 | Pagamento | Mercado Pago, API de Orders, SDK `mercadopago` no servidor; Card Payment Brick e `security.js` pelo script oficial (sem pacote) | 3.7.0 | Em uso (D-0010, D-0013) | [Mercado Pago](../06-integracoes/mercado-pago.md) |
 | Frete | Melhor Envio + ViaCEP por `fetch` direto (sem SDK) | — | Em uso | [Melhor Envio e ViaCEP](../06-integracoes/melhor-envio-e-viacep.md) |
 | Anti-robô | Cloudflare Turnstile pelo script oficial e `siteverify` (sem pacote) | — | Em uso; chaves reais no lançamento | [Turnstile](../06-integracoes/turnstile.md) |
-| Limite de chamadas por IP | `rate-limiter-flexible` (`RateLimiterPostgres`, tabela `rate_limits` no Postgres da loja; memória como reserva se o banco cair). Escolhido por não pedir serviço novo (Redis) e valer para vários servidores | 11.6.2 (fixo; publicado em 29/11/2026) | Em uso | `src/lib/rateLimit/` |
+| Limite de chamadas por IP | `rate-limiter-flexible` (`RateLimiterPostgres`, tabela `rate_limits` no Postgres da loja; memória como reserva se o banco cair). Escolhido por não pedir serviço novo (Redis) e valer para vários servidores | 11.8.0 (fixo; publicado em 15/12/2026, exceção da D-0062) | Em uso | `src/lib/rateLimit/` |
 | Datas do painel | Plugin próprio `src/plugins/adminDates.ts` (horário de São Paulo) | — | Em uso | [painel](../05-backend/painel-admin.md) |
 | Testes | Vitest + Testing Library + jsdom; Playwright + `@axe-core/playwright` | 4.1.12; 1.63.0 | Em uso | [testes](../07-qualidade/testes.md) |
 | Qualidade | ESLint (`eslint-config-next`), Prettier, knip | 9.39.5, 3.10.3, 6.56.2 | Em uso | [guardas](../07-qualidade/guardas.md), [convenções](convencoes.md) |
