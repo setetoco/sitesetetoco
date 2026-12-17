@@ -17,7 +17,6 @@ import { hideRealGuidePhotos, showRealGuidePhotos } from '../helpers/productPhot
 import {
   CLS_BUDGET,
   INP_BUDGET_MS,
-  LCP_BUDGET_MS,
   measures,
   openSlowPhone,
   scrollToFooterAndBack,
@@ -25,6 +24,14 @@ import {
   SLOW_NETWORK_LATENCY_MS,
 } from '../helpers/slowPhone'
 import { STORE_URL } from '../helpers/storeUrl'
+
+/**
+ * Meta provisória do LCP só nesta página (D-0061, P-2004): o produto no celular lento mede 2560 a
+ * 2630 ms (a foto principal pela rede lenta), na beira dos 2500 da loja, e passa ou não conforme a
+ * rodada. O dono aceitou até a etapa 20 (desempenho), que volta à meta de `LCP_BUDGET_MS` (`tests/helpers/slowPhone.ts`). O resto
+ * do teste (CLS, a foto certa no LCP, INP) segue com as metas da loja.
+ */
+const PRODUCT_LCP_BUDGET_MS = 2700
 
 /**
  * Página do produto no build de produção (`pnpm test:perf`), com as mesmas metas e o
@@ -105,7 +112,7 @@ test.afterAll(async ({ request }) => {
   if (publicId) expect(html, 'o cache da página não tem mais a foto real').not.toContain(publicId)
 })
 
-test('celular lento: LCP ≤ 2500 ms na foto principal e CLS ≤ 0,1 rolando até o rodapé e voltando', async ({
+test('celular lento: LCP ≤ 2700 ms na foto principal (provisório, D-0061) e CLS ≤ 0,1 rolando até o rodapé e voltando', async ({
   page,
 }) => {
   test.setTimeout(120_000)
@@ -119,7 +126,7 @@ test('celular lento: LCP ≤ 2500 ms na foto principal e CLS ≤ 0,1 rolando at�
   console.log(`LCP ${lcp.toFixed(0)} ms (${lcpElement} ${lcpUrl})`)
   expect(lcp, `LCP em ${lcpElement}`).toBeGreaterThan(0)
   // soft: com o LCP estourado ou fora da foto, o CLS ainda é medido e aparece no relatório
-  expect.soft(lcp, `LCP em ${lcpElement}`).toBeLessThanOrEqual(LCP_BUDGET_MS)
+  expect.soft(lcp, `LCP em ${lcpElement}`).toBeLessThanOrEqual(PRODUCT_LCP_BUDGET_MS)
   const photo = await mainPhoto(page).evaluate((img) => {
     const src = img instanceof HTMLImageElement ? img.currentSrc : ''
     const [timing] = performance.getEntriesByName(src) as PerformanceResourceTiming[]
