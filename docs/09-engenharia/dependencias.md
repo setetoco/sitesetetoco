@@ -76,7 +76,8 @@ O patch vale só para a versão exata. Ao trocar a versão do plugin, refazer as
 | `tsx` | Carrega o TypeScript do e2e e do `test:perf` (`--import=tsx/esm`), roda o seed dos testes (`tests/helpers/seedHomeCli.ts`), o frete falso (`tests/helpers/fakeShipping.ts`) e `scripts/backfill-search-index.ts` |
 | `eslint`, `eslint-config-next`, `prettier` | Lint e formatação (`pnpm format` e `pnpm format:check`) |
 | `vitest`, `@vitejs/plugin-react`, `vite-tsconfig-paths`, `jsdom`, `@testing-library/react` | `test:int` e `test:net`. O `vite` vem como par do `vitest` 5 (instalado sozinho pelo pnpm, versão fixa no `pnpm-lock.yaml`) |
-| `@playwright/test`, `@axe-core/playwright` | E2e, `test:sandbox`, acessibilidade e `test:perf`; o axe-core deste pacote também serve ao `test:int` (`tests/helpers/axe.ts`) |
+| `@playwright/test`, `@axe-core/playwright` | E2e, `test:sandbox`, acessibilidade e `test:perf` |
+| `axe-core` | O axe do `test:int` (`tests/helpers/axe.ts`), fixado na mesma versão do `@axe-core/playwright` (4.14.1): o mesmo motor de regras nos dois níveis (P-1114, OK do dono na lista da auditoria do checkout, 17/12/2026) |
 | `knip` | Código e dependência sem uso |
 | `cloudinary` | Testes de mídia: conferem e apagam arquivos de teste no Cloudinary |
 | `pg-connection-string` | Lê a `DATABASE_URL` como o `pg` na guarda do banco de teste (`tests/helpers/testEnv.ts`) |
