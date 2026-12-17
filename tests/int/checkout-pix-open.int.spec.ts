@@ -18,12 +18,11 @@ import { shippingData } from '../helpers/shippingData'
 
 /**
  * Etapa 11, tarefa 7: reabrir o Pix pendente (`POST /checkout/pix-aberto`) só
- * quando itens, frete, endereço, contato e e-mail são os mesmos da tentativa
- * (impressão digital do checkout, `transactions.checkoutFingerprint`).
+ * quando itens, frete, endereço e contato são os mesmos da tentativa
+ * (impressão digital do checkout, `transactions.checkoutFingerprint`; sem o e-mail, P-1171).
  */
 
 const base = () => ({
-  email: 'cliente@exemplo.com.br',
   ...checkoutData(),
   items: [
     { product: 10, quantity: 2, unitCents: 5000 },
@@ -35,7 +34,7 @@ describe('impressão digital do checkout', () => {
   test('SHA-256 em hex; a ordem das chaves e dos itens não muda o resultado', () => {
     const fp = checkoutFingerprint(base())
     expect(fp).toMatch(/^[0-9a-f]{64}$/)
-    const { email, contact, delivery, shipping, items } = base()
+    const { contact, delivery, shipping, items } = base()
     const reordered = {
       items: [...items].reverse().map(({ unitCents, quantity, ...rest }) => ({
         unitCents,
@@ -50,11 +49,8 @@ describe('impressão digital do checkout', () => {
       },
       delivery: Object.fromEntries(Object.entries(delivery).reverse()) as typeof delivery,
       contact: { phone: contact.phone, name: contact.name },
-      email,
     }
     expect(checkoutFingerprint(reordered)).toBe(fp)
-    // E-mail é o mesmo com maiúsculas ou espaços nas pontas.
-    expect(checkoutFingerprint({ ...base(), email: ' Cliente@Exemplo.com.BR ' })).toBe(fp)
   })
 
   test('duas linhas do mesmo produto e variação: a ordem delas não muda o resultado', () => {
@@ -70,7 +66,6 @@ describe('impressão digital do checkout', () => {
   })
 
   test.each([
-    ['e-mail', { email: 'outra@exemplo.com.br' }],
     ['telefone', { contact: { ...checkoutData().contact, phone: '11912345678' } }],
     ['nome', { contact: { ...checkoutData().contact, name: 'Maria da Silva Souza' } }],
     ['número do endereço', { delivery: { ...checkoutData().delivery, number: '1001' } }],
@@ -290,7 +285,6 @@ async function pendingPix(opts: { customer?: User | null } = {}) {
       // A tentativa guarda o CPF do comprador; a tela não o manda e a resposta não o traz.
       contact: { ...contact, cpf: BUYER_CPF },
       checkoutFingerprint: checkoutFingerprint({
-        email,
         contact,
         delivery,
         shipping,
@@ -374,26 +368,26 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     },
   )
 
-  // O e-mail é o da conta (o do corpo não conta): a conta que trocou de e-mail depois do Pix
-  // tem outro checkout.
-  test('e-mail da conta diferente do do Pix → { reference: null }, e o Pix é cancelado no MP', async () => {
-    const { body, tx, paymentId } = await pendingPix()
-    const { contact, delivery, shipping } = checkoutData()
+  // P-1171 (item 4.4 da auditoria de 17/12/2026): o carrinho é da conta, e a impressão não leva o
+  // e-mail. Antes, a conta que trocou de e-mail depois do Pix tinha "outro checkout": a tela
+  // gerava um Pix novo e o de antes era cancelado.
+  test('a conta trocou de e-mail depois do Pix → o mesmo Pix reaberto, sem cancelar', async () => {
+    const { body, reference } = await pendingPix()
     await payload.db.updateOne({
-      collection: 'transactions',
-      where: { id: { equals: tx.id } },
-      data: {
-        checkoutFingerprint: checkoutFingerprint({
-          email: 'antiga@exemplo.com.br',
-          contact,
-          delivery,
-          shipping,
-          items: [{ product: productID, quantity: 2, unitCents: 5000 }],
-        }),
-      },
+      collection: 'users',
+      where: { id: { equals: owner.id } },
+      data: { email: `pix-aberto-dono-novo-${stamp}@exemplo.com.br` },
     })
-    expect(await (await post(body)).json()).toEqual({ reference: null })
-    expect(mpCancels).toEqual([paymentId])
+    try {
+      expect(await (await post(body)).json()).toMatchObject({ reference })
+      expect(mpCancels).toEqual([])
+    } finally {
+      await payload.db.updateOne({
+        collection: 'users',
+        where: { id: { equals: owner.id } },
+        data: { email: owner.email },
+      })
+    }
   })
 
   // Decisão do dono (07/12/2026): o prazo que a tela mostra cresceu (o frete recotado chega

@@ -44,8 +44,8 @@ export const maxDuration = 120
  * deste checkout); com o checkout mudado, `{ reference: null }` e o cancelamento só dele na fila
  * (a API não cancela a order nesse estado).
  * Só a conta dona do carrinho, logada (P-1152): carrinho de convidado (mesmo com o segredo), de
- * outra conta, ou sem login → 404. O e-mail da impressão é o da conta (o que o plugin cobra); o
- * corpo não o traz. Só POST, sempre sem cache.
+ * outra conta, ou sem login → 404. A impressão não leva o e-mail (P-1171): a conta que trocou
+ * de e-mail reabre o mesmo Pix; o corpo não o traz. Só POST, sempre sem cache.
  */
 
 const SHIPPING_KEYS = SHIPPING_SERVICES.map((s) => s.key)
@@ -127,8 +127,8 @@ export async function POST(request: Request): Promise<Response> {
       return none()
     }
     /**
-     * O Pix que não bate mais com o checkout da tela (carrinho, preço, endereço, contato,
-     * e-mail ou frete mudaram): cancelado no MP agora, não só deixado de lado, porque o QR
+     * O Pix que não bate mais com o checkout da tela (carrinho, preço, endereço, contato ou
+     * frete mudaram): cancelado no MP agora, não só deixado de lado, porque o QR
      * antigo pode estar aberto no app do banco e cobraria o checkout de antes (decisão A do
      * dono, 07/12/2026). Pago no instante do cancelamento, vira pedido (`cancelPix`); o
      * cancelamento que falha vai ao log (o alerta, se o Pix segue pagável), e o pagamento novo
@@ -201,9 +201,8 @@ export async function POST(request: Request): Promise<Response> {
       if (error instanceof PaymentError && error.status < 500) return await stale()
       throw error
     }
+    // Sem o e-mail (P-1171): o carrinho já é o da conta logada.
     const fingerprint = checkoutFingerprint({
-      // O plugin cobra no e-mail da conta.
-      email: user.email,
       contact,
       delivery,
       // O serviço e o valor gravados são os da tela (`shippingHolds` acima).

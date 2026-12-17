@@ -3054,12 +3054,11 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
     },
   )
 
-  test('transação gravada com a impressão digital do checkout (itens cobrados, frete, endereço, contato e e-mail)', async () => {
+  test('transação gravada com a impressão digital do checkout (itens cobrados, frete, endereço e contato; sem o e-mail, P-1171)', async () => {
     const { txs } = await initiate(PIX)
     const { contact, delivery } = checkoutData()
     expect(txs[0]!.checkoutFingerprint).toBe(
       checkoutFingerprint({
-        email: BUYER_EMAIL,
         contact,
         delivery,
         shipping: { service: 'sedex', cents: 2350, minDays: 3, maxDays: 4 },

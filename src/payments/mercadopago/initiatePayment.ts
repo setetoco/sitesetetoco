@@ -210,7 +210,6 @@ export const initiatePayment =
         checkoutClick: parsed.data.click,
         // Sem CPF: reabrir o Pix pendente (`/checkout/pix-aberto`) só com o mesmo checkout.
         checkoutFingerprint: checkoutFingerprint({
-          email: buyer.email,
           contact,
           delivery,
           shipping,
