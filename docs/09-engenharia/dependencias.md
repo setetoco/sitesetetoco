@@ -1,7 +1,7 @@
 # Dependências
 
 > Objetivo: cada pacote do `package.json`, para que serve, e as regras para instalar e atualizar. · Ler antes de: instalar, atualizar ou remover pacote. · Fonte de verdade de: pacotes, regra dos 7 dias, override e patch.
-> Conferido contra o código em: 2026-12-09, commit fa12fbb.
+> Conferido contra o código em: 2026-12-17, commit f48b7ba.
 
 Pacote novo entra nesta tabela no mesmo commit. A escolha de uma ferramenta nova segue a [stack](stack.md).
 
@@ -9,7 +9,7 @@ Pacote novo entra nesta tabela no mesmo commit. A escolha de uma ferramenta nova
 
 - `minimumReleaseAge: 10080` (minutos) em `pnpm-workspace.yaml`: o pnpm só instala versão publicada há 7 dias ou mais, inclusive as dependências das dependências. Versão maliciosa costuma ser retirada do registro antes disso. A regra existe no pnpm desde a 10.16.
 - Atualizar uma lib = pegar a versão mais nova com 7+ dias; o próprio pnpm escolhe.
-- Exceção só com `nome@versão` exato em `minimumReleaseAgeExclude`, com o motivo e a linha `# Validade: AAAA-MM-DD` no comentário logo acima da lista (o primeiro dia em que ela é proibida). Hoje não há nenhuma. A última, do Next 16.5.0 (pedido do dono em 09/12/2026), saiu no mesmo dia, quando a versão completou 7 dias (8c6c4d9).
+- Exceção só com `nome@versão` exato em `minimumReleaseAgeExclude`, com o motivo e a linha `# Validade: AAAA-MM-DD` no comentário logo acima da lista (o primeiro dia em que ela é proibida). Hoje vale a lista da [D-0062](../10-decisoes/README.md) (etapa de atualização, pedido do dono em 17/12/2026: a versão mais nova de cada pacote, mesmo com menos de 7 dias), com validade até 25/12/2026, quando todas já terão 7 dias; nesse dia a lista sai. A anterior, do Next 16.5.0 (pedido do dono em 09/12/2026), saiu quando a versão completou 7 dias (8c6c4d9).
 - `tests/int/pnpm-release-age.int.spec.ts` falha se a regra sair, se a lista não tiver validade, se a validade passar ou se um item não for versão exata.
 - Nunca `--ignore-workspace`: ele ignora o `pnpm-workspace.yaml` e com ele a regra. Instalar sempre com `pnpm install`.
 
@@ -17,11 +17,11 @@ Pacote novo entra nesta tabela no mesmo commit. A escolha de uma ferramenta nova
 
 | Onde | O quê | Situação |
 | --- | --- | --- |
-| `pnpm-workspace.yaml` | `minimumReleaseAge` | Em vigor, sem exceção |
+| `pnpm-workspace.yaml` | `minimumReleaseAge` | Em vigor; exceções da D-0062 em `minimumReleaseAgeExclude` até 25/12/2026 |
 | `pnpm-workspace.yaml` | `allowBuilds`: `esbuild`, `sharp`, `unrs-resolver`, `workerd` podem rodar script de instalação | Em vigor. Pacote fora da lista não roda script |
 | `pnpm-workspace.yaml` | `overrides`: `dompurify` 3.5.0, `ws` 8.23.1 | Em vigor (abaixo) |
 | `pnpm-workspace.yaml` | `patchedDependencies`: patch do plugin de e-commerce | Em vigor (abaixo) |
-| `package.json` → `packageManager` | `pnpm@12.25.1` | Em vigor ([ADR 0002](../10-decisoes/adr/0002-fixar-versao-do-pnpm.md)) |
+| `package.json` → `packageManager` | `pnpm@12.29.0` | Em vigor ([ADR 0002](../10-decisoes/adr/0002-fixar-versao-do-pnpm.md)) |
 
 Toda configuração do pnpm fica no `pnpm-workspace.yaml`: desde o pnpm 11 ele não lê o campo `pnpm` do `package.json` e, do `.npmrc`, só registro e login. Não há `.npmrc`.
 
@@ -86,7 +86,7 @@ O patch vale só para a versão exata. Ao trocar a versão do plugin, refazer as
 ## Requisitos
 
 - Node.js `^22.23.5 || ^24.22.3 || >=26.13.1` (`engines` do `package.json`).
-- pnpm 12.25.1, fixo no `packageManager` do `package.json`.
+- pnpm 12.29.0, fixo no `packageManager` do `package.json`.
 
 ## Atualização
 

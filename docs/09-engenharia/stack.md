@@ -11,7 +11,7 @@ Ferramenta nova ou troca de ferramenta: proposta com motivo, alternativas e impa
 | --- | --- | --- | --- | --- |
 | Framework | Next.js (App Router), React | 16.5.0, 19.3.1 | Em uso | [visão geral](../03-arquitetura/visao-geral.md) |
 | Linguagem | TypeScript, `strict` | 5.7.2 | Em uso | `tsconfig.json` |
-| Pacotes | pnpm, regra dos 7 dias | 12.25.1 (fixo) | Em uso | [dependências](dependencias.md) |
+| Pacotes | pnpm, regra dos 7 dias | 12.29.0 (fixo) | Em uso | [dependências](dependencias.md) |
 | Núcleo, painel e login | Payload 3 (coleções, painel, permissões, auth de admin e clientes) | 3.94.2 | Em uso | [Payload](../05-backend/payload.md) |
 | Banco | Postgres pelo `@payloadcms/db-postgres`, extensão `pg_trgm` | 3.94.2 | Local no dev e nos testes; Neon na produção (D-0007) | [banco](../08-operacao/banco-e-migracoes.md) |
 | Carrinho e pedidos | `@payloadcms/plugin-ecommerce`, com patch da loja | 3.94.2 | Em uso | [carrinho](../03-arquitetura/fluxos/carrinho.md), [dependências](dependencias.md) |
@@ -28,7 +28,7 @@ Ferramenta nova ou troca de ferramenta: proposta com motivo, alternativas e impa
 | Limite de chamadas por IP | `rate-limiter-flexible` (`RateLimiterPostgres`, tabela `rate_limits` no Postgres da loja; memória como reserva se o banco cair). Escolhido por não pedir serviço novo (Redis) e valer para vários servidores | 11.6.2 (fixo; publicado em 29/11/2026) | Em uso | `src/lib/rateLimit/` |
 | Datas do painel | Plugin próprio `src/plugins/adminDates.ts` (horário de São Paulo) | — | Em uso | [painel](../05-backend/painel-admin.md) |
 | Testes | Vitest + Testing Library + jsdom; Playwright + `@axe-core/playwright` | 4.1.12; 1.63.0 | Em uso | [testes](../07-qualidade/testes.md) |
-| Qualidade | ESLint (`eslint-config-next`), Prettier, knip | 9.39.5, 3.9.10, 6.43.0 | Em uso | [guardas](../07-qualidade/guardas.md), [convenções](convencoes.md) |
+| Qualidade | ESLint (`eslint-config-next`), Prettier, knip | 9.39.5, 3.10.3, 6.56.2 | Em uso | [guardas](../07-qualidade/guardas.md), [convenções](convencoes.md) |
 | Contraste e marca | Scripts próprios `pnpm contrast` e `pnpm brand` | — | Em uso | [guardas](../07-qualidade/guardas.md), [logo](../04-frontend/logo.md) |
 | Fontes | `pyftsubset` (fonttools) por `uvx`, uso único; fora do `package.json` | 4.68.0 | Usado na etapa 8 | `src/fonts/FONTES.md` |
 | Webhook no dev | Túnel `cloudflared` | — | Em uso | [desenvolvimento local](../08-operacao/desenvolvimento-local.md) |

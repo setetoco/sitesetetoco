@@ -8,6 +8,14 @@ allowBuilds:
 # dependências transitivas: versão maliciosa costuma ser removida antes disso.
 minimumReleaseAge: 10080
 
+# Exceção pedida pelo dono (17/12/2026, D-0062): a etapa de atualização usa a versão mais nova
+# de cada pacote, mesmo com menos de 7 dias. Só estas versões exatas; a regra segue para o resto.
+# Validade: 2026-12-25
+minimumReleaseAgeExclude:
+  - knip@6.56.2
+  - postcss@8.5.35
+  - prettier@3.10.3
+
 overrides:
   dompurify: 3.5.0
   ws: 8.23.1
