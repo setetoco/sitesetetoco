@@ -1,4 +1,4 @@
-import { defineConfig } from '@playwright/test'
+import { defineConfig, devices } from '@playwright/test'
 
 import e2e from './playwright.config'
 import { SANDBOX_WEBHOOK_SECRET } from './tests/helpers/sandboxPurchase'
@@ -23,6 +23,11 @@ export default defineConfig({
   // Pasta própria: o e2e e o perf gravam em outras (P-2015).
   outputDir: 'test-results/sandbox',
   reporter: 'list',
+  // A compra no computador e no celular (o perfil do Lighthouse, o mesmo do `test:perf`).
+  projects: [
+    ...(e2e.projects ?? []),
+    { name: 'celular', use: { ...devices['Moto G4'], channel: 'chromium' } },
+  ],
   // Antes de qualquer compra: a conta do Mercado Pago é de teste; depois, as rotas compiladas.
   globalSetup: './tests/helpers/sandboxSetup.ts',
   webServer: [
