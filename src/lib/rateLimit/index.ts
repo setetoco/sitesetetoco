@@ -85,6 +85,11 @@ export const LIMITS = {
   // (`/checkout/anterior`, P-1112) sai no máximo 1 vez a cada 10 s por carrinho (a chave é o id
   // do carrinho), para todos os servidores e abas juntos (`firstInSeconds`).
   previousRead: { points: 1, duration: 10 },
+  // Não é limite de pedidos: o cancelamento do Pix antigo sendo gerado de um checkout mudado entra
+  // na fila uma vez por tentativa (`firstInWindow` na transação da fila; a chave é o id da
+  // tentativa). Duas abas recarregando juntas não põem 2 tarefas nem 2 avisos. A janela passa do
+  // fim do Pix sendo gerado (1 h 2 min) e das novas tentativas da fila.
+  otherPixQueued: { points: 1, duration: 3 * 60 * MINUTE },
   // Não é limite de pedidos: o aviso ao dono de um pagamento sem tentativa na loja sai uma vez por
   // pagamento (P-1159; `firstInWindow`, a chave é o id do pagamento no MP). Janela longa: o mesmo
   // aviso do MP reenviado dias depois não avisa de novo; depois dela, a linha sai na limpeza.

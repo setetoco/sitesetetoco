@@ -1,5 +1,11 @@
 import configPromise from '@payload-config'
-import { createLocalReq, getPayload } from 'payload'
+import {
+  commitTransaction,
+  createLocalReq,
+  getPayload,
+  initTransaction,
+  killTransaction,
+} from 'payload'
 import { z } from 'zod'
 
 import { MAX_DB_ID } from '@/lib/cart/rules'
@@ -10,6 +16,7 @@ import { shippingDays } from '@/lib/checkout/shippingCharge'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { SHIPPING_SERVICES } from '@/lib/shipping/services'
+import { firstInWindow } from '@/lib/rateLimit'
 import { limitRoute } from '@/lib/rateLimit/route'
 import { OTHER_PIX_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
 import { cartCharge, PaymentError } from '@/payments/mercadopago/amount'
@@ -134,22 +141,28 @@ export async function POST(request: Request): Promise<Response> {
      * cancelamento que falha vai ao log (o alerta, se o Pix segue pagável), e o pagamento novo
      * tenta de novo.
      */
-    /** O cancelamento só deste Pix (`only`) já está na fila, ainda sem terminar. */
-    const queuedFor = async (only: number) => {
-      const { docs } = await payload.find({
-        collection: 'payload-jobs',
-        where: {
-          and: [
-            { taskSlug: { equals: OTHER_PIX_TASK } },
-            { completedAt: { exists: false } },
-            { hasError: { not_equals: true } },
-          ],
-        },
-        limit: 100,
-        depth: 0,
-        overrideAccess: true,
-      })
-      return docs.some((job) => (job.input as { only?: unknown } | null)?.only === only)
+    /**
+     * O cancelamento só deste Pix (`only`) na fila, uma vez por tentativa: a contagem única no
+     * banco vai na mesma transação da tarefa (duas abas ao mesmo tempo: a 2ª espera a 1ª e não
+     * enfileira; desfeita a transação, a contagem some junto).
+     */
+    const queueOnce = async (only: number) => {
+      const txReq = await createLocalReq({}, payload)
+      const shouldCommit = await initTransaction(txReq)
+      try {
+        if (await firstInWindow(txReq, 'otherPixQueued', `pix:${only}`)) {
+          await payload.jobs.queue({
+            task: OTHER_PIX_TASK,
+            queue: PAYMENT_QUEUE,
+            input: { cart: cart.id, paid: only, only },
+            req: txReq,
+          })
+        }
+        if (shouldCommit) await commitTransaction(txReq)
+      } catch (error) {
+        await killTransaction(txReq)
+        throw error
+      }
     }
     const stale = async () => {
       const client = mercadoPagoGateway()
@@ -183,12 +196,7 @@ export async function POST(request: Request): Promise<Response> {
       // Pagamento pergunta de novo (sem isso, uma fila e um aviso ao dono por recarga).
       if (result === 'generating') {
         try {
-          if (await queuedFor(tx.id)) return none()
-          await payload.jobs.queue({
-            task: OTHER_PIX_TASK,
-            queue: PAYMENT_QUEUE,
-            input: { cart: cart.id, paid: tx.id, only: tx.id },
-          })
+          await queueOnce(tx.id)
         } catch (error) {
           payload.logger.error({
             msg: 'Pix aberto: o Pix sendo gerado de um checkout que mudou não entrou na fila',
