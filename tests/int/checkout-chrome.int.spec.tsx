@@ -283,6 +283,9 @@ describe('CheckoutFooter', () => {
           newTab: false,
           reference: null,
         },
+        // A âncora na mesma página (o `#` vazio também) fica com o navegador.
+        { type: 'custom', url: '#topo', label: 'Topo', newTab: false, reference: null },
+        { type: 'custom', url: '#', label: 'Início', newTab: false, reference: null },
       ] as ReturnType<typeof page>[])
       const assign = vi.fn<(url: string) => void>()
       vi.stubGlobal('location', { ...window.location, assign })
@@ -291,10 +294,15 @@ describe('CheckoutFooter', () => {
         render(await CheckoutFooter())
         const link = (name: RegExp) => within(policies()!).getByRole('link', { name })
         // O `fireEvent` devolve `false` quando o clique foi cancelado (o `Link` não navega). O
-        // clique que fica com o navegador é cancelado no documento, depois: o jsdom não navega.
+        // clique que fica com o navegador chega ao documento sem cancelar; ali ele é cancelado
+        // depois da leitura, porque o jsdom não navega.
         const click = (name: RegExp, init: MouseEventInit = {}) => {
           const target = link(name)
-          const stop = (event: Event) => event.preventDefault()
+          let canceled: boolean | undefined
+          const stop = (event: Event) => {
+            canceled = event.defaultPrevented
+            event.preventDefault()
+          }
           target.ownerDocument.addEventListener('click', stop)
           try {
             target.dispatchEvent(
@@ -303,14 +311,17 @@ describe('CheckoutFooter', () => {
           } finally {
             target.ownerDocument.removeEventListener('click', stop)
           }
+          return canceled
         }
         for (const [name, init] of [
           [/^Privacidade$/, { ctrlKey: true }],
           [/^Privacidade$/, { button: 1 }],
           [/^Arrependimento/, {}],
           [/^Fora/, {}],
+          [/^Topo/, {}],
+          [/^Início/, {}],
         ] as const) {
-          click(name, init)
+          expect(click(name, init), String(name)).toBe(false)
           expect(assign, String(name)).not.toHaveBeenCalled()
         }
         expect(fireEvent.click(link(/^Privacidade$/))).toBe(false)
@@ -322,7 +333,7 @@ describe('CheckoutFooter', () => {
         assign.mockClear()
         nav.pathname = '/checkout/pagamento'
         render(await CheckoutFooter())
-        click(/^Privacidade$/)
+        expect(click(/^Privacidade$/)).toBe(false)
         expect(assign).not.toHaveBeenCalled()
       } finally {
         vi.unstubAllGlobals()

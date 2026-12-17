@@ -174,7 +174,9 @@ export function openLinkFresh(event: LinkClick & { button: number; target: Event
   }
   if (url.origin !== location.origin) return
   const path = `${url.pathname}${url.search}`
-  if (url.hash && path === `${location.pathname}${location.search}`) return
+  // A âncora na mesma página (também o `#` vazio, que o `url.hash` não mostra) não sai dela.
+  if (anchor.href.includes('#') && path === `${location.pathname}${location.search}`) return
   event.preventDefault()
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a carga nova é de propósito (o roteador manteria o carrinho da memória)
   location.assign(`${path}${url.hash}`)
 }
