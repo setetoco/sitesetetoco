@@ -3,15 +3,15 @@
 # Pago, Melhor Envio, ViaCEP, Cloudflare) ficam no `internet.yml`, para a falha de um serviço de
 # fora não pintar esta de vermelho. O que fica fora das duas: docs/07-qualidade/testes.md, "CI".
 # Ações só oficiais (e a do pnpm), fixadas por SHA (o comentário diz a versão); permissão só de
-# leitura; segredo só no passo que escreve o ambiente, só nos jobs que precisam, e nunca em pull
-# request de fork (o GitHub nem os entrega; os jobs que precisam são pulados).
+# leitura; segredo só no passo que escreve o ambiente e só nos jobs que precisam.
+# Sem `pull_request`: o trabalho é todo em ramos deste repositório, e a proteção da `main` confere
+# os checks do commit, que o `push` já dá (com os dois, cada push rodaria tudo duas vezes). Pull
+# request de fork não roda nada aqui.
 name: CI
 
 on:
   push:
     branches: [main, 'claude/**']
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -44,19 +44,20 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Só valores falsos (o knip carrega o payload.config, que para sem as variáveis).
+      # Só valores falsos, também no ambiente dos passos seguintes (o knip carrega o
+      # payload.config, que para sem as variáveis; não há segredo neste job).
       - name: Ambiente de teste (falso)
         run: bash .github/ci/ambiente-de-teste.sh
+        env:
+          COPIAR_PARA_O_JOB: '1'
       - run: pnpm lint
       - run: pnpm exec tsc --noEmit
       - run: pnpm format:check
       - run: pnpm exec knip
       - run: pnpm contrast
-      # Todo arquivo do e2e num grupo só, e tantos grupos quantas máquinas do job e2e.
+      # Todo arquivo do e2e num grupo só (a quantidade de grupos o job e2e confere com a matriz).
       - name: Grupos do e2e
         run: bash .github/ci/conferir-grupos-e2e.sh
-        env:
-          GRUPOS_E2E: 6
 
   test-int:
     name: test:int ${{ matrix.parte }}/4
@@ -110,15 +111,13 @@ jobs:
 
   e2e:
     name: test:e2e ${{ matrix.grupo }}/6
-    # Precisa do Cloudinary de teste (2 testes sobem uma foto): nunca em pull request de fork.
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        # Um grupo de arquivos por máquina (.github/ci/e2e-grupos.txt, divididos pelo tempo).
-        # Mudou a quantidade? Mude também o GRUPOS_E2E do job "verificar".
+        # Um grupo de arquivos por máquina (.github/ci/e2e-grupos.txt, divididos pelo tempo). O
+        # passo do e2e reprova se a quantidade de grupos do arquivo não for a desta lista.
         grupo: [1, 2, 3, 4, 5, 6]
     services:
       postgres:
@@ -146,18 +145,27 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # O Chromium da versão do Playwright do lockfile, com as bibliotecas do sistema.
       - run: pnpm exec playwright install --with-deps chromium
-      - name: Ambiente de teste (Cloudinary de teste; o resto falso)
+      # O Cloudinary de teste só no grupo 6, o único que sobe fotos (admin, frontend e
+      # shop-images; medido na nuvem sem Cloudinary: os grupos 1 a 5 passam sem ele).
+      - name: Ambiente de teste (grupo 6 com o Cloudinary de teste; o resto falso)
         run: bash .github/ci/ambiente-de-teste.sh
         env:
-          SEGREDOS_EXIGIDOS: TESTE_CLOUDINARY_CLOUD_NAME TESTE_CLOUDINARY_API_KEY TESTE_CLOUDINARY_API_SECRET
-          TESTE_CLOUDINARY_CLOUD_NAME: ${{ secrets.TESTE_CLOUDINARY_CLOUD_NAME }}
-          TESTE_CLOUDINARY_API_KEY: ${{ secrets.TESTE_CLOUDINARY_API_KEY }}
-          TESTE_CLOUDINARY_API_SECRET: ${{ secrets.TESTE_CLOUDINARY_API_SECRET }}
+          SEGREDOS_EXIGIDOS: ${{ matrix.grupo == 6 && 'TESTE_CLOUDINARY_CLOUD_NAME TESTE_CLOUDINARY_API_KEY TESTE_CLOUDINARY_API_SECRET' || '' }}
+          TESTE_CLOUDINARY_CLOUD_NAME: ${{ matrix.grupo == 6 && secrets.TESTE_CLOUDINARY_CLOUD_NAME || '' }}
+          TESTE_CLOUDINARY_API_KEY: ${{ matrix.grupo == 6 && secrets.TESTE_CLOUDINARY_API_KEY || '' }}
+          TESTE_CLOUDINARY_API_SECRET: ${{ matrix.grupo == 6 && secrets.TESTE_CLOUDINARY_API_SECRET || '' }}
       # Cada máquina roda o seu grupo, 1 worker, com o próprio Postgres e o próprio `pnpm dev`,
-      # como o PC. `github` põe a falha como anotação no commit.
+      # como o PC. `github` põe a falha como anotação no commit. O config do Playwright lê o
+      # arquivo de ambiente de teste sozinho (loadTestEnv).
       - name: test:e2e
+        env:
+          GRUPOS_E2E: ${{ strategy.job-total }}
+          GRUPO: ${{ matrix.grupo }}
         run: |
-          mapfile -t arquivos < <(bash .github/ci/conferir-grupos-e2e.sh ${{ matrix.grupo }})
+          bash .github/ci/conferir-grupos-e2e.sh
+          lista=$(bash .github/ci/conferir-grupos-e2e.sh "$GRUPO")
+          mapfile -t arquivos <<<"$lista"
+          [ "${#arquivos[@]}" -gt 0 ] && [ -n "${arquivos[0]}" ] || { echo "::error::Grupo $GRUPO vazio."; exit 1; }
           pnpm test:e2e "${arquivos[@]}" --reporter=list,github,html
       - name: Guardar o relatório e as gravações (só na falha)
         if: ${{ failure() }}
@@ -174,8 +182,6 @@ jobs:
 
   perf:
     name: test:perf (e build de produção)
-    # Sobe uma foto real ao Cloudinary de teste: nunca em pull request de fork.
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
@@ -222,7 +228,8 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # Um nome só para a proteção da `main` (P-2001): verde só com todos os de cima verdes.
+  # Um nome só para a proteção da `main` (P-2001): verde só com todos os de cima verdes (pulado
+  # também reprova: nada pode passar sem rodar).
   resultado:
     name: CI completa
     if: ${{ always() }}
@@ -231,8 +238,8 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Conferir os jobs
-        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}
         run: |
-          echo "::error::Algum job da CI falhou ou foi cancelado."
+          echo "::error::Algum job da CI falhou, foi cancelado ou não rodou."
           exit 1
       - run: echo "Todos os jobs passaram."

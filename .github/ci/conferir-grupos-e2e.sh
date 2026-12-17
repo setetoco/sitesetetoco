@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Confere os grupos do test:e2e da CI (.github/ci/e2e-grupos.txt): todo arquivo
-# tests/e2e/*.e2e.spec.ts está em exatamente um grupo, e todo arquivo dos grupos existe.
+# Confere os grupos do test:e2e da CI (.github/ci/e2e-grupos.txt): todo arquivo de teste de
+# tests/e2e/ (o padrão do Playwright, em qualquer subpasta: *.spec.* e *.test.* de .js/.ts,
+# .cjs/.mjs/.cts/.mts e .jsx/.tsx) está em exatamente um grupo, e todo arquivo dos grupos existe.
+# Os nomes nos grupos são relativos a tests/e2e/.
 # Com o argumento N, imprime só os caminhos do grupo N (o job do e2e usa).
 set -euo pipefail
 
@@ -15,7 +17,8 @@ if [ $# -eq 1 ]; then
 fi
 
 listados=$(tr -s ' ' '\n' <<<"$linhas" | grep -v '^$' | sort)
-existentes=$(cd tests/e2e && ls -1 *.e2e.spec.ts | sort)
+existentes=$(cd tests/e2e && find . -type f | sed 's|^\./||' |
+  grep -E '\.(spec|test)\.[cm]?[jt]sx?$' | sort)
 erro=0
 repetidos=$(uniq -d <<<"$listados")
 if [ -n "$repetidos" ]; then echo "::error::Em mais de um grupo do e2e: $repetidos"; erro=1; fi
