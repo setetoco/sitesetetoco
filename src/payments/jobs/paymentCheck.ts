@@ -21,6 +21,7 @@ import {
 } from '@/payments/mercadopago/settle'
 
 import { PAYMENT_CHECK_TASK, PAYMENT_QUEUE } from './names'
+import { releaseStuckJobs } from './stuckJobs'
 
 const MIN = 60_000
 
@@ -308,51 +309,6 @@ async function endLongReview(
       transactionID: tx.id,
       paymentId,
     })
-  }
-}
-
-/**
- * Tarefa da fila em `processing` há mais que isso: o processo caiu no meio (queda, tempo-limite
- * da hospedagem). O Payload não a solta sozinho, e a trava por carrinho seguraria as seguintes.
- */
-const STUCK_AFTER_MS = 15 * MIN
-
-/**
- * Solta as tarefas da fila do pagamento presas em `processing` (P-1158): voltam a rodar. As
- * tarefas da fila podem rodar de novo sem estrago (cancelar um Pix já cancelado, reler um
- * pagamento); o aviso ao dono pode sair duas vezes, se a queda foi depois do envio.
- */
-export async function releaseStuckJobs(req: PayloadRequest, now = Date.now()): Promise<void> {
-  const { docs } = await req.payload.find({
-    collection: 'payload-jobs',
-    where: {
-      and: [
-        { queue: { equals: PAYMENT_QUEUE } },
-        { processing: { equals: true } },
-        { updatedAt: { less_than: new Date(now - STUCK_AFTER_MS).toISOString() } },
-      ],
-    },
-    limit: 50,
-    depth: 0,
-    pagination: false,
-    overrideAccess: true,
-    req,
-  })
-  for (const job of docs) {
-    // Só se ainda presa: a que terminou no meio-tempo não volta.
-    const released = await req.payload.db.updateOne({
-      collection: 'payload-jobs',
-      where: { and: [{ id: { equals: job.id } }, { processing: { equals: true } }] },
-      data: { processing: false },
-      req,
-    })
-    if (released) {
-      req.payload.logger.warn({
-        msg: 'Fila do pagamento: tarefa presa solta para rodar de novo',
-        jobID: job.id,
-        taskSlug: job.taskSlug,
-      })
-    }
   }
 }
 

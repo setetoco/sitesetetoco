@@ -12,7 +12,7 @@ import {
   READ_TOO_LARGE,
 } from '@/lib/http/readCaps'
 import config from '@/payload.config'
-import { releaseStuckJobs } from '@/payments/jobs/paymentCheck'
+import { releaseStuckJobs } from '@/payments/jobs/stuckJobs'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'

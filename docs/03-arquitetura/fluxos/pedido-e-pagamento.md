@@ -22,7 +22,7 @@ Mexer em qualquer um destes é mudança de pagamento (revisão com `/code-review
 | `src/payments/mercadopago/initiate/` | Partes do `initiate`: entrada (`input.ts`), conta e criação da tentativa (`attempt.ts`), tentativas anteriores e cancelamento de Pix (`previousAttempts.ts`), corpo da order no Mercado Pago (`orderBody.ts`) |
 | `src/payments/mercadopago/settle.ts` | Liquida: aprovado vira pedido; recusado ou vencido fecha a tentativa |
 | `src/payments/mercadopago/otherPix.ts` | Pago um pagamento do carrinho (webhook ou estado da compra), cancela no Mercado Pago os outros Pix abertos dele |
-| `src/payments/jobs/` | Fila do pagamento: as tarefas `outrosPix`, `avisoAoDono` (o e-mail de alerta de dinheiro ao dono, `ownerAlert.ts`), `confirmarDesistencia` (a confirmação da desistência à cliente, `customerWithdrawal.ts`) `conferirPagamentos` (a conferência periódica, `paymentCheck.ts`) e `limparLimites` (as linhas vencidas da tabela dos limites, a cada hora, `limitsCleanup.ts`) |
+| `src/payments/jobs/` | Fila do pagamento: as tarefas `outrosPix`, `avisoAoDono` (o e-mail de alerta de dinheiro ao dono, `ownerAlert.ts`), `confirmarDesistencia` (a confirmação da desistência à cliente, `customerWithdrawal.ts`) `conferirPagamentos` (a conferência periódica, `paymentCheck.ts`) e `limparLimites` (as linhas vencidas da tabela dos limites, a cada hora, `limitsCleanup.ts`); a soltura das tarefas presas (`stuckJobs.ts`) |
 | `src/payments/mercadopago/byReference.ts` | Tentativa sem id do pagamento: busca no Mercado Pago pela referência (estado da compra e conferência periódica) |
 | `src/payments/mercadopago/history.ts`, `src/collections/PaymentEvents.ts` | Histórico do pagamento: um evento por mudança da tentativa, e a coleção `paymentEvents` |
 | `src/payments/mercadopago/webhook.ts` | `POST /api/payments/mercadopago/webhooks` |
@@ -192,7 +192,7 @@ A tarefa `conferirPagamentos` da fila do pagamento roda a cada 10 min (D-0037, P
 
 Por rodada, no máximo 25, 10 e 15 tentativas de cada grupo, nessa ordem, e 2 min de leituras; com mais, cada rodada lê uma página, em rodízio. A falha de uma tentativa vai ao log, só com o id, e não para as outras. A tarefa não tenta de novo: a rodada seguinte vem em 10 min. A API de Orders só cancela a order `created` ou `action_required` (documentação, 11/12/2026): o cartão em análise costuma ser recusado, e aí só fica o aviso ao dono.
 
-Tarefa da fila presa em `processing` há mais de 15 min (o processo caiu no meio) é solta para rodar de novo a cada vez que a fila confere a agenda (P-1158; `releaseStuckJobs`). A agenda (`payload-jobs-stats`, global do Payload) é só do admin (`adminOnlyJobStats`).
+Tarefa da fila presa em `processing` há mais de 15 min (o processo caiu no meio) é solta para rodar de novo a cada vez que a fila confere a agenda (P-1158; `releaseStuckJobs` em `src/payments/jobs/stuckJobs.ts`). Cada soltura conta como uma tentativa falha, no registro (`log`) da própria tarefa, de onde o Payload conta as tentativas: solturas e falhas comuns somam (P-1161). Na última tentativa, a soltura fecha a tarefa com erro e roda o aviso final dela (`onFail`), como a falha comum; a conferência periódica e a limpeza dos limites, sem novas tentativas, fecham na 1ª. Duas solturas ao mesmo tempo contam uma vez (a troca de `processing` é atômica). A agenda (`payload-jobs-stats`, global do Payload) é só do admin (`adminOnlyJobStats`).
 
 ## Estorno e contestação
 
@@ -282,7 +282,7 @@ O aviso entra na mesma transação do que o causou (o pedido, a marca, o detalhe
 | Conferência periódica: intervalo; idade mínima da tentativa com id; da sem id | 10 min; 10 min; 60 min + folga | `CHECK_EVERY_MS`, `CHECK_AFTER_MS`, `CHECK_UNANSWERED_AFTER_MS` em `src/payments/jobs/paymentCheck.ts` |
 | Conferência periódica: até quando relê a fechada; a paga | 7 dias; 120 dias | `RECHECK_CLOSED_MS`, `RECHECK_PAID_MS` |
 | Cartão em análise até virar "análise longa" | 48 h | `LONG_REVIEW_MS` |
-| Tarefa da fila presa até ser solta | 15 min | `STUCK_AFTER_MS` |
+| Tarefa da fila presa até ser solta | 15 min | `STUCK_AFTER_MS` em `src/payments/jobs/stuckJobs.ts` |
 | Janela da assinatura do webhook | 5 min | `TOLERANCE_SECONDS` em `src/payments/mercadopago/webhook.ts` |
 
 ## O que falta
