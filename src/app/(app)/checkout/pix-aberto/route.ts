@@ -11,6 +11,7 @@ import { z } from 'zod'
 import { MAX_DB_ID } from '@/lib/cart/rules'
 import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
+import { ownedCart } from '@/lib/checkout/ownedCart'
 import { shippingHolds } from '@/lib/checkout/pendingValidity'
 import { shippingDays } from '@/lib/checkout/shippingCharge'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
@@ -24,7 +25,6 @@ import { mercadoPagoGateway } from '@/payments/mercadopago/client'
 import { sourceContext } from '@/payments/mercadopago/history'
 import { cancelPix } from '@/payments/mercadopago/initiate/previousAttempts'
 import { amountMatches, sameReference } from '@/payments/mercadopago/settle'
-import type { Cart } from '@/payload-types'
 
 /**
  * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
@@ -92,16 +92,8 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     const payload = await getPayload({ config: configPromise })
-    const { user } = await payload.auth({ headers: request.headers })
-    // Só a conta dona do carrinho (P-1152): sem login, carrinho de convidado ou de outra conta,
-    // o mesmo 404. Um `secret` no corpo fica de fora (o esquema não o lê).
-    if (!user) return none(404)
-    const cart = await payload.db.findOne<Cart>({
-      collection: 'carts',
-      where: {
-        and: [{ id: { equals: cartID } }, { customer: { equals: user.id } }],
-      },
-    })
+    // Só a conta dona do carrinho (P-1152). Um `secret` no corpo fica de fora (o esquema não o lê).
+    const cart = await ownedCart(payload, request.headers, cartID)
     if (!cart) return none(404)
 
     // A tentativa mais nova com QR mostrado; as anteriores o pagamento novo cancela.

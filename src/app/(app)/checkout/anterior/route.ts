@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import { MAX_DB_ID } from '@/lib/cart/rules'
 import type { CheckoutPrevious } from '@/lib/checkout/contract'
+import { ownedCart } from '@/lib/checkout/ownedCart'
 import { purchaseReference } from '@/lib/checkout/purchase'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { firstInSeconds } from '@/lib/rateLimit'
@@ -71,16 +72,8 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     const payload = await getPayload({ config: configPromise })
-    const { user } = await payload.auth({ headers: request.headers })
-    // Só a conta dona do carrinho (P-1152): sem login, carrinho de convidado ou de outra conta,
-    // o mesmo 404. Um `secret` no corpo fica de fora (o esquema não o lê).
-    if (!user) return fail(404)
-    const cart = await payload.db.findOne<Cart>({
-      collection: 'carts',
-      where: {
-        and: [{ id: { equals: parsed.data.cartID } }, { customer: { equals: user.id } }],
-      },
-    })
+    // Só a conta dona do carrinho (P-1152). Um `secret` no corpo fica de fora (o esquema não o lê).
+    const cart = await ownedCart(payload, request.headers, parsed.data.cartID)
     if (!cart) return fail(404)
 
     /** O carrinho comprado: a Confirmação da tentativa que o comprou. Sem ela, nada a esperar. */

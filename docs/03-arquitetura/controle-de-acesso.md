@@ -92,7 +92,7 @@ O servidor lê com `overrideAccess` (padrão da Local API) quando a regra já fo
 
 | Onde | O que confere antes |
 | --- | --- |
-| Rotas `/checkout/pix-aberto`, `/checkout/tentativa` e `/checkout/anterior` | Só o carrinho da conta logada; carrinho de convidado (mesmo com o segredo), de outra conta, ou sem login: 404 (P-1152) |
+| Rotas `/checkout/pix-aberto`, `/checkout/tentativa` e `/checkout/anterior` | Só o carrinho da conta logada; carrinho de convidado (mesmo com o segredo), de outra conta, ou sem login: 404 (P-1152). Uma regra só para as 3: `ownedCart` em `src/lib/checkout/ownedCart.ts` |
 | Rota `/checkout/estado` e a Confirmação | A referência da tentativa (UUID que não se adivinha); a resposta não traz CPF, e-mail nem endereço completo |
 | Rota `/conta/desistencia` | Login de cliente (o admin: 404); pedido de outro site: 403. Grava só no pedido da conta, pelo código (o id só para pedido sem código), e só se a situação deixa (`requestWithdrawal` em `src/lib/order/withdrawal.ts`); pedido de outra conta ou que não existe: o mesmo 404 |
 | Meus pedidos (`/orders` e `/orders/<código>`) | Login de cliente (sem login: entrar e voltar). Lê só pedidos com `customer` = a conta (`listMyOrders` e `getMyOrder` em `src/lib/order/read.ts`); pedido de outra conta ou que não existe: 404. Sem acesso por chave nem por e-mail (o convidado com pedido saiu na parte 5, P-1178) |
