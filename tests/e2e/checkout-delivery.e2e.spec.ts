@@ -1203,6 +1203,9 @@ test.describe('Entrega do checkout', () => {
    */
   async function reopenAt320(page: Page) {
     await page.setViewportSize({ width: 320, height: 800 })
+    // O estado é refeito do zero em 320 px: sem o rascunho da aba (auditoria 2.8), que traria de
+    // volta o que o `show` de 1440 px digitou.
+    await page.evaluate(() => sessionStorage.removeItem('checkout_entrega'))
     await page.reload()
     await expectDeliveryReady(page)
   }

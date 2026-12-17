@@ -1,17 +1,21 @@
 import { z } from 'zod'
 
+import { readSaved } from '@/components/Cart/useShippingQuote'
+
 /**
  * O rascunho da Entrega (auditoria do checkout, item 2.8): o que a cliente digitou no formulário
  * e ainda não enviou, guardado nesta aba (`sessionStorage`, some ao fechar a aba) a cada mudança,
  * para voltar do carrinho ou do F5 sem perder nada. Nunca o CPF (fica só em memória, como no
  * estado do checkout) nem o e-mail (é o da conta). O frete marcado não entra: continua vindo do
  * estado do checkout, senão do carrinho. Sai com o estado do checkout (`clear` na compra paga,
- * `forgetStoredCheckout` na saída da conta).
+ * `forgetStoredCheckout` na saída da conta). Guarda junto o CEP do carrinho de quando foi gravado:
+ * se o carrinho cotou outro CEP depois (ela voltou e trocou lá), vale o CEP novo do carrinho, como
+ * o frete escolhido lá, e o endereço do CEP antigo sai do rascunho; o resto fica.
  */
 const KEY = 'checkout_entrega'
 
 /** Versão do formato gravado: mudou o formato, sobe o número, e o gravado antes é descartado. */
-const VERSION = 1
+const VERSION = 2
 
 /** Os campos do rascunho; o "Sem número" vai junto, como o `S/N` no Número. */
 const DRAFT_FIELDS = [
@@ -31,10 +35,15 @@ const DRAFT_FIELDS = [
 type DraftField = (typeof DRAFT_FIELDS)[number]
 type DeliveryDraft = Partial<Record<DraftField, string>>
 
+/** O CEP e os campos que vêm dele: saem juntos quando o CEP do carrinho mudou. */
+const CEP_FIELDS = ['postalCode', 'street', 'district', 'city', 'state'] as const
+
 /** Um campo do rascunho: texto, com teto (o do contrato o formulário confere no envio). */
 const text = z.string().max(300).optional()
 const draftSchema = z.object({
   version: z.literal(VERSION),
+  /** O CEP do carrinho (`localStorage['frete']`) quando o rascunho foi gravado; sem ele, `null`. */
+  cartCep: z.string().max(8).nullable(),
   values: z.object(
     Object.fromEntries(DRAFT_FIELDS.map((name) => [name, text])) as Record<DraftField, typeof text>,
   ),
@@ -46,7 +55,13 @@ export function readDeliveryDraft(): DeliveryDraft | null {
     const raw = sessionStorage.getItem(KEY)
     if (raw === null) return null
     const parsed = draftSchema.safeParse(JSON.parse(raw))
-    if (parsed.success) return parsed.data.values
+    if (parsed.success) {
+      const { cartCep, values } = parsed.data
+      if (cartCep === cartCepNow()) return values
+      const rest = { ...values }
+      for (const name of CEP_FIELDS) delete rest[name]
+      return rest
+    }
   } catch {
     // JSON quebrado ou armazenamento bloqueado: cai no descarte abaixo
   }
@@ -62,11 +77,17 @@ export function writeDeliveryDraft(values: Partial<Record<string, unknown>>): vo
     if (typeof value === 'string') draft[name] = value
   }
   try {
-    sessionStorage.setItem(KEY, JSON.stringify({ version: VERSION, values: draft }))
+    sessionStorage.setItem(
+      KEY,
+      JSON.stringify({ version: VERSION, cartCep: cartCepNow(), values: draft }),
+    )
   } catch {
     // bloqueado ou cheio: sem rascunho, o formulário segue
   }
 }
+
+/** O CEP que o carrinho guardou agora (só números), ou `null`. */
+const cartCepNow = () => readSaved()?.cep ?? null
 
 export function forgetDeliveryDraft(): void {
   try {

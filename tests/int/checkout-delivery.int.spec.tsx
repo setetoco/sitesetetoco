@@ -3124,6 +3124,33 @@ describe('DeliveryForm: rascunho da Entrega (auditoria 2.8)', () => {
     expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull()
   })
 
+  // O CEP do carrinho mudou depois do rascunho (ela voltou ao carrinho e cotou outro CEP): vale o
+  // CEP novo, como o frete escolhido lá; o endereço do CEP antigo sai, o resto do rascunho fica.
+  test('o carrinho cotou outro CEP depois do rascunho: vale o CEP novo do carrinho, sem o endereço do antigo', () => {
+    local.setItem('frete', JSON.stringify({ cep: '01310100' }))
+    render(page())
+    expect(field('Comece pelo CEP').value).toBe('01310-100')
+    change('Nome completo', 'Joana Souza')
+    change('Rua / Avenida', 'Avenida Paulista')
+    change('Número', '1000')
+    cleanup()
+    local.setItem('frete', JSON.stringify({ cep: '09010000' }))
+    render(page())
+    expect(field('Comece pelo CEP').value).toBe('09010-000')
+    expect(field('Rua / Avenida').value).toBe('')
+    expect(field('Nome completo').value).toBe('Joana Souza')
+    expect(field('Número').value).toBe('1000')
+  })
+
+  test('o carrinho com o mesmo CEP: o CEP que ela digitou no rascunho vence', () => {
+    local.setItem('frete', JSON.stringify({ cep: '01310100' }))
+    render(page())
+    change('Comece pelo CEP', '20010-000')
+    cleanup()
+    render(page())
+    expect(field('Comece pelo CEP').value).toBe('20010-000')
+  })
+
   test('rascunho torto (outro formato, JSON quebrado): descartado, a tela abre vazia', () => {
     for (const raw of ['{', JSON.stringify({ version: 99, values: { name: 'X' } })]) {
       sessionStorage.setItem(DRAFT_KEY, raw)
