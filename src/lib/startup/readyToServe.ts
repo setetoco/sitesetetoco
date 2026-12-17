@@ -40,6 +40,9 @@ const REQUIRED = [
   'DATABASE_URL',
   'PAYLOAD_SECRET',
   'PREVIEW_SECRET',
+  // O agendador da hospedagem roda a fila do pagamento pela rota com ele (P-1156): sem ele, a
+  // rota o recusa, e nada cancela os outros Pix, confere os pagamentos nem limpa os limites.
+  'CRON_SECRET',
   'NEXT_PUBLIC_SERVER_URL',
   'MERCADOPAGO_ACCESS_TOKEN',
   'MERCADOPAGO_WEBHOOK_SECRET',
@@ -60,8 +63,7 @@ const REQUIRED = [
 
 /**
  * Os segredos gerados pela loja: longos (`openssl rand -hex 32` dá 64) e todos diferentes, para
- * um vazamento não abrir os outros. `CRON_SECRET` é opcional (sem ele, só o admin roda a fila
- * pela rota).
+ * um vazamento não abrir os outros.
  */
 const SECRETS = [
   'PAYLOAD_SECRET',
@@ -159,9 +161,6 @@ export function startupProblems(env: Env, built?: BuiltPublic): string[] {
 
   for (const name of OWN_SECRETS) {
     const value = env[name]
-    // O opcional (`CRON_SECRET`) não passa pela lista das obrigatórias: espaço na ponta também
-    // recusa aqui, ou o `hasCronSecret` (que tira o espaço) aceitaria um segredo curto.
-    if (value?.trim() && value !== value.trim()) add(name, 'precisa estar sem espaços nas pontas.')
     if (value && present(name) && value.length < MIN_SECRET_LENGTH) {
       add(name, `precisa ter ${MIN_SECRET_LENGTH} caracteres ou mais (openssl rand -hex 32).`)
     }

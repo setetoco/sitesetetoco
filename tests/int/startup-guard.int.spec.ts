@@ -104,6 +104,7 @@ describe('o que a loja no ar exige', () => {
     'DATABASE_URL',
     'PAYLOAD_SECRET',
     'PREVIEW_SECRET',
+    'CRON_SECRET',
     'NEXT_PUBLIC_SERVER_URL',
     'MERCADOPAGO_ACCESS_TOKEN',
     'MERCADOPAGO_WEBHOOK_SECRET',
@@ -145,7 +146,6 @@ describe('o que a loja no ar exige', () => {
     ['PAYLOAD_SECRET', 'curto-demais'],
     ['PREVIEW_SECRET', 'curto-demais'],
     ['CRON_SECRET', 'curto-demais'],
-    // Opcional, mas com espaço na ponta: o `hasCronSecret` tira o espaço e aceitaria o curto.
     ['CRON_SECRET', ' curto-demais '],
     ['CRON_SECRET', `${secret('c')} `],
     ['TRUSTED_IP_HEADER', 'x-forwarded-for'],
@@ -162,9 +162,14 @@ describe('o que a loja no ar exige', () => {
     if (name !== 'TRUSTED_IP_HEADER') expect(problems.join('\n')).not.toContain(value)
   })
 
-  test('CRON_SECRET é opcional (sem ele, só o admin roda a fila pela rota)', () => {
-    expect(problemsWith({ CRON_SECRET: undefined })).toEqual([])
-    expect(problemsWith({ CRON_SECRET: '' })).toEqual([])
+  // P-1156: sem ele, a rota da fila recusa o agendador da hospedagem, e a fila (cancelar os
+  // outros Pix, conferir os pagamentos, limpar os limites) nunca roda.
+  test('sem CRON_SECRET: recusa (o agendador não rodaria a fila pela rota)', () => {
+    for (const value of [undefined, '', '   ']) {
+      expect(problemsWith({ CRON_SECRET: value })).toEqual([
+        'CRON_SECRET: precisa estar definida (sem espaços nas pontas).',
+      ])
+    }
   })
 
   test('segredos repetidos entre si: recusa (um vazamento não abre os outros)', () => {
