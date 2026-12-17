@@ -156,6 +156,9 @@ export type CheckoutStatus = {
     freteCents: number
     /** Itens + frete − o valor pago (o desconto do Pix; 0 no cartão). */
     descontoCents: number
+    /** Juros do parcelamento do Mercado Pago (`paidTotalOf`); 0 sem juros. */
+    jurosCents: number
+    /** O total pago: itens + frete − desconto + juros. */
     totalCents: number
     forma: 'pix' | 'card'
     primeiroNome: string

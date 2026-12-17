@@ -32,6 +32,7 @@ const PAGO: CheckoutStatus = {
     itens: [{ title: 'Vela de 7 dias', quantity: 2, unitCents: 3000 }],
     freteCents: 2790,
     descontoCents: 300,
+    jurosCents: 0,
     totalCents: 8490,
     forma: 'pix',
     primeiroNome: 'Maria',

@@ -56,6 +56,7 @@ const RESUMO: NonNullable<CheckoutStatus['resumo']> = {
   ],
   freteCents: 2509,
   descontoCents: 529,
+  jurosCents: 0,
   totalCents: 12_570,
   forma: 'pix',
   primeiroNome: 'Maria',
@@ -223,6 +224,27 @@ describe('Confirmação — cada estado', () => {
     expect(text()).not.toContain('Desconto')
     expect(cents('Subtotal') + cents('Entrega')).toBe(cents('Total pago'))
     expect(cents('Total pago')).toBe(13_099)
+  })
+
+  // Como na tela do pedido (D-0056): o total é o que ela pagou, e os juros têm a linha deles.
+  test('cartão parcelado com juros → a linha "Juros do parcelamento" e o Total pago com eles', async () => {
+    answer({
+      ...PAGO_CARTAO,
+      resumo: { ...PAGO_CARTAO.resumo!, jurosCents: 1440, totalCents: 14_539 },
+    })
+    await renderView()
+    expect(terms()).toEqual([
+      'Subtotal',
+      'Entrega',
+      'Juros do parcelamento',
+      'Total pago',
+      'Forma de pagamento',
+    ])
+    expect(row('Juros do parcelamento')).toMatch(/^Juros do parcelamento R\$\s14,40$/)
+    expect(cents('Subtotal') + cents('Entrega') + cents('Juros do parcelamento')).toBe(
+      cents('Total pago'),
+    )
+    expect(cents('Total pago')).toBe(14_539)
   })
 
   test('o item mostra a variação gravada na compra, abaixo do nome (decisão 4 da parte 5)', async () => {

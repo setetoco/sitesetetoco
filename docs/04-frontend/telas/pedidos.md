@@ -14,7 +14,7 @@ Os pedidos são só da conta: sem convidado, sem link com chave (D-0036; P-1178)
 
 1. `h1` "Meus pedidos"; com mais de uma página, "Página N de M" ao lado.
 2. Do mais novo para o mais antigo, 10 por página (`?pagina=2`); página torta ou que não existe dá 404.
-3. Cada pedido é um cartão (`OrderCard`): "Pedido <código>" (`h2`), a data por extenso, a situação (`SituationBadge`, abaixo), "1 item" / "N itens", o total e "Ver pedido" (secundário; o leitor de tela ouve também o código).
+3. Cada pedido é um cartão (`OrderCard`): "Pedido <código>" (`h2`), a data por extenso, a situação (`SituationBadge`, abaixo), "1 item" / "N itens", o total pago (com os juros do parcelamento, se houve: a regra da tela do pedido, `paidTotalOf`) e "Ver pedido" (secundário; o leitor de tela ouve também o código).
 4. Sem pedidos: "Você ainda não fez nenhum pedido", "Quando você comprar, seus pedidos aparecem aqui." e "Ver produtos" (`/shop`).
 5. Falha do banco: a tela de erro, nunca "sem pedidos" (P-1303).
 
@@ -40,7 +40,7 @@ Uma regra só, no servidor (`orderSituation`, `src/lib/order/situation.ts`), lid
 2. Topo: "Meus pedidos" (voltar, 44 px), `h1` "Pedido <código>", "Feito em <data por extenso>" e a situação.
 3. Só o que a compra gravou (o retrato), nunca o produto de agora:
    - "Itens": foto da loja (`cartThumb`; P-1309), o nome gravado (link para o produto com `?variacao`, P-1310, enquanto ele existir; apagado, só o nome; sem nome, "Item do pedido"), a variação gravada, "Quantidade: N" e o valor da linha;
-   - "Resumo": Subtotal, Entrega, "Desconto Pix" (no cartão, "Desconto"), "Juros do parcelamento" quando a cliente pagou mais que o pedido (o cartão parcelado com juros do Mercado Pago), "Total pago" e "Forma de pagamento" ("Pix", "Cartão de crédito", "Cartão de crédito em Nx"), pela mesma regra do resumo da Confirmação (`src/lib/order/amounts.ts`, P-1117);
+   - "Resumo": Subtotal, Entrega, "Desconto Pix" (no cartão, "Desconto"), "Juros do parcelamento" quando a cliente pagou mais que o pedido (o cartão parcelado com juros do Mercado Pago), "Total pago" e "Forma de pagamento" ("Pix", "Cartão de crédito", "Cartão de crédito em Nx"), pela mesma regra do resumo da Confirmação (`orderAmountsOf` e, para os juros e o total pago, `paidTotalOf`, em `src/lib/order/amounts.ts`; P-1117);
    - "Entrega": "Para <nome>", o endereço, "CEP …", "Referência: …", o serviço e o prazo ("N a M dias úteis após a confirmação", "chega até …").
 4. Impressão e PDF: a moldura da loja e o menu saem, os cartões perdem a borda, e o pedido fica limpo para a cliente guardar a compra (Decreto 7.962, art. 4º, IV; `data-imprimir-pedido`).
 

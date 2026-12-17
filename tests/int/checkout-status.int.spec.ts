@@ -406,6 +406,7 @@ describe('estado a partir da transação e do pedido', () => {
           itens: [{ title: 'Vela de sete dias', quantity: 2, unitCents: 5000 }],
           freteCents: 2350,
           descontoCents,
+          jurosCents: 0,
           totalCents,
           forma: method,
           primeiroNome: 'Maria',
@@ -427,6 +428,34 @@ describe('estado a partir da transação e do pedido', () => {
     expect(resumo).toMatchObject({ freteCents: 2350, descontoCents: totalCents - pixCents })
     // Os itens + o frete − o desconto dão o que foi pago.
     expect(10_000 + resumo!.freteCents - resumo!.descontoCents).toBe(resumo!.totalCents)
+  })
+
+  // A loja oferece as parcelas sem juros, mas a cliente pode pagar juros do MP: a Confirmação
+  // mostra o que ela pagou, com a linha dos juros, como a tela do pedido (D-0056).
+  test('cartão parcelado com juros: o total pago (com os juros) e os juros à parte', async () => {
+    const a = await attempt({ method: 'card' })
+    const result = await settlePayment(
+      await createLocalReq({}, payload),
+      a.payment({
+        status: 'approved',
+        status_detail: 'accredited',
+        installments: 6,
+        total_paid_amount: 137.9,
+      }) as PaymentResponse,
+    )
+    expect(result).toBe('order-created')
+    expect((await status(a.reference))?.resumo).toMatchObject({
+      freteCents: 2350,
+      descontoCents: 0,
+      jurosCents: 1440,
+      totalCents: 13_790,
+    })
+  })
+
+  test('pago sem o total do MP gravado, ou igual ao do pedido: sem juros, o total do pedido', async () => {
+    const a = await attempt({ method: 'card' })
+    await paid(a)
+    expect((await status(a.reference))?.resumo).toMatchObject({ jurosCents: 0, totalCents: 12350 })
   })
 
   test('o item com variação traz o nome dela gravado na compra (decisão 4 da parte 5)', async () => {

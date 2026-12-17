@@ -181,6 +181,31 @@ describe('Meus pedidos: a lista da conta', () => {
     expect(order.code).toMatch(ORDER_CODE_PATTERN)
   })
 
+  // A mesma regra da tela do pedido e da Confirmação (D-0056): o total é o que ela pagou.
+  test('cartão parcelado com juros: o total do cartão é o pago, com os juros', async () => {
+    const owner = await user('juros')
+    const tx = await paidAttempt(owner, {
+      paymentId: `PAY-${Math.random()}`,
+      paymentMethodId: 'master',
+      installments: 6,
+      paidAmount: 13790,
+    })
+    const order = await pixOrder(owner, { amount: 12350, transactions: [tx.id] })
+    await payload.update({ collection: 'transactions', id: tx.id, data: { order: order.id } })
+    // Tentativa de outro pedido não conta: o total fica o do pedido.
+    const other = await paidAttempt(owner, {
+      paymentId: `PAY-${Math.random()}`,
+      paymentMethodId: 'master',
+      paidAmount: 99999,
+    })
+    const orphan = await pixOrder(owner, { amount: 12350, transactions: [other.id] })
+    const { pedidos } = await listMyOrders(payload, owner.id)
+    expect(pedidos.map((p) => [p.ref, p.totalCents])).toEqual([
+      [orphan.code, 12350],
+      [order.code, 13790],
+    ])
+  })
+
   test('dois pedidos no mesmo instante: o mais novo (id maior) primeiro, sem repetir nem pular na página', async () => {
     const owner = await user('empate')
     const orders: Order[] = []

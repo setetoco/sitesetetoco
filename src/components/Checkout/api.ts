@@ -285,11 +285,13 @@ function readSummary(value: unknown): Summary | undefined {
     // A variação é opcional: torta, sai só ela (o item fica).
     itens.push({ title, ...(isText(variante) ? { variante } : {}), quantity, unitCents })
   }
-  const { freteCents, descontoCents, totalCents, forma, primeiroNome, cidade, uf } = value
+  const { freteCents, descontoCents, jurosCents, totalCents, forma, primeiroNome, cidade, uf } =
+    value
   const { prazoMin, prazoMax, chegaAte } = value
   if (
     !isCount(freteCents, 0) ||
     !isCount(descontoCents, 0) ||
+    !isCount(jurosCents, 0) ||
     !isCount(totalCents, 0) ||
     (forma !== 'pix' && forma !== 'card') ||
     !isText(primeiroNome) ||
@@ -306,6 +308,7 @@ function readSummary(value: unknown): Summary | undefined {
     itens,
     freteCents,
     descontoCents,
+    jurosCents,
     totalCents,
     forma,
     primeiroNome,

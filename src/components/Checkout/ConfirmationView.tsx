@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'rea
 
 import { openShopFresh } from '@/components/Cart/purchasedCart'
 import { hasSavedCart } from '@/components/Cart/useCartState'
+import { ORDERS_COPY } from '@/components/Orders/copy'
 import { Price } from '@/components/store/Price'
 import { LoadingAnnouncer, SkeletonText } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
@@ -260,8 +261,8 @@ const ICON_FRAME = 'flex size-12 items-center justify-center rounded-pill'
 
 /**
  * O resumo do pedido pago: itens, a conta do que foi pago (Subtotal + Entrega − "Desconto
- * Pix", quando houve, = Total pago; as linhas do `CheckoutSummary`), forma, para quem e
- * onde, e o prazo.
+ * Pix", quando houve, + "Juros do parcelamento", quando houve, = Total pago; as linhas do
+ * `CheckoutSummary` e da tela do pedido), forma, para quem e onde, e o prazo.
  */
 function PaidSummary({ resumo }: { resumo: NonNullable<CheckoutStatus['resumo']> }) {
   const subtotalCents = resumo.itens.reduce((sum, item) => sum + item.unitCents * item.quantity, 0)
@@ -315,6 +316,15 @@ function PaidSummary({ resumo }: { resumo: NonNullable<CheckoutStatus['resumo']>
             <dd className="whitespace-nowrap">
               <span aria-hidden>−</span>
               <span className="sr-only">menos</span> <Price cents={resumo.descontoCents} />
+            </dd>
+          </div>
+        ) : null}
+        {/* Cartão parcelado com juros do Mercado Pago: como na tela do pedido (D-0056). */}
+        {resumo.jurosCents > 0 ? (
+          <div className="flex justify-between gap-3">
+            <dt className="text-texto-secundario">{ORDERS_COPY.detail.interest}</dt>
+            <dd>
+              <Price cents={resumo.jurosCents} />
             </dd>
           </div>
         ) : null}

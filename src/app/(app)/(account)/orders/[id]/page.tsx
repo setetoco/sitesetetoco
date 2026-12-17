@@ -11,6 +11,7 @@ import { WithdrawPanel } from '@/components/Orders/WithdrawPanel'
 import { Price } from '@/components/store/Price'
 import { StoreImage } from '@/components/store/StoreImage'
 import { Icon } from '@/components/ui/icon'
+import { paidTotalOf } from '@/lib/order/amounts'
 import { getMyOrder, type MyOrder } from '@/lib/order/read'
 import { parseOrderRef } from '@/lib/order/ref'
 import { arrival, deliveryRange } from '@/lib/shipping/deliveryText'
@@ -142,12 +143,12 @@ function Items({ itens }: Pick<MyOrder, 'itens'>) {
 
 function Summary({ order }: { order: MyOrder }) {
   const { valores, pagamento } = order
-  const orderTotal = valores?.totalCents ?? order.totalCents
   // O cartão parcelado com juros do Mercado Pago: a cliente pagou mais que o pedido. A diferença
-  // vira uma linha, e o total é o que ela pagou (da tentativa).
-  const paid = pagamento.pagoCents
-  const interest = paid !== null && orderTotal !== null && paid > orderTotal ? paid - orderTotal : 0
-  const total = interest > 0 ? paid : orderTotal
+  // vira uma linha, e o total é o que ela pagou (da tentativa), pela regra da Confirmação.
+  const { jurosCents: interest, totalCents: total } = paidTotalOf(
+    valores?.totalCents ?? order.totalCents,
+    pagamento.pagoCents,
+  )
   const forma =
     pagamento.forma === 'pix'
       ? COPY.pix

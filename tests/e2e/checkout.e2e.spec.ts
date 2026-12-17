@@ -325,6 +325,7 @@ test.describe('fluxos da compra', () => {
       itens: [{ title: 'Guia de 13', quantity: 1, unitCents: 3290 }],
       freteCents: 2490,
       descontoCents: forma === 'pix' ? 165 : 0,
+      jurosCents: 0,
       totalCents: forma === 'pix' ? 5615 : 5780,
       forma,
       primeiroNome: 'Maria',

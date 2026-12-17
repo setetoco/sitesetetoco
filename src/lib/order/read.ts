@@ -1,6 +1,11 @@
 import type { Payload, Where } from 'payload'
 
-import { orderAmountsOf, orderDeliveryOf, type OrderDelivery } from '@/lib/order/amounts'
+import {
+  orderAmountsOf,
+  orderDeliveryOf,
+  paidTotalOf,
+  type OrderDelivery,
+} from '@/lib/order/amounts'
 import { orderRefOf, parseOrderRef } from '@/lib/order/ref'
 import { orderSituation, type Situation, type SituationKey } from '@/lib/order/situation'
 import { idOf } from '@/lib/product/stock'
@@ -29,6 +34,7 @@ export type MyOrderCard = {
   /** O código do pedido (`orderRefOf`): o que a cliente vê e o endereço da tela do pedido. */
   ref: string
   createdAt: string
+  /** O total pago, com os juros do parcelamento, se houve (`paidTotalOf`, a regra da tela do pedido). */
   totalCents: number | null
   /** Quantas unidades a compra levou (a soma das quantidades). */
   itemCount: number
@@ -143,16 +149,18 @@ async function listOrders(payload: Payload, userId: number, page: number): Promi
       createdAt: true,
       amount: true,
       items: { quantity: true },
+      transactions: true,
       ...SITUATION_FIELDS,
     },
   })
+  const paid = await paidAmountsOf(payload, result.docs)
   return {
     pedidos: result.docs.map((order) => {
       const { key, label } = orderSituation(order)
       return {
         ref: orderRefOf(order),
         createdAt: order.createdAt,
-        totalCents: order.amount ?? null,
+        totalCents: paidTotalOf(order.amount ?? null, paid.get(order.id) ?? null).totalCents,
         itemCount: (order.items ?? []).reduce((sum, item) => sum + item.quantity, 0),
         situation: { key, label },
       }
@@ -161,6 +169,41 @@ async function listOrders(payload: Payload, userId: number, page: number): Promi
     totalPages: Math.max(1, result.totalPages),
     total: result.totalDocs,
   }
+}
+
+/**
+ * O total pago da tentativa de cada pedido da página, numa leitura só, conferido como em
+ * `paymentOf`: a tentativa tem de apontar o pedido. Sem a tentativa ou sem o total, fora do mapa.
+ */
+async function paidAmountsOf(
+  payload: Payload,
+  orders: Pick<Order, 'id' | 'transactions'>[],
+): Promise<Map<number, number>> {
+  // A tentativa paga de cada pedido (a 1ª: cada pedido nasce de uma só) → o pedido.
+  const orderOfTx = new Map<number, number>()
+  for (const order of orders) {
+    const txID = idOf(order.transactions?.[0])
+    if (txID !== undefined) orderOfTx.set(txID, order.id)
+  }
+  const paid = new Map<number, number>()
+  if (orderOfTx.size === 0) return paid
+  const { docs } = await payload.find({
+    collection: 'transactions',
+    where: { id: { in: [...orderOfTx.keys()] } },
+    overrideAccess: true,
+    depth: 0,
+    limit: orderOfTx.size,
+    pagination: false,
+    select: { order: true, mercadopago: { paidAmount: true } },
+  })
+  for (const tx of docs) {
+    const orderID = orderOfTx.get(tx.id)
+    const cents = tx.mercadopago?.paidAmount
+    if (orderID !== undefined && idOf(tx.order) === orderID && cents != null) {
+      paid.set(orderID, cents)
+    }
+  }
+  return paid
 }
 
 /**

@@ -20,7 +20,7 @@ export type OrderAmounts = {
   freteCents: number
   /** Itens + frete − o valor pago (o desconto do Pix; 0 no cartão). Nunca abaixo de 0. */
   descontoCents: number
-  /** O valor pago. */
+  /** O valor da tentativa (sem os juros do parcelamento, se houve: esses saem de `paidTotalOf`). */
   totalCents: number
   /** O valor pago passa dos itens mais o frete (o desconto ficou 0): quem chama registra no log. */
   overpaid: boolean
@@ -65,6 +65,33 @@ export function orderAmountsOf(
       overpaid: descontoCents < 0,
     },
   }
+}
+
+/** O total que a cliente pagou e a parte dele que é juros do parcelamento, em centavos. */
+type PaidTotal = {
+  /** Juros do parcelamento do Mercado Pago: o pago acima do valor do pedido; 0 sem juros. */
+  jurosCents: number
+  /** O total pago: o do pedido mais os juros; `null` sem o valor do pedido. */
+  totalCents: number | null
+}
+
+/**
+ * O total pago, numa regra só para a Confirmação, Meus pedidos e a tela do pedido (D-0056). O
+ * cartão parcelado com juros do Mercado Pago paga mais que o pedido (`paidAmount` da tentativa,
+ * o `total_paid_amount` da order, P-1125): a diferença vira a linha "Juros do parcelamento" e o
+ * total é o que ela pagou. Sem o total pago gravado, ou pago igual ou abaixo do pedido
+ * (arredondamento), o total é o do pedido, sem juros.
+ */
+export function paidTotalOf(
+  orderCents: number,
+  paidCents: number | null,
+): PaidTotal & { totalCents: number }
+export function paidTotalOf(orderCents: number | null, paidCents: number | null): PaidTotal
+export function paidTotalOf(orderCents: number | null, paidCents: number | null): PaidTotal {
+  if (orderCents === null || paidCents === null || paidCents <= orderCents) {
+    return { jurosCents: 0, totalCents: orderCents }
+  }
+  return { jurosCents: paidCents - orderCents, totalCents: paidCents }
 }
 
 /** O prazo gravado e o "chega até" (`YYYY-MM-DD`, dia de São Paulo: data do pedido + o prazo máximo em dias úteis). */

@@ -3,7 +3,7 @@ import { createLocalReq, type Payload } from 'payload'
 import { refusalKindOf } from '@/lib/checkout/cardMessages'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 import { ATTEMPT_ISSUES } from '@/lib/orderIssue'
-import { orderAmountsOf, orderDeliveryOf } from '@/lib/order/amounts'
+import { orderAmountsOf, orderDeliveryOf, paidTotalOf } from '@/lib/order/amounts'
 import { orderRefOf } from '@/lib/order/ref'
 import { idOf } from '@/lib/product/stock'
 import { safeErrorFields } from '@/lib/safeErrorFields'
@@ -253,8 +253,9 @@ async function statusOf(
 
 /**
  * Resumo do pedido pago: itens (com a variação gravada), frete, desconto e total da compra
- * (`orderAmountsOf`, a mesma regra de Meus pedidos), forma, primeiro nome, cidade/UF, prazo e o
- * "chega até" (`orderDeliveryOf`). Se o valor pago passa de itens + frete, o desconto fica 0 e o
+ * (`orderAmountsOf`, a mesma regra de Meus pedidos), os juros do parcelamento e o total pago com
+ * eles (`paidTotalOf`, pelo total pago gravado na tentativa, como a tela do pedido), forma,
+ * primeiro nome, cidade/UF, prazo e o "chega até" (`orderDeliveryOf`). Se o valor pago passa de itens + frete, o desconto fica 0 e o
  * pedido vai ao log. Pedido sem entrega, frete ou contato (anterior ao checkout), sem itens ou
  * com item sem título ou preço gravado → sem resumo (o pedido vai ao log, só com o id).
  */
@@ -280,11 +281,13 @@ function summaryOf(payload: Payload, tx: Transaction, order: Order): CheckoutSta
       orderID: order.id,
     })
   }
+  const paid = paidTotalOf(totalCents, tx.mercadopago?.paidAmount ?? null)
   return {
     itens,
     freteCents,
     descontoCents,
-    totalCents,
+    jurosCents: paid.jurosCents,
+    totalCents: paid.totalCents,
     forma: tx.mercadopago?.paymentMethodId === 'pix' ? 'pix' : 'card',
     primeiroNome,
     cidade: delivery.city,
