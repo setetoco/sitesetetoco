@@ -97,7 +97,8 @@ Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code
 | Frete: item não cotável, serviço sumiu, preço ou prazo mudou, cidade não bate com o CEP, Melhor Envio fora | 409, 409, 409, 400, 503 | `itens`, `frete_indisponivel`, `frete_mudou`, `endereco_cep`, `frete_fora` |
 | Carrinho já comprado | 409 | — |
 | Cartão anterior ainda em cobrança, ou tentativa anterior (Pix ou cartão) em análise no Mercado Pago (`in_review`, também o Pix depois do cancelamento: pode ser aprovado) | 409 | `confirmando` |
-| Tentativa anterior sem resposta do Mercado Pago, ou aprovada lá sem pedido aqui | 503 | — |
+| Pix anterior desta compra criado sem código, que o Mercado Pago ainda gera (`pixAwaitingCode`, P-1106): ninguém o paga até o código chegar, e a API não cancela a order nesse estado. Com outra tentativa em análise junto, vale o `confirmando` | 409 | `pix_gerando` |
+| Tentativa anterior sem resposta do Mercado Pago, ou aprovada lá sem pedido aqui, ou lida sem a referência dela (ou com outra) e ainda capaz de cobrar (nada diz que fechou; P-1106) | 503 | — |
 | Sem o token de acesso do Mercado Pago, ou, na loja no ar, a conta do Mercado Pago não conferida (`account.ts`) | 503 | `pagamento_indisponivel` (nada foi ao MP: "tente de novo") |
 | Passou de `ATTEMPT_CUTOFF_MS` antes de criar a tentativa | 503 | — |
 | Pix anterior não pôde ser cancelado | 503 | `pix_cancelamento` |

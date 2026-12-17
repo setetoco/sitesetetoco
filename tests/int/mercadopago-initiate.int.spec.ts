@@ -1230,6 +1230,25 @@ const refusedInProgress = (reference: string) => ({
   code: 'em_andamento',
   details: { reference },
 })
+// Texto do dono (17/12/2026, P-1106): o Pix criado sem código ainda (o MP o gera depois).
+const PIX_GENERATING =
+  'Um código Pix desta compra ainda está sendo gerado. Aguarde um instante e tente de novo.'
+const refusedGenerating = (reference: string) => ({
+  error: true,
+  status: 409,
+  message: PIX_GENERATING,
+  code: 'pix_gerando',
+  details: { reference },
+})
+/**
+ * A order do Pix criada sem código ainda (`processing`/`in_process`, medida no sandbox: P-1106),
+ * como a tradução a entrega (`awaiting_code`).
+ */
+const GENERATING = {
+  status: 'in_process',
+  status_detail: 'in_process',
+  awaiting_code: true as const,
+}
 
 /** Envelhece a transação pela Local API (sem relógio falso): "criada há `minutes` min". */
 async function age(id: number, minutes: number) {
@@ -1291,6 +1310,31 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     } finally {
       await payload.update({ collection: 'products', id: productID, data: { inventory } })
     }
+  })
+
+  test('tentativa sem resposta há mais de 2 min e a busca acha o Pix dela sendo gerado (sem código ainda) → 409 `pix_gerando`, nada cancelado nem criado (P-1106)', async () => {
+    const { cart, old } = await unansweredAttempt(3)
+    search = async () => [{ id: String(Date.now()), payment_method_id: 'pix', ...GENERATING }]
+    const { result, txs } = await initiateOn(cart, CARD)
+    expect(result).toEqual(refusedGenerating(old.mercadopago!.reference!))
+    expect(gotten).toEqual([])
+    expect(calls).toHaveLength(1)
+    expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+  })
+
+  test('tentativa sem resposta e a busca acha um Pix sendo gerado e um cartão em análise → 409 "sendo confirmado"', async () => {
+    const { cart, old } = await unansweredAttempt(3)
+    search = async () => [
+      { id: String(Date.now()), payment_method_id: 'pix', ...GENERATING },
+      {
+        id: String(Date.now() + 1),
+        status: 'in_process',
+        status_detail: 'pending_review_manual',
+        payment_method_id: 'master',
+      },
+    ]
+    const { result } = await initiateOn(cart, CARD)
+    expect(result).toEqual(refusedConfirming(old.mercadopago!.reference!))
   })
 
   /**
@@ -2295,6 +2339,26 @@ const stalePix = (mp: Partial<PaymentResponse> | Error) => staleAttempt(PIX, 'pi
 /** Pix anterior com QR mostrado agora mesmo (menos de 2 min); idem. */
 const recentPix = (mp: Partial<PaymentResponse> | Error) => staleAttempt(PIX, 'pix', mp, 0)
 
+/**
+ * Pix anterior criado agora mesmo sem código (a criação respondeu `in_process`, gravado na
+ * tentativa), que o MP ainda lê como sendo gerado; P-1106.
+ */
+async function generatingPix() {
+  const setup = await recentPix(GENERATING)
+  await payload.update({
+    collection: 'transactions',
+    id: setup.old.id,
+    data: {
+      mercadopago: {
+        ...setup.old.mercadopago,
+        paymentId: setup.paymentId,
+        statusDetail: 'in_process',
+      },
+    },
+  })
+  return setup
+}
+
 let staleSeq = 0
 
 async function staleAttempt(
@@ -2371,6 +2435,104 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
       transactionID: old.id,
     })
   })
+
+  test.each([
+    ['cartão', CARD],
+    ['Pix ("Tentar de novo" ou outra aba)', PIX],
+  ])(
+    'Pix desta compra ainda sem código (sendo gerado no MP) e um pagamento novo por %s → 409 `pix_gerando` com a referência dele, nada cancelado nem cobrado (P-1106)',
+    async (_, paymentData) => {
+      const { cart, old, paymentId } = await generatingPix()
+      const error = vi.spyOn(payload.logger, 'error')
+      events = []
+      const { result, txs } = await initiateOn(cart, paymentData)
+      expect(result).toEqual(refusedGenerating(old.mercadopago!.reference!))
+      expect(events).toEqual([`get:${paymentId}`])
+      expect(calls).toHaveLength(1)
+      expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+      // Sem alerta: nada está em análise nem ficou pagável por descuido.
+      expect(error).not.toHaveBeenCalled()
+    },
+  )
+
+  test('Pix sendo gerado e outro Pix do carrinho em análise no MP → 409 "sendo confirmado" (a análise pesa mais), nada cobrado', async () => {
+    const { cart, old, paymentId } = await generatingPix()
+    const generatingRead = getPaid
+    // A 2ª tentativa do carrinho: Pix com QR mostrado, que o MP pôs em análise.
+    const reviewing = await payload.create({
+      collection: 'transactions',
+      data: {
+        customerEmail: 'cliente@exemplo.com.br',
+        customer: buyer.id,
+        amount: old.amount,
+        currency: 'BRL',
+        cart: cart.id,
+        paymentMethod: 'mercadopago',
+        status: 'pending',
+        mercadopago: {
+          reference: crypto.randomUUID(),
+          paymentId: `${paymentId}r`,
+          paymentMethodId: 'pix',
+        },
+      },
+    })
+    getPaid = async (id) =>
+      id === paymentId
+        ? generatingRead(id)
+        : {
+            id,
+            transaction_amount: old.amount! / 100,
+            currency_id: 'BRL',
+            external_reference: reviewing.mercadopago!.reference!,
+            payment_method_id: 'pix',
+            ...IN_REVIEW,
+          }
+    events = []
+    const { result, txs } = await initiateOn(cart, CARD)
+    expect(result).toEqual(refusedConfirming(reviewing.mercadopago!.reference!))
+    expect(events.filter((e) => !e.startsWith('get:'))).toEqual([])
+    expect(calls).toHaveLength(1)
+    expect(txs.map((t) => t.status)).toEqual(['pending', 'pending'])
+  })
+
+  test('Pix com o código já pronto depois de "sendo gerado" → o "Tentar de novo" cancela o antigo e cria um só (P-1106)', async () => {
+    const { cart, old, paymentId } = await recentPix(PIX_PENDING)
+    // A criação respondeu "sendo gerado" (gravado assim na tentativa); agora o código chegou.
+    await payload.update({
+      collection: 'transactions',
+      id: old.id,
+      data: { mercadopago: { ...old.mercadopago, paymentId, statusDetail: 'in_process' } },
+    })
+    events = []
+    const { result, txs } = await initiateOn(cart, PIX)
+    expect(result).toMatchObject({ status: 'pending', pix: { qrCode: 'copia-e-cola' } })
+    expect(events).toEqual([
+      `get:${paymentId}`,
+      `cancel:${paymentId}`,
+      expect.stringMatching(/^create:/),
+    ])
+    expect(txs).toHaveLength(2)
+    expect(txs.find((t) => t.id === old.id)!.status).toBe('cancelled')
+    expect(txs.find((t) => t.id !== old.id)!.status).toBe('pending')
+  })
+
+  test.each([
+    ['sem a referência (sendo gerado)', { ...GENERATING, external_reference: undefined }],
+    ['com outra referência (sendo gerado)', { ...GENERATING, external_reference: 'outra' }],
+    ['sem a referência (em análise)', { ...IN_REVIEW, external_reference: undefined }],
+    ['sem a referência (pendente e válido)', { ...PIX_PENDING, external_reference: undefined }],
+  ])(
+    'a leitura do Pix anterior vem %s → 503 "estamos conferindo", nada cancelado nem criado (nunca 2 Pix pagáveis)',
+    async (_, read) => {
+      const { cart, old, paymentId } = await recentPix(read)
+      events = []
+      const { result, txs } = await initiateOn(cart, PIX)
+      expect(result).toEqual({ error: true, status: 503, message: UNCONFIRMED })
+      expect(events).toEqual([`get:${paymentId}`])
+      expect(calls).toHaveLength(1)
+      expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+    },
+  )
 
   test('antigo já pago (o MP recusa cancelar: pago entre a leitura e o cancelamento) → lido de novo, pedido criado, 409 "já comprado", nada novo', async () => {
     const inventory = (await payload.findByID({ collection: 'products', id: productID })).inventory
@@ -2706,7 +2868,7 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
     expect(events).toContain(`cancel:${paymentId}`)
   })
 
-  test('pagamento do MP com outra referência (não é o Pix desta transação) → não é cancelado, log só com ids, o novo segue', async () => {
+  test('pagamento do MP com outra referência (não é o Pix desta transação), pendente e válido → não é cancelado, log só com ids, 503 "estamos conferindo", nada criado', async () => {
     const { cart, old, paymentId } = await recentPix({
       ...PIX_PENDING,
       external_reference: crypto.randomUUID(),
@@ -2714,16 +2876,35 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
     const log = vi.spyOn(payload.logger, 'error')
     events = []
     const { result, txs } = await initiateOn(cart, PIX)
-    expect(events).toEqual([`get:${paymentId}`, expect.stringMatching(/^create:/)])
-    expect(result).toMatchObject({ status: 'pending' })
-    expect(result).not.toHaveProperty('error')
-    expect(txs.find((t) => t.id === old.id)!.status).toBe('pending')
+    // A leitura não confirma que o Pix desta tentativa fechou: ele pode estar pagável (P-1106).
+    expect(events).toEqual([`get:${paymentId}`])
+    expect(result).toEqual({ error: true, status: 503, message: UNCONFIRMED })
+    expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
     expect(log.mock.calls.map(([entry]) => entry)).toContainEqual({
       msg: 'Pix anterior não cancelado: o pagamento do MP aponta para outra transação',
       transactionID: old.id,
       paymentId,
     })
   })
+
+  test.each([
+    ['vencido', () => ({ ...pixExpiredFor(10 * 60_000), external_reference: 'outra' })],
+    [
+      'cancelado',
+      () => ({ status: 'cancelled', status_detail: 'by_collector', external_reference: 'outra' }),
+    ],
+  ])(
+    'pagamento do MP com outra referência, %s (ninguém o paga mais) → não é cancelado, o novo segue',
+    async (_, read) => {
+      const { cart, old, paymentId } = await recentPix(read())
+      events = []
+      const { result, txs } = await initiateOn(cart, PIX)
+      expect(events).toEqual([`get:${paymentId}`, expect.stringMatching(/^create:/)])
+      expect(result).toMatchObject({ status: 'pending' })
+      expect(result).not.toHaveProperty('error')
+      expect(txs.find((t) => t.id === old.id)!.status).toBe('pending')
+    },
+  )
 
   test('outra aba mostrou um Pix depois da leitura das tentativas → 409 "em andamento" com a referência do Pix dela, nada criado (nunca dois Pix pagáveis)', async () => {
     const cart = await payload.create({

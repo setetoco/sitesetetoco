@@ -7,6 +7,7 @@ import type { Cart, Transaction } from '@/payload-types'
 
 import { cartCharge, PaymentError, PURCHASED } from '../amount'
 import type { MercadoPagoGateway, PaymentResponse, PaymentSearchResult } from '../client'
+import { pixAwaitingCode } from '../orderMapping'
 import {
   closeNotFound,
   pixExpired,
@@ -33,6 +34,16 @@ export const confirming = (reference: string | null | undefined) =>
   ongoing(CONFIRMING, 'confirmando', reference)
 export const inProgress = (reference: string | null | undefined) =>
   ongoing(IN_PROGRESS, 'em_andamento', reference)
+// Texto do dono (17/12/2026, P-1106): o Pix criado sem código ainda (o MP o gera depois).
+const PIX_GENERATING =
+  'Um código Pix desta compra ainda está sendo gerado. Aguarde um instante e tente de novo.'
+/**
+ * O Pix desta compra criado sem código (`pixAwaitingCode`): não está em análise, e ninguém o
+ * paga até o código chegar; mas ele pode chegar a qualquer instante. É espera, como o
+ * `confirmando`, com o texto verdadeiro. A API só cancela a order `created`/`action_required`.
+ */
+export const pixGenerating = (reference: string | null | undefined) =>
+  ongoing(PIX_GENERATING, 'pix_gerando', reference)
 const UNCONFIRMED = 'Estamos conferindo seu pagamento anterior. Não pague de novo.'
 const SWITCH_FAILED =
   'Não foi possível trocar a forma de pagamento agora. Tente de novo em instantes.'
@@ -40,6 +51,16 @@ const SWITCH_FAILED =
 /** Pode cobrar: fora de `NOT_CHARGING`. Pix pendente só cobra se o cliente pagar o QR. */
 const charging = (p: PaymentSearchResult) =>
   !NOT_CHARGING.has(p.status ?? '') && !(p.status === 'pending' && p.payment_method_id === 'pix')
+
+/**
+ * A leitura do pagamento gravado na tentativa não confirma que ele é dela (sem a referência,
+ * ou com outra; no sandbox, uma order ainda sendo processada pode vir sem ela, P-1106) e ainda
+ * pode cobrar: nada diz que fechou. Pix pendente vencido (com a folga) ninguém paga mais.
+ */
+const unconfirmedRead = (tx: Transaction, p: PaymentResponse) =>
+  !sameReference(tx, p) &&
+  !NOT_CHARGING.has(p.status ?? '') &&
+  !(p.status === 'pending' && pixExpired(p))
 
 const isOld = (tx: Transaction) =>
   Date.now() - Date.parse(tx.createdAt) >= PREVIOUS_ATTEMPT_GRACE_MS
@@ -380,15 +401,36 @@ export async function settlePreviousAttempts(
   // lado seguro (na dúvida, não cobra), e o erro que o `settlePayment` mandou ao log é o
   // que leva a loja a conferir e reembolsar.
   if (unsettled) throw new PaymentError(UNCONFIRMED, 503)
-  // Pix ou cartão em análise no MP (`in_review`; no sandbox, o Pix pago no instante do
-  // cancelamento): pode virar pago. É espera: "sendo confirmado", nada novo cobrado.
-  const reviewing = results.findIndex(
-    (r, i) =>
-      r.status === 'fulfilled' &&
-      r.value.status === 'in_process' &&
-      sameReference(read[i]!, r.value),
+  // A leitura que não confirma a referência nunca conta como resolvida: a tentativa entraria no
+  // conjunto devolvido, e o `createAttempt` deixaria passar um 2º Pix pagável (P-1106).
+  const unconfirmedAt = results.findIndex(
+    (r, i) => r.status === 'fulfilled' && unconfirmedRead(read[i]!, r.value),
   )
+  if (unconfirmedAt >= 0) {
+    const tx = read[unconfirmedAt]!
+    req.payload.logger.error({
+      msg: 'Tentativa anterior não confirmada: o pagamento do MP não traz a referência dela',
+      transactionID: tx.id,
+      paymentId: tx.mercadopago!.paymentId,
+    })
+    throw new PaymentError(UNCONFIRMED, 503)
+  }
+  // Pix ou cartão em análise no MP (`in_review`; no sandbox, o Pix pago no instante do
+  // cancelamento): pode virar pago. É espera: "sendo confirmado", nada novo cobrado. O Pix
+  // desta compra sendo gerado (sem código ainda) também é espera, com o texto dele; a análise
+  // pesa mais (pode virar pago).
+  const ongoingAt = (generating: boolean) =>
+    results.findIndex(
+      (r, i) =>
+        r.status === 'fulfilled' &&
+        r.value.status === 'in_process' &&
+        sameReference(read[i]!, r.value) &&
+        pixAwaitingCode(r.value, read[i]!.mercadopago) === generating,
+    )
+  const reviewing = ongoingAt(false)
   if (reviewing >= 0) throw confirming(read[reviewing]!.mercadopago?.reference)
+  const generating = ongoingAt(true)
+  if (generating >= 0) throw pixGenerating(read[generating]!.mercadopago?.reference)
   // Cartão com o desafio do 3DS ainda aberto no MP: a cliente desistiu dele (outro cartão ou o
   // Pix). Cancelado antes de cobrar de novo; sem isso, o "sendo confirmado" a seguraria por até
   // 40 min. Só o da própria transação.
@@ -478,7 +520,13 @@ export async function settlePreviousAttempts(
       // Nenhum pedido criado aqui e nenhuma falha: o createAttempt recusa pelo estado atual.
       continue
     }
-    if (found.some(charging)) throw confirming(reference)
+    // Só o Pix desta tentativa sendo gerado (sem código ainda): espera, com o texto dele.
+    const ongoingFound = found.filter(charging)
+    if (ongoingFound.length) {
+      throw ongoingFound.every((p) => pixAwaitingCode(p, tx.mercadopago))
+        ? pixGenerating(reference)
+        : confirming(reference)
+    }
     // Pix pendente que o cliente nunca viu (a resposta da criação se perdeu): cancelado no MP
     // antes de fechar a tentativa (P-1127). A busca só aponta: ele é lido antes, e só o da
     // própria tentativa (mesma referência), ainda pendente, é cancelado; senão, ou com a
