@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react'
 
 import { openShopFresh } from '@/components/Cart/purchasedCart'
+import { hasSavedCart } from '@/components/Cart/useCartState'
 import { Price } from '@/components/store/Price'
 import { LoadingAnnouncer, SkeletonText } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
@@ -85,6 +86,22 @@ const LOADING_TITLE = 'Pedido'
 /** A leitura do carrinho depois do `pago`: quantas tentativas, e o intervalo entre elas. */
 const REREAD_TRIES = 3
 const REREAD_RETRY_MS = 5_000
+/**
+ * Quanto o `pago` lido espera a limpeza do carrinho (leitura e recarga) antes de entrar na
+ * tela assim mesmo: a leitura que não responde, ou a recarga que não sai.
+ */
+const PAID_HOLD_MS = 10_000
+/**
+ * Na espera do `pago` sem carrinho na memória, de quanto em quanto a chave salva é conferida:
+ * o plugin a apaga quando não consegue restaurar o carrinho, sem avisar a tela.
+ */
+const SAVED_CART_CHECK_MS = 1_000
+/**
+ * Pedida a recarga, quanto ela tem para sair (a página nova ainda a caminho, na rede lenta)
+ * antes de o pedido entrar na tela assim mesmo: o mesmo prazo da saída do carrinho comprado
+ * (`useCartState`). Ela pode não vir (cancelada com Esc).
+ */
+const RELOAD_WAIT_MS = 30_000
 /** "A aba acabou de voltar à vista": cobre a última consulta da espera (até 10 s). */
 const JUST_RETURNED_MS = 15_000
 const STOPPED = 'Esta página parou de se atualizar sozinha.'
@@ -346,7 +363,18 @@ function ConfirmationSkeleton() {
  * ser de antes do pagamento, então a tela o lê de novo, uma vez (se a leitura falhar, mais
  * duas, a cada 5 s). Sem nenhuma resposta, o carrinho fica: o vigia da loja
  * (`PurchasedCartWatch`) o tira quando o ler comprado, numa carga nova da página ou quando a
- * aba voltar à vista. Nesta tela o vigia não age: o cliente vê o pedido antes de qualquer saída.
+ * aba voltar à vista. Nesta tela o vigia não age: quem tira o comprado é ela.
+ *
+ * O `pago` lido espera essa limpeza antes de entrar na tela (`paid`): a recarga engolia o
+ * clique em "Ver meu pedido" e piscava o pedido (visto no `test:sandbox`, 17/12/2026). Com o
+ * comprado na memória, a página recarrega sem mostrá-lo, e a carga nova (a compra já marcada)
+ * mostra o pedido. Ele entra na hora quando não há o que limpar: nenhum carrinho no navegador
+ * (nem a chave salva), o carrinho lido não é o comprado, a leitura falhou ou a recarga não foi
+ * pedida (a compra já marcada, ou a marca não pôde ser gravada); e em `PAID_HOLD_MS`, se nada
+ * disso acontecer. Na espera, o esqueleto ou "Confirmando seu pagamento…" (a análise e o "não
+ * concluído" já não valem), sem o Pix já pago, sem botões e sem o "Atualizar". O comprado
+ * descoberto com o pedido já na tela (a leitura seguinte a uma falha, ou a que chega depois do
+ * prazo) sai sem recarga, e o "Voltar à loja" abre a loja numa carga nova.
  */
 export function ConfirmationView({ reference }: { reference: string }) {
   const heading = useStepHeadingFocus('confirmacao')
@@ -380,12 +408,26 @@ export function ConfirmationView({ reference }: { reference: string }) {
   const [shown, setShown] = useState<Shown>(null)
   const [watch, setWatch] = useState<Watch | null>(() => waitFrom(true))
   const [notice, setNotice] = useState('')
+  /** O `pago` lido que espera a limpeza do carrinho para entrar na tela. */
+  const [paid, setPaid] = useState<CheckoutStatus | null>(null)
+  /**
+   * No `next dev`, o StrictMode faz o plugin apagar a chave salva ao montar (ela volta com o
+   * carrinho): vale também a do 1º desenho no navegador (a ideia do `useCartState`). Sem
+   * carrinho que chegue (o salvo não existe mais), o pedido espera o prazo inteiro, só no dev.
+   * Na produção e nos testes de componente, nunca.
+   */
+  const [devMountKey] = useState(() => process.env.NODE_ENV === 'development' && hasSavedCart())
+  /** Quando a recarga da limpeza foi pedida (`null`: não foi). */
+  const reloadAskedAt = useRef<number | null>(null)
+  const held = paid !== null
   /** O título novo leva o foco (decidido antes de o anterior sair da página). */
   const focusNext = useRef(false)
+  /** O Pix pendente à vista. */
+  const pixBlock = useRef<HTMLDivElement>(null)
 
   const key = shown === null ? null : shown === 'lost' ? 'lost' : shown.estado
   const final = shown === 'lost' || (shown !== null && FINAL.includes(shown.estado))
-  const stopped = watch === null && !final
+  const stopped = watch === null && !final && !held
 
   /** Um estado novo entra na tela; o título dele leva o foco se não é o 1º, ou se o foco já estava no título. */
   const show = (next: CheckoutStatus | 'lost') => {
@@ -408,6 +450,23 @@ export function ConfirmationView({ reference }: { reference: string }) {
       setShown(next)
       setWatch(watchFor(next))
       return 'changed'
+    }
+    if (PURCHASED.includes(next.estado)) {
+      // Espera a limpeza do carrinho (`paid`). A análise e o "não concluído" já não valem: a
+      // tela passa a "Confirmando seu pagamento…" (o título novo leva o foco), sem os botões. Em
+      // "Confirmando", o Pix já pago sai na hora, sem anúncio; o foco que estava nele vai ao
+      // título, nunca ao `body`.
+      if (shown !== null && shown !== 'lost' && shown.estado !== 'aguardando') {
+        show({ estado: 'aguardando' })
+      } else {
+        if (pixBlock.current?.contains(document.activeElement)) heading.current?.focus()
+        setShown((current) =>
+          current && current !== 'lost' && current.pix ? withoutPix(current) : current,
+        )
+      }
+      setPaid(next)
+      setWatch(null)
+      return 'final'
     }
     show(pix ? next : withoutPix(next))
     setWatch(isFinal ? null : watchFor(next))
@@ -442,22 +501,77 @@ export function ConfirmationView({ reference }: { reference: string }) {
     else setNotice(heading.current?.textContent ?? '')
   }, [key, heading])
 
+  /** O `pago` que esperava entra na tela. */
+  const releasePaid = useEffectEvent(() => {
+    if (paid === null) return
+    show(paid)
+    setPaid(null)
+  })
+  /** A chave salva sumiu (o plugin não restaurou o carrinho): não há o que esperar. */
+  const recheckSavedCart = useEffectEvent(() => {
+    if (!forgotten.current && !hasCart && !devMountKey && !hasSavedCart()) releasePaid()
+  })
+  /** O que a recarga ainda tem de prazo depois dos `PAID_HOLD_MS` (0: nada). */
+  const [reloadLeft, setReloadLeft] = useState(0)
+  /**
+   * No prazo, o pedido entra; com a recarga já pedida, ela ganha até `RELOAD_WAIT_MS` para
+   * sair (o pedido à vista um instante antes da recarga piscaria).
+   */
+  const expireHold = useEffectEvent(() => {
+    const asked = reloadAskedAt.current
+    const left = asked === null ? 0 : asked + RELOAD_WAIT_MS - Date.now()
+    if (left > 0) setReloadLeft(left)
+    else releasePaid()
+  })
+  useEffect(() => {
+    if (reloadLeft === 0) return
+    const timer = setTimeout(() => releasePaid(), reloadLeft)
+    return () => clearTimeout(timer)
+  }, [reloadLeft])
+  useEffect(() => {
+    if (paid === null) return
+    const check = setInterval(() => recheckSavedCart(), SAVED_CART_CHECK_MS)
+    const timer = setTimeout(() => expireHold(), PAID_HOLD_MS)
+    return () => {
+      clearInterval(check)
+      clearTimeout(timer)
+    }
+  }, [paid])
+
   const purchased = shown !== null && shown !== 'lost' && PURCHASED.includes(shown.estado)
   useEffect(() => {
-    if (!purchased || forgotten.current) return
+    // Pedida a recarga, o `pago` espera por ela (ou pelo prazo).
+    if ((!purchased && !held) || forgotten.current) return
+    /** Não há mais o que esperar: o pedido pode entrar na tela. */
+    let settled = false
     if (purchasedCartID !== undefined) {
       forgotten.current = true
-      forgetPurchasedCart(reference, purchasedCartID, clear)
-    } else if (hasCart && rereads.current === failedRereads && failedRereads < REREAD_TRIES) {
+      // Com o pedido já na tela (o comprado descoberto depois: a leitura que falhou e a seguinte
+      // respondeu, ou que chegou depois do prazo), a limpeza é sem recarga: ela engoliria um
+      // clique no pedido. Recarga não pedida (também com a compra já marcada, ou sem poder
+      // gravar a marca): a página fica.
+      if (forgetPurchasedCart(reference, purchasedCartID, clear, !purchased)) {
+        reloadAskedAt.current = Date.now()
+      } else {
+        settled = true
+      }
+    } else if (!hasCart) {
+      // Com a chave salva, o plugin ainda vai pôr o carrinho na memória: espera por ele.
+      settled = !devMountKey && !hasSavedCart()
+    } else if (cartRead) {
+      // Lido e não é o comprado: fica, e o pedido entra.
+      settled = true
+    } else if (rereads.current === failedRereads && failedRereads < REREAD_TRIES) {
       rereads.current += 1
-      // Sem resposta, não se sabe se é o comprado: o carrinho fica, e a leitura é tentada
-      // de novo daqui a pouco (a rede caiu por um instante). A que responde encerra.
+      // Sem resposta, não se sabe se é o comprado: o carrinho fica, o pedido entra, e a leitura
+      // é tentada de novo daqui a pouco (a rede caiu por um instante). A que responde encerra.
       void refreshCart().then(
         () => {
           if (mounted.current) setCartRead(true)
         },
         () => {
           if (!mounted.current) return
+          releasePaid()
           retryTimer.current = setTimeout(
             () => setFailedRereads((count) => count + 1),
             REREAD_RETRY_MS,
@@ -465,14 +579,32 @@ export function ConfirmationView({ reference }: { reference: string }) {
         },
       )
     }
-  }, [purchased, purchasedCartID, hasCart, refreshCart, reference, clear, failedRereads])
+    // Quem decide é o navegador (a marca da compra e a chave do carrinho, no `localStorage`),
+    // lido só aqui: não dá para derivar na renderização.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- uma vez por `pago`
+    if (settled) releasePaid()
+  }, [
+    purchased,
+    held,
+    devMountKey,
+    purchasedCartID,
+    hasCart,
+    cartRead,
+    refreshCart,
+    reference,
+    clear,
+    failedRereads,
+  ])
 
   /** No `pago` com o código do pedido: o link para a tela do pedido em Meus pedidos (passo 10). */
   const myOrder =
     shown !== null && shown !== 'lost' && shown.estado === 'pago' ? (shown.pedido ?? null) : null
 
-  /** No `pago`, o carrinho do navegador que ainda não se sabe se é o comprado. */
-  const unreadCart = purchased && hasCart && purchasedCartID === undefined && !cartRead
+  /**
+   * No `pago` à vista, o carrinho da memória que ainda não se sabe se é o comprado, ou que é
+   * o comprado (limpo sem recarga).
+   */
+  const staleCart = purchased && hasCart && (purchasedCartID !== undefined || !cartRead)
 
   /** A espera recomeça com uma consulta na hora; o aviso da parada sai (a próxima é anunciada de novo). */
   const resume = () => {
@@ -504,7 +636,6 @@ export function ConfirmationView({ reference }: { reference: string }) {
   /** O Pix pendente à vista: só o `livePix` o deixa no estado lido; o relógio o tira na validade. */
   const pendingPix = shown !== null && shown !== 'lost' ? shown.pix : undefined
   const pixExpiresAt = pendingPix?.expiresAt
-  const pixBlock = useRef<HTMLDivElement>(null)
   // Na validade o código sai, anunciado; o foco que estava nele vai ao título, nunca ao `body`.
   useEffect(() => {
     if (!pixExpiresAt) return
@@ -605,10 +736,10 @@ export function ConfirmationView({ reference }: { reference: string }) {
               ) : null}
               <Button asChild variant="primary" size="md">
                 {screen.next === 'shop' ? (
-                  // O carrinho do navegador ainda não foi lido depois do `pago` (a leitura
-                  // está no ar, falhou ou desistiu): ele pode ser o comprado. A loja abre
-                  // numa carga nova, que o lê do servidor (o vigia da loja o tira).
-                  <Link href="/" onClick={unreadCart ? openShopFresh : undefined}>
+                  // O carrinho da memória pode ser o comprado (a leitura depois do `pago` está
+                  // no ar, falhou ou desistiu) ou é (limpo sem recarga): a loja abre numa carga
+                  // nova, que começa sem ele (ou o lê do servidor, e o vigia da loja o tira).
+                  <Link href="/" onClick={staleCart ? openShopFresh : undefined}>
                     Voltar à loja
                   </Link>
                 ) : (

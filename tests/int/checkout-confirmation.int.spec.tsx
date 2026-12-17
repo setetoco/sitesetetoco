@@ -126,7 +126,10 @@ const setVisibility = async (next: DocumentVisibilityState) => {
 }
 
 beforeEach(() => {
-  vi.useFakeTimers({ now: NOW, toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  vi.useFakeTimers({
+    now: NOW,
+    toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+  })
   vi.stubGlobal('sessionStorage', memoryStorage())
   vi.stubGlobal('localStorage', memoryStorage())
   visibility = 'visible'
@@ -141,6 +144,7 @@ afterEach(() => {
   cleanup()
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   status.mockReset()
   server.mockReset()
   Reflect.deleteProperty(document, 'visibilityState')
@@ -914,6 +918,65 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(replace).toHaveBeenCalledWith(PATH)
     // Só a leitura: nenhum `clear`, nenhuma escrita.
     expect(cartRequests()).toEqual(['refresh'])
+    // O pedido só aparece na carga nova: aqui, nem o título nem o "Ver meu pedido" (um clique
+    // nele seria engolido pela recarga, visto no `test:sandbox` em 17/12/2026).
+    expect(title().textContent).toBe('Pedido')
+    expect(screen.queryByRole('link', { name: 'Ver meu pedido' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Atualizar' })).toBeNull()
+  })
+
+  test('pago com a leitura do carrinho no ar → o pedido espera a leitura (esqueleto, sem "Atualizar"); comprado, a página recarrega sem mostrá-lo', async () => {
+    let respond: (cart: Cart) => void = () => {}
+    server.mockImplementation(() => new Promise<Cart>((resolve) => (respond = resolve)))
+    answer(PAGO)
+    await renderWithState()
+    expect(title().textContent).toBe('Pedido')
+    expect(screen.queryByRole('link', { name: 'Ver meu pedido' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Atualizar' })).toBeNull()
+    await act(async () => respond({ ...BOUGHT }))
+    await settle()
+    expect(replace).toHaveBeenCalledExactlyOnceWith(PATH)
+    expect(title().textContent).toBe('Pedido')
+  })
+
+  test('o Pix à vista na Confirmação e o pago chega com a leitura do carrinho no ar → o QR sai na hora; o título segue até a recarga', async () => {
+    let respond: (cart: Cart) => void = () => {}
+    server.mockImplementation(() => new Promise<Cart>((resolve) => (respond = resolve)))
+    answer({
+      estado: 'aguardando',
+      pix: {
+        qrCode: '00020126580014br.gov.bcb.pix0136teste',
+        qrCodeBase64: 'iVBORw0KGgo=',
+        expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+        totalCents: 11_850,
+      },
+    })
+    await renderWithState()
+    expect(screen.queryByRole('img', { name: /QR Code do Pix/ })).not.toBeNull()
+    act(() => screen.getByRole('button', { name: 'Copiar código' }).focus())
+    answer(PAGO)
+    await advance(5_000)
+    // Pago: o código que já foi pago não fica à vista para pagar de novo; o foco que estava
+    // nele vai ao título, e nada é anunciado (o pedido vem na carga nova).
+    expect(screen.queryByRole('img', { name: /QR Code do Pix/ })).toBeNull()
+    expect(title().textContent).toBe('Confirmando seu pagamento…')
+    expect(document.activeElement).toBe(title())
+    expect(notice()).not.toBe('Este código Pix venceu.')
+    await act(async () => respond({ ...BOUGHT }))
+    await settle()
+    expect(replace).toHaveBeenCalledExactlyOnceWith(PATH)
+  })
+
+  test('a recarga não sai em 10 s (a leitura do carrinho não responde) → o pedido aparece', async () => {
+    server.mockImplementation(() => new Promise(() => {}))
+    answer(PAGO)
+    await renderWithState()
+    await advance(9_999)
+    expect(title().textContent).toBe('Pedido')
+    await advance(1)
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
+    expect(link('Ver meu pedido').getAttribute('href')).toBe('/orders/K7P-2Q9M')
+    expect(replace).not.toHaveBeenCalled()
   })
 
   test('o carrinho em memória já veio comprado (a carga nova, depois do pagamento) → sai sem ler de novo', async () => {
@@ -923,6 +986,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(checkoutEmail()).toBe('')
     expect(replace).toHaveBeenCalledTimes(1)
     expect(cartRequests()).toEqual([])
+    expect(title().textContent).toBe('Pedido')
   })
 
   test('o carrinho salvo chega depois do pago (a carga nova da Confirmação) → é lido de novo e sai', async () => {
@@ -934,7 +998,9 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     )
     answer(PAGO)
     await renderWithState(REF, null)
-    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
+    // O carrinho salvo ainda chegando pode ser o comprado: o pedido espera por ele.
+    expect(title().textContent).toBe('Pedido')
+    expect(screen.queryByRole('button', { name: 'Atualizar' })).toBeNull()
     expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
     expect(replace).not.toHaveBeenCalled()
 
@@ -944,6 +1010,52 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(savedKeys()).toEqual([null, null])
     expect(checkoutEmail()).toBe('')
     expect(replace).toHaveBeenCalledTimes(1)
+    expect(title().textContent).toBe('Pedido')
+  })
+
+  // O plugin apaga as chaves quando não consegue restaurar o carrinho, e a tela não é avisada.
+  test('o carrinho salvo não pôde ser restaurado (as chaves saíram) → o pedido aparece em 1 s', async () => {
+    server.mockImplementation(() => new Promise(() => {}))
+    answer(PAGO)
+    await renderWithState(REF, null)
+    expect(title().textContent).toBe('Pedido')
+    localStorage.removeItem('cart')
+    localStorage.removeItem('cart_secret')
+    await advance(1_000)
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  // No `next dev`, o StrictMode faz o plugin apagar a chave ao montar; ela volta com o carrinho.
+  test('no dev, a chave do 1º desenho some (StrictMode) e o carrinho comprado chega depois → o pedido espera e a página recarrega', async () => {
+    vi.stubEnv('NODE_ENV', 'development')
+    let arrive: (cart: Cart) => void = () => {}
+    server.mockImplementation((action) =>
+      action === 'restore'
+        ? new Promise<Cart>((resolve) => (arrive = resolve))
+        : Promise.resolve({ ...BOUGHT }),
+    )
+    answer(PAGO)
+    await renderWithState(REF, null)
+    localStorage.removeItem('cart')
+    localStorage.removeItem('cart_secret')
+    await advance(1_000)
+    expect(title().textContent).toBe('Pedido')
+    saveGuestCart()
+    await act(async () => arrive({ ...BOUGHT }))
+    await settle()
+    expect(replace).toHaveBeenCalledExactlyOnceWith(PATH)
+    expect(title().textContent).toBe('Pedido')
+  })
+
+  test('o carrinho salvo nunca chega → o pedido aparece em 10 s, sem recarga', async () => {
+    server.mockImplementation(() => new Promise(() => {}))
+    answer(PAGO)
+    await renderWithState(REF, null)
+    expect(title().textContent).toBe('Pedido')
+    await advance(10_000)
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
+    expect(replace).not.toHaveBeenCalled()
   })
 
   // Com `#` no endereço, `location.replace` do mesmo endereço só rola até a âncora.
@@ -990,7 +1102,37 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(cartRequests()).toEqual([])
   })
 
-  test('em análise e depois pago na mesma página → o carrinho fica na análise e sai, uma vez, no pago', async () => {
+  // A compra já tratada neste navegador e o comprado de volta na memória (outra aba o tinha):
+  // nada sai nem recarrega, e o pedido não fica esperando uma recarga que não vem.
+  test('a compra já marcada e o carrinho comprado na memória → o pedido aparece na hora, sem recarga', async () => {
+    localStorage.setItem(MARK, JSON.stringify([purchaseMark(REF)]))
+    answer(PAGO)
+    await renderWithState(REF, BOUGHT)
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
+    expect(replace).not.toHaveBeenCalled()
+    expect(checkoutEmail()).toBe(EMAIL)
+  })
+
+  // O "Voltar ao pagamento" do `sem_cobranca` não vale mais quando o pago chega.
+  test('pagamento não concluído e depois pago → "Confirmando seu pagamento…" (com o foco) e sem botões enquanto o pedido espera a recarga', async () => {
+    let respond: (cart: Cart) => void = () => {}
+    server.mockImplementation(() => new Promise<Cart>((resolve) => (respond = resolve)))
+    answer({ estado: 'sem_cobranca' })
+    await renderWithState()
+    act(() => link('Voltar ao pagamento').focus())
+    answer(PAGO)
+    await advance(5_000)
+    // "Não encontramos cobrança" já não vale: a tela confirma, e o título novo leva o foco
+    // (o que estava no botão que saiu nunca fica no `body`).
+    expect(title().textContent).toBe('Confirmando seu pagamento…')
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(document.activeElement).toBe(title())
+    await act(async () => respond({ ...BOUGHT }))
+    await settle()
+    expect(replace).toHaveBeenCalledExactlyOnceWith(PATH)
+  })
+
+  test('em análise e depois pago na mesma página → o carrinho fica na análise e sai, uma vez, no pago (a tela confirma até a recarga)', async () => {
     answer({ estado: 'em_analise' })
     await renderWithState()
     await advance(5_000)
@@ -1000,7 +1142,9 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(replace).not.toHaveBeenCalled()
     answer(PAGO)
     await advance(5_000)
-    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
+    // A análise já não vale: "Confirmando" até a recarga, e o pedido só na carga nova.
+    expect(title().textContent).toBe('Confirmando seu pagamento…')
+    expect(screen.queryByRole('link', { name: 'Ver meu pedido' })).toBeNull()
     expect(savedKeys()).toEqual([null, null])
     expect(checkoutEmail()).toBe('')
     expect(replace).toHaveBeenCalledTimes(1)
@@ -1058,18 +1202,68 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(replace).not.toHaveBeenCalled()
   })
 
-  test('a leitura do carrinho falha e a seguinte responde → o carrinho comprado sai (a tela tenta de novo em 5 s)', async () => {
+  // O pedido já entrou na tela com a 1ª falha: a recarga engoliria um clique nele.
+  test('a leitura do carrinho falha e a seguinte responde comprado (5 s depois) → o carrinho sai sem recarga; o pedido fica, e "Voltar à loja" abre numa carga nova', async () => {
     server.mockRejectedValueOnce(new Error('Failed to fetch cart'))
     answer(PAGO)
     await renderWithState()
     expect(cartRequests()).toEqual(['refresh'])
     expect(savedKeys()).toEqual(['1', 'segredo-do-convidado'])
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
     await advance(4_999)
     expect(cartRequests()).toEqual(['refresh'])
     await advance(1)
     expect(cartRequests()).toEqual(['refresh', 'refresh'])
     expect(savedKeys()).toEqual([null, null])
+    expect(checkoutEmail()).toBe('')
+    expect(marked()).toEqual([purchaseMark(REF)])
+    expect(replace).not.toHaveBeenCalled()
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
+    // O plugin regrava as chaves (outra leitura): elas saem de novo quando a página sai.
+    saveGuestCart()
+    window.dispatchEvent(new Event('pagehide'))
+    expect(savedKeys()).toEqual([null, null])
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+    act(() => void link('Voltar à loja').dispatchEvent(click))
+    expect(click.defaultPrevented).toBe(true)
+    expect(assign).toHaveBeenCalledExactlyOnceWith('/')
+  })
+
+  // A recarga pedida perto do prazo: a página nova ainda a caminho na rede lenta.
+  test('a leitura responde comprado aos 8 s e a recarga não sai → o pedido espera a recarga até 30 s depois dela', async () => {
+    let respond: (cart: Cart) => void = () => {}
+    server.mockImplementation(() => new Promise<Cart>((resolve) => (respond = resolve)))
+    answer(PAGO)
+    await renderWithState()
+    await advance(8_000)
+    await act(async () => respond({ ...BOUGHT }))
+    await settle()
+    expect(replace).toHaveBeenCalledExactlyOnceWith(PATH)
+    await advance(2_000)
+    expect(title().textContent).toBe('Pedido')
+    await advance(27_999)
+    expect(title().textContent).toBe('Pedido')
+    await advance(1)
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
     expect(replace).toHaveBeenCalledTimes(1)
+  })
+
+  // A leitura (rede lenta) passa dos 10 s: o pedido já entrou na tela.
+  test('a leitura do carrinho responde comprado depois dos 10 s → o carrinho sai sem recarga', async () => {
+    let respond: (cart: Cart) => void = () => {}
+    server.mockImplementation(() => new Promise<Cart>((resolve) => (respond = resolve)))
+    answer(PAGO)
+    await renderWithState()
+    await advance(10_000)
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
+    await act(async () => respond({ ...BOUGHT }))
+    await settle()
+    expect(savedKeys()).toEqual([null, null])
+    expect(checkoutEmail()).toBe('')
+    expect(replace).not.toHaveBeenCalled()
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
   })
 
   test('a leitura do carrinho falha sempre → 3 tentativas e para; o carrinho fica', async () => {
@@ -1112,10 +1306,11 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(assign).toHaveBeenCalledExactlyOnceWith('/')
   })
 
-  test('a leitura do carrinho ainda no ar → "Voltar à loja" abre a loja numa carga nova', async () => {
+  test('a leitura do carrinho ainda no ar quando o pedido aparece (10 s) → "Voltar à loja" abre a loja numa carga nova', async () => {
     server.mockImplementation(() => new Promise(() => {}))
     answer(PAGO)
     await renderWithState()
+    await advance(10_000)
     const assign = vi.fn()
     vi.stubGlobal('location', { ...window.location, assign })
     act(() => {
@@ -1126,9 +1321,13 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(assign).toHaveBeenCalledExactlyOnceWith('/')
   })
 
-  test('sem carrinho no navegador → "Voltar à loja" segue pelo roteador', async () => {
+  test('sem carrinho no navegador → o pedido aparece na hora e "Voltar à loja" segue pelo roteador', async () => {
+    localStorage.removeItem('cart')
+    localStorage.removeItem('cart_secret')
     answer(PAGO)
     await renderWithState(REF, null)
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
+    expect(cartRequests()).toEqual([])
     const assign = vi.fn()
     vi.stubGlobal('location', { ...window.location, assign })
     act(() => {
@@ -1259,14 +1458,15 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
   /**
    * O vigia do carrinho comprado vale para a loja inteira (`PurchasedCartWatch`, decisão do
    * dono de 03/12/2026) e fica acima desta tela. Aqui ele não age: quem tira o carrinho é a
-   * Confirmação, depois de mostrar o pedido. Se agisse, o cliente que acabou de pagar iria
-   * ao `/carrinho` com "Este carrinho já foi comprado." sem ver o número do pedido.
+   * Confirmação, que recarrega a si mesma e mostra o pedido na carga nova. Se agisse, o cliente
+   * que acabou de pagar iria ao `/carrinho` com "Este carrinho já foi comprado." sem ver o
+   * número do pedido.
    */
   test.each<[string, Cart]>([
     ['o carrinho em memória já veio comprado', BOUGHT],
     ['o carrinho é lido de novo no pago e chega comprado', CART],
   ])(
-    'com o vigia da loja acima (%s) → o pedido fica à vista e só a Confirmação recarrega, uma vez; o /carrinho não abre e nenhum aviso é marcado',
+    'com o vigia da loja acima (%s) → só a Confirmação recarrega, uma vez, e o pedido fica para a carga nova; o /carrinho não abre e nenhum aviso é marcado',
     async (_case, cart) => {
       nav.pathname = PATH
       answer(PAGO)
@@ -1280,7 +1480,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
         </FakeEcommerceProvider>,
       )
       await settle()
-      expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
+      expect(title().textContent).toBe('Pedido')
       expect(savedKeys()).toEqual([null, null])
       expect(replace).toHaveBeenCalledExactlyOnceWith(PATH)
       expect(sessionStorage.getItem('cart_purchased_notice')).toBeNull()
@@ -1355,6 +1555,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     expect(savedKeys()).toEqual([null, null])
     expect(checkoutEmail()).toBe('')
     expect(replace).not.toHaveBeenCalled()
+    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
   })
 
   test('localStorage que lança erro → a tela segue, o estado é limpo e não recarrega', async () => {

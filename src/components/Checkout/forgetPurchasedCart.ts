@@ -78,19 +78,33 @@ function mark(purchase: string, marked: string[]): boolean {
  * plugin abre o carrinho aberto mais novo da conta (o da sobra, D-0049) ou nenhum, porque o
  * cart da conta lista só os abertos. Depois da recarga a compra está marcada, e nada
  * recarrega (nenhum laço); sem poder gravar a marca, a página não recarrega.
+ *
+ * Com `reload` falso (o pedido já está na tela: a recarga engoliria um clique nele), a página
+ * fica: o comprado segue só na memória, e as chaves saem de novo ao sair (a leitura que chegar
+ * depois as regravaria).
+ *
+ * Devolve se a recarga foi pedida (`false`: a compra já estava marcada, a marca não pôde ser
+ * gravada, ou `reload` falso).
  */
 export function forgetPurchasedCart(
   reference: string,
   cartID: Cart['id'],
   clearCheckout: () => void,
-) {
+  reload = true,
+): boolean {
   const marked = markedReferences()
   const purchase = purchaseMark(reference)
-  if (marked.includes(purchase)) return
+  if (marked.includes(purchase)) return false
   const saved = mark(purchase, marked)
   removeCartKeys(cartID)
   clearCheckout()
   // Sem a marca, a Confirmação recarregada tiraria o carrinho de novo e recarregaria sem fim:
   // a página fica (o comprado segue na memória até a próxima carga).
-  if (saved) loadWithoutCart(samePage(), cartID)
+  if (!saved) return false
+  if (!reload) {
+    window.addEventListener('pagehide', () => removeCartKeys(cartID), { once: true })
+    return false
+  }
+  loadWithoutCart(samePage(), cartID)
+  return true
 }

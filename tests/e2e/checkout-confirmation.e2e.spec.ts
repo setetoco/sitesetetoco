@@ -67,9 +67,16 @@ test.beforeAll(async ({ request }) => {
 
 /**
  * A Confirmação aberta com o estado que o servidor (falso) responde; termina com o título
- * dele. `hash`: a âncora no endereço (a do "Ir para o conteúdo").
+ * dele. `hash`: a âncora no endereço (a do "Ir para o conteúdo"). `reloads`: o `pago` com o
+ * carrinho comprado no navegador, cujo título só vem depois da recarga.
  */
-async function openWith(page: Page, status: CheckoutStatus, heading: string, hash = '') {
+async function openWith(
+  page: Page,
+  status: CheckoutStatus,
+  heading: string,
+  hash = '',
+  reloads = false,
+) {
   const asked: string[] = []
   await page.route('**/checkout/estado?ref=*', (route) => {
     asked.push(new URL(route.request().url()).searchParams.get('ref')!)
@@ -77,7 +84,9 @@ async function openWith(page: Page, status: CheckoutStatus, heading: string, has
   })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`${base}${confirmacao}${hash}`)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading, {
+    timeout: reloads ? 15_000 : undefined,
+  })
   expect(asked[0]).toBe(REF)
   return asked
 }
@@ -231,7 +240,7 @@ test.describe('Confirmação — o carrinho comprado', () => {
       }
     })
 
-    const asked = await openWith(page, PAGO, 'Pedido 7K4-P2Q9 confirmado')
+    const asked = await openWith(page, PAGO, 'Pedido 7K4-P2Q9 confirmado', '', true)
     // A recarga da própria Confirmação, que consulta o estado de novo.
     await expect.poll(() => loads).toEqual([`${base}${confirmacao}`, `${base}${confirmacao}`])
     await expect.poll(() => asked.length).toBeGreaterThanOrEqual(2)
@@ -277,7 +286,7 @@ test.describe('Confirmação — o carrinho comprado', () => {
     })
 
     // A compra paga, aberta com a âncora: a carga e a recarga, e o carrinho comprado sai.
-    await openWith(page, PAGO, 'Pedido 7K4-P2Q9 confirmado', '#conteudo')
+    await openWith(page, PAGO, 'Pedido 7K4-P2Q9 confirmado', '#conteudo', true)
     await expect.poll(() => loads).toHaveLength(2)
     await expect(page).toHaveURL(`${base}${confirmacao}`)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pedido 7K4-P2Q9 confirmado')

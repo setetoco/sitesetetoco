@@ -847,7 +847,8 @@ test.describe('fluxos da compra', () => {
 
     await approve(page, status, 'pix')
     await expect(page).toHaveURL(confirmacao, { timeout: 15_000 })
-    await expect(heading(page)).toHaveText(PAID_TITLE)
+    // O pedido só aparece depois da recarga (a limpeza do carrinho comprado vem antes).
+    await expect(heading(page)).toHaveText(PAID_TITLE, { timeout: 15_000 })
     // O carrinho sai pela recarga da página: o navegador começa do topo, com o foco no
     // documento (é a carga nova de uma página, não uma troca de tela); daí, só o teclado.
     await expect.poll(() => polledCartKeys(page)).toEqual([null, null])

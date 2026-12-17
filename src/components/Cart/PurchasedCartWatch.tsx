@@ -63,8 +63,9 @@ export const isFormPage = (pathname: string) =>
  * - na Entrega e no Pagamento, o `/carrinho` abre;
  * - no resto da loja (home, busca, produto, `/carrinho`…), a mesma página recarrega: ninguém
  *   é tirado de onde está;
- * - na Confirmação, o vigia não age: ela mostra o pedido e tira o carrinho por conta própria
- *   (`forgetPurchasedCart`); agir aqui mandaria o cliente embora antes de ele ver o número;
+ * - na Confirmação, o vigia não age: ela tira o carrinho por conta própria
+ *   (`forgetPurchasedCart`) e mostra o pedido; agir aqui mandaria o cliente embora antes de
+ *   ele ver o número;
  * - nas páginas com formulário (`FORM_PAGES`: login, criar conta…), também não: a recarga
  *   apagaria o que o cliente digitou; ele sai na próxima página.
  *

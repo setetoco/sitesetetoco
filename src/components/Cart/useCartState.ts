@@ -10,8 +10,8 @@ import { useHydrated } from '@/utilities/useHydrated'
 import { usePurchasedCartLeaving } from './PurchasedCartWatch'
 
 /**
- * O navegador tem um carrinho salvo? Única leitura do `localStorage` do plugin
- * na loja: só a chave `cart` (a padrão do plugin, `defaultLocalStorage.key`; o
+ * O navegador tem um carrinho salvo? Lê só a chave `cart` do plugin (a mesma de
+ * `purchasedCart.ts`; a padrão do plugin, `defaultLocalStorage.key`; o
  * projeto não a muda; `tests/int/cart-state.int.spec.tsx` trava o nome contra o
  * plugin instalado). `localStorage` bloqueado: false.
  */
