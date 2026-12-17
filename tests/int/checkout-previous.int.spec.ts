@@ -330,12 +330,14 @@ describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
     expect(logs()).not.toContain(reference)
   })
 
-  test('na dúvida → livre: a leitura no MP falhou (no log, só ids)', async () => {
+  // Na dúvida, `conferindo`: o "Pagar" devolveria o mesmo 503, e `livre` diria "não foi concluído"
+  // e mandaria a cliente a uma volta sem fim (a tela segue perguntando).
+  test('na dúvida → conferindo: a leitura no MP falhou (no log, só ids)', async () => {
     const { cart } = await newCart()
     const { tx, reference } = await attempt(cart, { method: 'master', minutesAgo: 5 })
     vi.mocked(Order.prototype.get).mockRejectedValue(new Error('fetch failed'))
     const logs = watchLogs()
-    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'livre' })
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
     expect((await stored(tx.id)).status).toBe('pending')
     const logged = logs()
     expect(logged).toContain('Pagamento anterior: falha ao ler a tentativa no Mercado Pago')
@@ -345,11 +347,46 @@ describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
     }
   })
 
-  test('na dúvida → livre: a leitura não traz a referência da tentativa (resposta ambígua)', async () => {
+  test('na dúvida → conferindo: a leitura não traz a referência da tentativa e ainda pode cobrar', async () => {
     const { cart } = await newCart()
     await attempt(cart, { method: 'master', minutesAgo: 5 })
     mpOrder = () => ({ method: 'master', status: 'in_review', status_detail: 'in_review' })
-    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'livre' })
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+  })
+
+  test('na dúvida → conferindo: a tentativa sem referência (o "Pagar" a recusa sempre)', async () => {
+    const { cart } = await newCart()
+    const { tx } = await attempt(cart, { method: 'master', answered: false, minutesAgo: 5 })
+    await payload.db.updateOne({
+      collection: 'transactions',
+      id: tx.id,
+      data: { mercadopago: { paymentMethodId: 'master', reference: null } },
+    })
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+  })
+
+  // O aviso do MP compra o carrinho enquanto a rota lê: a Confirmação, nunca "não foi concluído".
+  test('o carrinho é comprado durante a leitura (a liquidação daqui dá "já liquidado") → comprado', async () => {
+    const { cart } = await newCart()
+    const { tx, reference } = await attempt(cart, { method: 'master', minutesAgo: 5 })
+    vi.mocked(Order.prototype.get).mockImplementation((async ({ id }: { id: string }) => {
+      // o aviso do MP chega no meio da leitura e compra o carrinho
+      await payload.update({ collection: 'transactions', id: tx.id, data: { status: 'succeeded' } })
+      await payload.update({
+        collection: 'carts',
+        id: cart.id,
+        data: { purchasedAt: new Date().toISOString() },
+      })
+      return asOrder(String(id), {
+        method: 'master',
+        status: 'cancelled',
+        status_detail: 'canceled',
+      })
+    }) as never)
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({
+      estado: 'comprado',
+      reference,
+    })
   })
 
   describe('tentativa sem resposta do MP: a busca pela referência', () => {
@@ -394,12 +431,12 @@ describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
       expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
     })
 
-    test('a busca falhou → livre, a tentativa segue aberta', async () => {
+    test('a busca falhou → conferindo, a tentativa segue aberta', async () => {
       const { cart } = await newCart()
       const { tx } = await attempt(cart, { method: 'master', answered: false, minutesAgo: 5 })
       vi.mocked(Order.prototype.search).mockRejectedValue(new Error('fetch failed'))
       watchLogs()
-      expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'livre' })
+      expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
       expect((await stored(tx.id)).status).toBe('pending')
     })
   })

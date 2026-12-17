@@ -418,10 +418,12 @@ export type PreviousCheck = 'comprado' | 'conferindo' | 'livre'
  * - `conferindo`: ainda há tentativa desta compra que pode cobrar (em análise, cartão pendente sem
  *   o desafio do 3DS aberto, achada pela busca ainda cobrando) ou dinheiro recebido sem pedido aqui
  *   (`approvedWithoutOrder`: o "Pagar" daria o mesmo 503 enquanto o MP o der como aprovado);
- * - `livre`: o resto. Na dúvida (leitura ou busca que falhou, leitura sem a referência da
- *   tentativa, tentativa sem referência), `livre`: o próximo "Pagar" passa de novo pela conferência
- *   do `settlePreviousAttempts`, que nunca cobra em dobro (devolve o mesmo 503). O Pix pendente e o
- *   desafio do 3DS aberto, o "Pagar" cancela antes de cobrar; o Pix sendo gerado tem a recusa dele.
+ *   Na dúvida também `conferindo` (leitura ou busca que falhou, aprovado que não foi aplicado,
+ *   leitura que não confirma a tentativa e ainda pode cobrar, tentativa sem referência): são os
+ *   casos em que o "Pagar" devolve o mesmo 503, e `livre` diria "não foi concluído" e mandaria a
+ *   cliente a uma volta sem fim. A tela segue perguntando; a falha passageira some na próxima.
+ * - `livre`: o resto. O Pix pendente e o desafio do 3DS aberto, o "Pagar" cancela antes de cobrar;
+ *   o Pix sendo gerado tem a recusa dele.
  * As falhas vão ao log só com ids.
  */
 export async function checkPreviousAttempts(
@@ -440,6 +442,7 @@ export async function checkPreviousAttempts(
         transactionID: tx.id,
         ...safeErrorFields(r.reason),
       })
+      waiting = true
       continue
     }
     const payment = r.value
@@ -454,9 +457,12 @@ export async function checkPreviousAttempts(
           transactionID: tx.id,
           ...safeErrorFields(error),
         })
+        waiting = true
       }
       continue
     }
+    // A leitura que não confirma esta tentativa e ainda pode cobrar: o "Pagar" a recusa (503).
+    waiting ||= unconfirmedRead(tx, payment)
     waiting ||=
       sameReference(tx, payment) &&
       charging(payment) &&
@@ -465,7 +471,11 @@ export async function checkPreviousAttempts(
   }
   for (const tx of attempts.filter((tx) => !answered(tx))) {
     const reference = tx.mercadopago?.reference
-    if (!reference) continue
+    // Sem referência, o "Pagar" a recusa sempre (503): nada a liberar.
+    if (!reference) {
+      waiting = true
+      continue
+    }
     let found: PaymentSearchResult[]
     try {
       found = await client.searchPayments(reference, tx.createdAt)
@@ -475,6 +485,7 @@ export async function checkPreviousAttempts(
         transactionID: tx.id,
         ...safeErrorFields(error),
       })
+      waiting = true
       continue
     }
     const approved = found.filter((p) => p.status === 'approved')

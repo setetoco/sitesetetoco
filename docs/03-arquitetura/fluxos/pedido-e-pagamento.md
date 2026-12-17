@@ -167,9 +167,9 @@ Depois do 503 `conferindo_anterior`, a tela pergunta à rota `POST /checkout/ant
 
 | Resposta | Quando |
 | --- | --- |
-| `{ estado: 'comprado', reference }` | O carrinho já foi comprado (ou um aprovado virou pedido agora): a referência da tentativa que o comprou (`purchaseReference`, `src/lib/checkout/purchase.ts`), e a tela vai à Confirmação dela |
-| `{ estado: 'conferindo' }` | Ainda há tentativa desta compra que pode cobrar (em análise, cartão pendente sem o desafio do 3DS aberto, achada pela busca ainda cobrando), ou um aprovado sem pedido aqui (o "Pagar" daria o mesmo 503) |
-| `{ estado: 'livre' }` | O resto, e na dúvida (leitura ou busca que falhou, leitura sem a referência da tentativa, tentativa sem referência): o próximo "Pagar" passa de novo pela conferência, que nunca cobra em dobro (devolve o mesmo 503). O Pix pendente e o desafio aberto, o "Pagar" cancela antes de cobrar |
+| `{ estado: 'comprado', reference }` | O carrinho já foi comprado (ou um aprovado virou pedido agora, ou o aviso do MP o comprou durante a leitura): a referência da tentativa que o comprou (`purchaseReference`, `src/lib/checkout/purchase.ts`), e a tela vai à Confirmação dela |
+| `{ estado: 'conferindo' }` | Ainda há tentativa desta compra que pode cobrar (em análise, cartão pendente sem o desafio do 3DS aberto, achada pela busca ainda cobrando), ou um aprovado sem pedido aqui, e na dúvida (leitura ou busca que falhou, aprovado que não foi aplicado, leitura sem a referência da tentativa que ainda pode cobrar, tentativa sem referência): são os casos em que o "Pagar" devolve o mesmo 503, e `livre` mandaria a cliente a uma volta sem fim; a tela segue perguntando |
+| `{ estado: 'livre' }` | O resto. O Pix pendente e o desafio aberto, o "Pagar" cancela antes de cobrar |
 
 No Mercado Pago, no máximo 1 leitura a cada 10 s por carrinho, para todos os servidores e abas (`previousRead` em `LIMITS`, a tabela dos limites; `firstInSeconds` em `src/lib/rateLimit/index.ts`). Na vez de outra leitura, responde só pelo banco: sem tentativa a conferir, `livre`; com ela, `conferindo`. As falhas vão ao log só com ids. Acesso, limite por IP e erros: [rotas e API](../../05-backend/rotas-e-api.md). A tela: [checkout](../../04-frontend/telas/checkout.md).
 

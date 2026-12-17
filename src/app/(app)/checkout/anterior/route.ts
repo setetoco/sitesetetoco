@@ -32,9 +32,9 @@ export const maxDuration = 120
  *   vai à Confirmação dela);
  * - senão, as tentativas que o pagamento confere antes de cobrar (`previousAttemptsOf`) lidas no
  *   Mercado Pago (`checkPreviousAttempts`): o aprovado vira pedido só pelo `settlePayment` (o mesmo
- *   caminho do webhook) → `comprado`; ainda pode cobrar → `{ estado: 'conferindo' }`; senão, ou na
- *   dúvida (leitura que falhou, resposta ambígua), `{ estado: 'livre' }`: o próximo "Pagar" passa
- *   de novo pela conferência do servidor, que nunca cobra em dobro.
+ *   caminho do webhook) → `comprado`; ainda pode cobrar, ou na dúvida (leitura que falhou, resposta
+ *   ambígua: o "Pagar" também recusaria) → `{ estado: 'conferindo' }`; senão, `{ estado: 'livre' }`.
+ *   Comprado durante a leitura (o aviso do MP chegou antes) → `comprado`.
  * No Mercado Pago, no máximo 1 leitura a cada 10 s por carrinho (`previousRead`, a tabela dos
  * limites: vale para todos os servidores e abas). Na vez de outra leitura, responde só pelo banco:
  * sem tentativa a conferir, `livre`; com ela, `conferindo` (a tela pergunta de novo em 5 s).
@@ -98,12 +98,19 @@ export async function POST(request: Request): Promise<Response> {
     try {
       checked = await checkPreviousAttempts(req, mercadoPagoGateway(), attempts)
     } catch (error) {
-      // Access Token ausente ou falha fora das leituras: na dúvida, `livre` (o "Pagar" confere
-      // de novo, e nunca cobra em dobro).
+      // Access Token ausente ou falha fora das leituras: na dúvida, `conferindo` (o "Pagar"
+      // também recusaria; a tela pergunta de novo).
       console.error('Pagamento anterior: a conferência falhou', safeErrorFields(error))
-      checked = 'livre'
+      checked = 'conferindo'
     }
     if (checked === 'comprado') return await purchased()
+    // O aviso do MP pode ter comprado o carrinho durante a leitura (a liquidação daqui deu "já
+    // liquidado"): a Confirmação, nunca "não foi concluído".
+    const now = await payload.db.findOne<Cart>({
+      collection: 'carts',
+      where: { id: { equals: cart.id } },
+    })
+    if (now?.purchasedAt) return await purchased()
     return reply({ estado: checked })
   } catch (error) {
     // Banco fora: só o nome e o código do erro, nada do cliente.
