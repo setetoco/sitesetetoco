@@ -465,7 +465,7 @@ describe('useShippingQuoteFor', () => {
       expect(onStaleItems).toHaveBeenCalledOnce()
     })
 
-    test('a releitura não muda as linhas: o erro ("agora não"), e só uma releitura; "Tentar de novo" relê outra vez', async () => {
+    test('a releitura não muda as linhas: o erro ("agora não"), e só uma releitura; outro CEP ou "Tentar de novo" relê outra vez', async () => {
       route.mockResolvedValue(ITENS)
       const onStaleItems = vi.fn(async () => undefined)
       const hook = quoteFor({ cep: '09010000', onStaleItems })
@@ -477,17 +477,17 @@ describe('useShippingQuoteFor', () => {
         cep: '09010000',
         erro: 'indisponivel',
       })
-      // outro CEP com os mesmos itens: o carrinho já foi lido, não relê de novo
+      // outro CEP com os mesmos itens (P-1189): a recusa é desta cotação, relê outra vez (uma)
       hook.rerender({ cep: '20040020', onStaleItems })
       await advance(0)
       expect(route).toHaveBeenCalledTimes(2)
-      expect(onStaleItems).toHaveBeenCalledOnce()
+      expect(onStaleItems).toHaveBeenCalledTimes(2)
       expect(hook.result.current.view).toMatchObject({ status: 'error', cep: '20040020' })
 
       act(() => hook.result.current.retry())
       await advance(0)
       expect(route).toHaveBeenCalledTimes(3)
-      expect(onStaleItems).toHaveBeenCalledTimes(2)
+      expect(onStaleItems).toHaveBeenCalledTimes(3)
       expect(hook.result.current.view.status).toBe('error')
     })
 

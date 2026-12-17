@@ -419,20 +419,24 @@ export function useCartActions({ holdsPurchased = false }: { holdsPurchased?: bo
 
   /**
    * Lê de novo o carrinho e o estoque, sem toast (o frete recusou os itens: um saiu de venda ou
-   * do estoque, P-1118), na mesma fila das ações. Termina depois do desenho com o carrinho lido:
-   * quem espera já vê as linhas de agora (ou as de antes, se a leitura falhou).
+   * do estoque, P-1118), na mesma fila das ações, que ficam ocupadas (`pending`) até ela acabar
+   * (P-1189). Termina depois do desenho com o carrinho lido: quem espera já vê as linhas de agora
+   * (ou as de antes, se a leitura falhou).
    */
-  const reread = useCallback(
-    () =>
-      inTurn(async () => {
+  const reread = useCallback(() => {
+    setQueued((count) => count + 1)
+    return inTurn(async () => {
+      try {
         const fresh = await nextRender((now) => !now.isLoading)
         if (!fresh) return
         void refreshStock(fresh.cart?.items ?? [])
         await readAgain(fresh.plugin)
         await nextRender((now) => !now.isLoading)
-      }),
-    [nextRender],
-  )
+      } finally {
+        setQueued((count) => count - 1)
+      }
+    })
+  }, [nextRender])
 
   return {
     add,

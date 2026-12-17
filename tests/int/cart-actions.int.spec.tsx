@@ -1224,6 +1224,28 @@ describe('useCartActions: reler o carrinho e o estoque (`reread`)', () => {
     expect(result.current.cart).toEqual(cartWith(vela(3)))
   })
 
+  // P-1189: as ações ficam ocupadas enquanto a releitura roda (as linhas podem mudar com ela).
+  test('a releitura marca as ações como ocupadas (`pending`) até terminar', async () => {
+    let answerRefresh!: (cart: Cart) => void
+    server.mockImplementation((action) =>
+      action === 'refresh'
+        ? new Promise<Cart>((resolve) => (answerRefresh = resolve))
+        : Promise.reject(new Error('engolido pelo plugin')),
+    )
+    const { result } = renderActions(cartWith(vela(1)))
+    expect(result.current.pending).toBe(false)
+
+    const reread = start(() => result.current.reread())
+    await waitFor(() => expect(server.mock.calls).toEqual([['refresh']]))
+    await flush()
+    expect(result.current.pending).toBe(true)
+
+    act(() => answerRefresh(cartWith(vela(2))))
+    await finished(reread)
+    await flush()
+    expect(result.current.pending).toBe(false)
+  })
+
   test('a leitura falha (sem rede): termina sem toast, e o carrinho fica como estava', async () => {
     const { result } = renderActions(cartWith(vela(1)))
     await settle(() => result.current.reread())

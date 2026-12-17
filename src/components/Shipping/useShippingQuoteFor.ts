@@ -114,7 +114,7 @@ async function requestQuote(
  * cotação deixa de ser a escolha. Não lê nem grava o `localStorage`.
  *
  * Itens recusados (400 `itens`, P-1118: um saiu de venda ou do estoque depois que a tela leu o
- * carrinho): `onStaleItems` lê de novo o carrinho e o estoque, uma vez por tentativa e itens,
+ * carrinho): `onStaleItems` lê de novo o carrinho e o estoque, uma vez por CEP, tentativa e itens,
  * sem mostrar o erro. As linhas mudam com o carrinho lido e a cotação sai sozinha, com as de
  * agora; se nada mudou, o erro ("agora não"), e "Tentar de novo" relê outra vez. Termina só
  * depois de a tela desenhar o carrinho lido (a cotação velha já foi cancelada).
@@ -142,7 +142,7 @@ export function useShippingQuoteFor(
   useEffect(() => {
     staleRef.current = onStaleItems
   })
-  /** A tentativa e os itens que já pediram a releitura: uma vez só (sem laço). */
+  /** O CEP, a tentativa e os itens que já pediram a releitura: uma vez só (sem laço). */
   const rereadFor = useRef<string | null>(null)
 
   const items = quoteItems(lines)
@@ -165,7 +165,7 @@ export function useShippingQuoteFor(
       // Cancelada: já há uma cotação mais nova.
       if (controller.signal.aborted) return
       const reread = staleRef.current
-      const rereadKey = `${attempt}#${itemsKey}`
+      const rereadKey = `${cep}#${attempt}#${itemsKey}`
       if (!result.ok && result.staleItems && reread && rereadFor.current !== rereadKey) {
         rereadFor.current = rereadKey
         // Quem relê não lança (a falha fica com ele); se lançar, vale o erro.
