@@ -30,6 +30,7 @@
 | `pnpm generate:importmap` | Regera o mapa de componentes do painel: rodar depois de criar componente do admin |
 | `pnpm brand` | Regera logo e favicon a partir de `src/lib/brand.ts` e dos tokens ([logo](../04-frontend/logo.md)) |
 | `pnpm payload` | CLI do Payload (migrações na etapa 16) |
+| `pnpm mp:test-account` | Confere que o Access Token do Mercado Pago do arquivo de ambiente é de uma conta de TESTE (só "ok" ou o motivo; nunca a chave). Antes da compra de teste pelo túnel |
 | `node --import=tsx/esm scripts/backfill-search-index.ts` | Põe no índice de busca os produtos publicados que faltam (uso único; pode repetir; `--test` usa o banco de teste) |
 
 Verificação (`pnpm check`, `pnpm check:full`): [Pronto](../07-qualidade/pronto.md). Testes e travas: [testes](../07-qualidade/testes.md) e [guardas](../07-qualidade/guardas.md).
@@ -38,10 +39,10 @@ Verificação (`pnpm check`, `pnpm check:full`): [Pronto](../07-qualidade/pronto
 
 | Porta | Quem usa |
 | --- | --- |
-| 3000 | `pnpm dev`, `pnpm start`, o e2e e o `test:perf` |
-| 3999 | Frete falso do e2e (`tests/helpers/fakeShipping.ts`) |
+| 3000 | `pnpm dev`, `pnpm start`, o e2e, o `test:sandbox` e o `test:perf` |
+| 3999 | Frete falso do e2e e do `test:sandbox` (`tests/helpers/fakeShipping.ts`) |
 
-Antes de um e2e ou `test:perf`, conferir com `ss -ltnp`. Servidor que você deixou de pé: parar pelo PID. O `pnpm dev` de outra pessoa: perguntar antes.
+Antes de um e2e, `test:sandbox` ou `test:perf`, conferir com `ss -ltnp`. Servidor que você deixou de pé: parar pelo PID. O `pnpm dev` de outra pessoa: perguntar antes.
 
 ## Cache do dev
 
@@ -79,7 +80,7 @@ O dev e os testes usam a mesma conta de teste: o dev pode receber avisos de paga
 Compra de teste com o aviso real (o que o `test:sandbox` não cobre, porque lá o próprio teste assina o aviso):
 
 1. No `pnpm dev` de sempre, nunca no servidor do `test:sandbox`: ele troca o segredo do aviso pelo do teste, e o aviso real levaria 401.
-2. Antes, conferir que as credenciais do arquivo de ambiente do dev são da conta de TESTE: a trava `assertMercadoPagoTestAccount` (`tests/helpers/mercadopagoTestAccount.ts`) rodada com essas variáveis, sem mostrar a chave.
+2. Antes, conferir que as credenciais do arquivo de ambiente do dev são da conta de TESTE: `pnpm mp:test-account` (responde só "ok" ou o motivo; nunca mostra a chave).
 3. Túnel e cadastro como acima; o dono cadastra o endereço e, se a chave secreta mudar, a copia ele mesmo.
 4. Comprar no navegador com o cartão `APRO` e fechar a aba logo depois do "Pagar": aberta, a Confirmação leria o Mercado Pago depois de 10 s e criaria o pedido antes do aviso.
 5. Prova: no painel, Histórico de pagamentos, o evento "succeeded" da tentativa com a origem "Aviso do Mercado Pago" (`webhook`).

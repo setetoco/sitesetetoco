@@ -139,11 +139,12 @@ describe('POST /api/payments/mercadopago/initiate: a logada paga com o e-mail da
   })
 
   // Compra só com conta (D-0036, R1): sem login, o pagamento nem começa; o anti-robô e o
-  // Mercado Pago não são chamados. O plugin responde 200 com o erro no corpo (`status`), como
-  // em toda recusa do pagamento.
+  // Mercado Pago não são chamados. Quem recusa é a guarda do `initiate` (`initiateGuard.ts`), com
+  // HTTP 401 e o mesmo envelope das recusas do pagamento (`status`, `code`).
   test('convidada (sem login), mesmo com o segredo do carrinho: 401 "entre na sua conta", antes do anti-robô', async () => {
     const { fetched, created } = watch()
     const response = await send(body(guestCart, { secret: guestSecret }))
+    expect(response.status).toBe(401)
     expect(await response.json()).toMatchObject({
       error: true,
       status: 401,

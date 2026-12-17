@@ -568,10 +568,13 @@ test.describe('compra inteira no sandbox do Mercado Pago', () => {
     expect((await mercadoPagoGateway().getPayment(pix.mercadopago!.paymentId!)).status).toBe(
       'cancelled',
     )
-    // A 1ª aba, que confere o Pix, tira o código e manda gerar outro (`PixPanel`).
-    await expect(
-      page.getByText('Este código Pix foi cancelado. Gere um novo para pagar.'),
-    ).toBeVisible({ timeout: 30_000 })
+    // A 1ª aba, que confere o Pix a cada 5 s (só à vista: a espera para com a aba escondida), tira
+    // o código e manda gerar outro (`PixPanel`; o texto também vai ao aviso só para o leitor).
+    await page.bringToFront()
+    await expect(page.locator('[data-slot="pix-panel"] p[tabindex="-1"]')).toHaveText(
+      'Este código Pix foi cancelado. Gere um novo para pagar.',
+      { timeout: 30_000 },
+    )
     await expect(pixCode(page)).toHaveCount(0)
 
     const card = await attemptOf(cartID)

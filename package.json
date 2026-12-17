@@ -17,6 +17,7 @@
     "generate:types": "NODE_OPTIONS=--no-deprecation payload generate:types",
     "lint": "NODE_OPTIONS=--no-deprecation eslint . --cache --cache-location node_modules/.cache/eslint/",
     "lint:fix": "NODE_OPTIONS=--no-deprecation eslint . --fix --cache --cache-location node_modules/.cache/eslint/",
+    "mp:test-account": "node --import=tsx/esm scripts/mp-test-account.ts",
     "payload": "NODE_OPTIONS=--no-deprecation payload",
     "start": "NODE_OPTIONS=--no-deprecation next start",
     "test": "pnpm run test:int && pnpm run test:e2e",
