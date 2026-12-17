@@ -4,7 +4,7 @@ import { TurnstileSlot } from '@/components/Turnstile/TurnstileSlot'
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { openCartFresh } from '@/components/Cart/purchasedCart'
 import { Button } from '@/components/ui/button'
@@ -612,7 +612,8 @@ export function useOutdatedPix(
  */
 function GeneratingNotice({ focusOnShow }: { focusOnShow: boolean }) {
   const ref = useRef<HTMLParagraphElement>(null)
-  useEffect(() => {
+  // Antes da pintura: o botão que tinha o foco já saiu (ver o `PixResult`).
+  useLayoutEffect(() => {
     if (focusOnShow) ref.current?.focus()
   }, [focusOnShow])
   return (
@@ -716,15 +717,15 @@ export function PixPanel({
   // tela, quando ele volta; a que o cliente já viu, não. Com o Cartão em envio, a mensagem à
   // vista é o aviso dele: o foco espera a recusa aparecer.
   const cardPaying = card.paying
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (problem && !cardPaying && takeProblemFocus()) messageRef.current?.focus()
   }, [problem, cardPaying, takeProblemFocus])
   // O código venceu com o foco no painel: o foco vai à mensagem que fica no lugar dele.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (late && !cardPaying && takeOverdueFocus()) messageRef.current?.focus()
   }, [late, cardPaying, takeOverdueFocus])
   // O código saiu com o foco no painel: o foco vai ao "Gerar novo código".
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (ended && takeEndFocus()) actionRef.current?.focus()
   }, [ended, takeEndFocus])
 

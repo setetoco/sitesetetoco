@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
@@ -63,7 +63,10 @@ export function PixResult({
   const [copied, setCopied] = useState('')
   const until = validUntil(pix.expiresAt)
 
-  useEffect(() => {
+  // Antes da pintura (`useLayoutEffect`): o botão que tinha o foco já saiu do DOM, e com o
+  // `useEffect` o foco ficava no `body` por um quadro (o leitor de tela e o teste de teclado o
+  // viam: e2e "só teclado" instável).
+  useLayoutEffect(() => {
     if (focusOnShow) copyRef.current?.focus()
   }, [focusOnShow])
 
