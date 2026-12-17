@@ -38,8 +38,22 @@ function showUndo(onClick: () => void = () => {}) {
   return screen.getByRole('button', { name: 'Desfazer' })
 }
 
-/** Animação de saída do sonner 1.7 (`TIME_BEFORE_UNMOUNT`): fechado, o aviso ainda fica isto na tela. */
+/** Animação de saída do sonner (`TIME_BEFORE_UNMOUNT`, 1.7 e 2): fechado, o aviso ainda fica isto na tela. */
 const EXIT_MS = 200
+
+/**
+ * Deixa o sonner terminar o que está fazendo, em passos curtos: cada `act` deixa o React
+ * desenhar e rodar os efeitos. No sonner 2 o fechamento pelo botão passa por 2 quadros
+ * (`requestAnimationFrame`) antes da saída de `EXIT_MS`; num `act` só, o React guarda o
+ * "fechar" para o fim e a saída nem começa.
+ */
+function settle(ms = 1_000) {
+  for (let spent = 0; spent < ms; spent += 50) {
+    act(() => {
+      vi.advanceTimersByTime(50)
+    })
+  }
+}
 
 /**
  * Fecha o aviso (`close`, ou o prazo dele daqui a `closesIn` ms) e faz `event`
@@ -47,6 +61,10 @@ const EXIT_MS = 200
  * logo a seguir. O sonner refaz um aviso num timer, que aqui cai depois da
  * retirada: sem a trava, o aviso já retirado volta. O navegador chega a isso
  * quando a retirada atrasa (página ocupada) e o foco muda nesse meio-tempo.
+ *
+ * O instante é o do timer de retirada do sonner (o 1º `setTimeout` de `EXIT_MS`): o do
+ * `event` é criado logo antes dele, então roda primeiro no mesmo instante, venha a
+ * retirada direto (prazo, arrasto) ou depois dos quadros do fechamento (botão).
  */
 function closeThenAtLastInstant({
   close = () => {},
@@ -59,20 +77,38 @@ function closeThenAtLastInstant({
 }) {
   const item = screen.getByText(UNDO_MESSAGE).closest('[data-sonner-toast]')!
   let leaving: string | null = null
-  // Criado antes do timer de retirada do sonner: no mesmo instante, roda primeiro.
-  setTimeout(() => {
-    leaving = item.isConnected ? item.getAttribute('data-removed') : null
-    act(event)
-  }, closesIn + EXIT_MS)
+  let fired = false
+  const fakeSetTimeout = globalThis.setTimeout
+  const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+    handler: () => void,
+    ms?: number,
+  ) => {
+    if (ms === EXIT_MS && !fired) {
+      spy.mockRestore()
+      fakeSetTimeout(() => {
+        fired = true
+        leaving = item.isConnected ? item.getAttribute('data-removed') : null
+        act(event)
+      }, EXIT_MS)
+    }
+    return fakeSetTimeout(handler, ms)
+  }) as typeof setTimeout)
   close()
-  // Em dois passos: o React só desenha o "saindo" quando o `act` termina.
+  // Em passos: o React só desenha o "saindo" quando o `act` termina.
   act(() => {
     vi.advanceTimersByTime(closesIn)
   })
+  for (let step = 0; step < 40 && !fired; step++) {
+    act(() => {
+      vi.advanceTimersByTime(25)
+    })
+  }
+  spy.mockRestore()
   act(() => {
-    vi.advanceTimersByTime(EXIT_MS)
+    vi.advanceTimersByTime(0)
   })
   // O instante era mesmo o último: o aviso estava saindo e foi retirado logo depois.
+  expect(fired).toBe(true)
   expect(leaving).toBe('true')
   expect(item.isConnected).toBe(false)
 }
@@ -98,9 +134,7 @@ describe('toast da loja', () => {
     expect(screen.getByRole('alert')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Fechar' }))
-    act(() => {
-      vi.advanceTimersByTime(1_000)
-    })
+    settle()
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
@@ -131,9 +165,7 @@ describe('toast da loja', () => {
     act(() => {
       elsewhere.focus()
     })
-    act(() => {
-      vi.advanceTimersByTime(1_000)
-    })
+    settle()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(document.activeElement).toBe(elsewhere)
   })
@@ -160,9 +192,7 @@ describe('toast da loja', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Desfazer' }))
     expect(onClick).toHaveBeenCalledOnce()
-    act(() => {
-      vi.advanceTimersByTime(1_000)
-    })
+    settle()
     expect(screen.queryByText('Item removido do carrinho.')).toBeNull()
   })
 
@@ -398,12 +428,12 @@ describe('toast da loja', () => {
     expect(document.activeElement).toBe(outside)
   })
 
-  test('acima da barra presa (a do carrinho no celular); sem barra, a distância padrão do sonner', () => {
+  test('acima da barra presa (a do carrinho no celular); sem barra, 32 px da borda (16 px no celular)', () => {
     render(<Toaster />)
     show(() => toast.success('Item adicionado ao carrinho.'))
     const toaster = document.querySelector<HTMLElement>('[data-sonner-toaster]')!
-    // 32 px e 16 px (até 600 px de largura) são os padrões do sonner 1.7; a
-    // variável só existe enquanto a barra está na tela (0 a partir de lg)
+    // 32 px (o padrão do sonner 1.7, mantido: o 2 passou a 24) e 16 px até 600 px de
+    // largura; a variável só existe enquanto a barra está na tela (0 a partir de lg)
     expect(toaster.style.getPropertyValue('--offset-bottom')).toBe(
       'calc(32px + var(--altura-barra-fixa, 0px))',
     )

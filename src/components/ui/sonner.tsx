@@ -7,8 +7,9 @@ import { cn } from '@/utilities/cn'
 
 /**
  * Único toast da loja: cores dos tokens, textos em PT-BR. Fica acima da barra
- * presa embaixo, quando há uma (`ui/fixedBar.ts`); sem ela, na distância padrão
- * do sonner 1.7 (32 px; 16 px até 600 px de largura).
+ * presa embaixo, quando há uma (`ui/fixedBar.ts`); sem ela, a 32 px da borda
+ * (16 px até 600 px de largura). Os 32 px eram o padrão do sonner 1.7; o 2 passou
+ * a 24 px, e a loja manteve a distância de antes.
  */
 export function Toaster() {
   return (
@@ -16,7 +17,7 @@ export function Toaster() {
       position="bottom-left"
       theme="light"
       containerAriaLabel="Notificações"
-      offset={{ bottom: `calc(32px + ${FIXED_BAR_SPACE})` }}
+      offset={{ bottom: `calc(32px + ${FIXED_BAR_SPACE})`, left: '32px' }}
       mobileOffset={{ bottom: `calc(16px + ${FIXED_BAR_SPACE})` }}
       toastOptions={{ unstyled: true, classNames: { toast: 'w-full' } }}
     />
@@ -92,7 +93,7 @@ function ToastMessage({
 /**
  * Aviso de sucesso que some sozinho (`duration`, ms; sem ela, o padrão do
  * sonner). O tempo para enquanto o mouse (o sonner já faz) ou o foco (o sonner
- * 1.7 não faz; WCAG 2.2.1) está no aviso: com o foco dentro, o aviso é refeito
+ * 2 não faz; WCAG 2.2.1) está no aviso: com o foco dentro, o aviso é refeito
  * sem prazo; quando o foco sai, volta ao prazo.
  *
  * Fechado (ação feita, prazo vencido ou arrastado para fora), o aviso fica
@@ -159,7 +160,7 @@ function success(
  * não estava num aviso: nada muda). Todo botão do aviso chama logo no clique:
  * o "Fechar" do erro e o "Desfazer", que, com o resultado pronto, leva o foco a ele.
  *
- * O sonner 1.7 guarda quem tinha o foco antes do aviso e devolve o foco a ele
+ * O sonner (1.7 e 2) guarda quem tinha o foco antes do aviso e devolve o foco a ele
  * quando o foco sai do aviso (no `blur`) ou quando a lista de avisos desmonta.
  * Com o foco deixado no botão, as duas devoluções passam por cima de quem leva
  * o foco ao resultado: o `focus()` no resultado provoca esse `blur` e o
