@@ -19,7 +19,7 @@ Mexer em qualquer um destes é mudança de pagamento (revisão com `/code-review
 | --- | --- |
 | `src/payments/mercadopago/adapter.ts` | Liga o Mercado Pago ao plugin de e-commerce |
 | `src/payments/mercadopago/initiatePayment.ts` | `POST /api/payments/mercadopago/initiate`: a ordem dos passos, a cobrança e a resposta |
-| `src/payments/mercadopago/initiate/` | Partes do `initiate`: entrada (`input.ts`), conta e criação da tentativa (`attempt.ts`), tentativas anteriores e cancelamento de Pix (`previousAttempts.ts`), corpo da order no Mercado Pago (`orderBody.ts`) |
+| `src/payments/mercadopago/initiate/` | Partes do `initiate`: entrada (`input.ts`), conta e criação da tentativa (`attempt.ts`), tentativas anteriores e cancelamento de Pix (`previousAttempts.ts`), corpo da order no Mercado Pago (`orderBody.ts`), o Pix criado num carrinho comprado durante a criação (`purchasedPix.ts`), a recusa do MP e as peças da resposta (`response.ts`) |
 | `src/payments/mercadopago/settle.ts` | Liquida: aprovado vira pedido; recusado ou vencido fecha a tentativa |
 | `src/payments/mercadopago/otherPix.ts` | Pago um pagamento do carrinho (webhook ou estado da compra), cancela no Mercado Pago os outros Pix abertos dele |
 | `src/payments/jobs/` | Fila do pagamento: as tarefas `outrosPix`, `avisoAoDono` (o e-mail de alerta de dinheiro ao dono, `ownerAlert.ts`), `confirmarDesistencia` (a confirmação da desistência à cliente, `customerWithdrawal.ts`) `conferirPagamentos` (a conferência periódica, `paymentCheck.ts`) e `limparLimites` (as linhas vencidas da tabela dos limites, a cada hora, `limitsCleanup.ts`); a soltura das tarefas presas (`stuckJobs.ts`); a contagem das tentativas e o nível do log de cada uma (`tries.ts`) |
@@ -270,7 +270,7 @@ O aviso entra na mesma transação do que o causou (o pedido, a marca, o detalhe
 | Carrinho travado ao criar a tentativa e ao liquidar | `lockCart` em `src/collections/Carts/lockCart.ts` |
 | Tentativas anteriores resolvidas antes de cobrar de novo; Pix aberto cancelado, também o que só a busca achou (a resposta da criação se perdeu: lido antes; leitura que falha ou não confirma → 503) | `settlePreviousAttempts`, `cancelPix` |
 | Pago um pagamento do carrinho, os outros Pix abertos dele cancelados pela fila, que tenta de novo se falhar | `cancelOtherPix` em `src/payments/mercadopago/otherPix.ts`, tarefa `outrosPix` em `src/payments/jobs/otherPixTask.ts` |
-| Pix criado num carrinho comprado durante a criação: cancelado, 409 sem QR; se ficar aberto, a fila tenta de novo | `cancelPurchasedPix` em `src/payments/mercadopago/initiatePayment.ts` |
+| Pix criado num carrinho comprado durante a criação: cancelado, 409 sem QR; se ficar aberto, a fila tenta de novo | `cancelPurchasedPix` em `src/payments/mercadopago/initiate/purchasedPix.ts` |
 | Chave de idempotência = referência da tentativa | `createPayment` em `src/payments/mercadopago/client.ts` |
 | Carrinho comprado de uma vez só, com a tentativa paga (D-0049) | `settleCart` em `src/payments/mercadopago/settle.ts` |
 | Edição do carrinho travada durante a liquidação; carrinho comprado não aceita edição nem outra escrita pela API (`PATCH`), e os itens só mudam pelas rotas travadas | `lockCartEdits` em `src/collections/Carts/lockCartEdits.ts`, `guardCartUpdate.ts` |

@@ -1,5 +1,4 @@
 import type { PaymentAdapter } from '@payloadcms/plugin-ecommerce/types'
-import type { PayloadRequest } from 'payload'
 
 import { CARD_PAUSED, refusalKindOf } from '@/lib/checkout/cardMessages'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
@@ -16,10 +15,8 @@ import {
 } from '@/lib/rateLimit/cardRefusals'
 import { clientAddress } from '@/lib/rateLimit/clientIp'
 import { verifyTurnstile } from '@/lib/turnstile'
-import type { Cart } from '@/payload-types'
 import { kickPaymentQueue } from '@/payments/jobs/kick'
-import { OTHER_PIX_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
-import { markPaymentWork, queuedPaymentWork } from '@/payments/jobs/queued'
+import { queuedPaymentWork } from '@/payments/jobs/queued'
 
 import { cartCharge, chargeFor, PaymentError, PURCHASED } from './amount'
 import { assertMercadoPagoAccount } from './account'
@@ -30,12 +27,18 @@ import { buyerOf, createAttempt } from './initiate/attempt'
 import { INVALID_INPUT, inputSchema, ROBOT } from './initiate/input'
 import { mercadoPagoDate, orderBody } from './initiate/orderBody'
 import {
-  cancelPix,
   CONFIRMING,
   inProgress,
   settlePreviousAttempts,
   totalChanged,
 } from './initiate/previousAttempts'
+import { cancelPurchasedPix, cartPurchased, paidHere } from './initiate/purchasedPix'
+import {
+  challengeOf,
+  mercadoPagoRejected,
+  paymentErrorResponse,
+  STARTED,
+} from './initiate/response'
 import { closedStatus, updatePending } from './settle'
 
 type Initiate = PaymentAdapter['initiatePayment']
@@ -49,23 +52,6 @@ export type CheckoutDeps = {
   now: () => Date
   turnstileSecret: string
   quote: QuoteDeps
-}
-
-/**
- * Erro com resposta 4xx do MP (`status` numérico): o pedido foi recusado e nada foi
- * cobrado lá (o 402 é o cartão recusado cuja order o gateway não conseguiu ler). Fora da
- * regra: 409, 423 e 424, que vêm quando a repetição automática (mesma chave de
- * idempotência) encontra um pagamento já criado ou a chave travada; nesses casos o
- * pagamento pode existir. Erro com outro `status` (0, que o SDK dá à falha de rede e ao
- * tempo esgotado; 5xx) ou sem `status`: alguma chamada ficou sem resposta definitiva
- * (mesmo que a última tenha sido recusada: client.ts), e o pagamento também pode existir.
- * Nos dois casos a tentativa fica `pending` no banco: é essa linha que diz, a qualquer instância
- * da loja, que não se pode cobrar de novo sem antes conferir no MP.
- */
-const MAYBE_CREATED = new Set([409, 423, 424])
-function mercadoPagoRejected(error: unknown): boolean {
-  const status = (error as { status?: unknown })?.status
-  return typeof status === 'number' && status >= 400 && status < 500 && !MAYBE_CREATED.has(status)
 }
 
 /** O cartão pausado pelo teto de recusas (cardRefusals.ts): só Pix até passar a pausa. */
@@ -291,7 +277,7 @@ export const initiatePayment =
       ) {
         if (await paidHere(req, transaction.id)) {
           return {
-            message: 'Pagamento iniciado.',
+            message: STARTED,
             transactionID: transaction.id,
             paymentID,
             reference,
@@ -318,7 +304,7 @@ export const initiatePayment =
 
       const pix = created.point_of_interaction?.transaction_data
       return {
-        message: 'Pagamento iniciado.',
+        message: STARTED,
         transactionID: transaction.id,
         paymentID,
         // A tela consulta o estado da compra por ela (`GET /checkout/estado?ref=`).
@@ -377,16 +363,10 @@ export const initiatePayment =
         (await finishCard(true))
           ? cardPausedError()
           : error
-      if (known instanceof PaymentError) {
-        const { status, message, code, details } = known
-        return {
-          error: true,
-          status,
-          message,
-          ...(code ? { code } : {}),
-          ...(details ? { details } : {}),
-        }
-      }
+      if (known instanceof PaymentError) return paymentErrorResponse(known)
+      // Enviado ao MP sem resposta definitiva (rede, tempo esgotado, 5xx, chave travada): o
+      // pagamento pode existir.
+      const unanswered = paymentSent && !paymentCreated && !mercadoPagoRejected(error)
       // Sem dados do pagador nem detalhe do MP no log: só a transação, o nome e o código do erro.
       payload.logger.error({
         msg: paymentCreated
@@ -409,7 +389,7 @@ export const initiatePayment =
             : undefined
         if (created && challenge && 'url' in challenge) {
           return {
-            message: 'Pagamento iniciado.',
+            message: STARTED,
             transactionID,
             paymentID: String(created.id),
             reference,
@@ -434,7 +414,7 @@ export const initiatePayment =
       }
       // Cartão sem resposta definitiva do MP: pode ter cobrado. Nunca "tente de novo"
       // (decisão do dono, 07/12/2026): "sendo confirmado", e a tela espera esta tentativa.
-      if (method === 'card' && paymentSent && !mercadoPagoRejected(error)) {
+      if (method === 'card' && unanswered) {
         return {
           error: true,
           status: 502,
@@ -450,10 +430,9 @@ export const initiatePayment =
       return {
         error: true,
         status: 502,
-        message:
-          paymentSent && !paymentCreated && !mercadoPagoRejected(error)
-            ? 'Não foi possível confirmar o pagamento. Aguarde um instante e tente de novo.'
-            : 'Não foi possível iniciar o pagamento. Tente de novo.',
+        message: unanswered
+          ? 'Não foi possível confirmar o pagamento. Aguarde um instante e tente de novo.'
+          : 'Não foi possível iniciar o pagamento. Tente de novo.',
       }
     } finally {
       // A reserva que não virou recusa (erro antes do MP, sem resposta definitiva, aprovado) volta.
@@ -463,115 +442,3 @@ export const initiatePayment =
       if (queuedPaymentWork(req)) kickPaymentQueue(payload)
     }
   }
-
-/**
- * O desafio do 3DS da resposta (D-0039): a URL só vem com a order à espera dele, e só se for uma
- * página do Mercado Pago (`fromOrder`). À espera do desafio sem essa página, `{}` (a tela não
- * espera por ele, P-1190), e `noPage` avisa.
- */
-const challengeOf = (
-  created: PaymentResponse,
-  noPage: () => void,
-): { url: string } | Record<string, never> | undefined => {
-  if (created.challenge_url) return { url: created.challenge_url }
-  if (created.status_detail !== 'pending_challenge') return undefined
-  noPage()
-  return {}
-}
-
-/**
- * O carrinho já foi comprado (`purchasedAt`, gravado com a tentativa paga). Lido do banco agora.
- * A leitura falhou: segue como antes (o QR vai para a tela; se os 2 forem pagos, a liquidação
- * marca o pedido em dobro), com o erro no log.
- */
-async function cartPurchased(
-  req: PayloadRequest,
-  cartID: number,
-  transactionID: number,
-): Promise<boolean> {
-  try {
-    const cart = await req.payload.db.findOne<Cart>({
-      collection: 'carts',
-      where: { id: { equals: cartID } },
-      req,
-    })
-    return !cart || Boolean(cart.purchasedAt)
-  } catch (error) {
-    req.payload.logger.error({
-      msg: 'Falha ao reler o carrinho depois de criar o Pix',
-      transactionID,
-      ...safeErrorFields(error),
-    })
-    return false
-  }
-}
-
-/**
- * A tentativa foi paga e liquidada aqui (o aviso do MP chegou antes de a criação voltar). A
- * leitura falhou: não (segue o caminho do carrinho comprado, que não cobra de novo).
- */
-async function paidHere(req: PayloadRequest, transactionID: number): Promise<boolean> {
-  try {
-    const tx = await req.payload.findByID({
-      collection: 'transactions',
-      id: transactionID,
-      depth: 0,
-      req,
-    })
-    return tx.status === 'succeeded'
-  } catch (error) {
-    req.payload.logger.error({
-      msg: 'Falha ao reler a tentativa depois de criar o Pix',
-      transactionID,
-      ...safeErrorFields(error),
-    })
-    return false
-  }
-}
-
-/**
- * Cancela no MP o Pix recém-criado num carrinho já comprado (o cliente nunca viu o QR). O
- * `cancelPix` aplica a resposta e manda ao log o que ficar aberto. Ficou aberto, ainda sendo
- * gerado (`created` sem código, P-1106: a API não o cancela agora) ou o banco falhou: a fila
- * tenta de novo (a tarefa `outrosPix` do carrinho, que lê este Pix pelo id já gravado). A
- * resposta não muda: o carrinho está comprado de qualquer jeito.
- */
-async function cancelPurchasedPix(
-  req: PayloadRequest,
-  client: MercadoPagoGateway,
-  transactionID: number,
-  cartID: number,
-  created: PaymentResponse,
-): Promise<void> {
-  const { payload } = req
-  try {
-    const tx = await payload.findByID({
-      collection: 'transactions',
-      id: transactionID,
-      depth: 0,
-      req,
-    })
-    const result = await cancelPix(req, client, tx, created)
-    if (result !== 'open' && result !== 'unsettled' && result !== 'generating') return
-  } catch (error) {
-    payload.logger.error({
-      msg: 'Falha ao cancelar o Pix de um carrinho já comprado',
-      transactionID,
-      ...safeErrorFields(error),
-    })
-  }
-  try {
-    await payload.jobs.queue({
-      task: OTHER_PIX_TASK,
-      queue: PAYMENT_QUEUE,
-      input: { cart: cartID, paid: transactionID },
-    })
-    markPaymentWork(req)
-  } catch (error) {
-    payload.logger.error({
-      msg: 'ALERTA: Pix de um carrinho já comprado ficou aberto e não entrou na fila',
-      transactionID,
-      ...safeErrorFields(error),
-    })
-  }
-}
