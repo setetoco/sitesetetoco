@@ -89,5 +89,5 @@ O seed (`src/endpoints/seed/index.ts`: a rota `/next/seed` do dev e o `test:net`
 | --- | --- |
 | Adaptador Postgres e a extensão `pg_trgm` | `db` em `src/payload.config.ts` |
 | Índice de trigramas do texto da busca | `searchTextIndex` em `src/plugins/search.ts` |
-| Tabela `rate_limits` (contadores do limite por IP, fora das coleções) | `rateLimitTable` em `src/lib/rateLimit/table.ts`, ligada no `beforeSchemaInit` do `db` |
+| Tabela `rate_limits` (contadores do limite por IP e do aviso ao dono uma vez por pagamento, `paymentAlert`; fora das coleções) | `rateLimitTable` em `src/lib/rateLimit/table.ts`, ligada no `beforeSchemaInit` do `db` |
 | Migrações | Ainda não há: o esquema é empurrado no desenvolvimento. Etapa 16 ([pendências](../02-planejamento/pendencias.md)) |

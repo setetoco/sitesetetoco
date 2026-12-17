@@ -22,6 +22,7 @@ import {
   STOCK_ISSUE,
 } from '@/lib/orderIssue'
 import { idOf } from '@/lib/product/stock'
+import { firstInWindow } from '@/lib/rateLimit'
 import { countLateCardRefusal } from '@/lib/rateLimit/cardRefusals'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { incStock, revalidateStock, type StockCollection } from '@/lib/stock/stockWrite'
@@ -82,11 +83,15 @@ export async function settlePayment(
         msg: 'Pagamento aprovado sem pedido: conferir e reembolsar',
         paymentId,
       })
-      // Sem tentativa, nada a marcar: um aviso por notificação do MP (ele só reenvia a que
-      // falhou). Numa transação: se o aviso não entra na fila, o erro sobe e o MP reenvia.
-      await inTransaction(req, () =>
-        queueOwnerAlert(req, { kind: 'aprovado-sem-pedido', payment: paymentId }),
-      )
+      // Sem tentativa, nada a marcar: o aviso junta pelo id do pagamento, um por pagamento
+      // (P-1159), também com avisos do MP repetidos ou ao mesmo tempo. A contagem e o aviso numa
+      // transação: se o aviso não entra na fila, os dois são desfeitos, o erro sobe e o MP
+      // reenvia.
+      await inTransaction(req, async () => {
+        if (await firstInWindow(req, 'paymentAlert', `aprovado-sem-pedido:${paymentId}`)) {
+          await queueOwnerAlert(req, { kind: 'aprovado-sem-pedido', payment: paymentId })
+        }
+      })
     } else {
       payload.logger.warn({
         msg: 'Pagamento do Mercado Pago sem tentativa livre: ignorado',

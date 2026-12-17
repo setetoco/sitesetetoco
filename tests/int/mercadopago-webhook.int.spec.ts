@@ -17,6 +17,7 @@ import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
 import { type NotifyOptions, webhookRequest } from '../helpers/mercadopagoWebhook'
 import {
+  clearPaymentAlertMarks,
   clearPaymentJobs,
   queuedOtherPix,
   queuedOwnerAlerts,
@@ -2229,7 +2230,10 @@ describe('estorno, estorno parcial e contestação (P-1122, P-1505, D-0038)', ()
 })
 
 describe('aviso ao dono por e-mail e marca na tentativa (passo 2.5: P-1129, P-1139, P-1503, P-1907, D-0045)', () => {
-  beforeEach(() => clearPaymentJobs(payload))
+  beforeEach(async () => {
+    await clearPaymentJobs(payload)
+    await clearPaymentAlertMarks(payload)
+  })
   const alertsLogged = (error: { mock: { calls: unknown[][] } }, msg: string) =>
     error.mock.calls.filter(([entry]) => (entry as { msg?: string }).msg === msg)
 
@@ -2381,6 +2385,45 @@ describe('aviso ao dono por e-mail e marca na tentativa (passo 2.5: P-1129, P-11
       currency_id: 'BRL',
     })
     await notify(id)
+    expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'aprovado-sem-pedido', payment: id }])
+  })
+
+  // P-1159: sem tentativa, nada a marcar; o aviso junta pelo id do pagamento.
+  test('aprovado sem tentativa livre, com o aviso do MP repetido: um aviso ao dono por pagamento', async () => {
+    const approved = (id: string) =>
+      payments.set(id, {
+        id,
+        status: 'approved',
+        status_detail: 'accredited',
+        external_reference: crypto.randomUUID(),
+        transaction_amount: 50,
+        currency_id: 'BRL',
+      })
+    const id = nextId()
+    const other = nextId()
+    approved(id)
+    approved(other)
+    await notify(id)
+    await notify(id)
+    await notify(other)
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'aprovado-sem-pedido', payment: id },
+      { kind: 'aprovado-sem-pedido', payment: other },
+    ])
+  })
+
+  test('aprovado sem tentativa livre, dois avisos do MP ao mesmo tempo: um aviso ao dono só', async () => {
+    const id = nextId()
+    payments.set(id, {
+      id,
+      status: 'approved',
+      status_detail: 'accredited',
+      external_reference: crypto.randomUUID(),
+      transaction_amount: 50,
+      currency_id: 'BRL',
+    })
+    const answers = await Promise.all([notify(id), notify(id), notify(id)])
+    expect(answers.map((answer) => answer.status)).toEqual([200, 200, 200])
     expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'aprovado-sem-pedido', payment: id }])
   })
 

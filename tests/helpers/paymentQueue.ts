@@ -1,3 +1,4 @@
+import { type PostgresAdapter, sql } from '@payloadcms/db-postgres'
 import { createLocalReq, type Payload } from 'payload'
 
 import type { MercadoPagoGateway } from '@/payments/mercadopago/client'
@@ -89,6 +90,16 @@ export async function clearPaymentJobs(payload: Payload): Promise<void> {
     where: { id: { exists: true } },
     overrideAccess: true,
   })
+}
+
+/**
+ * Esquece os avisos ao dono já dados por pagamento (`paymentAlert` na tabela dos limites, P-1159):
+ * os ids dos pagamentos falsos se repetem entre rodadas dos testes, e a contagem fica 30 dias.
+ */
+export async function clearPaymentAlertMarks(payload: Payload): Promise<void> {
+  await (payload.db as unknown as PostgresAdapter).drizzle.execute(
+    sql`delete from rate_limits where key like 'paymentAlert:%'`,
+  )
 }
 
 /** Os avisos ao dono na fila, sem rodar. */

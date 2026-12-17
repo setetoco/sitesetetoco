@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 
-import type { PostgresAdapter } from '@payloadcms/db-postgres'
+import { type PostgresAdapter, sql } from '@payloadcms/db-postgres'
 import { APIError, createLocalReq, type Payload, type PayloadRequest } from 'payload'
 import { RateLimiterMemory, RateLimiterPostgres, RateLimiterRes } from 'rate-limiter-flexible'
 
@@ -78,6 +78,10 @@ export const LIMITS = {
   // Não é limite de pedidos: cada alarme ao dono (`alarmOwner`) sai no máximo 1 vez por hora para
   // todos os servidores juntos (uma chave por tipo de aviso; P-1136).
   ownerAlarm: { points: 1, duration: 60 * MINUTE },
+  // Não é limite de pedidos: o aviso ao dono de um pagamento sem tentativa na loja sai uma vez por
+  // pagamento (P-1159; `firstInWindow`, a chave é o id do pagamento no MP). Janela longa: o mesmo
+  // aviso do MP reenviado dias depois não avisa de novo; depois dela, a linha sai na limpeza.
+  paymentAlert: { points: 1, duration: 30 * 24 * 60 * MINUTE },
 } as const satisfies Record<string, { points: number; duration: number }>
 
 export type LimitName = keyof typeof LIMITS
@@ -272,6 +276,36 @@ export async function alarmOwner(
       ...safeErrorFields(error),
     })
   }
+}
+
+/**
+ * A 1ª vez de `key` na janela do limite `name`, gravada na transação do banco do `req` (o aviso
+ * ao dono uma vez por pagamento, P-1159): a linha do contador vai junto com o que ela guarda (o
+ * aviso na fila); desfeita a transação, ela some, e o reenvio do MP conta de novo. Duas
+ * transações com a mesma chave ao mesmo tempo: a chave é única, a 2ª espera a 1ª e só passa se
+ * ela for desfeita. A linha de uma janela vencida (que a limpeza ainda não apagou) vale como
+ * nova. Não é limite de pedidos: vale com os limites desligados. Sem transação, erro: nunca uma
+ * contagem fora dela.
+ */
+export async function firstInWindow(
+  req: PayloadRequest,
+  name: LimitName,
+  key: string,
+): Promise<boolean> {
+  const adapter = req.payload.db as unknown as PostgresAdapter
+  const session = req.transactionID ? adapter.sessions?.[await req.transactionID] : undefined
+  if (!session) throw new Error('Contagem única sem transação do banco')
+  const now = Date.now()
+  const expire = now + LIMITS[name].duration * 1000
+  const table = sql.identifier(RATE_LIMIT_TABLE)
+  const { rows } = await session.db.execute(
+    sql`insert into ${table} (key, points, expire)
+      values (${storedKey(req.payload, name, key)}, 1, ${expire})
+      on conflict (key) do update set points = 1, expire = excluded.expire
+      where ${table}.expire < ${now}
+      returning key`,
+  )
+  return rows.length > 0
 }
 
 const NO_IP_ALARM =
