@@ -617,6 +617,20 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     await clearPaymentJobs(payload)
   })
 
+  // Cada F5 do Pagamento pergunta de novo: o cancelamento deste Pix entra na fila uma vez só (a
+  // tarefa já se repete sozinha enquanto ele é gerado), nunca uma fila por recarga.
+  test('o checkout mudou, o Pix sendo gerado e a tela pergunta 3 vezes → o cancelamento dele entra na fila uma vez só', async () => {
+    const { body, tx, cart } = await pendingPix()
+    await clearPaymentJobs(payload)
+    mpPayment = generating(mpPayment)
+    const changed = { ...body, contact: { ...body.contact, phone: '11912345678' } }
+    for (let i = 0; i < 3; i++) {
+      expect(await (await post(changed)).json()).toEqual({ reference: null })
+    }
+    expect(await queuedOtherPix(payload)).toEqual([{ cart: cart.id, paid: tx.id, only: tx.id }])
+    await clearPaymentJobs(payload)
+  })
+
   test('mesmo checkout e o Pix ainda sendo gerado → acompanhar na Confirmação (é o Pix deste checkout), nada cancelado', async () => {
     const { body, reference } = await pendingPix()
     mpPayment = generating(mpPayment)

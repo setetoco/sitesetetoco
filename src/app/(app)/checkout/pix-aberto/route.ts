@@ -134,6 +134,23 @@ export async function POST(request: Request): Promise<Response> {
      * cancelamento que falha vai ao log (o alerta, se o Pix segue pagável), e o pagamento novo
      * tenta de novo.
      */
+    /** O cancelamento só deste Pix (`only`) já está na fila, ainda sem terminar. */
+    const queuedFor = async (only: number) => {
+      const { docs } = await payload.find({
+        collection: 'payload-jobs',
+        where: {
+          and: [
+            { taskSlug: { equals: OTHER_PIX_TASK } },
+            { completedAt: { exists: false } },
+            { hasError: { not_equals: true } },
+          ],
+        },
+        limit: 100,
+        depth: 0,
+        overrideAccess: true,
+      })
+      return docs.some((job) => (job.input as { only?: unknown } | null)?.only === only)
+    }
     const stale = async () => {
       const client = mercadoPagoGateway()
       // Como a reconciliação do `initiate`: o pagamento que aponta para outra tentativa nunca é
@@ -162,8 +179,11 @@ export async function POST(request: Request): Promise<Response> {
       // código deste checkout antigo (decisão A). A tela segue para um pagamento novo (que espera
       // com `pix_gerando` até o código chegar e então cancela este), e a fila o cancela mesmo que
       // a cliente desista: só ele (`only`), nunca o Pix novo do carrinho.
+      // Uma vez só por Pix: a tarefa se repete sozinha enquanto ele é gerado, e cada recarga do
+      // Pagamento pergunta de novo (sem isso, uma fila e um aviso ao dono por recarga).
       if (result === 'generating') {
         try {
+          if (await queuedFor(tx.id)) return none()
           await payload.jobs.queue({
             task: OTHER_PIX_TASK,
             queue: PAYMENT_QUEUE,
