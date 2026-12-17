@@ -3204,6 +3204,31 @@ describe('PixPanel — 503 `conferindo_anterior` (o pagamento anterior)', () => 
     expect(panel().textContent).not.toContain(FREE)
   })
 
+  // O "Tentar de novo" do Cartão tira a espera dos dois painéis: o Pix não fica com a mensagem da
+  // espera sem botão e sem pergunta nenhuma.
+  test('`livre`, e o "Tentar de novo" do Cartão: de volta ao Pix, "Gerar código Pix", sem a mensagem da espera', async () => {
+    await refusedPrevious()
+    anterior.mockReturnValue({ status: 200, body: { estado: 'livre' } })
+    await advance(5_000)
+    const pick = (name: string) =>
+      act(
+        async () =>
+          void fireEvent.click(
+            within(screen.getByRole('radiogroup', { name: 'Forma de pagamento' })).getByRole(
+              'radio',
+              { name },
+            ),
+          ),
+      )
+    await pick('Cartão de crédito')
+    await click(button('Tentar de novo'))
+    await settle()
+    await pick('Pix')
+    await settle()
+    expect(panel().textContent).not.toContain(PREVIOUS)
+    expect(actions()).toEqual(['Gerar código Pix'])
+  })
+
   test('`comprado` → a Confirmação da tentativa que comprou o carrinho', async () => {
     await refusedPrevious()
     anterior.mockReturnValue({ status: 200, body: { estado: 'comprado', reference: 'ref-paga' } })

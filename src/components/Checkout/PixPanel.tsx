@@ -67,6 +67,11 @@ type Problem = {
   earlier?: true
   /** Um Pix desta compra sendo gerado (`pix_gerando`, P-1106): espera, em cor de aviso. */
   generating?: true
+  /**
+   * O 503 do pagamento anterior (P-1112): quem fala é a espera dele (`previousView`); sem ela (o
+   * "Tentar de novo" do Cartão a tirou), nada fica no lugar.
+   */
+  previous?: true
 }
 
 /** O código que saiu da tela: o motivo, em 1 linha. */
@@ -871,7 +876,7 @@ export function PixPanel({
       // O pagamento anterior não confirmado (P-1112): a tela já pergunta por ele
       // (`pix.previousWaiting`), sem botão de gerar.
       case 'previous':
-        return { message, action: 'wait' }
+        return { message, action: 'wait', previous: true }
       // Resposta perdida: o QR nunca foi visto, então tentar de novo não paga 2 vezes (o
       // servidor confere a tentativa anterior antes de cobrar).
       case 'lost':
@@ -906,8 +911,9 @@ export function PixPanel({
    * no total que o servidor vai cobrar; com outro, "Tentar de novo" (que manda o do
    * resumo, e o servidor confere outra vez).
    */
-  const refusal: Problem | null =
-    problem?.productsCents !== undefined && problem.productsCents !== productsCents
+  const refusal: Problem | null = problem?.previous
+    ? null
+    : problem?.productsCents !== undefined && problem.productsCents !== productsCents
       ? { message: GENERIC, action: 'retry' }
       : problem && unconfirmed
         ? {
