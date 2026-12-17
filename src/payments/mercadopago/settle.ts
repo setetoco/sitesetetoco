@@ -23,6 +23,7 @@ import {
 } from '@/lib/orderIssue'
 import { idOf } from '@/lib/product/stock'
 import { firstInWindow } from '@/lib/rateLimit'
+import { isStoreLive } from '@/lib/startup/readyToServe'
 import { countLateCardRefusal } from '@/lib/rateLimit/cardRefusals'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { incStock, revalidateStock, type StockCollection } from '@/lib/stock/stockWrite'
@@ -86,7 +87,9 @@ export async function settlePayment(
       // Sem tentativa, nada a marcar: o aviso junta pelo id do pagamento, um por pagamento
       // (P-1159), também com avisos do MP repetidos ou ao mesmo tempo. A contagem e o aviso numa
       // transação: se o aviso não entra na fila, os dois são desfeitos, o erro sobe e o MP
-      // reenvia.
+      // reenvia. Só com a loja no ar (decisão do dono, 17/12/2026): fora dela, a conta de teste
+      // do MP é dividida com os testes, e o aviso seria falso; fica o alerta no log acima.
+      if (!isStoreLive(process.env)) return 'ignored'
       await inTransaction(req, async () => {
         if (await firstInWindow(req, 'paymentAlert', `aprovado-sem-pedido:${paymentId}`)) {
           await queueOwnerAlert(req, { kind: 'aprovado-sem-pedido', payment: paymentId })

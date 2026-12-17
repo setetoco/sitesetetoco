@@ -1,7 +1,17 @@
 import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
 import { revalidateTag } from 'next/cache'
 import { createLocalReq, getPayload, type Payload } from 'payload'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vitest'
 
 import { withItemSnapshot } from '@/fields/itemSnapshot'
 import config from '@/payload.config'
@@ -2422,7 +2432,36 @@ describe('aviso ao dono por e-mail e marca na tentativa (passo 2.5: P-1129, P-11
     },
   )
 
+  // P-1159 (decisão do dono, 17/12/2026): o aviso do pagamento sem tentativa só sai com a loja no
+  // ar; nos testes do PC, a conta de teste do MP é a mesma e o aviso seria falso.
+  const live = () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+  }
+
+  test('aprovado sem tentativa livre fora da loja no ar: só o alerta no log, nenhum aviso ao dono', async () => {
+    const id = nextId()
+    payments.set(id, {
+      id,
+      status: 'approved',
+      status_detail: 'accredited',
+      external_reference: crypto.randomUUID(),
+      transaction_amount: 50,
+      currency_id: 'BRL',
+    })
+    const error = vi.spyOn(payload.logger, 'error')
+    expect((await notify(id)).status).toBe(200)
+    expect(error).toHaveBeenCalledWith({
+      msg: 'Pagamento aprovado sem pedido: conferir e reembolsar',
+      paymentId: id,
+    })
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+  })
+
   test('aprovado sem tentativa livre na loja: o aviso ao dono na fila, só com o id do pagamento', async () => {
+    live()
     const id = nextId()
     payments.set(id, {
       id,
@@ -2438,6 +2477,7 @@ describe('aviso ao dono por e-mail e marca na tentativa (passo 2.5: P-1129, P-11
 
   // P-1159: sem tentativa, nada a marcar; o aviso junta pelo id do pagamento.
   test('aprovado sem tentativa livre, com o aviso do MP repetido: um aviso ao dono por pagamento', async () => {
+    live()
     const approved = (id: string) =>
       payments.set(id, {
         id,
@@ -2461,6 +2501,7 @@ describe('aviso ao dono por e-mail e marca na tentativa (passo 2.5: P-1129, P-11
   })
 
   test('aprovado sem tentativa livre, dois avisos do MP ao mesmo tempo: um aviso ao dono só', async () => {
+    live()
     const id = nextId()
     payments.set(id, {
       id,
@@ -2537,6 +2578,7 @@ describe('aviso ao dono por e-mail e marca na tentativa (passo 2.5: P-1129, P-11
   })
 
   test('aprovado sem tentativa livre e a fila falha ao enfileirar o aviso: 500, e o reenvio do MP avisa', async () => {
+    live()
     const id = nextId()
     payments.set(id, {
       id,
