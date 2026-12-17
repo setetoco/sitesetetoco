@@ -83,7 +83,9 @@ export const otherPixTask = (
     if ((taskStatus?.totalTried ?? 0) < OTHER_PIX_ATTEMPTS) return
     // Só o carrinho: o `paid` do Pix criado num carrinho já comprado (`cancelPurchasedPix`) é o
     // próprio Pix aberto, não a compra; no carrinho, o painel mostra as duas tentativas.
-    const { cart } = input as OtherPixInput
-    await queueOwnerAlert(await createLocalReq({}, req.payload), { kind: 'pix-aberto', cart })
+    // O Pix antigo de um checkout mudado (`only`): o carrinho não foi pago, o aviso é outro.
+    const { cart, only } = input as OtherPixInput
+    const kind = only == null ? 'pix-aberto' : 'pix-antigo-aberto'
+    await queueOwnerAlert(await createLocalReq({}, req.payload), { kind, cart })
   },
 })

@@ -165,6 +165,23 @@ describe('a fila desiste de cancelar os outros Pix (P-1157)', () => {
     expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'pix-aberto', cart: 3 }])
   })
 
+  // A tarefa do Pix antigo de um checkout mudado (`only`, do `pix-aberto`): o carrinho NÃO foi
+  // pago; o aviso é outro, com o texto do dono (17/12/2026).
+  test('Pix antigo de um checkout mudado (`only`): o aviso do Pix antigo, nunca o de "carrinho já pago"', async () => {
+    const req = await createLocalReq({}, payload)
+    await onFail()({
+      input: { cart: 3, paid: 4, only: 4 },
+      job: {} as never,
+      req,
+      taskStatus: { totalTried: 5 } as never,
+    })
+    expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'pix-antigo-aberto', cart: 3 }])
+    expect(OWNER_ALERTS['pix-antigo-aberto']).toEqual({
+      subject: 'Pix antigo de um carrinho ficou aberto',
+      body: 'A cliente mudou a entrega depois de gerar um Pix, e a loja não conseguiu cancelar o Pix antigo no Mercado Pago. Confira no painel.',
+    })
+  })
+
   test('nas tentativas do meio: nada (a fila ainda tenta de novo)', async () => {
     const req = await createLocalReq({}, payload)
     await onFail()({

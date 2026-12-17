@@ -3362,6 +3362,7 @@ export interface TaskAvisoAoDono {
       | 'mp-conta'
       | 'recusas-loja'
       | 'senhas-erradas'
+      | 'pix-antigo-aberto'
       | 'pix-aberto';
     order?: number | null;
     transaction?: number | null;
