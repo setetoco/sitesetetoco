@@ -11,7 +11,7 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 
 | Etapa | Pendências | Bloqueiam o lançamento |
 | --- | --- | --- |
-| 11 Checkout (fechamento) | 5 (1 feita) | — |
+| 11 Checkout (fechamento) | 6 (1 feita) | — |
 | 11.1 Organização do checkout e checkout novo | 88 (51 feitas, 3 descartadas; das 34 abertas, triagem da parte 7: 20 antes de abrir a loja, 13 depois da 1ª venda, 1 a conferir no PC; "antes de abrir" diz a etapa, não é **L**) | 1 (P-1156) |
 | 12 E-mails de pedido | 8 | 1 (P-1201) |
 | 13 Conta do cliente | 20 (15 feitas ou em parte) | — |
@@ -21,7 +21,7 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 | 17 Segurança | 28 (15 feitas, 6 em parte) | 1 (P-1701) |
 | 18 SEO técnico | 4 | — |
 | 19 Sentry e PostHog | 12 (1 em parte) | — |
-| 20 Testes, CI e performance | 44 (18 feitas, 2 em parte) | — |
+| 20 Testes, CI e performance | 45 (18 feitas, 2 em parte) | — |
 | 21 Políticas e LGPD | 7 (1 feita, 1 em parte) | — |
 | 22 Produtos reais | 7 | — |
 | 23 Domínio e hospedagem | 10 | — |
@@ -39,6 +39,7 @@ A etapa fechou enxuta por decisão do dono (07/12/2026, D-0014); estes são os p
 | P-1103 | Nível 3 do "Pronto" e a revisão final de pagamento, incluindo o commit `df2e411` | `docs/07-qualidade/pronto.md` |
 | P-1104 | Perguntar ao dono a ordem do merge na `main` (ele faz o merge) | ramo `etapa-11-checkout` |
 | P-1105 | **feita** (passo 3.4 do checkout, 15/12/2026): a junção é a rota da loja, numa transação só (`mergeGuestCart`); o esvaziamento do convidado vai junto. Antes: Na junção de carrinhos do login, o esvaziamento do carrinho de convidado (`payload.db.updateOne` em `refuseMergeWithPayment`) roda sem o `req`, fora da transação da junção. Conferir se é de propósito (o plugin desfaz a transação quando falha ao apagar a origem) e escrever o porquê, ou passar o `req` | `src/lib/cart/mergeGuestCart.ts` (antes `refuseMergeWithPayment`) |
+| P-1106 | **Logo depois da atualização dos pacotes, antes de juntar na `main`** (escolha do dono, 17/12/2026). Pix criado sem código ainda (17/12/2026, `test:sandbox` no celular, parte 4 da atualização dos pacotes; já existia antes dela): o Mercado Pago criou o Pix e respondeu `in_process` sem o código; o `PixPanel` só sabe lidar com o Pix que já chega com ele (`if (!code)` → "Não foi possível iniciar o pagamento. Tente de novo."). A cliente vê uma falha que não houve. Proposta: com `in_process` sem código, a tela diz que está gerando o código e consulta até ele chegar. Mexe em pagamento e em texto para a cliente (OK do dono). Conferir também que o "Tentar de novo" nesse caso não deixa 2 Pix abertos | `src/components/Checkout/PixPanel.tsx`, `src/payments/mercadopago/initiate/` |
 
 ## 11.1 — Organização do checkout
 
@@ -340,6 +341,7 @@ Objetivo da etapa: trocar o ajuste automático do schema do Payload por migraç�
 | P-2044 | Três testes provam que algo "não aconteceu" só esperando um tempo fixo, e passariam com o erro de volta numa máquina lenta: `mercadopago-initiate` ("pagamentos ao mesmo tempo esperam a mesma leitura da conta", 200 ms), `stock-truth` (300 ms antes de conferir que não vendeu) e `carts-delete` (300 ms). Trocar por um sinal (contador de chamadas, ou a espera da trava em `pg_stat_activity`, como o `waitForLockWait` de `order-withdrawal`) | `tests/int/` | revisão final do Fable, parte 7 (17/12/2026) |
 | P-2045 | `test:sandbox`, Pix no Firefox (17/12/2026, depois da atualização do Next 16.5.3): o clique no cartão do PAC na Entrega não marcou o rádio e o "Continuar" respondeu "Escolha uma forma de envio."; passou na repetição. Não voltou em 141 passagens (120 só da Entrega, com e sem gravação, cache quente e frio; nenhuma mudança na tela entre apertar e soltar o mouse). Não foi recarga: a Entrega estava toda preenchida. Armadilha: o teste confere o PAC marcado logo depois do clique, e o `test:sandbox` guarda a gravação da tentativa que falha (`retain-on-failure`). CAUSA ACHADA pela armadilha (parte 3, 17/12/2026, compra com o cartão recusado, Firefox): o teste digitou o Bairro e clicou no PAC ~30 ms depois; no meio do clique a página voltou 104 px sozinha (o Firefox trazendo de volta à vista o campo recém-digitado) e o cartão saiu de baixo do ponteiro. A cliente rola com a mão, depois: só do teste. Correção: o teste espera a página parar de rolar antes do clique (`scrollAtRest`). Fechar depois de uma rodada do `test:sandbox` sem a falha | `tests/sandbox/compra.sandbox.spec.ts`, `src/components/Shipping/ShippingOptions.tsx` | atualização dos pacotes (17/12/2026) |
 | P-2046 | `test:e2e`, "Pix do começo ao fim" (`checkout.e2e.spec.ts`, 17/12/2026, parte 3 da atualização): com o pagamento falso já pago, a tela ficou no Pagamento e não foi à Confirmação em 15 s; passou na repetição e em 11 rodadas seguidas. Causa não achada (caminho do dinheiro: não descartar defeito da loja). O arquivo guarda a gravação da 1ª tentativa que falha (`retain-on-first-failure`): na próxima, ler o trace antes de mexer | `tests/e2e/checkout.e2e.spec.ts`, `src/components/Checkout/` | atualização dos pacotes (17/12/2026) |
+| P-2047 | `test:e2e`, mini-carrinho (`cart.e2e.spec.ts`, 17/12/2026, parte 4 da atualização): depois do clique em "Adicionar ao carrinho", o aviso "Item adicionado ao carrinho." não apareceu em 5 s; o log não mostra o pedido de adicionar respondido, e perto dali o `next dev` gravava o cache em disco (17,9 s). Passou na repetição e sozinho. Causa provável: máquina ocupada pelo servidor de desenvolvimento, não provada. Na próxima falha, ler o trace antes de mexer | `tests/e2e/cart.e2e.spec.ts` | atualização dos pacotes (17/12/2026) |
 
 ## 21 — Políticas, LGPD, trocas
 
