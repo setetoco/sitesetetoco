@@ -7,10 +7,20 @@
  * Lança antes de qualquer order; nunca mostra a chave nem dado da conta.
  */
 export async function assertMercadoPagoTestAccount(accessToken: string): Promise<void> {
-  const response = await fetch('https://api.mercadopago.com/users/me', {
-    headers: { Authorization: `Bearer ${accessToken}` },
-    signal: AbortSignal.timeout(15_000),
-  })
+  let response: Response
+  try {
+    response = await fetch('https://api.mercadopago.com/users/me', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(15_000),
+    })
+  } catch (error) {
+    // A mensagem do erro pode repetir a chave: o `fetch` recusa o cabeçalho com uma quebra de
+    // linha colada no meio dela e mostra o valor inteiro. Daqui sai só o tipo do erro.
+    const kind = error instanceof Error ? error.name : 'erro'
+    throw new Error(
+      `Não deu para conferir a conta do Mercado Pago (${kind}). Confira a rede e se a chave está numa linha só, sem espaços.`,
+    )
+  }
   if (!response.ok) {
     throw new Error(`Não deu para conferir a conta do Mercado Pago (HTTP ${response.status}).`)
   }
