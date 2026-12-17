@@ -70,6 +70,8 @@ const CARD_CENTS = 3290 + 2490
 const PIX_CENTS = 3126 + 2490
 
 const onPhone = () => test.info().project.name === 'celular'
+/** A regra é do servidor, não da tela: roda só no 1º projeto (Chromium do computador). */
+const notFirstProject = () => test.info().project.name !== 'chromium'
 
 /** Mastercard de crédito de teste do Brasil (validade 11/30, código 123), o do `test:net`. */
 const CARD = { number: '5480832801033311', expiry: '1130', cvv: '123' }
@@ -503,7 +505,7 @@ test.describe('compra inteira no sandbox do Mercado Pago', () => {
   test('aviso perdido: cartão aprovado e nenhum aviso → a conferência periódica lê a order no Mercado Pago e cria o pedido', async ({
     page,
   }) => {
-    test.skip(onPhone(), 'a conferência não depende da tela: uma vez basta')
+    test.skip(notFirstProject(), 'a conferência não depende da tela: uma vez basta')
     test.setTimeout(240_000)
     const release = await holdStatus(page)
     const cartID = await cartToPayment(page, 'Maria da Silva')
@@ -534,7 +536,7 @@ test.describe('compra inteira no sandbox do Mercado Pago', () => {
   test('duas abas: o Pix aberto numa aba, reaberto na outra e trocado pelo cartão → o Pix é cancelado no Mercado Pago, a 1ª aba avisa e sai 1 pedido só', async ({
     page,
   }) => {
-    test.skip(onPhone(), 'a regra é do servidor: uma vez basta')
+    test.skip(notFirstProject(), 'a regra é do servidor: uma vez basta')
     test.setTimeout(300_000)
     // 1ª aba: o Pix gerado e à espera. O nome não é "APRO": o sandbox não o aprova sozinho. As
     // consultas do estado desta aba passam: é por elas que ela fica sabendo do cancelamento.

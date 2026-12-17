@@ -23,9 +23,13 @@ export default defineConfig({
   // Pasta própria: o e2e e o perf gravam em outras (P-2015).
   outputDir: 'test-results/sandbox',
   reporter: 'list',
-  // A compra no computador e no celular (o perfil do Lighthouse, o mesmo do `test:perf`).
+  // A compra no computador (Chromium e Firefox, escolha do dono em 17/12/2026: o formulário do
+  // cartão do Mercado Pago pode mudar de navegador para navegador) e no celular (o perfil do
+  // Lighthouse, o mesmo do `test:perf`; o Firefox não emula celular). O Firefox precisa estar
+  // instalado no PC: `pnpm exec playwright install firefox`.
   projects: [
     ...(e2e.projects ?? []),
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
     { name: 'celular', use: { ...devices['Moto G4'], channel: 'chromium' } },
   ],
   // Antes de qualquer compra: a conta do Mercado Pago é de teste; depois, as rotas compiladas.
