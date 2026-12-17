@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import {
   JOIN_TIMEOUT_MS,
+  JOIN_TOTAL_TIMEOUT_MS,
   PENDING_JOIN_KEY,
   PENDING_JOIN_TTL_MS,
   retryPendingJoins,
@@ -212,29 +213,111 @@ describe('junção do carrinho depois do login (useJoinGuestCart)', () => {
     ).toEqual(['41', '52'])
   })
 
-  test('a rota não responde no prazo: falha, o convidado fica guardado e o login segue', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    guest()
-    fetchMock.mockImplementation(
-      (_url: string, init: RequestInit) =>
-        new Promise((_resolve, reject) =>
-          init.signal?.addEventListener('abort', () => reject(new DOMException('', 'AbortError'))),
-        ),
+  /** Uma resposta que só vem se o pedido não for abortado: `hang` nunca responde. */
+  const hang = (_url: string, init: RequestInit) =>
+    new Promise<Response>((_resolve, reject) =>
+      init.signal?.addEventListener('abort', () => reject(new DOMException('', 'AbortError'))),
     )
+  /** A junção em andamento no relógio falso: avança e diz o resultado, se já veio. */
+  function runOnFakeClock(userID = 9) {
     const { result } = renderHook(() => useJoinGuestCart())
-    let out: unknown
-    const running = result.current(9).then((value) => (out = value))
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(JOIN_TIMEOUT_MS - 1)
-    })
-    expect(out).toBeUndefined()
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1)
-      await running
-    })
-    expect(out).toEqual({ status: 'failed' })
+    const state: { out?: unknown } = {}
+    const running = result.current(userID).then((value) => (state.out = value))
+    const advance = (ms: number) =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(ms)
+      })
+    return { state, running, advance }
+  }
+
+  // P-1176: a rota pode juntar depois do prazo da tela; antes de dizer "não conseguimos", a tela
+  // pergunta de novo (a junção é a mesma: juntada, o convidado já não existe).
+  test('a rota não responde no prazo e a 2ª pergunta também não: falha, o convidado fica guardado e o login segue', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    guest()
+    fetchMock.mockImplementation(hang)
+    const { state, running, advance } = runOnFakeClock()
+    await advance(JOIN_TIMEOUT_MS - 1)
+    expect(state.out).toBeUndefined()
+    await advance(1)
+    // passado o prazo, a mesma junção de novo, antes de avisar
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(state.out).toBeUndefined()
+    await advance(JOIN_TIMEOUT_MS)
+    await act(async () => void (await running))
+    expect(state.out).toEqual({ status: 'failed' })
+    expect(sent()).toEqual([
+      { cartID: '41', secret: 'segredo-do-aparelho' },
+      { cartID: '41', secret: 'segredo-do-aparelho' },
+    ])
     expect(JSON.parse(localStorage.getItem(PENDING_JOIN_KEY)!)).toMatchObject([
       { cartID: '41', userID: '9' },
+    ])
+  })
+
+  test.each([
+    // juntou depois do prazo da tela: o convidado já não existe, e a tela fica quieta
+    [404, { error: 'x' }, { status: 'none' }],
+    [200, { ok: true, cartID: 7, adjusted: true }, { status: 'joined', adjusted: true }],
+    [409, { error: 'x' }, { status: 'refused' }],
+  ])(
+    'a rota não responde no prazo e a 2ª pergunta responde %s: nunca "não conseguimos", nada guardado',
+    async (status, body, expected) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+      guest()
+      fetchMock
+        .mockImplementationOnce(hang)
+        .mockImplementationOnce(async () => new Response(JSON.stringify(body), { status }))
+      const { state, running, advance } = runOnFakeClock()
+      await advance(JOIN_TIMEOUT_MS)
+      await act(async () => void (await running))
+      expect(state.out).toEqual(expected)
+      expect(localStorage.getItem(PENDING_JOIN_KEY)).toBeNull()
+    },
+  )
+
+  test('a falha que não é de prazo (503) não pergunta de novo', async () => {
+    guest()
+    answer(503, { error: 'x' })
+    expect(await run()).toEqual({ status: 'failed' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  // P-1169: vários convidados guardados e o servidor lento: a entrada não espera a soma dos
+  // prazos. Cada junção começa só com o prazo inteiro dela sobrando no prazo total; as outras
+  // ficam guardadas, sem ir ao servidor.
+  test('o prazo total da entrada: com 3 guardados e a rota sem responder, o login segue em JOIN_TOTAL_TIMEOUT_MS', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const savedAt = Date.now()
+    localStorage.setItem(
+      PENDING_JOIN_KEY,
+      JSON.stringify(
+        ['41', '52', '63'].map((cartID) => ({
+          cartID,
+          secret: `s${cartID}`,
+          userID: '9',
+          savedAt,
+        })),
+      ),
+    )
+    fetchMock.mockImplementation(hang)
+    const { state, running, advance } = runOnFakeClock()
+    await advance(JOIN_TOTAL_TIMEOUT_MS - 1)
+    expect(state.out).toBeUndefined()
+    await advance(1)
+    await act(async () => void (await running))
+    expect(state.out).toEqual({ status: 'failed' })
+    expect(JOIN_TOTAL_TIMEOUT_MS).toBeGreaterThanOrEqual(2 * JOIN_TIMEOUT_MS)
+    // o 1º e a 2ª pergunta dele; os outros nem foram ao servidor, e seguem guardados
+    expect(sent().map((body: { cartID: string }) => body.cartID)).toEqual(['41', '41'])
+    expect(
+      JSON.parse(localStorage.getItem(PENDING_JOIN_KEY)!).map(
+        (e: { cartID: string; savedAt: number }) => [e.cartID, e.savedAt],
+      ),
+    ).toEqual([
+      ['41', savedAt],
+      ['52', savedAt],
+      ['63', savedAt],
     ])
   })
 })

@@ -8,7 +8,11 @@ import { JOIN_TIMEOUT_MS } from '@/components/Cart/useJoinGuestCart'
 import { normalizeLines } from '@/collections/Carts/normalizeCartItems'
 import { MAX_CART_BODY_BYTES, withApiGuard } from '@/lib/http/apiGuard'
 import { CART_FULL, MAX_STOCK_IDS } from '@/lib/cart/rules'
-import { JOIN_LOCK_TIMEOUT_MS, mergeGuestCart } from '@/lib/cart/mergeGuestCart'
+import {
+  JOIN_LOCK_TIMEOUT_MS,
+  JOIN_SERVER_TIMEOUT_MS,
+  mergeGuestCart,
+} from '@/lib/cart/mergeGuestCart'
 import {
   consumeLimit,
   LIMITS,
@@ -418,6 +422,36 @@ describe('normalizeLines', () => {
 describe('junção do login com prazo de trava (P-1169)', () => {
   test('o prazo do banco é menor que o da tela', () => {
     expect(JOIN_LOCK_TIMEOUT_MS).toBeLessThan(JOIN_TIMEOUT_MS)
+    // o da junção inteira também, com folga para a rota e a rede (P-1176)
+    expect(JOIN_LOCK_TIMEOUT_MS).toBeLessThanOrEqual(JOIN_SERVER_TIMEOUT_MS)
+    expect(JOIN_SERVER_TIMEOUT_MS).toBeLessThanOrEqual(JOIN_TIMEOUT_MS - 2_000)
+  })
+
+  // P-1176: a junção que passa do prazo do servidor (banco lento depois das travas) não grava:
+  // a tela, que já desistiu, nunca diz "não conseguimos" de uma junção feita.
+  test('a junção que passa do prazo do servidor antes de gravar: desfaz tudo e dá erro', async () => {
+    const guest = await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: products[0], quantity: 1 }], currency: 'BRL' },
+    })
+    // O relógio pula o prazo inteiro no meio da junção (depois das travas).
+    const realNow = Date.now.bind(Date)
+    let skew = 0
+    const now = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + skew)
+    const count = payload.count.bind(payload)
+    const counting = vi.spyOn(payload, 'count').mockImplementation(async (args) => {
+      skew = JOIN_SERVER_TIMEOUT_MS + 1
+      return count(args)
+    })
+    try {
+      await expect(mergeGuestCart(payload, customer, guest.id, guest.secret!)).rejects.toThrow()
+    } finally {
+      counting.mockRestore()
+      now.mockRestore()
+    }
+    const after = await payload.findByID({ collection: 'carts', id: guest.id, depth: 0 })
+    expect(after.customer ?? null).toBeNull()
+    expect(after.items).toHaveLength(1)
   })
 
   test('com o carrinho travado por outro, desiste no prazo, sem juntar', async () => {

@@ -13,10 +13,18 @@ export const PENDING_JOIN_TTL_MS = 24 * 60 * 60 * 1000
 
 /**
  * Quanto o login espera cada junção. A rota pode esperar as travas do carrinho e da conta (um
- * pagamento em andamento) ou a rede parar: passado o prazo, é falha (o convidado fica guardado),
- * e a página segue.
+ * pagamento em andamento) ou a rede parar: o servidor desiste antes (`JOIN_SERVER_TIMEOUT_MS`,
+ * em src/lib/cart/mergeGuestCart.ts). Passado o prazo, a tela pergunta de novo antes de avisar
+ * (P-1176); sem resposta de novo, é falha (o convidado fica guardado), e a página segue.
  */
 export const JOIN_TIMEOUT_MS = 10_000
+
+/**
+ * O prazo da entrada inteira, com todos os convidados guardados (P-1169): uma junção só começa
+ * com o prazo inteiro dela sobrando; as outras ficam guardadas, para a próxima vez. Cabe uma
+ * junção sem resposta e a pergunta de novo.
+ */
+export const JOIN_TOTAL_TIMEOUT_MS = 2 * JOIN_TIMEOUT_MS
 
 type GuestCart = { cartID: string; secret: string }
 type PendingJoin = GuestCart & { userID: string; savedAt: number }
@@ -71,7 +79,10 @@ export function forgetPendingJoins() {
   write(PENDING_JOIN_KEY, null)
 }
 
-async function joinOnServer(guest: GuestCart): Promise<JoinResult> {
+/** A junção sem resposta no prazo da tela: a rota pode ter juntado depois (P-1176). */
+type TimedOut = { status: 'timeout' }
+
+async function joinOnServer(guest: GuestCart): Promise<JoinResult | TimedOut> {
   // `AbortController` com `setTimeout`, e não `AbortSignal.timeout`: o mesmo jeito do resto da
   // loja para os aparelhos mais velhos.
   const controller = new AbortController()
@@ -93,7 +104,7 @@ async function joinOnServer(guest: GuestCart): Promise<JoinResult> {
     if (res.status === 404) return { status: 'none' }
     return { status: 'failed' }
   } catch {
-    return { status: 'failed' }
+    return controller.signal.aborted ? { status: 'timeout' } : { status: 'failed' }
   } finally {
     clearTimeout(deadline)
   }
@@ -132,10 +143,19 @@ async function joinGuestsNow(owner: string, device: GuestCart | null): Promise<J
   if (device && !guests.some((guest) => guest.cartID === device.cartID))
     guests.push({ ...device, userID: owner, savedAt: Date.now() })
   if (guests.length === 0) return { status: 'none' }
+  const until = Date.now() + JOIN_TOTAL_TIMEOUT_MS
+  /** Uma junção, só com o prazo inteiro dela sobrando no prazo total; sem ele, falha sem ir à rede. */
+  const join = async (guest: GuestCart): Promise<JoinResult | TimedOut> =>
+    until - Date.now() >= JOIN_TIMEOUT_MS ? joinOnServer(guest) : { status: 'failed' }
   const results: JoinResult[] = []
   const failed: PendingJoin[] = []
   for (const guest of guests) {
-    const result = await joinOnServer({ cartID: guest.cartID, secret: guest.secret })
+    const sent = { cartID: guest.cartID, secret: guest.secret }
+    let result = await join(sent)
+    // Sem resposta no prazo, a rota pode ter juntado depois: a mesma junção de novo, antes de
+    // avisar (P-1176). Juntada, o convidado já não existe (404, nada a dizer).
+    if (result.status === 'timeout') result = await join(sent)
+    if (result.status === 'timeout') result = { status: 'failed' }
     results.push(result)
     // O prazo conta da 1ª falha: tentar de novo não o renova.
     if (result.status === 'failed') failed.push(guest)

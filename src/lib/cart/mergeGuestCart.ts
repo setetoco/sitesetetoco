@@ -175,7 +175,14 @@ async function lockAccount(
  * sem ele, a rota seguia esperando depois de a tela dizer "não conseguimos", com a conexão do
  * banco presa, e podia juntar depois (P-1169).
  */
-export const JOIN_LOCK_TIMEOUT_MS = 8_000
+export const JOIN_LOCK_TIMEOUT_MS = 7_000
+
+/**
+ * O prazo da junção inteira, das travas à gravação (P-1176): passado, ela desfaz tudo e dá erro
+ * (503 na rota), em vez de gravar depois de a tela desistir. Menor que o prazo da tela
+ * (`JOIN_TIMEOUT_MS`, 10 s), com folga para a rota e a rede.
+ */
+export const JOIN_SERVER_TIMEOUT_MS = 8_000
 
 /** A sessão da transação do `req`. Sem transação não há trava: erro, nunca junção sem ela. */
 async function sessionOf(req: PayloadRequest) {
@@ -352,11 +359,20 @@ export async function mergeGuestCart(
   secret: string,
 ): Promise<MergeResult> {
   const req = await createLocalReq({}, payload)
-  const deadline = Date.now() + JOIN_LOCK_TIMEOUT_MS
+  const started = Date.now()
+  const deadline = started + JOIN_LOCK_TIMEOUT_MS
   const transactionID = (await payload.db.beginTransaction()) ?? undefined
   req.transactionID = transactionID
   try {
+    // Nenhum comando da junção passa do prazo dela (o banco lento depois das travas).
+    await (
+      await sessionOf(req)
+    ).db.execute(sql.raw(`set local statement_timeout = ${JOIN_SERVER_TIMEOUT_MS}`))
     const result = await mergeLocked(req, user.id, guestID, secret, deadline)
+    // Passou do prazo do servidor: a tela pode já ter desistido; nada é gravado (P-1176).
+    if (result.status === 'ok' && Date.now() - started > JOIN_SERVER_TIMEOUT_MS) {
+      throw new Error('Junção do carrinho: passou do prazo')
+    }
     if (transactionID !== undefined) {
       if (result.status === 'ok') await payload.db.commitTransaction(transactionID)
       else await payload.db.rollbackTransaction(transactionID)
