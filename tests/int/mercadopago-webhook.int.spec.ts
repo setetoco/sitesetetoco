@@ -414,6 +414,103 @@ describe('webhook do Mercado Pago: liquidação', () => {
     expect(await stock(productID)).toBe(before! - 2)
   })
 
+  test('o código do Pix criado sem ele chega (P-1106): grava o detalhe e o evento uma vez só, sem fechar nada, e o log diz em quantos segundos', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, {
+      pix: true,
+      mp: { status: 'pending', status_detail: 'pending_waiting_transfer' },
+    })
+    // A criação respondeu "sendo gerado" (gravado assim na tentativa).
+    await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: { mercadopago: { ...tx.mercadopago, statusDetail: 'in_process' } },
+    })
+    const events = async () =>
+      (
+        await payload.find({
+          collection: 'paymentEvents',
+          where: { transaction: { equals: tx.id } },
+          depth: 0,
+          sort: 'createdAt',
+        })
+      ).docs
+    const before = (await events()).length
+    const info = vi.spyOn(payload.logger, 'info')
+    expect(await (await notify(id)).json()).toEqual({ received: true, result: 'ignored' })
+    const after = await reload(tx.id)
+    expect(after.status).toBe('pending')
+    expect(after.mercadopago).toMatchObject({
+      statusDetail: 'pending_waiting_transfer',
+      paymentMethodId: 'pix',
+      paymentId: id,
+    })
+    const recorded = await events()
+    expect(recorded).toHaveLength(before + 1)
+    expect(recorded.at(-1)).toMatchObject({
+      source: 'webhook',
+      status: 'pending',
+      statusDetail: 'pending_waiting_transfer',
+    })
+    expect(info).toHaveBeenCalledWith({
+      msg: 'Código Pix chegou',
+      transactionID: tx.id,
+      seconds: expect.any(Number),
+    })
+    // Repetido: nada novo.
+    await notify(id)
+    expect(await events()).toHaveLength(before + 1)
+  })
+
+  test('Pix com o código desde a criação: a leitura pendente não grava nada', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, {
+      pix: true,
+      mp: { status: 'pending', status_detail: 'pending_waiting_transfer' },
+    })
+    await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: { mercadopago: { ...tx.mercadopago, statusDetail: 'pending_waiting_transfer' } },
+    })
+    const count = async () =>
+      (
+        await payload.count({
+          collection: 'paymentEvents',
+          where: { transaction: { equals: tx.id } },
+        })
+      ).totalDocs
+    const before = await count()
+    await notify(id)
+    expect(await count()).toBe(before)
+  })
+
+  test('ainda sendo gerado na leitura: nada é gravado (o código não chegou)', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, {
+      pix: true,
+      mp: { status: 'in_process', status_detail: 'in_process', awaiting_code: true },
+    })
+    await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: { mercadopago: { ...tx.mercadopago, statusDetail: 'in_process' } },
+    })
+    const count = async () =>
+      (
+        await payload.count({
+          collection: 'paymentEvents',
+          where: { transaction: { equals: tx.id } },
+        })
+      ).totalDocs
+    const before = await count()
+    const info = vi.spyOn(payload.logger, 'info')
+    await notify(id)
+    expect((await reload(tx.id)).mercadopago?.statusDetail).toBe('in_process')
+    expect(await count()).toBe(before)
+    expect(info).not.toHaveBeenCalledWith(expect.objectContaining({ msg: 'Código Pix chegou' }))
+  })
+
   test('mesmo webhook 2× ao mesmo tempo → 1 pedido e 1 baixa', async () => {
     const id = nextId()
     const before = await stock(productID)

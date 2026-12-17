@@ -109,7 +109,10 @@ export async function settlePayment(
   if (issue) return applyIssue(req, transaction, payment, issue, { recovered: !docs[0] })
   if (payment.status === 'approved') return approve(req, transaction, payment)
   const closedAs = closedStatus(payment)
-  if (!closedAs) return 'ignored'
+  if (!closedAs) {
+    await recordPixCode(req, transaction, payment)
+    return 'ignored'
+  }
   const closed = await updatePending(
     req,
     transaction.id,
@@ -131,6 +134,52 @@ export async function settlePayment(
   }
   return closed ? closedAs : 'already-settled'
 }
+
+/**
+ * O código do Pix criado sem ele chegou (P-1106): a leitura pendente, já com o código, de uma
+ * tentativa gravada como "sendo gerado" (`in_process`). Grava o detalhe novo com o evento do
+ * histórico (a métrica "tempo até o código"), numa troca que só vale uma vez, e o log diz em
+ * quantos segundos, só com o id. Depois disso, a tentativa nunca mais conta como "sendo gerado"
+ * (`pixAwaitingCode`): uma leitura `in_process` dela é análise, que pode virar pago.
+ */
+async function recordPixCode(
+  req: PayloadRequest,
+  transaction: Transaction,
+  payment: PaymentResponse,
+): Promise<void> {
+  const pix = (payment.payment_method_id ?? transaction.mercadopago?.paymentMethodId) === 'pix'
+  if (
+    payment.status !== 'pending' ||
+    payment.awaiting_code ||
+    !pix ||
+    transaction.status !== 'pending' ||
+    transaction.mercadopago?.statusDetail !== GENERATING_DETAIL
+  ) {
+    return
+  }
+  const written = await writeAttempt(
+    req,
+    {
+      and: [
+        { id: { equals: transaction.id } },
+        { status: { equals: 'pending' } },
+        { 'mercadopago.statusDetail': { equals: GENERATING_DETAIL } },
+      ],
+    },
+    { mercadopago: { statusDetail: payment.status_detail } },
+    payment.status,
+  )
+  if (written) {
+    req.payload.logger.info({
+      msg: 'Código Pix chegou',
+      transactionID: transaction.id,
+      seconds: Math.round((Date.now() - Date.parse(transaction.createdAt)) / 1000),
+    })
+  }
+}
+
+/** O detalhe gravado do Pix criado sem código (a resposta da criação, P-1106). */
+const GENERATING_DETAIL = 'in_process'
 
 /** O `status_detail` da recusa do banco no desafio do 3DS (D-0039). */
 const CHALLENGE_REFUSED = 'cc_rejected_3ds_challenge'
