@@ -56,6 +56,8 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # O card-brick.net abre o formulário do cartão num Chromium sem tela (headless shell).
+      - run: pnpm exec playwright install --with-deps chromium
       - name: Ambiente de teste (contas de teste)
         run: bash .github/ci/ambiente-de-teste.sh
         env:
