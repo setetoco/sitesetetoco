@@ -163,7 +163,9 @@ function screenOf(shown: CheckoutStatus | 'lost'): Screen {
     case 'aguardando':
       return {
         key: estado,
-        title: 'Confirmando seu pagamento…',
+        // Com um Pix para pagar à vista (só o válido fica no estado: `livePix`), o título diz o
+        // que falta (texto do dono, 17/12/2026); sem ele, "Confirmando…".
+        title: shown.pix ? 'Aguardando o pagamento do Pix' : 'Confirmando seu pagamento…',
         lead: 'Assim que o Mercado Pago confirmar, o número do pedido aparece aqui.',
         icon: 'loading',
         tone: 'info',

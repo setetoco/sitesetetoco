@@ -143,7 +143,10 @@ test.describe('Confirmação do checkout', () => {
     )
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(`${base}${confirmacao}`)
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Confirmando seu pagamento…')
+    // com um Pix para pagar à vista (texto do dono, 17/12/2026)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'Aguardando o pagamento do Pix',
+    )
     const main = page.getByRole('main')
     await expect(main.getByRole('img', { name: 'QR Code do Pix de R$ 84,90' })).toBeVisible()
     await expect(main).toContainText('Pix de R$ 84,90')

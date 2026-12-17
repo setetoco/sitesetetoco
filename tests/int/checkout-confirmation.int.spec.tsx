@@ -18,6 +18,7 @@ import {
   server,
   type CartItem,
 } from '../helpers/fakeEcommerce'
+import { axeViolations } from '../helpers/axe'
 import { memoryStorage } from '../helpers/memoryStorage'
 
 /**
@@ -700,10 +701,11 @@ describe('Confirmação — o Pix pendente', () => {
   const code = () =>
     screen.queryByRole<HTMLInputElement>('textbox', { name: 'Código Pix copia e cola' })
 
-  test('aguardando com o Pix → o QR, o copia e cola, "Copiar código" e a validade; o foco fica no título', async () => {
+  test('aguardando com o Pix → "Aguardando o pagamento do Pix", o QR, o copia e cola, "Copiar código" e a validade; o foco fica no título', async () => {
     answer(PENDENTE)
     await renderView()
-    expect(title().textContent).toBe('Confirmando seu pagamento…')
+    // com um Pix para pagar à vista (texto do dono, 17/12/2026); sem ele, "Confirmando…"
+    expect(title().textContent).toBe('Aguardando o pagamento do Pix')
     expect(qr()).not.toBeNull()
     expect(code()!.value).toBe(PIX.qrCode)
     expect(screen.getByRole('button', { name: 'Copiar código' })).toBeTruthy()
@@ -711,6 +713,23 @@ describe('Confirmação — o Pix pendente', () => {
     // aberta depois, a duração cheia enganaria: só a hora de vencer
     expect(text()).not.toContain('vale por')
     expect(document.activeElement).toBe(title())
+  })
+
+  // Texto do dono (17/12/2026): o título com QR só enquanto há um Pix para pagar.
+  test('o QR sai na validade → o título volta a "Confirmando seu pagamento…"', async () => {
+    answer(PENDENTE)
+    await renderView()
+    expect(title().textContent).toBe('Aguardando o pagamento do Pix')
+    await advance(Date.parse(PIX.expiresAt) - Date.now())
+    expect(qr()).toBeNull()
+    expect(title().textContent).toBe('Confirmando seu pagamento…')
+  })
+
+  test('aguardando com o Pix: sem violações do axe', async () => {
+    answer(PENDENTE)
+    const { container } = await renderView()
+    vi.useRealTimers()
+    expect(await axeViolations(container)).toEqual([])
   })
 
   // Decisão D do dono (17/12/2026): como pagar, sob o QR, também aqui.
