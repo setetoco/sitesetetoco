@@ -49,7 +49,7 @@ Fora dos `route.ts`, o servidor ainda responde:
 | `cancelado` | Cancelado |
 | `sem_cobranca` | Fechada sem resposta do Mercado Pago depois da espera; não é recusa |
 | `gerando` | Pix criado sem código, que o Mercado Pago ainda gera (P-1106); nada a pagar ainda, a tela segue consultando |
-| `conferindo` | Pago, mas pede conferência (o carrinho já comprado por outra tentativa, ou o pagamento com problema); nunca "pague de novo" |
+| `conferindo` | O dinheiro pode ter entrado e a loja confere à mão (aprovado sem pedido, valor diferente: D-0045), ou o Pix pendente desta tentativa num carrinho já comprado por outra; nunca a promessa do número do pedido nem "pague de novo" |
 
 ## Endpoints do Payload que a loja usa
 
