@@ -20,7 +20,7 @@ Ferramenta nova ou troca de ferramenta: proposta com motivo, alternativas e impa
 | Formulários do CMS | `@payloadcms/plugin-form-builder` | 3.97.0 | Em uso (bloco Form do template) | [Payload](../05-backend/payload.md) |
 | Fotos | Cloudinary pelo `@jhb.software/payload-cloudinary-plugin`; na loja, `next-cloudinary` dentro do `StoreImage` | 0.5.0; 7.1.1 | Em uso | [Cloudinary](../06-integracoes/cloudinary.md) |
 | Visual | Tailwind 4 + shadcn/ui (Radix) | `tailwindcss` e `@tailwindcss/postcss` 4.3.5 | Em uso | [design system](../04-frontend/design-system.md) |
-| Formulários da loja | React Hook Form + Zod (`@hookform/resolvers`) | 7.92.0, 4.6.7 | Em uso | [formulários](../04-frontend/formularios.md) |
+| Formulários da loja | React Hook Form + Zod (`@hookform/resolvers`) | 7.93.0, 4.6.7 | Em uso | [formulários](../04-frontend/formularios.md) |
 | Campos do Brasil | `@brazilian-utils/brazilian-utils` (CPF, CEP, celular) + `react-number-format` (máscara) | 2.5.0, 5.4.5 | Em uso | [formulários](../04-frontend/formularios.md) |
 | Pagamento | Mercado Pago, API de Orders, SDK `mercadopago` no servidor; Card Payment Brick e `security.js` pelo script oficial (sem pacote) | 3.7.0 | Em uso (D-0010, D-0013) | [Mercado Pago](../06-integracoes/mercado-pago.md) |
 | Frete | Melhor Envio + ViaCEP por `fetch` direto (sem SDK) | — | Em uso | [Melhor Envio e ViaCEP](../06-integracoes/melhor-envio-e-viacep.md) |

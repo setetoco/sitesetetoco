@@ -4,7 +4,7 @@ import { onTestFinished, vi } from 'vitest'
  * Regra do navegador que o jsdom não tem: se um `blur` leva o foco a outro
  * lugar, o `focus()` que provocou esse `blur` é abandonado e o foco fica onde o
  * `blur` o pôs (o jsdom segue e foca o alvo do `focus()` assim mesmo). Medido no
- * Chromium, no e2e do carrinho: o sonner 1.7 devolve o foco no `blur` do aviso.
+ * Chromium, no e2e do carrinho: o sonner (1.7 e 2) devolve o foco no `blur` do aviso.
  *
  * Aqui o `focus()` de fora roda como no jsdom e, se outro `focus()` pousou
  * durante ele, o foco volta para onde esse outro o pôs: o fim é o do navegador.

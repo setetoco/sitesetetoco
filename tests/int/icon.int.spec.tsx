@@ -67,6 +67,12 @@ const OWN_ICONS: Record<
     paths: ['m21 2-9.6 9.6', 'm15.5 7.5 3 3L22 7l-3-3'],
     circles: [{ cx: 7.5, cy: 15.5, r: 5.5 }],
   },
+  // "Aromaterapia: gota" (o Lucide 1.x reescreveu o caminho; o desenho é o do protótipo)
+  droplet: {
+    paths: [
+      'M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7Z',
+    ],
+  },
   // "Naturais: folha" (o Lucide 1.x redesenhou a folha; o protótipo usa a do 0.563)
   leaf: {
     paths: [

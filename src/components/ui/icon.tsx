@@ -5,7 +5,6 @@ import {
   CircleAlert,
   Copy,
   createLucideIcon,
-  Droplet,
   Info,
   LoaderCircle,
   Minus,
@@ -76,6 +75,20 @@ const Gem = createLucideIcon('gem', [
   ['path', { d: 'M6 3h12l4 6-10 13L2 9Z', key: 'stone' }],
   ['path', { d: 'M11 3 8 9l4 13 4-13-3-6', key: 'facets' }],
   ['path', { d: 'M2 9h20', key: 'girdle' }],
+])
+
+/**
+ * Gota (Aromaterapia), de docs/prototypes/home.html: o Lucide 1.x reescreveu o caminho (o
+ * desenho ficou igual); própria, para o desenho não mudar sem aviso numa atualização.
+ */
+const Droplet = createLucideIcon('droplet', [
+  [
+    'path',
+    {
+      d: 'M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7Z',
+      key: 'drop',
+    },
+  ],
 ])
 
 /**

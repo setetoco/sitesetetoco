@@ -59,7 +59,8 @@ function settle(ms = 1_000) {
  * Fecha o aviso (`close`, ou o prazo dele daqui a `closesIn` ms) e faz `event`
  * no último instante da saída: o aviso ainda está na tela e o sonner o retira
  * logo a seguir. O sonner refaz um aviso num timer, que aqui cai depois da
- * retirada: sem a trava, o aviso já retirado volta. O navegador chega a isso
+ * retirada: sem a trava, o aviso já retirado volta (pelo botão, com o prazo inteiro; pelo
+ * prazo ou pelo arrasto, por uns 230 ms, até o sonner 2 tirá-lo de novo). O navegador chega a isso
  * quando a retirada atrasa (página ocupada) e o foco muda nesse meio-tempo.
  *
  * O instante é o do timer de retirada do sonner (o 1º `setTimeout` de `EXIT_MS`): o do
@@ -111,6 +112,9 @@ function closeThenAtLastInstant({
   expect(fired).toBe(true)
   expect(leaving).toBe('true')
   expect(item.isConnected).toBe(false)
+  // E não voltou. No sonner 2, um aviso refeito depois de retirado pelo prazo ou pelo arrasto
+  // sai de novo uns 230 ms depois (2 quadros + saída): só a conferência agora pega a volta.
+  expect(screen.queryByText(UNDO_MESSAGE)).toBeNull()
 }
 
 describe('toast da loja', () => {

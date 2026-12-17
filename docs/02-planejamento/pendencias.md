@@ -11,7 +11,7 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 
 | Etapa | Pendências | Bloqueiam o lançamento |
 | --- | --- | --- |
-| 11 Checkout (fechamento) | 6 (1 feita) | — |
+| 11 Checkout (fechamento) | 6 (2 feitas) | — |
 | 11.1 Organização do checkout e checkout novo | 88 (51 feitas, 3 descartadas; das 34 abertas, triagem da parte 7: 20 antes de abrir a loja, 13 depois da 1ª venda, 1 a conferir no PC; "antes de abrir" diz a etapa, não é **L**) | 1 (P-1156) |
 | 12 E-mails de pedido | 8 | 1 (P-1201) |
 | 13 Conta do cliente | 20 (15 feitas ou em parte) | — |
@@ -21,7 +21,7 @@ Todas estão `aberta` nesta migração (07/12/2026), salvo indicação. **L** = 
 | 17 Segurança | 28 (15 feitas, 6 em parte) | 1 (P-1701) |
 | 18 SEO técnico | 4 | — |
 | 19 Sentry e PostHog | 12 (1 em parte) | — |
-| 20 Testes, CI e performance | 45 (19 feitas, 2 em parte) | — |
+| 20 Testes, CI e performance | 47 (19 feitas, 2 em parte) | — |
 | 21 Políticas e LGPD | 7 (1 feita, 1 em parte) | — |
 | 22 Produtos reais | 7 | — |
 | 23 Domínio e hospedagem | 10 | — |
