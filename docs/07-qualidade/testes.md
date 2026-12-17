@@ -117,7 +117,7 @@ Tudo em `tests/helpers/`. Os principais:
 
 ## CI
 
-Dois workflows em `.github/workflows/`, em todo push na `main` e nos ramos `claude/**` e à mão (Actions > o workflow > "Run workflow"). Sem `pull_request`: o trabalho é todo em ramos deste repositório, e a proteção da `main` confere os checks do commit, que o `push` já dá (com os dois, cada push rodaria tudo duas vezes e passaria do limite de 20 máquinas ao mesmo tempo do plano grátis); pull request de fork não roda nada. Pull request de um ramo com outro nome (`dependabot/**`, `patch-N` da edição pela web) também não ganha o check: rodar "Run workflow" naquele ramo (o check fica no commit) ou levar o trabalho a um ramo `claude/…`. O merge com a `main` só fica testado com a proteção em modo estrito ("Require branches to be up to date before merging": o topo do ramo já contém a `main`) e sem fila de merge (P-2001). Máquinas do GitHub (Ubuntu 24.04; repositório público: 4 CPU e 16 GB cada, sem custo), Node 26 (o do PC) e o pnpm do `packageManager`, `pnpm install --frozen-lockfile`. Cada job que usa banco tem o seu Postgres 16.15 de serviço, com o banco `sitesetetoco_test`. Ainda não rodou nenhuma vez (P-2003).
+Dois workflows em `.github/workflows/`, em todo push na `main` e nos ramos `claude/**` e à mão (Actions > o workflow > "Run workflow"). Sem `pull_request`: o trabalho é todo em ramos deste repositório, e a proteção da `main` confere os checks do commit, que o `push` já dá (com os dois, cada push rodaria tudo duas vezes e passaria do limite de 20 máquinas ao mesmo tempo do plano grátis); pull request de fork não roda nada. Pull request de um ramo com outro nome (`dependabot/**`, `patch-N` da edição pela web) também não ganha o check: rodar "Run workflow" naquele ramo (o check fica no commit) ou levar o trabalho a um ramo `claude/…`. O merge com a `main` só fica testado com a proteção em modo estrito ("Require branches to be up to date before merging": o topo do ramo já contém a `main`) e sem fila de merge (P-2001). Máquinas do GitHub (Ubuntu 24.04; repositório público: 4 CPU e 16 GB cada, sem custo), Node 26 (o do PC) e o pnpm do `packageManager`, `pnpm install --frozen-lockfile`. Cada job que usa banco tem o seu Postgres 16.15 de serviço, com o banco `sitesetetoco_test`.
 
 `ci.yml` (o que não depende de serviço de fora instável):
 
@@ -133,12 +133,14 @@ Dois workflows em `.github/workflows/`, em todo push na `main` e nos ramos `clau
 
 | Job | Roda | Segredos |
 | --- | --- | --- |
-| `test-net` | `pnpm test:net` | Mercado Pago, Cloudinary e Melhor Envio de teste |
+| `test-net` | `pnpm test:net` (com o Chromium: o `card-brick.net` abre o formulário do cartão) | Mercado Pago, Cloudinary e Melhor Envio de teste |
 | `sandbox` | `pnpm test:sandbox` (Chromium, Firefox e celular) | Mercado Pago de teste |
 
 Uma rodada do `internet.yml` por vez, de qualquer ramo (`concurrency: testes-com-internet`): as compras de dois ramos nunca se misturam na conta de teste do Mercado Pago. A que já começou nunca é cancelada (uma compra cortada deixa um Pix pendente); das que esperam, o GitHub mantém só a mais nova. Dentro da rodada, os dois jobs rodam juntos (cada um só lê o que criou, pela própria referência). O tempo do `test:sandbox` na máquina do GitHub ainda não foi medido.
 
 Tempos medidos na nuvem (Ubuntu 24.04, 4 CPU, a mesma máquina do GitHub; 17/12/2026, em `bf339cd`), numa máquina só: `test:int` 12,7 min (246 arquivos, 7341 testes), `test:e2e` 26,6 min (soma dos testes 22,5 min; o maior arquivo, a Entrega, 4,5 min), lint + `tsc` + formato + knip + contraste 82 s, `pnpm build` 53 s, `test:perf` sem o produto 1,7 min (LCP da home 1588 ms, da categoria 1544 ms). Divididos: ~3–4 min de teste por máquina no `test:int` e no máximo 4,5 min no e2e. Cada máquina paga também o preparo: instalação e navegador (~2–3 min) e, no e2e, o seed, a subida do `pnpm dev` e o aquecimento das rotas (~1–4 min). Estimativa do `ci.yml` inteiro: ~10–12 min, o grupo 1 do e2e (a Entrega) por último.
+
+1ª rodada no GitHub (17/12/2026, `1357a0d`), tempo de cada job do começo ao fim: `verificar` 1,6 min; `test-int` 2,4 a 4,8 min; `e2e` 4,8 a 6,5 min; `perf` 3,4 min; `sandbox` 6,9 min. Os jobs começaram espalhados em até 7 min (espera por máquina do GitHub), e a rodada inteira levou 11,6 min.
 
 ### Grupos do e2e
 
