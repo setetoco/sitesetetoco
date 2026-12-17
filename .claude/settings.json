@@ -3,6 +3,10 @@
   "permissions": {
     "deny": ["Read(.env*)", "Read(!.env.example)"]
   },
+  "env": {
+    "SECURITY_REVIEW_MODEL": "claude-opus-5-5",
+    "SG_AGENTIC_COMMIT_REVIEW": "0"
+  },
   "attribution": {
     "commit": "",
     "pr": "",

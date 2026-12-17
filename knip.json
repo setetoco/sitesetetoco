@@ -1,4 +1,4 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignore": ["tests/e2e/screenshot.css"]
+  "ignore": ["tests/e2e/screenshot.css", ".claude/workflows/**"]
 }
