@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 
 import * as fontkit from 'fontkit'
 import pngToIco from 'png-to-ico'
@@ -18,7 +18,9 @@ import { readRepoColorTokens } from '../contrast/tokens.ts'
  */
 
 // Caminho a partir da raiz do repo (o script roda por `pnpm brand`).
-const font = (file: string) => fontkit.openSync(`scripts/brand/fonts/${file}`) as fontkit.Font
+// `create` (dos bytes): os tipos do fontkit 3 só têm o `openSync` na condição `node`.
+const font = (file: string) =>
+  fontkit.create(readFileSync(`scripts/brand/fonts/${file}`)) as fontkit.Font
 
 /** Medidas do protótipo (px), de `.logo` em home.html. */
 const WORD = { size: 21, tracking: 0.18, lineHeight: 1.1 }

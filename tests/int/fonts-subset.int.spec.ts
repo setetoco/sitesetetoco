@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 
 import * as fontkit from 'fontkit'
 import { describe, expect, test } from 'vitest'
@@ -34,7 +34,9 @@ const FONTS = [
   },
 ] as const
 
-const open = (file: string) => fontkit.openSync(file) as fontkit.Font
+// `create` (dos bytes) em vez de `openSync`: os tipos do fontkit 3 só têm o `openSync` na
+// condição `node`, e o tsconfig resolve pela condição padrão.
+const open = (file: string) => fontkit.create(readFileSync(file)) as fontkit.Font
 
 describe.each(FONTS)('$file', ({ file, axes, chars }) => {
   const font = open(file)
