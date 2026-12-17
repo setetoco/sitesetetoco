@@ -19,6 +19,7 @@ import {
 } from '@/lib/rateLimit'
 import {
   CARD_PAUSE_SECONDS,
+  type CardReservation,
   cardPaused,
   countLateCardRefusal,
   finishCardAttempt,
@@ -335,6 +336,36 @@ describe('teto de recusas do cartão', () => {
     expect((await reserveCardAttempt(payload, headers, id)).ok).toBe(true)
   })
 
+  // P-1196 (item 4.10 da auditoria): os pagamentos em curso contam no IP pela conta e pelo IP
+  // juntos. Quem divide o IP da operadora no celular não recebe "pagamento em andamento" pelos
+  // pagamentos das outras contas; as recusas do IP seguem somando todas as contas.
+  test('10 cartões de outras contas em curso no mesmo IP, sem recusa: o de mais uma conta passa', async () => {
+    const ip = freshIp()
+    const open: CardReservation[] = []
+    for (let i = 0; i < IP; i++) {
+      const reserved = await reserveCardAttempt(payload, fromIp(ip), freshAccount())
+      if (!reserved.ok) throw new Error('reserva recusada')
+      open.push(reserved.reservation)
+    }
+    const other = await reserveCardAttempt(payload, fromIp(ip), freshAccount())
+    expect(other.ok).toBe(true)
+    if (other.ok) open.push(other.reservation)
+    for (const reservation of open) await finishCardAttempt(payload, reservation, false)
+  })
+
+  test('a 9 recusas do IP (de outras contas), 2 cartões da mesma conta ao mesmo tempo: só 1 passa', async () => {
+    const ip = freshIp()
+    for (let i = 1; i < IP; i++) await attempt(fromIp(ip), freshAccount(), true)
+    const id = freshAccount()
+    const [a, b] = await Promise.all([
+      reserveCardAttempt(payload, fromIp(ip), id),
+      reserveCardAttempt(payload, fromIp(ip), id),
+    ])
+    expect([a, b].filter((r) => r.ok)).toHaveLength(1)
+    expect([a, b].find((r) => !r.ok)).toEqual({ ok: false, paused: false })
+    for (const r of [a, b]) if (r.ok) await finishCardAttempt(payload, r.reservation, false)
+  })
+
   test('só recusas pausam: com 1 recusa e 2 pagamentos em curso, a recusa de um deles (a 2ª) não pausa', async () => {
     const headers = fromIp(freshIp())
     const id = freshAccount()
@@ -460,7 +491,7 @@ describe('teto de recusas do cartão', () => {
     expect((await keys()).sort(byKey)).toEqual(
       [
         { key: storedKey(payload, 'cardInFlight', `conta:${id}`), points: 0 },
-        { key: storedKey(payload, 'cardInFlight', `ip:${ip}`), points: 0 },
+        { key: storedKey(payload, 'cardInFlight', `ip:${ip}:conta:${id}`), points: 0 },
         { key: storedKey(payload, 'cardRefusalsAccount', `conta:${id}`), points: 1 },
         { key: storedKey(payload, 'cardRefusalsIp', `ip:${ip}`), points: 1 },
         { key: storedKey(payload, 'cardRefusalsStore', 'loja'), points: 1 },

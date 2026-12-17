@@ -14,8 +14,10 @@ import { alarmOwner, LIMITS, type LimitName, limiterFor, rateLimitsOff } from '.
  * - cada pagamento com cartão entra num contador de pagamentos em curso antes de ir ao Mercado
  *   Pago (`reserveCardAttempt`, `cardInFlight`) e sai dele no fim (`finishCardAttempt`): com as
  *   recusas mais os em curso acima do teto, o pagamento novo nem vai ao MP (pedidos ao mesmo
- *   tempo não passam do teto). Sem pausa, isso é "pagamento em andamento". O contador dos em
- *   curso tem janela curta (10 min): um servidor que morre no meio não o deixa preso por 1 h;
+ *   tempo não passam do teto). Sem pausa, isso é "pagamento em andamento". Na conta, os em curso
+ *   da conta; no IP, os da conta neste IP (P-1196), somados às recusas do IP inteiro: as contas
+ *   que dividem o IP não se barram pelos pagamentos umas das outras. O contador dos em curso tem
+ *   janela curta (10 min): um servidor que morre no meio não o deixa preso por 1 h;
  * - a recusa tardia (o desafio do 3DS, a análise ou a contingência que o MP recusa depois) chega
  *   sem o IP do pedido: conta só na conta (`countLateCardRefusal`);
  * - toda recusa conta também na loja inteira: passou de 15 numa hora, o dono é avisado (1 vez
@@ -26,14 +28,23 @@ import { alarmOwner, LIMITS, type LimitName, limiterFor, rateLimitsOff } from '.
 /** Quanto o cartão fica pausado, contado da recusa que atingiu o teto. */
 export const CARD_PAUSE_SECONDS = 60 * 60
 
-type CardKey = { name: LimitName; key: string }
+/**
+ * Uma chave do teto: a das recusas (`key`) e a dos pagamentos em curso que somam com elas
+ * (`inFlightKey`). No IP, os em curso são os desta conta neste IP (P-1196): quem divide o IP da
+ * operadora no celular não recebe "pagamento em andamento" pelos cartões das outras contas, e as
+ * recusas do IP seguem somando todas as contas.
+ */
+type CardKey = { name: LimitName; key: string; inFlightKey: string }
 
 /** As chaves de um pedido: a conta e, se veio, o IP (sem IP, nunca uma chave única). */
 function refusalKeys(headers: Headers | null, accountId: number): CardKey[] {
   const ip = headers ? clientIp(headers) : null
+  const account = `conta:${accountId}`
   return [
-    { name: 'cardRefusalsAccount', key: `conta:${accountId}` },
-    ...(ip ? [{ name: 'cardRefusalsIp' as const, key: `ip:${ip}` }] : []),
+    { name: 'cardRefusalsAccount', key: account, inFlightKey: account },
+    ...(ip
+      ? [{ name: 'cardRefusalsIp' as const, key: `ip:${ip}`, inFlightKey: `ip:${ip}:${account}` }]
+      : []),
   ]
 }
 
@@ -101,7 +112,7 @@ export async function reserveCardAttempt(
   if (rateLimitsOff()) return { ok: true, reservation: null }
   const keys = refusalKeys(headers, accountId)
   const counted = await Promise.allSettled(
-    keys.map((k) => limiterFor(payload, 'cardInFlight').penalty(k.key)),
+    keys.map((k) => limiterFor(payload, 'cardInFlight').penalty(k.inFlightKey)),
   )
   const refusals = await Promise.all(keys.map((k) => refusalsNow(payload, k)))
   const inFlight: InFlight[] = []
@@ -116,7 +127,7 @@ export async function reserveCardAttempt(
       if (refusals[i]! >= points) over = true
       return
     }
-    inFlight.push({ key: k.key, until: Date.now() + result.value.msBeforeNext })
+    inFlight.push({ key: k.inFlightKey, until: Date.now() + result.value.msBeforeNext })
     if (refusals[i]! + result.value.consumedPoints > points) over = true
   })
   if (!over) return { ok: true, reservation: { keys, inFlight } }
