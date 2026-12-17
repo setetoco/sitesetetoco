@@ -250,6 +250,26 @@ describe('a subida recusada encerra o processo', () => {
       log.mockRestore()
     }
   })
+
+  test('erro inesperado na conferência: também encerra, e o log leva só o nome do erro', () => {
+    const exit = vi.fn()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const env = new Proxy(live(), {
+        get(target, key) {
+          if (key === 'PREVIEW_SECRET') throw new TypeError('valor-vazado-no-erro')
+          return Reflect.get(target, key)
+        },
+      })
+      stopUnlessReady(env, undefined, exit)
+      expect(exit).toHaveBeenCalledExactlyOnceWith(1)
+      expect(log).toHaveBeenCalledOnce()
+      expect(JSON.stringify(log.mock.calls)).toContain('TypeError')
+      expect(JSON.stringify(log.mock.calls)).not.toContain('valor-vazado')
+    } finally {
+      log.mockRestore()
+    }
+  })
 })
 
 describe('src/instrumentation.ts', () => {

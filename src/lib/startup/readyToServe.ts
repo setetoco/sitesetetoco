@@ -2,6 +2,7 @@ import { isIP } from 'node:net'
 
 import { isStoreFromAddress } from '@/lib/emailFrom'
 import type { Env } from '@/lib/envKey'
+import { safeErrorFields } from '@/lib/safeErrorFields'
 import { isTurnstileTestKey } from '@/lib/turnstile'
 
 /**
@@ -192,13 +193,14 @@ export function startupProblems(env: Env, built?: BuiltPublic): string[] {
   return [...problems.values()]
 }
 
+/** O texto da subida recusada: a lista inteira, só com nomes. */
+const notReady = (problems: string[]) =>
+  `A loja não sobe: corrija na configuração do servidor (nunca no código).\n${problems.join('\n')}`
+
 /** Para a subida com a lista inteira, de uma vez. */
 export function assertReadyToServe(env: Env, built?: BuiltPublic): void {
   const problems = startupProblems(env, built)
-  if (problems.length === 0) return
-  throw new Error(
-    `A loja não sobe: corrija na configuração do servidor (nunca no código).\n${problems.join('\n')}`,
-  )
+  if (problems.length > 0) throw new Error(notReady(problems))
 }
 
 /**
@@ -212,12 +214,19 @@ export function stopUnlessReady(
   built?: BuiltPublic,
   exit: (code: number) => void = (code) => process.exit(code),
 ): void {
+  let problems: string[]
   try {
-    assertReadyToServe(env, built)
+    problems = startupProblems(env, built)
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error))
+    // Erro inesperado na conferência: também não sobe. A mensagem dele não vai ao log (pode
+    // repetir um valor da configuração): só o nome e o código.
+    console.error('A loja não sobe: falha ao conferir a configuração', safeErrorFields(error))
     exit(1)
+    return
   }
+  if (problems.length === 0) return
+  console.error(notReady(problems))
+  exit(1)
 }
 
 /** `https://` com um nome de domínio de verdade: nem `localhost`, nem IP, nem usuário na URL. */
