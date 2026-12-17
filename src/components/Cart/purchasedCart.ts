@@ -152,3 +152,19 @@ export const openShopFresh = openFresh('/')
  * (a tela não conseguiu lê-lo de novo), então a loja abre numa carga nova, sempre.
  */
 export const openCatalogFresh = openFresh('/shop')
+
+/**
+ * O clique num link da loja dentro de uma área (`onClickCapture`): abre o destino numa carga
+ * nova, como `openFresh`, para os links que a área não monta (os das políticas, do painel). Na
+ * captura, antes do `Link` do Next, que vê o `preventDefault` e não navega. Aba nova, download,
+ * tecla de atalho, outro botão do mouse e link de fora ficam com o navegador.
+ */
+export function openLinkFresh(event: LinkClick & { button: number; target: EventTarget }) {
+  if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  const anchor = event.target instanceof Element ? event.target.closest('a') : null
+  const href = anchor?.getAttribute('href')
+  if (!anchor || !href?.startsWith('/') || href.startsWith('//')) return
+  if ((anchor.target && anchor.target !== '_self') || anchor.hasAttribute('download')) return
+  event.preventDefault()
+  location.assign(href)
+}

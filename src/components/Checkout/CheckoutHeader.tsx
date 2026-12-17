@@ -6,8 +6,9 @@ import { CheckoutBackLink, CheckoutLogoLink } from './CheckoutBackLink'
 
 /**
  * Cabeçalho mínimo do checkout (`.ck-header` de docs/prototypes/checkout-entrega.html):
- * logo (`CheckoutLogoLink`: na Confirmação, numa carga nova), "Pagamento seguro pelo Mercado Pago" (no lugar do "Ambiente 100%
- * seguro" do protótipo, promessa que a loja não faz) e a saída (`CheckoutBackLink`:
+ * logo (`CheckoutLogoLink`: na Confirmação, numa carga nova), "Pagamento seguro pelo
+ * Mercado Pago" (no lugar do "Ambiente 100% seguro" do protótipo, promessa que a loja não
+ * faz) e a saída (`CheckoutBackLink`:
  * "Voltar ao carrinho"; na Confirmação, "Continuar comprando").
  * Sem menu, busca nem mini-carrinho; não fica preso no topo. A linha dourada
  * embaixo é decorativa (`::after`), como no protótipo.

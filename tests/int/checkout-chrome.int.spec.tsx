@@ -129,7 +129,7 @@ describe('CheckoutHeader', () => {
   })
 
   // O mesmo vale para o logo: pelo roteador, a loja mostraria as linhas pagas da memória.
-  test('na Confirmação, o logo abre a página inicial numa carga nova; nas outras, pelo roteador', () => {
+  test('na Confirmação, o logo abre a página inicial numa carga nova; nas outras, sem carga nova', () => {
     const assign = vi.fn<(url: string) => void>()
     vi.stubGlobal('location', { ...window.location, assign })
     try {
@@ -230,7 +230,7 @@ describe('CheckoutFooter', () => {
       ({
         type: 'reference' as const,
         label: `Página ${slug}`,
-        newTab: false,
+        newTab: false as boolean,
         reference: { relationTo: 'pages' as const, value: { id: 1, slug } as Page },
       }) satisfies NonNullable<NonNullable<Footer['legal']>['policies']>[number]['link']
     const withPolicies = (links: ReturnType<typeof page>[]): Footer => ({
@@ -265,6 +265,36 @@ describe('CheckoutFooter', () => {
       globals.footer = withPolicies([page(null)])
       render(await CheckoutFooter())
       expect(policies()).toBeNull()
+    })
+
+    // Como o logo e o "Continuar comprando": na Confirmação, o carrinho pago pode ainda estar na
+    // memória, e pelo roteador a loja o mostraria. Aba nova e tecla de atalho ficam com o navegador.
+    test('na Confirmação, as políticas abrem numa carga nova; nas outras telas, não', async () => {
+      globals.footer = withPolicies([
+        { ...page('privacidade'), label: 'Privacidade' },
+        { ...page('trocas'), label: 'Trocas', newTab: true },
+      ])
+      const assign = vi.fn<(url: string) => void>()
+      vi.stubGlobal('location', { ...window.location, assign })
+      try {
+        nav.pathname = '/checkout/confirmacao/0b9d4c4e-3f43-4d6e-9d55-1f0c3f9b7a10'
+        render(await CheckoutFooter())
+        const link = (name: RegExp) => within(policies()!).getByRole('link', { name })
+        fireEvent.click(link(/^Privacidade$/), { ctrlKey: true })
+        fireEvent.click(link(/^Trocas/))
+        expect(assign).not.toHaveBeenCalled()
+        fireEvent.click(link(/^Privacidade$/))
+        expect(assign).toHaveBeenCalledExactlyOnceWith('/privacidade')
+
+        cleanup()
+        assign.mockClear()
+        nav.pathname = '/checkout/pagamento'
+        render(await CheckoutFooter())
+        fireEvent.click(link(/^Privacidade$/))
+        expect(assign).not.toHaveBeenCalled()
+      } finally {
+        vi.unstubAllGlobals()
+      }
     })
 
     test('como desistir e como volta o dinheiro, sempre à vista', async () => {

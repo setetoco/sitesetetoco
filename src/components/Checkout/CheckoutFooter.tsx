@@ -2,6 +2,8 @@ import { LegalLine } from '@/components/Footer/LegalLine'
 import { CMSLink, linkHref } from '@/components/Link'
 import { getCachedGlobal } from '@/lib/globals'
 
+import { ConfirmationFreshLinks } from './ConfirmationFreshLinks'
+
 /**
  * Formas de pagamento do checkout, em texto como o protótipo (sem Boleto: a
  * loja não vende por boleto). O símbolo do Pix (`PixMark`, desenho da Simple
@@ -24,7 +26,8 @@ export const WITHDRAWAL_NOTICE =
 /**
  * Rodapé mínimo do checkout (`.ck-footer` de docs/prototypes/checkout-entrega.html): a linha
  * legal do global `footer` (a mesma do rodapé da loja, com os dados da empresa), os links das
- * políticas do painel, como desistir da compra e os selos de pagamento.
+ * políticas do painel (na Confirmação, numa carga nova: `ConfirmationFreshLinks`), como desistir
+ * da compra e os selos de pagamento.
  */
 export async function CheckoutFooter() {
   const footer = await getCachedGlobal('footer', 1)()
@@ -37,16 +40,18 @@ export async function CheckoutFooter() {
       <div className="mx-auto grid max-w-estreito gap-3 px-3.5 py-4.5 sm:px-5">
         {policies.length > 0 ? (
           <nav aria-label="Políticas da loja">
-            <ul className="flex flex-wrap gap-x-4">
-              {policies.map(({ id, link }, index) => (
-                <li key={id ?? index}>
-                  <CMSLink
-                    {...link}
-                    className="inline-flex min-h-11 items-center text-texto-padrao underline underline-offset-2"
-                  />
-                </li>
-              ))}
-            </ul>
+            <ConfirmationFreshLinks>
+              <ul className="flex flex-wrap gap-x-4">
+                {policies.map(({ id, link }, index) => (
+                  <li key={id ?? index}>
+                    <CMSLink
+                      {...link}
+                      className="inline-flex min-h-11 items-center text-texto-padrao underline underline-offset-2"
+                    />
+                  </li>
+                ))}
+              </ul>
+            </ConfirmationFreshLinks>
           </nav>
         ) : null}
         <p className="text-pretty">{WITHDRAWAL_NOTICE}</p>
