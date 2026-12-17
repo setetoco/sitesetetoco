@@ -11,7 +11,7 @@ O que precisa passar em cada momento (mudança, commit, push) está no [Pronto](
 | --- | --- | --- | --- | --- |
 | `pnpm test:int` | Vitest 5.1, `vitest.config.mts`, ambiente jsdom | Os `*.int.spec.ts(x)` de `tests/int/`, mais os `*.test.ts` de `scripts/check/`, `scripts/contrast/` e `scripts/launch/` | Banco de teste. Nunca serviço de fora | Um arquivo por vez (`fileParallelism: false`); 60 s por gancho |
 | `pnpm test:net` | Vitest 5.1, `vitest.net.config.mts` (cópia da base, `include` próprio) | Os `*.net.spec.ts(x)` de `tests/net/` | Internet: sandbox do Mercado Pago, Cloudinary (pasta `test`), sandbox do Melhor Envio, ViaCEP | 60 s por teste, 120 s por gancho |
-| `pnpm test:e2e` | Playwright 1.66, `playwright.config.ts`, Chromium de computador | Os `*.e2e.spec.ts` de `tests/e2e/` | `pnpm dev` na porta 3000 e o frete falso na 3999 | 1 worker; 1 nova tentativa e instável reprova |
+| `pnpm test:e2e` | Playwright 1.66, `playwright.config.ts`, Chromium de computador | Os `*.e2e.spec.ts` de `tests/e2e/` | `pnpm dev` na porta 3000 e o frete falso na 3999; o servidor chama o `siteverify` da Cloudflare (chaves de teste) no cadastro e no pagamento, e sobe fotos ao Cloudinary de teste (`admin`, `frontend` e `shop-images`) | 1 worker; 1 nova tentativa e instável reprova |
 | `pnpm test:sandbox` | Playwright, `playwright.sandbox.config.ts` (o do e2e, com outra pasta de testes, o segredo do aviso e a conta do Mercado Pago conferida antes, `tests/helpers/sandboxSetup.ts`) | Os `*.sandbox.spec.ts` de `tests/sandbox/`: a compra inteira de verdade (abaixo) | O mesmo servidor do e2e (portas 3000 e 3999) e a internet: sandbox do Mercado Pago (SDK, Brick e API de Orders) e a Cloudflare (o `siteverify`) | 1 worker; 1 nova tentativa e instável reprova |
 | `pnpm test:perf` | Playwright, `playwright.perf.config.ts`, celular Moto G4 | Os `*.spec.ts` de `tests/perf/` (abaixo) | `pnpm build` + `pnpm start` na porta 3000; Cloudinary (uma foto real por rodada) | 1 worker; 1 nova tentativa e instável reprova |
 
@@ -117,15 +117,60 @@ Tudo em `tests/helpers/`. Os principais:
 
 ## CI
 
-`.github/workflows/ci.yml`, em todo pull request e em todo push na `main`. Ainda não rodou nenhuma vez: a `main` ainda não tem o arquivo e o trabalho segue nos ramos `claude/project-thread-*`, sem pull request ([git](../09-engenharia/git.md)). A 1ª execução confere a P-2003.
+Dois workflows em `.github/workflows/`, em todo push na `main` e nos ramos `claude/**`, em todo pull request para a `main` e à mão (Actions > o workflow > "Run workflow"). Um push novo no mesmo ramo cancela a rodada anterior. Máquinas do GitHub (Ubuntu 24.04; repositório público: 4 CPU e 16 GB cada, sem custo), Node 26 (o do PC) e o pnpm do `packageManager`, `pnpm install --frozen-lockfile`. Cada job que usa banco tem o seu Postgres 16.15 de serviço, com o banco `sitesetetoco_test`. Ainda não rodou nenhuma vez (P-2003).
 
-- Um job (`verificar`, Ubuntu 24.04, 30 min no máximo), Node 24 e o pnpm do `packageManager`, `pnpm install --frozen-lockfile`.
-- Na ordem: `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm format:check`, `pnpm exec knip`, `pnpm contrast` e `pnpm test:int`.
-- Banco: Postgres 16.15 de serviço, com o banco `sitesetetoco_test`.
-- O passo "Ambiente de teste" escreve o arquivo de ambiente de teste só com valores falsos (o `test:int` nunca fala com serviço de fora) e põe os mesmos valores no ambiente dos passos seguintes: o `knip` carrega o `payload.config`, que para sem as variáveis.
-- O log inteiro do `test:int` fica como artefato (`test-int-log`, 14 dias).
-- Ações fixadas por SHA; permissão só de leitura; um push novo no mesmo ramo cancela a rodada anterior.
-- O e2e, o perf, o `test:net` e o build ainda não entram (precisam de chaves de sandbox): P-2001.
+`ci.yml` (o que não depende de serviço de fora instável):
+
+| Job | Máquinas | Roda | Segredos |
+| --- | --- | --- | --- |
+| `verificar` | 1 | `pnpm lint`, `tsc`, `format:check`, `knip`, `contrast` e a conferência dos grupos do e2e | Nenhum |
+| `test-int` | 4 | `pnpm test:int --shard=N/4` (o Vitest divide os arquivos pelo nome; um arquivo por vez em cada máquina, como no PC). O log inteiro de cada parte vira artefato (`test-int-log-N`, 14 dias, P-2003) | Nenhum |
+| `e2e` | 6 | `pnpm test:e2e` com os arquivos de um grupo de `.github/ci/e2e-grupos.txt` (abaixo), 1 worker, o próprio `pnpm dev` e o frete falso | Cloudinary de teste |
+| `perf` | 1 | `pnpm test:perf`: o `next build` dele é a prova do build | Cloudinary de teste |
+| `resultado` ("CI completa") | 1 | Verde só com todos os de cima verdes: o nome único para a proteção da `main` (P-2001) | Nenhum |
+
+`internet.yml` ("Testes com internet"), separado para a falha de um serviço de fora não se confundir com a do código:
+
+| Job | Roda | Segredos |
+| --- | --- | --- |
+| `test-net` | `pnpm test:net` | Mercado Pago, Cloudinary e Melhor Envio de teste |
+| `sandbox` | `pnpm test:sandbox` (Chromium, Firefox e celular). Uma rodada por vez na conta de teste do Mercado Pago, de qualquer ramo (`concurrency: mercadopago-sandbox`), sem cancelar a que já começou | Mercado Pago de teste |
+
+Tempos medidos na nuvem (Ubuntu 24.04, 4 CPU, a mesma máquina do GitHub; 17/12/2026, em `bf339cd`), numa máquina só: `test:int` 12,7 min (246 arquivos, 7341 testes), `test:e2e` 26,6 min (soma dos testes 22,5 min; o maior arquivo, a Entrega, 4,5 min), lint + `tsc` + formato + knip + contraste 82 s, `pnpm build` 53 s, `test:perf` sem o produto 1,7 min (LCP da home 1588 ms, da categoria 1544 ms). Divididos: cerca de 4 min de teste por máquina no `test:int` e no máximo 4,5 min no e2e, mais ~3 min de preparo (instalação, navegador, banco).
+
+### Grupos do e2e
+
+O e2e roda com 1 worker (P-2006): a divisão é por arquivo. `--shard` do Playwright divide pela quantidade de testes, e os arquivos do checkout, os mais lentos, cairiam juntos; os grupos fixos de `.github/ci/e2e-grupos.txt` são divididos pelo tempo medido. Cada arquivo roda sozinho (os que usam o catálogo do e2e o gravam no `beforeAll`). O `verificar` roda `.github/ci/conferir-grupos-e2e.sh`, que reprova se um arquivo de `tests/e2e/` ficar fora dos grupos, aparecer em dois ou não existir, ou se a quantidade de grupos não bater com a das máquinas. Arquivo novo: pôr no grupo mais leve.
+
+### Foto de referência da CI
+
+O Ubuntu da CI desenha a borda das letras diferente do Arch do PC (medido: 1% dos pixels do `/design-system`). Na CI (`GITHUB_ACTIONS`), o `playwright.config.ts` compara com uma referência própria, com `-ci` no nome (`design-system-1440-chromium-linux-ci.png`); no PC, com a de sempre. Enquanto a referência da CI não estiver no repositório, o teste de foto falha na CI e o artefato `e2e-5` traz a imagem tirada lá: conferir a olho contra a do PC e fazer o commit. Mudança visual de propósito regera as duas.
+
+### Ambiente e segredos
+
+`.github/ci/ambiente-de-teste.sh` escreve o arquivo de ambiente de teste da máquina e copia as variáveis para os passos seguintes. Cada job passa só os segredos de que precisa; o resto fica com valor falso. Segredo pedido e vazio para o job com o NOME do que falta, nunca o valor. Os segredos (Settings > Secrets and variables > Actions > Repository secrets), cada um com o mesmo valor do arquivo de ambiente de teste do PC:
+
+| Segredo | Usado por |
+| --- | --- |
+| `TESTE_CLOUDINARY_CLOUD_NAME`, `TESTE_CLOUDINARY_API_KEY`, `TESTE_CLOUDINARY_API_SECRET` | `e2e`, `perf`, `test-net` |
+| `TESTE_MERCADOPAGO_ACCESS_TOKEN`, `TESTE_MERCADOPAGO_PUBLIC_KEY` (da conta de TESTE; o `test:sandbox` confere antes de comprar) | `test-net`, `sandbox` |
+| `TESTE_MELHOR_ENVIO_TOKEN`, `TESTE_MELHOR_ENVIO_CONTACT_EMAIL` (sandbox) | `test-net` |
+
+Fixos, sem segredo: o segredo do aviso do Mercado Pago (os testes assinam o aviso com o valor do próprio arquivo; o `test:sandbox` usa o dele), as chaves de teste públicas do Turnstile e o `CLOUDINARY_FOLDER=test`.
+
+### Segurança
+
+- Permissão só de leitura (`contents: read`), `persist-credentials: false`, nenhum `pull_request_target`.
+- Ações só oficiais (`actions/checkout`, `actions/setup-node`, `actions/upload-artifact`) e a do pnpm, fixadas por SHA; o comentário diz a versão.
+- Pull request de fork não recebe segredo (regra do GitHub): os jobs que precisam são pulados, e o `resultado` aceita o pulo.
+- O repositório é público: o log de cada job e os artefatos ficam visíveis. O GitHub mascara os segredos no log; por isso nenhum log do `test:net` nem do `test:sandbox` vira artefato, e os artefatos dos outros (log do `test:int`, relatório e gravações do Playwright, só na falha) só têm valores falsos ou o que o navegador vê (chave pública, cartões de teste).
+
+### O que fica fora da CI
+
+- O túnel com o aviso real do Mercado Pago: teste de mão ([desenvolvimento local](../08-operacao/desenvolvimento-local.md)).
+- `pnpm check:launch`: fora do `check:full` também (roda antes do lançamento).
+- Fotos de 1440 e 320 px das telas tocadas (Pronto 9) e o olho do dono.
+- O e2e não fica 100% sem internet: o cadastro e o pagamento chamam o `siteverify` da Cloudflare de verdade no servidor (chaves de teste públicas), no PC e na CI.
 
 ## O que falta
 

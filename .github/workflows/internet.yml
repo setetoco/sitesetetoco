@@ -1,0 +1,128 @@
+# Testes com internet (P-2001): o `test:net` e o `test:sandbox`, que falam com serviços de fora
+# (sandbox do Mercado Pago, Cloudinary de teste, sandbox do Melhor Envio, ViaCEP, Cloudflare).
+# Separados do `ci.yml`: esses serviços às vezes ficam lentos ou fora (o Pix do sandbox já ficou
+# pendente por minutos, P-2036), e a falha deles não pode se confundir com a do código.
+# Mesmas regras do `ci.yml`: ações fixadas por SHA, só leitura, segredo só no passo que escreve o
+# ambiente e nunca em pull request de fork.
+name: Testes com internet
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: internet-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '26'
+  PLAYWRIGHT_HTML_OPEN: never
+
+jobs:
+  test-net:
+    name: test:net
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16.15@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sitesetetoco_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Ambiente de teste (contas de teste)
+        run: bash .github/ci/ambiente-de-teste.sh
+        env:
+          SEGREDOS_EXIGIDOS: >-
+            TESTE_MERCADOPAGO_ACCESS_TOKEN TESTE_MERCADOPAGO_PUBLIC_KEY
+            TESTE_CLOUDINARY_CLOUD_NAME TESTE_CLOUDINARY_API_KEY TESTE_CLOUDINARY_API_SECRET
+            TESTE_MELHOR_ENVIO_TOKEN TESTE_MELHOR_ENVIO_CONTACT_EMAIL
+          TESTE_MERCADOPAGO_ACCESS_TOKEN: ${{ secrets.TESTE_MERCADOPAGO_ACCESS_TOKEN }}
+          TESTE_MERCADOPAGO_PUBLIC_KEY: ${{ secrets.TESTE_MERCADOPAGO_PUBLIC_KEY }}
+          TESTE_CLOUDINARY_CLOUD_NAME: ${{ secrets.TESTE_CLOUDINARY_CLOUD_NAME }}
+          TESTE_CLOUDINARY_API_KEY: ${{ secrets.TESTE_CLOUDINARY_API_KEY }}
+          TESTE_CLOUDINARY_API_SECRET: ${{ secrets.TESTE_CLOUDINARY_API_SECRET }}
+          TESTE_MELHOR_ENVIO_TOKEN: ${{ secrets.TESTE_MELHOR_ENVIO_TOKEN }}
+          TESTE_MELHOR_ENVIO_CONTACT_EMAIL: ${{ secrets.TESTE_MELHOR_ENVIO_CONTACT_EMAIL }}
+      # Sem artefato de log: o log do job tem os segredos mascarados; um arquivo, não.
+      - run: pnpm test:net
+
+  sandbox:
+    name: test:sandbox
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # Uma compra de verdade por vez na conta de teste do Mercado Pago, de qualquer ramo (no PC
+    # nunca rodaram duas juntas). Não cancela a que já começou.
+    concurrency:
+      group: mercadopago-sandbox
+      cancel-in-progress: false
+    services:
+      postgres:
+        image: postgres:16.15@sha256:f9a7b9ebf6f56201f949db745e47bc423c0f0f8294bafe991cc10bf74b029657
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sitesetetoco_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Computador (Chromium e Firefox) e celular (Chromium), como no PC.
+      - run: pnpm exec playwright install --with-deps chromium firefox
+      # Só o Mercado Pago de teste: a compra não usa foto de verdade (as do catálogo do e2e não
+      # têm arquivo, como no PC) e o frete é o falso da porta 3999.
+      - name: Ambiente de teste (Mercado Pago de teste; o resto falso)
+        run: bash .github/ci/ambiente-de-teste.sh
+        env:
+          SEGREDOS_EXIGIDOS: TESTE_MERCADOPAGO_ACCESS_TOKEN TESTE_MERCADOPAGO_PUBLIC_KEY
+          TESTE_MERCADOPAGO_ACCESS_TOKEN: ${{ secrets.TESTE_MERCADOPAGO_ACCESS_TOKEN }}
+          TESTE_MERCADOPAGO_PUBLIC_KEY: ${{ secrets.TESTE_MERCADOPAGO_PUBLIC_KEY }}
+      - name: test:sandbox
+        run: pnpm test:sandbox --reporter=list,github
+      # As gravações (trace) só da tentativa que falhou: o navegador só vê a chave pública.
+      - name: Guardar as gravações (só na falha)
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sandbox
+          path: test-results/sandbox/
+          retention-days: 7
+          if-no-files-found: ignore

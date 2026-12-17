@@ -37,7 +37,7 @@ A reorganização (D-0022) anda numa cadeia de ramos. A primeira camada partiu d
 
 O estado de cada camada está no [roadmap](../02-planejamento/roadmap.md). Ramo novo de camada: partir do topo da última e gravar a origem com `git config branch.<ramo>.base <ramo de origem>`. O `pnpm check` compara o ramo com essa base (sem ela, com `origin/main`; `CHECK_BASE` passa por cima). A base precisa ser um nome que o git acha no clone: onde o ramo anterior só existe no GitHub, usar `origin/<ramo>`.
 
-A CI (`.github/workflows/ci.yml`) roda em todo pull request e em todo push na `main`; o que ela confere está em `docs/07-qualidade/testes.md`. Como a cadeia das camadas não tem PR nem chegou à `main`, ela ainda não rodou (P-2003). Ainda não há proteção de ramo nem deploy pela CI (etapa 20, P-2001).
+A CI (`.github/workflows/ci.yml` e `internet.yml`) roda em todo push na `main` e nos ramos `claude/**`, em todo pull request para a `main` e à mão; o que ela confere está em `docs/07-qualidade/testes.md`. Ainda não rodou (P-2003). Ainda não há proteção de ramo nem deploy pela CI (etapa 20, P-2001).
 
 ## Commits
 

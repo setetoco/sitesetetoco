@@ -1,0 +1,18 @@
+# Grupos do test:e2e na CI: uma linha por máquina, os arquivos de tests/e2e/ separados por espaço.
+# Divididos pelo tempo medido (nuvem Ubuntu 24.04, 4 CPU, 17/12/2026, segundos de teste de cada
+# arquivo entre parênteses), para nenhuma máquina passar muito do maior arquivo (a Entrega,
+# ~4,5 min). Cada arquivo roda sozinho (os que usam o catálogo do e2e o gravam no `beforeAll`).
+# Arquivo novo em tests/e2e/ entra no grupo mais leve: o job "verificar" reprova se algum
+# arquivo ficar fora ou aparecer duas vezes (.github/ci/conferir-grupos-e2e.sh).
+# 1: Entrega (270)
+checkout-delivery.e2e.spec.ts
+# 2: checkout (226) + painel em português (3) + favicon (1) + fontes (1)
+checkout.e2e.spec.ts admin-locale.e2e.spec.ts favicon.e2e.spec.ts fonts.e2e.spec.ts
+# 3: Pagamento (213) + 404 (9) + container (5)
+checkout-payment.e2e.spec.ts not-found.e2e.spec.ts container.e2e.spec.ts
+# 4: carrinho (102) + produto (78) + Confirmação (41) + Meus pedidos (27) + estoque no painel (9)
+cart.e2e.spec.ts product.e2e.spec.ts checkout-confirmation.e2e.spec.ts account-orders.e2e.spec.ts admin-stock-issue.e2e.spec.ts
+# 5: home (71) + design system (71) + busca (40) + foto do design system (25) + tema único (15)
+home.e2e.spec.ts design-system.e2e.spec.ts search.e2e.spec.ts design-system-visual.e2e.spec.ts single-theme.e2e.spec.ts
+# 6: catálogo (57) + frete (51) + painel (32) + loja pelo painel e fotos (sobem fotos ao Cloudinary; sem medida na nuvem)
+catalog.e2e.spec.ts shipping.e2e.spec.ts admin.e2e.spec.ts frontend.e2e.spec.ts shop-images.e2e.spec.ts

@@ -30,6 +30,18 @@ export default defineConfig({
   reporter: [['html', { open: 'never' }]],
   // Pasta própria: o test:perf grava em outra (P-2015).
   outputDir: 'test-results/e2e',
+  // Foto de referência (design-system-visual.e2e.spec.ts) própria da máquina do GitHub, com
+  // `-ci` no nome: o Ubuntu da CI desenha as letras diferente do Arch do PC (medido na nuvem,
+  // Ubuntu 24.04, 17/12/2026: 1% dos pixels, só na borda das letras). Cada máquina compara com
+  // a sua; uma mudança visual de propósito regera as duas.
+  ...(process.env.GITHUB_ACTIONS && {
+    expect: {
+      toHaveScreenshot: {
+        pathTemplate:
+          '{snapshotDir}/{testFileDir}/{testFileName}-snapshots/{arg}{-projectName}{-snapshotSuffix}-ci{ext}',
+      },
+    },
+  }),
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     // Endereço da loja: `page.goto('/caminho')` e `request.get('/caminho')` partem dele.
