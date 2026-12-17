@@ -14,5 +14,7 @@ checkout-payment.e2e.spec.ts not-found.e2e.spec.ts container.e2e.spec.ts
 cart.e2e.spec.ts product.e2e.spec.ts checkout-confirmation.e2e.spec.ts account-orders.e2e.spec.ts admin-stock-issue.e2e.spec.ts
 # 5: home (71) + design system (71) + busca (40) + foto do design system (25) + tema único (15)
 home.e2e.spec.ts design-system.e2e.spec.ts search.e2e.spec.ts design-system-visual.e2e.spec.ts single-theme.e2e.spec.ts
-# 6: catálogo (57) + frete (51) + painel (32) + loja pelo painel e fotos (sobem fotos ao Cloudinary; sem medida na nuvem)
+# 6: catálogo (57) + frete (51) + painel (32) + loja pelo painel e fotos (sem medida na nuvem).
+# Só este grupo recebe o Cloudinary de teste (ci.yml, `matrix.grupo == 6`): admin, frontend e
+# shop-images sobem fotos e não podem sair daqui.
 catalog.e2e.spec.ts shipping.e2e.spec.ts admin.e2e.spec.ts frontend.e2e.spec.ts shop-images.e2e.spec.ts

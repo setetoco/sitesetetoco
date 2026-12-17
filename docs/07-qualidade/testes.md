@@ -117,7 +117,7 @@ Tudo em `tests/helpers/`. Os principais:
 
 ## CI
 
-Dois workflows em `.github/workflows/`, em todo push na `main` e nos ramos `claude/**` e à mão (Actions > o workflow > "Run workflow"). Sem `pull_request`: o trabalho é todo em ramos deste repositório, e a proteção da `main` confere os checks do commit, que o `push` já dá (com os dois, cada push rodaria tudo duas vezes e passaria do limite de 20 máquinas ao mesmo tempo do plano grátis); pull request de fork não roda nada. Máquinas do GitHub (Ubuntu 24.04; repositório público: 4 CPU e 16 GB cada, sem custo), Node 26 (o do PC) e o pnpm do `packageManager`, `pnpm install --frozen-lockfile`. Cada job que usa banco tem o seu Postgres 16.15 de serviço, com o banco `sitesetetoco_test`. Ainda não rodou nenhuma vez (P-2003).
+Dois workflows em `.github/workflows/`, em todo push na `main` e nos ramos `claude/**` e à mão (Actions > o workflow > "Run workflow"). Sem `pull_request`: o trabalho é todo em ramos deste repositório, e a proteção da `main` confere os checks do commit, que o `push` já dá (com os dois, cada push rodaria tudo duas vezes e passaria do limite de 20 máquinas ao mesmo tempo do plano grátis); pull request de fork não roda nada. Pull request de um ramo com outro nome (`dependabot/**`, `patch-N` da edição pela web) também não ganha o check: rodar "Run workflow" naquele ramo (o check fica no commit) ou levar o trabalho a um ramo `claude/…`. O merge com a `main` só fica testado com a proteção em modo estrito ("Require branches to be up to date before merging": o topo do ramo já contém a `main`) e sem fila de merge (P-2001). Máquinas do GitHub (Ubuntu 24.04; repositório público: 4 CPU e 16 GB cada, sem custo), Node 26 (o do PC) e o pnpm do `packageManager`, `pnpm install --frozen-lockfile`. Cada job que usa banco tem o seu Postgres 16.15 de serviço, com o banco `sitesetetoco_test`. Ainda não rodou nenhuma vez (P-2003).
 
 `ci.yml` (o que não depende de serviço de fora instável):
 
@@ -142,7 +142,7 @@ Tempos medidos na nuvem (Ubuntu 24.04, 4 CPU, a mesma máquina do GitHub; 17/12/
 
 ### Grupos do e2e
 
-O e2e roda com 1 worker (P-2006): a divisão é por arquivo. `--shard` do Playwright divide pela quantidade de testes, e os arquivos do checkout, os mais lentos, cairiam juntos; os grupos fixos de `.github/ci/e2e-grupos.txt` são divididos pelo tempo medido. Cada arquivo roda sozinho (os que usam o catálogo do e2e o gravam no `beforeAll`). O `verificar` roda `.github/ci/conferir-grupos-e2e.sh`, que reprova se um arquivo de `tests/e2e/` ficar fora dos grupos, aparecer em dois ou não existir, ou se a quantidade de grupos não bater com a das máquinas. Arquivo novo: pôr no grupo mais leve.
+O e2e roda com 1 worker (P-2006): a divisão é por arquivo. `--shard` do Playwright divide pela quantidade de testes, e os arquivos do checkout, os mais lentos, cairiam juntos; os grupos fixos de `.github/ci/e2e-grupos.txt` são divididos pelo tempo medido. Cada arquivo roda sozinho (os que usam o catálogo do e2e o gravam no `beforeAll`). O `verificar` roda `.github/ci/conferir-grupos-e2e.sh`, que reprova se um arquivo de teste de `tests/e2e/` (o padrão do Playwright, também em subpasta) ficar fora dos grupos, aparecer em dois ou não existir; cada máquina do e2e confere também a quantidade de grupos contra a matriz (`strategy.job-total`). O grupo 6 é o único que recebe o Cloudinary: `admin`, `frontend` e `shop-images` ficam nele. Arquivo novo: pôr no grupo mais leve.
 
 ### Foto de referência da CI
 
@@ -164,8 +164,8 @@ Fixos, sem segredo: o segredo do aviso do Mercado Pago (os testes assinam o avis
 
 - Permissão só de leitura (`contents: read`), `persist-credentials: false`, nenhum `pull_request_target`.
 - Ações só oficiais (`actions/checkout`, `actions/setup-node`, `actions/upload-artifact`) e a do pnpm, fixadas por SHA; o comentário diz a versão.
-- Sem `pull_request`: código de fora (fork) não roda na CI nem chega perto dos segredos. Os segredos ficam só no arquivo de ambiente de teste da máquina, nunca no ambiente dos passos (nem nos passos finais das ações).
-- Dependabot (ADR 0003), quando entrar: os runs dele recebem só os segredos do Dependabot; cadastrar lá os `TESTE_*` ou pular os jobs com segredo para `dependabot[bot]`.
+- Sem `pull_request`: código de fora (fork) não roda na CI nem chega perto dos segredos. Os segredos ficam fora do `$GITHUB_ENV`: só no `env:` do passo que escreve o arquivo de ambiente de teste e nos processos de teste que o leem.
+- Dependabot (ADR 0003), quando entrar: hoje os ramos dele nem disparam a CI; ao ligar, os runs dele recebem só os segredos do Dependabot (cadastrar lá os `TESTE_*` ou pular os jobs com segredo para `dependabot[bot]`).
 - O repositório é público: o log de cada job e os artefatos ficam visíveis. O GitHub mascara os segredos no log; por isso nenhum log do `test:net` nem do `test:sandbox` vira artefato, e os artefatos dos outros (log do `test:int`, relatório e gravações do Playwright, só na falha) só têm valores falsos ou o que o navegador vê (chave pública, cartões de teste).
 
 ### O que fica fora da CI
