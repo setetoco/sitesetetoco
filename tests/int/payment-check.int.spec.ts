@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { PAYMENT_CHECK_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
 import { paymentCheckTask, releaseStuckJobs, runPaymentCheck } from '@/payments/jobs/paymentCheck'
 import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
-import { NOT_FOUND_IN_MP } from '@/payments/mercadopago/settle'
+import { markAttempt, NOT_FOUND_IN_MP } from '@/payments/mercadopago/settle'
 import type { Transaction } from '@/payload-types'
 import config from '@/payload.config'
 
@@ -351,6 +351,62 @@ describe('tentativa encerrada sem pedido (7 dias)', () => {
     const { tx, paymentId } = await attempt({ status: 'cancelled' })
     await check(tx, 8 * 24 * 60)
     expect(reads).not.toContain(paymentId)
+  })
+
+  // P-1160 (escolha do dono, 17/12/2026): a "análise longa" não é marca de dinheiro. O cartão
+  // que ficou mais de 48 h em análise e o MP aprovou depois que a tentativa fechou é dinheiro
+  // recebido sem pedido: a marca de dinheiro toma o lugar dela, com o aviso ao dono.
+  test('marcada "análise longa", fechada e aprovada depois: lida, vira "aprovado sem pedido" e avisa', async () => {
+    const { tx, paymentId, payment } = await attempt({ status: 'cancelled', card: true })
+    await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: { paymentIssue: 'análise longa' },
+    })
+    payments.set(paymentId!, payment({ status: 'approved', status_detail: 'accredited' }))
+    await check(tx, 60)
+    expect(reads).toContain(paymentId)
+    expect((await reload(tx.id)).paymentIssue).toBe('aprovado sem pedido')
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'aprovado-sem-pedido', transaction: tx.id, payment: paymentId },
+    ])
+    // A marca de dinheiro não volta a ser trocada: a rodada seguinte não avisa de novo.
+    await check(tx, 70)
+    expect(await queuedOwnerAlerts(payload)).toHaveLength(1)
+  })
+
+  test('marcada "análise longa" e aprovada com valor diferente: vira "valor diferente" e avisa', async () => {
+    const { tx, paymentId, payment } = await attempt({ card: true })
+    await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: { paymentIssue: 'análise longa' },
+    })
+    payments.set(
+      paymentId!,
+      payment({ status: 'approved', status_detail: 'accredited', transaction_amount: 51 }),
+    )
+    await check(tx, 11)
+    expect((await reload(tx.id)).paymentIssue).toBe('valor diferente')
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'valor-diferente', transaction: tx.id, payment: paymentId },
+    ])
+  })
+
+  test('a "análise longa" não toma o lugar de outra marca, nem dela mesma', async () => {
+    const { tx, payment } = await attempt({ card: true })
+    for (const existing of ['aprovado sem pedido', 'análise longa'] as const) {
+      const marked = await payload.update({
+        collection: 'transactions',
+        id: tx.id,
+        data: { paymentIssue: existing },
+      })
+      const req = await createLocalReq({}, payload)
+      const pay = payment({ status: 'in_process' }) as PaymentResponse
+      expect(await markAttempt(req, marked, pay, 'análise longa', 'cartao-em-analise')).toBe(false)
+      expect((await reload(tx.id)).paymentIssue).toBe(existing)
+    }
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
   })
 
   test('já marcada: não é lida de novo', async () => {

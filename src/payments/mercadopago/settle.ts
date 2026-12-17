@@ -831,6 +831,8 @@ async function approve(
  * marca e segue no status lido: o 2º aviso do mesmo pagamento não grava nem avisa de novo
  * (false), e quem chama vai ao log só quando gravou. O aviso que não entra na fila desfaz a
  * marca e o erro sobe: o MP reenvia (com a marca sem o aviso, o reenvio não avisaria mais).
+ * A "análise longa" não é marca de dinheiro: uma marca de dinheiro (aprovado sem pedido, valor
+ * diferente) toma o lugar dela, com o aviso (P-1160). O contrário não: a de dinheiro fica.
  */
 export async function markAttempt(
   req: PayloadRequest,
@@ -846,7 +848,14 @@ export async function markAttempt(
         and: [
           { id: { equals: transaction.id } },
           { status: { equals: transaction.status } },
-          { paymentIssue: { exists: false } },
+          issue === ATTEMPT_ISSUES.longReview
+            ? { paymentIssue: { exists: false } }
+            : {
+                or: [
+                  { paymentIssue: { exists: false } },
+                  { paymentIssue: { equals: ATTEMPT_ISSUES.longReview } },
+                ],
+              },
         ],
       },
       { paymentIssue: issue },

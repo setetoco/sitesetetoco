@@ -131,13 +131,20 @@ const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = 
     }),
   },
   {
-    // Sem marca: a marcada já foi avisada. A não encontrada (sem id) é buscada pela referência.
+    // Sem marca de dinheiro: a marcada já foi avisada. A "análise longa" segue lida: o cartão
+    // aprovado depois que ela fechou é dinheiro sem pedido (P-1160). A não encontrada (sem id) é
+    // buscada pela referência.
     name: 'closed',
     where: (now): Where => ({
       and: [
         { status: { in: ['failed', 'cancelled', 'expired'] } },
         { paymentMethod: { equals: 'mercadopago' } },
-        { paymentIssue: { exists: false } },
+        {
+          or: [
+            { paymentIssue: { exists: false } },
+            { paymentIssue: { equals: ATTEMPT_ISSUES.longReview } },
+          ],
+        },
         { updatedAt: { greater_than: before(now, RECHECK_CLOSED_MS) } },
         {
           or: [withId, { 'mercadopago.statusDetail': { equals: NOT_FOUND_IN_MP } }],
