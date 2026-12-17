@@ -322,6 +322,25 @@ describe('PixPanel — gerar', () => {
     expect(button('Confirmar')).toBeTruthy()
   })
 
+  // Item 1.9 da auditoria: o aviso do Mercado Pago liquidou o Pix antes de a criação voltar.
+  test('o Pix pago durante a própria criação (`approved`, sem QR) → a Confirmação da referência, como o cartão aprovado', async () => {
+    initiate.mockResolvedValue({
+      status: 200,
+      body: { reference: 'ref-pix-1', status: 'approved' },
+    })
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-pix-1')
+    expect(panel().textContent).not.toContain('Não foi possível iniciar o pagamento')
+    expect(within(panel()).queryByRole('img')).toBeNull()
+    // a caminho da Confirmação: nada a gerar, e a guarda segura o carrinho (já comprado)
+    expect(within(panel()).queryByRole('button')).toBeNull()
+    expect(guard.paying).toBe(true)
+  })
+
   test('Pix sem o valor → nenhum QR (nunca um QR sem dizer quanto cobra): o erro e "Tentar de novo"', async () => {
     const { totalCents: _, ...withoutAmount } = PIX
     initiate.mockResolvedValue({ status: 200, body: { ...CREATED, pix: withoutAmount } })

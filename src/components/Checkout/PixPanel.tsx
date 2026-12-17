@@ -244,6 +244,8 @@ export function usePixWatch() {
   const [ended, setEnded] = useState<{ reference: string; message: string } | null>(null)
   const [ongoing, setOngoing] = useState<Ongoing | null>(null)
   const [generating, setGenerating] = useState<Generating | null>(null)
+  /** O Pix pago na própria criação (item 1.9): a tela está saindo para a Confirmação dele. */
+  const [leaving, setLeaving] = useState(false)
   const [lost, setLost] = useState(false)
   /**
    * O código que saiu por não valer mais (`useOutdatedPix`): nunca volta à tela, nem depois do
@@ -340,6 +342,14 @@ export function usePixWatch() {
     setOngoing(null)
     setLost(false)
   }, [])
+  /**
+   * O Pix pago na própria criação (o `initiate` aprovado, item 1.9 da auditoria): a Confirmação
+   * dele, como o cartão aprovado. Até a tela sair, a guarda segura o carrinho comprado.
+   */
+  const leave = (reference: string) => {
+    setLeaving(true)
+    paid(reference)
+  }
   /** O Pix criado sem código (P-1106): a tela espera o código dele (`GENERATING_WAIT_MS`). */
   const awaitCode = useCallback((reference: string) => {
     setShown(null)
@@ -420,7 +430,7 @@ export function usePixWatch() {
   return {
     shown,
     /** Alguma espera roda: o código na tela, conferido, o que está sendo gerado ou a tentativa em curso. */
-    watching: (shown !== null && !lost) || generating !== null || awaited !== null,
+    watching: (shown !== null && !lost) || generating !== null || awaited !== null || leaving,
     /** O Pix criado sem código, à espera dele (P-1106). */
     generating: generating !== null,
     ended: ended?.message ?? null,
@@ -441,6 +451,9 @@ export function usePixWatch() {
     idle,
     show,
     awaitCode,
+    leave,
+    /** A tela está saindo para a Confirmação do Pix pago na criação: nada a gerar. */
+    leaving,
     confirm,
     follow,
     watchAgain,
@@ -659,7 +672,13 @@ export function PixPanel({
     const end = await attempt({ method: 'pix' }, card.forget)
     if (end.kind === 'left') return null
     if (end.kind === 'answered') {
-      const { reference, pix: code, pixGenerating } = end.outcome
+      const { reference, pix: code, pixGenerating, status } = end.outcome
+      // Pago na própria criação (o aviso do MP liquidou antes de ela voltar, item 1.9): a
+      // Confirmação dele.
+      if (status === 'approved') {
+        pix.leave(reference)
+        return null
+      }
       // Criado sem código (P-1106): a tela o busca no estado da compra.
       if (pixGenerating) {
         pix.awaitCode(reference)
@@ -755,7 +774,7 @@ export function PixPanel({
       ? { message: card.lost ? LOST : CARD_SENDING, action: 'wait' }
       : (refusal ?? (ended ? { message: ended, action: 'renew' } : null))
   const label =
-    view?.action === 'cart' || view?.action === 'wait'
+    view?.action === 'cart' || view?.action === 'wait' || pix.leaving
       ? null
       : GENERATE_LABEL[view?.action ?? 'first']
   /**
