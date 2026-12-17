@@ -49,3 +49,6 @@ next-env.d.ts
 
 # Relatório do spec-compliance (workflow em .claude/workflows/)
 /spec-compliance/
+
+# Ferramenta de navegador do Claude Code (Playwright MCP) no PC: grava aqui.
+/.playwright-mcp/
