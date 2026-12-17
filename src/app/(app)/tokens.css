@@ -298,8 +298,10 @@ html {
 }
 
 /* O sonner põe o toaster em z-index 999999999 (fora de @layer, então um
-   utilitário não vence). Volta à camada do token, abaixo do link de pular. */
-[data-sonner-toaster] {
+   utilitário não vence). Volta à camada do token, abaixo do link de pular.
+   O sonner 2 injeta o CSS dele no <head> depois deste arquivo, com o mesmo peso
+   (`[data-sonner-toaster]`): o `:root` deixa esta regra mais forte. */
+:root [data-sonner-toaster] {
   z-index: var(--z-index-toast);
 }
 

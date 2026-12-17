@@ -30,7 +30,7 @@
    - globais: `fixo` (cabeçalho e barra fixa do resumo) < `avisos` (barra de avisos: rola com a página, e o alvo de 44 px dos botões dela passa 6 px por cima da linha presa do cabeçalho) < `sobreposicao` (fundo escuro de gaveta e modal) < `gaveta` < `modal` < `menu` < `toast` < `pular-conteudo`
 3. `menu` fica acima de modal e gaveta: menu só abre a partir da camada ativa (o resto está inerte), e a lista de um select dentro do modal precisa aparecer por cima dele.
 4. Uma camada modal por vez: nunca abrir modal por cima de gaveta.
-5. O sonner põe o toaster em 999999999; `tokens.css` devolve à camada `toast`, abaixo do link de pular.
+5. O sonner põe o toaster em 999999999; `tokens.css` devolve à camada `toast`, abaixo do link de pular, com `:root [data-sonner-toaster]` (o sonner 2 injeta o CSS dele no `<head>` depois do nosso, com o mesmo peso de seletor).
 
 ## Ícones
 
