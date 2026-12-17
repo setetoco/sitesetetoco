@@ -3,6 +3,7 @@ import type { PayloadRequest, TaskConfig, Where } from 'payload'
 import { ATTEMPT_ISSUES } from '@/lib/orderIssue'
 import { PAYMENT } from '@/lib/payment'
 import { safeErrorFields } from '@/lib/safeErrorFields'
+import { revalidatePendingStock } from '@/lib/stock/stockWrite'
 import type { Cart, Transaction } from '@/payload-types'
 import { settleByReference } from '@/payments/mercadopago/byReference'
 import type { MercadoPagoGateway } from '@/payments/mercadopago/client'
@@ -341,6 +342,8 @@ export const paymentCheckTask = (
               ...safeErrorFields(error),
             })
           }
+          // A vitrine da venda fechada fora de um pedido do Next (P-1193): pela rota, revalida.
+          revalidatePendingStock(args.req)
           return args.defaultBeforeSchedule(args)
         },
       },

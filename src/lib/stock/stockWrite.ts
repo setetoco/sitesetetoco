@@ -93,18 +93,18 @@ async function syncLatestVersion(
  * Atualiza a vitrine, a home e o catálogo depois que o estoque mudou (P-1406). Depois do commit:
  * antes dele, a 1ª visita leria o número velho e o guardaria. Uma falha aqui não desfaz o que já
  * foi gravado: só vai ao log. Fora de um pedido do Next (a conferência periódica pelo `autoRun`,
- * scripts) não há como revalidar: a vitrine expira sozinha (P-1193).
+ * scripts) o Next não revalida: fica pendente, e a próxima chamada da fila pela rota (um pedido
+ * do Next) revalida (`revalidatePendingStock`, P-1193).
  */
 export function revalidateStock(req: PayloadRequest): void {
   if (req.context.disableRevalidate) return
   try {
     revalidateShowcase()
   } catch (error) {
-    const outsideNext =
-      error instanceof Error && /static generation store missing/i.test(error.message)
-    if (outsideNext) {
+    if (isOutsideNext(error)) {
+      pending.showcase = true
       req.payload.logger.info({
-        msg: 'Estoque mudou fora de um pedido do Next: a vitrine se atualiza quando expirar',
+        msg: 'Estoque mudou fora de um pedido do Next: a vitrine se atualiza na próxima chamada da fila',
         ...safeErrorFields(error),
       })
     } else {
@@ -115,3 +115,38 @@ export function revalidateStock(req: PayloadRequest): void {
     }
   }
 }
+
+/**
+ * Revalida a vitrine que ficou pendente (`revalidateStock` fora de um pedido do Next). Roda a
+ * cada vez que a fila confere a agenda (o `beforeSchedule` da conferência): pela rota, chamada
+ * pelo agendador da hospedagem a cada minuto, é um pedido do Next e revalida; pelo `autoRun`,
+ * não é, e segue pendente para a próxima. Fica no processo (o `autoRun` e a rota rodam no mesmo
+ * servidor; na hospedagem sem servidor de pé, a fila só roda pela rota, que revalida na hora).
+ */
+export function revalidatePendingStock(req: PayloadRequest): void {
+  if (!pending.showcase) return
+  try {
+    revalidateShowcase()
+    pending.showcase = false
+  } catch (error) {
+    // Fora de um pedido do Next: segue pendente, sem log a cada minuto.
+    if (!isOutsideNext(error)) {
+      req.payload.logger.warn({
+        msg: 'Vitrine pendente não foi atualizada: tenta de novo na próxima chamada da fila',
+        ...safeErrorFields(error),
+      })
+    }
+  }
+}
+
+const isOutsideNext = (error: unknown): boolean =>
+  error instanceof Error && /static generation store missing/i.test(error.message)
+
+/**
+ * A revalidação pendente, no processo. Em `globalThis`: o Next pode carregar este módulo mais de
+ * uma vez no mesmo servidor (camadas diferentes), e todas precisam ver a mesma marca.
+ */
+const PENDING_KEY = Symbol.for('setetoco.revalidarVitrinePendente')
+const pending: { showcase: boolean } = ((globalThis as Record<symbol, unknown>)[PENDING_KEY] ??= {
+  showcase: false,
+}) as { showcase: boolean }
