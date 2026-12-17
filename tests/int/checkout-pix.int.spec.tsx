@@ -368,7 +368,8 @@ describe('PixPanel — gerar', () => {
     expect((code as HTMLInputElement).value).toBe(PIX.qrCode)
     expect((code as HTMLInputElement).readOnly).toBe(true)
     expect(panel().textContent).toContain('Este código vale por 60 minutos.')
-    expect(panel().textContent).toContain('Vale até 15:30')
+    // a hora de Brasília, dita (item 2.7: o processo está em UTC)
+    expect(panel().textContent).toContain('Vale até 15:30 (horário de Brasília)')
     // Gerado: o botão de gerar sai (outro código cancelaria este) e o foco vai ao "Copiar".
     expect(within(panel()).queryByRole('button', { name: 'Gerar código Pix' })).toBeNull()
     expect(document.activeElement).toBe(button('Copiar código'))

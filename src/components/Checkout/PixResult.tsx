@@ -23,7 +23,7 @@ const STEPS = [
   'Confirme. A confirmação aqui é automática, sem enviar comprovante.',
 ] as const
 
-/** "15:30" no fuso da loja; data fora do formato → `null` (a linha não aparece). */
+/** "15:30" no fuso da loja (Brasília); data fora do formato → `null` (a linha não aparece). */
 function validUntil(expiresAt: string): string | null {
   const date = new Date(expiresAt)
   return Number.isNaN(date.getTime()) ? null : timeFormatter.format(date)
@@ -117,7 +117,9 @@ export function PixResult({
       />
       <p id={`${id}expire`} className="text-xs text-texto-secundario">
         {fullDuration ? `Este código vale por ${PAYMENT.pixExpirationMinutes} minutos.` : null}
-        {until ? `${fullDuration ? ' ' : ''}Vale até ${until}` : null}
+        {/* A hora é a da loja (`TIME_ZONE`), dita: em Manaus ou no Acre a do aparelho é outra
+            (texto do dono, item 2.7 da auditoria de 17/12/2026). */}
+        {until ? `${fullDuration ? ' ' : ''}Vale até ${until} (horário de Brasília)` : null}
       </p>
       <ol className="list-decimal space-y-1 ps-5 text-sm text-pretty text-texto-secundario">
         {STEPS.map((step) => (

@@ -709,7 +709,7 @@ describe('Confirmação — o Pix pendente', () => {
     expect(qr()).not.toBeNull()
     expect(code()!.value).toBe(PIX.qrCode)
     expect(screen.getByRole('button', { name: 'Copiar código' })).toBeTruthy()
-    expect(text()).toContain('Vale até 13:00')
+    expect(text()).toContain('Vale até 13:00 (horário de Brasília)')
     // aberta depois, a duração cheia enganaria: só a hora de vencer
     expect(text()).not.toContain('vale por')
     expect(document.activeElement).toBe(title())

@@ -155,7 +155,7 @@ test.describe('Confirmação do checkout', () => {
       PIX.qrCode,
     )
     await expect(main.getByRole('button', { name: 'Copiar código' })).toBeVisible()
-    await expect(main).toContainText('Vale até')
+    await expect(main).toContainText(/Vale até \d{2}:\d{2} \(horário de Brasília\)/)
     await expectAccessible(page)
     // em 320 px, o código e o "Copiar código" cabem na coluna: nada passa da margem (14 px)
     const copy = (await main.getByRole('button', { name: 'Copiar código' }).boundingBox())!

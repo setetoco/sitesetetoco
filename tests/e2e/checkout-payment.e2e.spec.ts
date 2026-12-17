@@ -781,7 +781,7 @@ test.describe('Pagamento do checkout', () => {
     await page.getByRole('button', { name: 'Gerar código Pix' }).click()
     const panel = page.locator('[data-slot="payment-panel"]')
     const copyButton = panel.getByRole('button', { name: 'Copiar código' })
-    const expire = panel.getByText(/Vale até \d{2}:\d{2}/)
+    const expire = panel.getByText(/Vale até \d{2}:\d{2} \(horário de Brasília\)/)
     await expect(copyButton).toBeVisible()
     await expect(expire).toBeVisible()
 
