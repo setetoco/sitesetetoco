@@ -67,6 +67,7 @@ const field = (page: Page, name: string) => form(page).getByRole('textbox', { na
 const methods = (page: Page) => page.getByRole('radiogroup', { name: 'Forma de pagamento' })
 const brick = (page: Page) => page.locator('[data-slot="card-brick"]')
 const heading = (page: Page) => page.getByRole('heading', { level: 1 })
+const pixCode = (page: Page) => page.getByRole('textbox', { name: 'Código Pix copia e cola' })
 
 /** As violações da CSP que o navegador acusa no console (o Brick real precisa passar por ela). */
 function watchCsp(page: Page): string[] {
@@ -96,6 +97,12 @@ async function cartToPayment(page: Page, name: string): Promise<number> {
   const cartID = Number(await page.evaluate(() => localStorage.getItem('cart')))
   expect(cartID, 'o carrinho da conta no navegador').toBeGreaterThan(0)
   await cartToDelivery(page)
+  await deliveryToPayment(page, name)
+  return cartID
+}
+
+/** A Entrega aberta e vazia preenchida do zero com `name` e o PAC; segue até o Pagamento pronto. */
+async function deliveryToPayment(page: Page, name: string) {
   await field(page, 'Nome completo').fill(name)
   await typeInto(page, 'Celular / WhatsApp', BUYER.phone)
   await typeInto(page, 'CPF', BUYER_CPF)
@@ -112,7 +119,6 @@ async function cartToPayment(page: Page, name: string): Promise<number> {
   await page.getByRole('button', { name: 'Continuar para o pagamento' }).click()
   await expect(page).toHaveURL(pagamento)
   await expect(methods(page)).toBeVisible()
-  return cartID
 }
 
 /** Digita num campo seguro do Brick (dentro do iframe do Mercado Pago). */
@@ -150,6 +156,15 @@ async function payByCard(page: Page, holder: 'APRO' | 'OTHE') {
   await brick(page).getByRole('button', { name: 'Pagar' }).click()
 }
 
+/** O Pix marcado e "Gerar código Pix": o copia e cola e o QR do Mercado Pago à vista. */
+async function generatePix(page: Page) {
+  await methods(page).getByRole('radio', { name: 'Pix' }).check()
+  await page.getByRole('button', { name: 'Gerar código Pix' }).click()
+  // O copia e cola do Pix (padrão do Banco Central: começa com "000201").
+  await expect(pixCode(page)).toHaveValue(/^000201/, { timeout: 60_000 })
+  await expect(page.getByRole('img', { name: /^QR Code do Pix de R\$/ })).toBeVisible()
+}
+
 /** A tentativa mais nova do carrinho, quando já tem o id da order do Mercado Pago. */
 async function attemptOf(cartID: number): Promise<Transaction> {
   const payload = await getPayload({ config })
@@ -172,6 +187,12 @@ async function attemptOf(cartID: number): Promise<Transaction> {
     )
     .not.toBeNull()
   return attempt!
+}
+
+/** Uma tentativa relida do banco. */
+async function attemptByID(id: number): Promise<Transaction> {
+  const payload = await getPayload({ config })
+  return payload.findByID({ collection: 'transactions', id, depth: 0, overrideAccess: true })
 }
 
 /** O estoque do 13 na Pequena agora. */
@@ -341,12 +362,7 @@ test.describe('compra inteira no sandbox do Mercado Pago', () => {
     // O primeiro nome "APRO" faz o sandbox aprovar o Pix sozinho.
     const cartID = await cartToPayment(page, 'APRO Teste')
     const stockBefore = await smallStock()
-    await methods(page).getByRole('radio', { name: 'Pix' }).check()
-    await page.getByRole('button', { name: 'Gerar código Pix' }).click()
-    const code = page.getByRole('textbox', { name: 'Código Pix copia e cola' })
-    // O copia e cola do Pix (padrão do Banco Central: começa com "000201").
-    await expect(code).toHaveValue(/^000201/, { timeout: 60_000 })
-    await expect(page.getByRole('img', { name: /^QR Code do Pix de R\$/ })).toBeVisible()
+    await generatePix(page)
     const attempt = await attemptOf(cartID)
     expect(attempt.mercadopago?.paymentMethodId).toBe('pix')
     // Antes do aviso, a tela segue esperando no Pagamento.
@@ -379,5 +395,42 @@ test.describe('compra inteira no sandbox do Mercado Pago', () => {
     })
     expect(result).toEqual({ checked: 1, failed: 0 })
     await expectOrder(page, attempt.id, stockBefore)
+  })
+
+  test('duas abas: o Pix aberto numa aba e o cartão pago na outra → o Pix é cancelado no Mercado Pago, a 1ª aba tira o QR e sai 1 pedido só', async ({
+    page,
+  }) => {
+    test.skip(onPhone(), 'a regra é do servidor: uma vez basta')
+    test.setTimeout(300_000)
+    // 1ª aba: o Pix gerado e à espera. O nome não é "APRO": o sandbox não o aprova sozinho.
+    const cartID = await cartToPayment(page, 'Maria da Silva')
+    const stockBefore = await smallStock()
+    await generatePix(page)
+    const pix = await attemptOf(cartID)
+    expect(pix.mercadopago?.paymentMethodId).toBe('pix')
+
+    // 2ª aba, a mesma conta e o mesmo carrinho: a Entrega é da aba (nada vem da 1ª) e o cartão.
+    const other = await page.context().newPage()
+    await fakeTurnstile(other)
+    const viewport = test.info().project.use.viewport
+    if (viewport) await other.setViewportSize(viewport)
+    await other.goto(`${base}/checkout/entrega`)
+    await expect(other.getByRole('button', { name: 'Continuar para o pagamento' })).toBeVisible()
+    await deliveryToPayment(other, 'Maria da Silva')
+    await payByCard(other, 'APRO')
+    await expect(other).toHaveURL(/\/checkout\/confirmacao\//, { timeout: 60_000 })
+
+    // Nunca dois Pix pagáveis nem Pix pagável ao lado do cartão: o da 1ª aba sai no Mercado Pago.
+    expect((await attemptByID(pix.id)).status).toBe('cancelled')
+    expect((await mercadoPagoGateway().getPayment(pix.mercadopago!.paymentId!)).status).toBe(
+      'cancelled',
+    )
+    // A 1ª aba, que confere o Pix, tira o código da tela.
+    await expect(pixCode(page)).toHaveCount(0, { timeout: 30_000 })
+
+    const card = await attemptOf(cartID)
+    expect(card.id).not.toBe(pix.id)
+    await notifyWhenApproved(card.mercadopago!.paymentId!)
+    await expectOrder(other, card.id, stockBefore)
   })
 })
