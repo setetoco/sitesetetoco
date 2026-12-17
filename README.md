@@ -33,6 +33,7 @@ A loja abre em `http://localhost:3000` e o painel em `http://localhost:3000/admi
 | `pnpm test:int`             | Testes de unidade e integração (banco de teste, sem rede de terceiros) |
 | `pnpm test:net`             | Testes que usam a internet (sandboxes e Cloudinary)                    |
 | `pnpm test:e2e`             | Testes de ponta a ponta no navegador                                   |
+| `pnpm test:sandbox`         | A compra inteira no navegador, no sandbox do Mercado Pago              |
 | `pnpm test:perf`            | Metas de velocidade no build de produção                               |
 | `pnpm contrast`             | Contraste das cores (WCAG)                                             |
 

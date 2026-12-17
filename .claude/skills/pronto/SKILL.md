@@ -9,7 +9,7 @@ disable-model-invocation: true
 Regras completas: `docs/07-qualidade/pronto.md`. Só no PC do dono: precisa do banco de teste, das chaves de teste e da internet. Na nuvem, parar e avisar.
 
 1. Conferir as portas 3000 e 3999 livres (`ss -ltnp`). O `pnpm dev` do dono só para com o OK dele.
-2. Rodar `pnpm check:full`. Ele vai do mais barato ao mais caro e para na 1ª falha: lint, tsc, knip, format, contraste, `test:int`, `test:net`, `test:e2e`, `test:perf`.
+2. Rodar `pnpm check:full`. Ele vai do mais barato ao mais caro e para na 1ª falha: lint, tsc, knip, format, contraste, `test:int`, `test:net`, `test:e2e`, `test:sandbox`, `test:perf`.
 3. Falhou: rodar só o que falhou até passar; no fim, `pnpm check:full` inteiro de novo.
 4. Revisões, depois da bateria verde:
    - Sempre: o agente `revisor`, só no diff do ramo (`git diff <base>...HEAD`, base em `git config branch.<ramo>.base`).

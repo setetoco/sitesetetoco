@@ -89,6 +89,7 @@ Teste com avisos reais chegando por túnel ao PC do dono (P-1147), contra a cont
 | `tests/int/mercadopago-initiate.int.spec.ts` | O `initiate` de ponta a ponta com o Mercado Pago falso |
 | `tests/int/mercadopago-secrets.int.spec.ts` | Segredos fora do navegador e dos logs |
 | `tests/net/mercadopago.net.spec.ts`, `tests/net/card-brick.net.spec.ts` (`pnpm test:net`) | Chamadas reais à conta de teste e o formulário do cartão |
+| `tests/sandbox/compra.sandbox.spec.ts` (`pnpm test:sandbox`) | A compra inteira na loja, no navegador: Brick real, order na conta de teste, aviso assinado ao webhook, pedido e Confirmação |
 
 ## Ao mudar a integração
 

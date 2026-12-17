@@ -77,7 +77,7 @@ Estavam no `.env.example` ou estão no código, mas a loja não precisa delas.
 | Ambiente | Banco | `CLOUDINARY_FOLDER` | Mercado Pago | Melhor Envio |
 | --- | --- | --- | --- | --- |
 | Dev | Postgres local `sitesetetoco_dev` | `dev` | Credenciais da conta de teste | `sandbox` |
-| Testes | Postgres local `sitesetetoco_test` | `test` (obrigatório) | Conta de teste (só o `test:net` cobra de verdade) | `sandbox` |
+| Testes | Postgres local `sitesetetoco_test` | `test` (obrigatório) | Conta de teste (só o `test:net` e o `test:sandbox` cobram de verdade) | `sandbox` |
 | CI | Postgres de serviço `sitesetetoco_test` | `test` | Valores falsos | Valores falsos (`sandbox`) |
 | Produção | Neon | `prod` | Conta real (etapa 24) | `production` |
 

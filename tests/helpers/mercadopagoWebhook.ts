@@ -13,17 +13,19 @@ export type NotifyOptions = {
   data?: Record<string, unknown>
 }
 
+/** O endereço do webhook da loja. */
+const WEBHOOK_PATH = '/api/payments/mercadopago/webhooks'
+
 /**
  * Notificação de uma order como o Mercado Pago manda (medido com uma notificação real em
  * 05/12/2026): query `data.id`/`type=order`, headers `x-request-id` e `x-signature`, e a
  * assinatura pela fórmula do MP, HMAC-SHA256 de `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`,
  * com o id **em minúsculas**, embora ele chegue em maiúsculas (`ORD…`) na query e no corpo.
  */
-export async function webhookRequest(
-  payload: Payload,
+export function signedNotification(
   orderId: string,
   opts: NotifyOptions,
-): Promise<PayloadRequest> {
+): { url: string; headers: Headers; body: Record<string, unknown> } {
   // O MP manda o `ts` em segundos (10 dígitos, medido); o teste pode passar outro.
   const ts = String(opts.ts ?? Math.floor(Date.now() / 1000))
   const requestId = `req-${Math.random()}`
@@ -35,10 +37,20 @@ export async function webhookRequest(
   const type = opts.type ?? 'order'
   const headers = new Headers({ 'x-request-id': requestId, 'content-type': 'application/json' })
   if (opts.signature !== null) headers.set('x-signature', opts.signature ?? `ts=${ts},v1=${v1}`)
-  const req = await createLocalReq({}, payload)
-  return Object.assign(req, {
+  return {
+    url: `${STORE_URL}${WEBHOOK_PATH}?data.id=${orderId}&type=${type}`,
     headers,
-    url: `${STORE_URL}/api/payments/mercadopago/webhooks?data.id=${orderId}&type=${type}`,
-    data: { type, action: 'order.processed', data: { id: orderId, ...opts.data } },
-  })
+    body: { type, action: 'order.processed', data: { id: orderId, ...opts.data } },
+  }
+}
+
+/** A notificação de `signedNotification` como o `req` do Payload, para chamar o handler direto. */
+export async function webhookRequest(
+  payload: Payload,
+  orderId: string,
+  opts: NotifyOptions,
+): Promise<PayloadRequest> {
+  const { url, headers, body } = signedNotification(orderId, opts)
+  const req = await createLocalReq({}, payload)
+  return Object.assign(req, { headers, url, data: body })
 }

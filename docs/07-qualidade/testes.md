@@ -12,6 +12,7 @@ O que precisa passar em cada momento (mudança, commit, push) está no [Pronto](
 | `pnpm test:int` | Vitest 4.1, `vitest.config.mts`, ambiente jsdom | Os `*.int.spec.ts(x)` de `tests/int/`, mais os `*.test.ts` de `scripts/check/`, `scripts/contrast/` e `scripts/launch/` | Banco de teste. Nunca serviço de fora | Um arquivo por vez (`fileParallelism: false`); 60 s por gancho |
 | `pnpm test:net` | Vitest 4.1, `vitest.net.config.mts` (cópia da base, `include` próprio) | Os `*.net.spec.ts(x)` de `tests/net/` | Internet: sandbox do Mercado Pago, Cloudinary (pasta `test`), sandbox do Melhor Envio, ViaCEP | 60 s por teste, 120 s por gancho |
 | `pnpm test:e2e` | Playwright 1.63, `playwright.config.ts`, Chromium de computador | Os `*.e2e.spec.ts` de `tests/e2e/` | `pnpm dev` na porta 3000 e o frete falso na 3999 | 1 worker; 1 nova tentativa e instável reprova |
+| `pnpm test:sandbox` | Playwright, `playwright.sandbox.config.ts` (o do e2e, com outra pasta de testes, o segredo do aviso e a conta do Mercado Pago conferida antes, `tests/helpers/sandboxSetup.ts`) | Os `*.sandbox.spec.ts` de `tests/sandbox/`: a compra inteira de verdade (abaixo) | O mesmo servidor do e2e (portas 3000 e 3999) e a internet: sandbox do Mercado Pago (SDK, Brick e API de Orders) e a Cloudflare (o `siteverify`) | 1 worker; 1 nova tentativa e instável reprova |
 | `pnpm test:perf` | Playwright, `playwright.perf.config.ts`, celular Moto G4 | Os `*.spec.ts` de `tests/perf/` (abaixo) | `pnpm build` + `pnpm start` na porta 3000; Cloudinary (uma foto real por rodada) | 1 worker; 1 nova tentativa e instável reprova |
 
 `pnpm test` roda só `test:int` e depois `test:e2e`.
@@ -73,9 +74,11 @@ Provado por `tests/int/test-env.int.spec.ts` (só URLs de mentira; não lê os a
 | Provider React do plugin de e-commerce | `tests/helpers/fakeEcommerce.tsx` | Int dos componentes do carrinho e do checkout |
 | Foto sem arquivo nem Cloudinary | `fakeMedia` em `tests/helpers/media.ts` | Int que precisa de produto com foto |
 | Aviso de webhook assinado | `tests/helpers/mercadopagoWebhook.ts` | Int e net do pagamento |
-| Limites por IP desligados (`RATE_LIMITS_OFF=1`) | `vitest.setup.ts` e o `webServer` do `playwright.config.ts`; os testes do limite os ligam de novo | `test:int`, `test:net` e e2e (o config do `test:perf` não a define) |
+| Limites por IP desligados (`RATE_LIMITS_OFF=1`) | `vitest.setup.ts` e o `webServer` do `playwright.config.ts`; os testes do limite os ligam de novo | `test:int`, `test:net`, e2e e `test:sandbox` (o config do `test:perf` não a define) |
 
-Os e2e do checkout não pagam de verdade: usam o SDK falso e respondem o `initiate`, o estado da compra e o Pix aberto pelo `page.route`; o carrinho comprado é marcado direto no banco (`markCartPurchased` em `tests/helpers/checkoutE2e.ts`). Pagamento real no sandbox só no `test:net` (`tests/net/mercadopago.net.spec.ts`, `tests/net/card-brick.net.spec.ts`).
+Os e2e do checkout não pagam de verdade: usam o SDK falso e respondem o `initiate`, o estado da compra e o Pix aberto pelo `page.route`; o carrinho comprado é marcado direto no banco (`markCartPurchased` em `tests/helpers/checkoutE2e.ts`). Pagamento real no sandbox só no `test:net` (`tests/net/mercadopago.net.spec.ts`, `tests/net/card-brick.net.spec.ts`, sem a loja no navegador) e no `test:sandbox`.
+
+O `test:sandbox` (`tests/sandbox/compra.sandbox.spec.ts`, parte 7 do checkout) é a compra inteira com tudo de verdade menos o frete e o Turnstile na tela: cliente nova, carrinho, Entrega digitada, Pagamento com o Brick real (cartão `APRO` aprovado, `OTHE` recusado) ou o Pix do comprador "APRO" (o sandbox o aprova sozinho), a order criada pelo servidor na conta de teste e o aviso entregue pelo próprio teste ao webhook, por HTTP, assinado (`signedNotification` em `tests/helpers/mercadopagoWebhook.ts`), só depois que a API diz que aprovou. Confere o pedido no banco (valor = o da tentativa), a Confirmação com o código, "Meus pedidos" e nenhuma violação da CSP. Sem túnel: o túnel (aviso real do Mercado Pago) é teste de mão ([desenvolvimento local](../08-operacao/desenvolvimento-local.md)).
 
 ## Ajudantes
 

@@ -90,7 +90,7 @@ O token de acesso e a chave do webhook do Mercado Pago não são conferidos na s
 | Ambiente | Banco | Pasta do Cloudinary | Mercado Pago |
 | --- | --- | --- | --- |
 | Desenvolvimento | Postgres local `sitesetetoco_dev` | `dev` | Conta de teste |
-| Testes | Postgres local `sitesetetoco_test` (arquivo de ambiente de teste) | `test` | Conta de teste (só o `test:net` fala com ela; o e2e usa o SDK falso e respostas simuladas, ver [testes](../07-qualidade/testes.md)) |
+| Testes | Postgres local `sitesetetoco_test` (arquivo de ambiente de teste) | `test` | Conta de teste (só o `test:net` e o `test:sandbox` falam com ela; o e2e usa o SDK falso e respostas simuladas, ver [testes](../07-qualidade/testes.md)) |
 | Produção | Neon | `prod` | Conta real (etapa 24) |
 | CI (`.github/workflows/ci.yml`) | Postgres de serviço com o banco `sitesetetoco_test` | `test` (credenciais falsas, nada é enviado) | Nenhuma (valores falsos; só lint, tipos, formato, knip, contraste e `test:int`, ver [testes](../07-qualidade/testes.md)) |
 

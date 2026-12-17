@@ -7,7 +7,7 @@
     "brand": "node scripts/brand/generate.ts",
     "build": "NODE_OPTIONS=\"--no-deprecation --max-old-space-size=8000\" next build",
     "check": "node scripts/check/run.ts",
-    "check:full": "pnpm lint && pnpm exec tsc --noEmit && pnpm exec knip && pnpm format:check && pnpm contrast && pnpm test:int && pnpm test:net && pnpm test:e2e && pnpm test:perf",
+    "check:full": "pnpm lint && pnpm exec tsc --noEmit && pnpm exec knip && pnpm format:check && pnpm contrast && pnpm test:int && pnpm test:net && pnpm test:e2e && pnpm test:sandbox && pnpm test:perf",
     "check:launch": "node scripts/launch/run.ts",
     "contrast": "node scripts/contrast/run.ts",
     "dev": "NODE_OPTIONS=--no-deprecation next dev",
@@ -23,6 +23,7 @@
     "test:e2e": "NODE_OPTIONS=\"--no-deprecation --import=tsx/esm\" playwright test --config=playwright.config.ts",
     "test:int": "NODE_OPTIONS=--no-deprecation vitest run --config ./vitest.config.mts",
     "test:net": "NODE_OPTIONS=--no-deprecation vitest run --config ./vitest.net.config.mts",
+    "test:sandbox": "NODE_OPTIONS=\"--no-deprecation --import=tsx/esm\" playwright test --config=playwright.sandbox.config.ts",
     "test:perf": "NODE_OPTIONS=\"--no-deprecation --import=tsx/esm\" playwright test --config=playwright.perf.config.ts"
   },
   "dependencies": {

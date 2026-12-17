@@ -31,7 +31,7 @@ Ainda não está no ar. Mapa de toda a documentação: `docs/README.md`.
   3. Antes do push, uma vez, no PC do dono: `/pronto` (`pnpm check:full`).
 - Pagamento ou segurança (rota pública, acesso, segredo): `/code-review` e `/security-review` antes do commit, e os 2 revisores do Pronto.
 - Mexeu em pagamento: valem também `src/lib/payment.ts`, `src/lib/checkout/`, as rotas de `src/app/(app)/checkout/` e `src/plugins/index.ts`.
-- e2e e `test:perf`: portas 3000 e 3999 livres (`ss -ltnp`). Nunca parar o `pnpm dev` do dono sem OK. Nada de `tsc`, lint ou `knip` durante um e2e.
+- e2e, `test:sandbox` e `test:perf`: portas 3000 e 3999 livres (`ss -ltnp`). Nunca parar o `pnpm dev` do dono sem OK. Nada de `tsc`, lint ou `knip` durante um e2e.
 - Erro de tipo no editor pode estar velho: confirmar com `pnpm exec tsc --noEmit`.
 - Next: o guia da versão instalada em `node_modules/next/dist/docs/` vence o que você lembra. Outras bibliotecas: Context7 antes de escrever.
 - Subagentes: Opus; Fable na revisão final do ramo. Nunca Sonnet nem Haiku.
@@ -39,12 +39,12 @@ Ainda não está no ar. Mapa de toda a documentação: `docs/README.md`.
 
 ## Onde roda
 
-|                                                | Nuvem (threads do projeto)                                                                                | PC do dono (Arch, Remote Control) |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| Arquivos de ambiente                           | Nenhum (só o `.env.example`)                                                                              | Existem                           |
-| `test:int` e `knip`                            | O `pnpm check` pula e avisa; à mão, rodam com o Postgres da nuvem e um arquivo de teste de valores falsos | Rodam                             |
-| `test:net`, `test:e2e`, `test:perf`, `/pronto` | Não rodam (chaves e internet)                                                                             | Rodam                             |
-| Ganchos e bloqueios de `.claude/settings.json` | Não valem                                                                                                 | Valem                             |
+|                                                                | Nuvem (threads do projeto)                                                                                | PC do dono (Arch, Remote Control) |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| Arquivos de ambiente                                           | Nenhum (só o `.env.example`)                                                                              | Existem                           |
+| `test:int` e `knip`                                            | O `pnpm check` pula e avisa; à mão, rodam com o Postgres da nuvem e um arquivo de teste de valores falsos | Rodam                             |
+| `test:net`, `test:e2e`, `test:sandbox`, `test:perf`, `/pronto` | Não rodam (chaves e internet)                                                                             | Rodam                             |
+| Ganchos e bloqueios de `.claude/settings.json`                 | Não valem                                                                                                 | Valem                             |
 
 Como rodar na nuvem: `docs/08-operacao/desenvolvimento-local.md`. No PC, o Remote Control abre na pasta principal (`claude remote-control --spawn same-dir`), nunca em worktree: a worktree parte da `main` antiga, sem este `CLAUDE.md`.
 
@@ -57,16 +57,16 @@ Como rodar na nuvem: `docs/08-operacao/desenvolvimento-local.md`. No PC, o Remot
 
 ## Comandos
 
-| Comando                                                 | Faz                                                                                          |
-| ------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `pnpm dev`                                              | Loja em http://localhost:3000, painel em `/admin`                                            |
-| `pnpm check --agora`                                    | Nível 1: só o que ainda não tem commit                                                       |
-| `pnpm check`                                            | Nível 2: só o que o ramo mudou                                                               |
-| `pnpm check:full`                                       | Nível 3: lint, tsc, knip, format, contraste, `test:int`, `test:net`, `test:e2e`, `test:perf` |
-| `pnpm test:int` / `test:net` / `test:e2e` / `test:perf` | Cada suíte (`docs/07-qualidade/testes.md`)                                                   |
-| `pnpm contrast`                                         | Contraste dos tokens: depois de mudar cor                                                    |
-| `pnpm generate:types`                                   | Depois de mudar coleção ou global                                                            |
-| `pnpm generate:importmap`                               | Depois de criar componente do painel                                                         |
+| Comando                                                                  | Faz                                                                                                          |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
+| `pnpm dev`                                                               | Loja em http://localhost:3000, painel em `/admin`                                                            |
+| `pnpm check --agora`                                                     | Nível 1: só o que ainda não tem commit                                                                       |
+| `pnpm check`                                                             | Nível 2: só o que o ramo mudou                                                                               |
+| `pnpm check:full`                                                        | Nível 3: lint, tsc, knip, format, contraste, `test:int`, `test:net`, `test:e2e`, `test:sandbox`, `test:perf` |
+| `pnpm test:int` / `test:net` / `test:e2e` / `test:sandbox` / `test:perf` | Cada suíte (`docs/07-qualidade/testes.md`)                                                                   |
+| `pnpm contrast`                                                          | Contraste dos tokens: depois de mudar cor                                                                    |
+| `pnpm generate:types`                                                    | Depois de mudar coleção ou global                                                                            |
+| `pnpm generate:importmap`                                                | Depois de criar componente do painel                                                                         |
 
 Os testes usam o banco de teste (`sitesetetoco_test`), nunca o de dev. O Neon é só produção. Mais comandos, portas e cache: `docs/08-operacao/desenvolvimento-local.md`.
 
