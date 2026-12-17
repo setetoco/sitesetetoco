@@ -29,7 +29,7 @@
   },
   "dependencies": {
     "@brazilian-utils/brazilian-utils": "2.5.0",
-    "@hookform/resolvers": "6.0.1",
+    "@hookform/resolvers": "7.0.22",
     "@jhb.software/payload-cloudinary-plugin": "0.5.0",
     "@payloadcms/admin-bar": "3.97.0",
     "@payloadcms/db-postgres": "3.97.0",
