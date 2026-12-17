@@ -1837,6 +1837,9 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       const ONGOING_URL = `/checkout/confirmacao/${ONGOING}`
       const IN_PROGRESS =
         'Seu pagamento anterior ainda está em andamento. Aguarde um instante antes de tentar de novo.'
+      /** A mensagem do servidor para o Pix desta compra sendo gerado (texto do dono, 17/12/2026). */
+      const PIX_GENERATING =
+        'Um código Pix desta compra ainda está sendo gerado. Aguarde um instante e tente de novo.'
       const refusedWith = (code: string, message: string) =>
         initiate.mockResolvedValueOnce({
           status: 200,
@@ -1999,6 +2002,35 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
           expect(panel().textContent).not.toContain(PIX.qrCode)
         },
       )
+
+      // P-1106, item 1.2: o Pix desta compra sendo gerado (outra aba, ou o "Tentar de novo").
+      test('`pix_gerando`: a mensagem do servidor (cor de aviso, com o foco) e "Tentar de novo", nunca "sendo confirmado"; a tela confere ela: paga → a Confirmação dela', async () => {
+        await refusedFirst('pix_gerando', PIX_GENERATING)
+        expect(focusedText()).toBe(PIX_GENERATING)
+        expect(panel().querySelector('p[tabindex="-1"]')!.className).toContain(
+          'text-feedback-aviso-texto',
+        )
+        expect(panel().textContent).not.toContain(CONFIRMING)
+        expect(actions()).toEqual(['Tentar de novo'])
+        expect(estado.mock.calls).toEqual([[ONGOING]])
+        // o código chegou (na outra aba): nenhum QR daqui, a mensagem fica
+        estado.mockReturnValue({ status: 200, body: { estado: 'aguardando', pix: PIX } })
+        await advance(5_000)
+        expect(qr()).toBeNull()
+        expect(message()).toBe(PIX_GENERATING)
+        estado.mockReturnValue({ status: 200, body: { estado: 'pago' } })
+        await advance(5_000)
+        expect(router.replace).toHaveBeenCalledExactlyOnceWith(ONGOING_URL)
+      })
+
+      test('`pix_gerando` e a espera dela acaba sem notícia: a mensagem do servidor fica, sem "não conferido"', async () => {
+        await refusedFirst('pix_gerando', PIX_GENERATING)
+        estado.mockReturnValue({ status: 200, body: { estado: 'gerando' } })
+        await advance(150_000)
+        expect(message()).toBe(PIX_GENERATING)
+        expect(panel().textContent).not.toContain(UNCHECKED)
+        expect(actions()).toEqual(['Tentar de novo'])
+      })
 
       test('`em_andamento`: a mensagem e "Tentar de novo", e a tela também espera ela; confirmada → a Confirmação dela', async () => {
         await refusedFirst('em_andamento', IN_PROGRESS)

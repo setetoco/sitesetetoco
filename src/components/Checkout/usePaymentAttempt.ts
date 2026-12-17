@@ -43,7 +43,9 @@ function cartSecret(): string | null {
  *   carrinho já foi lido de novo; em `wait`, a tela já espera pela tentativa em curso
  *   (`watch.confirm`); em `ongoing`, também, se o servidor a indicou (`watch.follow`;
  *   `watched` diz se há essa espera); em `lost`, a resposta se perdeu; em `paused`, o cartão
- *   está pausado pelo teto de recusas (D-0044). Em `lost`, `wait` e
+ *   está pausado pelo teto de recusas (D-0044); em `generating`, um Pix desta compra ainda sendo
+ *   gerado (`pix_gerando`, P-1106): a tela confere a tentativa dele, se o servidor a indicou
+ *   (paga → a Confirmação), sem que o fim dessa espera mude a mensagem. Em `lost`, `wait` e
  *   `ongoing`, `click` é o código deste clique (o "Conferir" do Cartão pergunta por ele).
  */
 export type AttemptEnd =
@@ -51,7 +53,7 @@ export type AttemptEnd =
   | { kind: 'answered'; outcome: Extract<InitiateOutcome, { ok: true }> }
   | {
       kind: 'refused'
-      step: 'retry' | 'confirm' | 'cart' | 'wait' | 'ongoing' | 'lost' | 'paused'
+      step: 'retry' | 'confirm' | 'cart' | 'wait' | 'ongoing' | 'generating' | 'lost' | 'paused'
       message: string
       productsCents?: number
       watched?: boolean
@@ -272,6 +274,11 @@ export function usePaymentAttempt({
           reference: refused.reference,
           earlier: outcome.status === 409,
         }
+      case 'generating':
+        // O Pix desta compra sendo gerado (P-1106): nada cobra até o código chegar. A tela confere
+        // a tentativa dele (paga → a Confirmação); a mensagem é a do servidor.
+        if (refused.reference) watch.follow(refused.reference)
+        return { kind: 'refused', step: 'generating', message }
       case 'lost':
         return { kind: 'refused', step: 'lost', message, click }
       case 'paused':

@@ -412,6 +412,8 @@ type CardProblem = {
    * a pausa certamente acabou (`pauseEnd`).
    */
   until?: string
+  /** Um Pix desta compra sendo gerado (`pix_gerando`, P-1106): espera, em cor de aviso. */
+  generating?: true
 }
 
 /** O fim de uma tentativa: cobrou, a tela saiu sem cobrar (nada a mostrar), ou o que mostrar. */
@@ -734,6 +736,10 @@ export function CardPanel({
               ...(end.earlier ? { earlier: true } : {}),
             }
           : { message, action: 'retry' }
+      // O Pix desta compra sendo gerado (P-1106): ele não cobra até o código chegar, e este cartão
+      // não foi ao Mercado Pago. A mensagem do servidor com o Brick pronto, nunca "Conferir".
+      case 'generating':
+        return { message, action: 'retry', generating: true }
       case 'lost':
         // Nunca "tente de novo" no cartão sem saber se cobrou: "Conferir" (G10a-2).
         return { message: LOST, action: 'check', ...(end.click ? { click: end.click } : {}) }
@@ -876,6 +882,7 @@ export function CardPanel({
             // o "sem cobrança" e o fim da tentativa anterior nunca têm cara de recusa (dono, 07/12/2026)
             view.message === NOT_CHARGED ||
             view.message === EARLIER_NOT_DONE ||
+            view.generating ||
             (!view.ended &&
               (view.action === 'confirm' ||
                 view.action === 'wait' ||

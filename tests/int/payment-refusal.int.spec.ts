@@ -165,6 +165,19 @@ describe('paymentRefusal', () => {
     })
   })
 
+  // P-1106, item 1.2: o Pix desta compra criado sem código; nunca "sendo confirmado".
+  test('pix_gerando: a espera própria, com a mensagem do servidor e a referência (ou sem ela)', () => {
+    expect(paymentRefusal(fail(409, 'pix_gerando', { reference: 'ref-gerando' }))).toEqual({
+      action: 'generating',
+      message: 'mensagem do servidor (pix_gerando)',
+      reference: 'ref-gerando',
+    })
+    expect(paymentRefusal(fail(409, 'pix_gerando'))).toEqual({
+      action: 'generating',
+      message: 'mensagem do servidor (pix_gerando)',
+    })
+  })
+
   test('em_andamento sem referência: a tentativa anterior ainda sem resposta', () => {
     expect(paymentRefusal(fail(409, 'em_andamento'))).toEqual({
       action: 'ongoing',

@@ -17,7 +17,7 @@ export const productsChangedMessage = (totalCents: number) =>
 export const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
 /** O cartão em envio: no painel dele que voltou à tela e no do Pix (um pagamento por vez). */
 export const CARD_SENDING = 'Seu pagamento com cartão está sendo enviado. Aguarde a resposta.'
-/** A mesma do servidor (`initiatePayment.ts`): uma tentativa sendo confirmada. */
+/** A mesma do servidor (`previousAttempts.ts`): uma tentativa sendo confirmada. */
 export const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo.'
 /** Textos do G10a-2, aprovados pelo dono (03 e 07/12/2026). */
 /** O "Pagar" do cartão sem resposta: não se sabe se cobrou (com "Conferir", nunca o Brick). */
@@ -72,6 +72,9 @@ export const CONFIRMING_WAIT_MS = 150_000
  *   painel lê o carrinho de novo, e o comprado sai do navegador (`PurchasedCartWatch`);
  * - `wait`: o pagamento anterior está sendo confirmado (`confirmando`);
  * - `ongoing`: a tentativa anterior ainda sem resposta (`em_andamento`);
+ * - `generating`: um Pix desta compra criado sem código, que o Mercado Pago ainda gera
+ *   (`pix_gerando`, P-1106): a mensagem do servidor ("…ainda está sendo gerado. Aguarde um
+ *   instante e tente de novo."), nunca o "sendo confirmado";
  * - `lost`: a resposta se perdeu (`InitiateOutcome.lost`): não se sabe se o pagamento foi
  *   criado; o Cartão pede "Conferir", o Pix pode tentar de novo (o QR nunca foi visto);
  * - `paused`: o cartão pausado pelo teto de recusas (`cartao_pausado`, D-0044): o Cartão tira o
@@ -80,8 +83,8 @@ export const CONFIRMING_WAIT_MS = 150_000
  *   aparelho, D-0052): a tela tira a conta da memória e volta à Entrega, que pede o login;
  * - `retry`: o resto (Turnstile, frete fora, 503; e `conta`, o carrinho que não é o da conta
  *   logada, cuja mensagem pede para atualizar a página).
- * Em `wait` e `ongoing`, `reference` é a tentativa em curso que o servidor indicou (a tela
- * espera por ela), quando ele a mandou.
+ * Em `wait`, `ongoing` e `generating`, `reference` é a tentativa em curso que o servidor
+ * indicou (a tela espera por ela), quando ele a mandou.
  */
 export type PaymentRefusal =
   | {
@@ -92,7 +95,7 @@ export type PaymentRefusal =
       message: string
     }
   | { action: 'delivery' | 'cart' | 'retry' | 'lost' | 'login' | 'paused'; message: string }
-  | { action: 'wait' | 'ongoing'; message: string; reference?: string }
+  | { action: 'wait' | 'ongoing' | 'generating'; message: string; reference?: string }
 
 /** O prazo de uma cotação, nos nomes do estado do checkout (`CheckoutState`). */
 export type ShippingDays = { minDays: number; maxDays: number; chegaAte: string }
@@ -144,5 +147,6 @@ export function paymentRefusal({
   if (code === 'cartao_pausado') return { action: 'paused', message }
   if (code === 'confirmando') return { action: 'wait', message, ...referenceOf(details) }
   if (code === 'em_andamento') return { action: 'ongoing', message, ...referenceOf(details) }
+  if (code === 'pix_gerando') return { action: 'generating', message, ...referenceOf(details) }
   return { action: 'retry', message }
 }

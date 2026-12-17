@@ -61,6 +61,8 @@ type Problem = {
    * que saiu desta tela: o fim dela sem cobrar não é de nenhum código Pix daqui.
    */
   earlier?: true
+  /** Um Pix desta compra sendo gerado (`pix_gerando`, P-1106): espera, em cor de aviso. */
+  generating?: true
 }
 
 /** O código que saiu da tela: o motivo, em 1 linha. */
@@ -697,6 +699,10 @@ export function PixPanel({
           ...(end.watched ? { awaited: true } : {}),
           ...(end.watched && end.earlier ? { earlier: true } : {}),
         }
+      // O Pix desta compra sendo gerado (outra aba, P-1106): a mensagem do servidor com "Tentar
+      // de novo"; a tela confere a tentativa dele (paga → a Confirmação).
+      case 'generating':
+        return { message, action: 'retry', generating: true }
       // Resposta perdida: o QR nunca foi visto, então tentar de novo não paga 2 vezes (o
       // servidor confere a tentativa anterior antes de cobrar).
       case 'lost':
@@ -801,6 +807,7 @@ export function PixPanel({
                 // 07/12/2026)
                 view.action === 'confirm' ||
                 view.action === 'wait' ||
+                view.generating ||
                 view.message === NOT_CHARGED ||
                 view.message === EARLIER_NOT_DONE_PIX
                   ? 'warning'

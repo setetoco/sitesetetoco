@@ -2855,6 +2855,45 @@ describe('CardPanel — envio', () => {
       expect(checked()).toEqual([])
     })
 
+    // P-1106, item 1.2: o Pix desta compra sendo gerado não cobra nada até o código chegar.
+    test('`pix_gerando` → a mensagem do servidor (cor de aviso, com o foco) e o mesmo Brick pronto; nunca "sendo confirmado" nem "Conferir"', async () => {
+      const PIX_GENERATING =
+        'Um código Pix desta compra ainda está sendo gerado. Aguarde um instante e tente de novo.'
+      attemptState('gerando')
+      api.initiate.mockResolvedValueOnce(
+        refused(409, PIX_GENERATING, { code: 'pix_gerando', ...details }),
+      )
+      await renderStep()
+      await choose('Cartão de crédito')
+      const first = lastBrick()
+      expect(await pay()).toBe('rejeitou')
+      expect(focusedText()).toBe(PIX_GENERATING)
+      expect(cardPanel()!.querySelector('p[tabindex="-1"]')!.className).toContain(
+        'text-feedback-aviso-texto',
+      )
+      expect(cardPanel()!.textContent).not.toContain(CONFIRMING)
+      expect(first.unmount).not.toHaveBeenCalled()
+      expect(brickPlace()).not.toBeNull()
+      expect(actions()).toEqual([])
+      expect(checked()).toEqual([ONGOING])
+      expect(await axeViolations(cardPanel()!)).toEqual([])
+      expect(router.replace).not.toHaveBeenCalled()
+    })
+
+    test('`pix_gerando`, o Pix dela já pago → a Confirmação dela', async () => {
+      attemptState('pago')
+      api.initiate.mockResolvedValueOnce(
+        refused(409, 'Um código Pix desta compra ainda está sendo gerado.', {
+          code: 'pix_gerando',
+          ...details,
+        }),
+      )
+      await renderStep()
+      await choose('Cartão de crédito')
+      await pay()
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith(`/checkout/confirmacao/${ONGOING}`)
+    })
+
     test.each(['recusado', 'cancelado', 'expirado'])(
       '`em_andamento`, a tentativa em curso %s → o que houve no lugar da mensagem, anunciado, com "Tentar de novo"',
       async (estado) => {
