@@ -23,6 +23,9 @@ export default defineConfig({
   // Pasta própria: o e2e e o perf gravam em outras (P-2015).
   outputDir: 'test-results/sandbox',
   reporter: 'list',
+  // A gravação de toda tentativa, guardada só da que falha: a compra de verdade falha rara e
+  // às vezes não volta na repetição (frete no Firefox, 1 em 142, 17/12/2026, P-2045).
+  use: { ...e2e.use, trace: 'retain-on-failure' },
   // A compra no computador (Chromium e Firefox, escolha do dono em 17/12/2026: o formulário do
   // cartão do Mercado Pago pode mudar de navegador para navegador) e no celular (o perfil do
   // Lighthouse, o mesmo do `test:perf`; o Firefox não emula celular). O Firefox precisa estar

@@ -178,6 +178,8 @@ async function deliveryToPayment(page: Page, name: string) {
     .locator('[data-slot="shipping-option"]')
     .filter({ has: page.getByRole('radio', { name: PAC }) })
     .click()
+  // Marcado logo depois do clique: a falha rara (P-2045) aponta o clique, não o "Continuar".
+  await expect(form(page).getByRole('radio', { name: PAC })).toBeChecked()
   await page.getByRole('button', { name: 'Continuar para o pagamento' }).click()
   await expect(page).toHaveURL(pagamento)
   await expect(methods(page)).toBeVisible()
