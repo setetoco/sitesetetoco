@@ -4,7 +4,7 @@ import { formatBRL } from '@/lib/locale'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { Cart, Transaction } from '@/payload-types'
-import { failureLevel } from '@/payments/jobs/tries'
+import { logFailure } from '@/payments/jobs/tries'
 
 import { cartCharge, PaymentError, PURCHASED } from '../amount'
 import type { MercadoPagoGateway, PaymentResponse, PaymentSearchResult } from '../client'
@@ -152,7 +152,7 @@ export async function cancelPix(
   try {
     payment = await client.cancelPayment(paymentId)
   } catch (error) {
-    req.payload.logger[failureLevel(req)]({
+    logFailure(req, {
       msg: 'Falha ao cancelar o Pix anterior no Mercado Pago',
       transactionID: tx.id,
       ...safeErrorFields(error),
@@ -161,7 +161,7 @@ export async function cancelPix(
       payment = await client.getPayment(paymentId)
     } catch (rereadError) {
       // Sem a nova leitura não se sabe se o Pix foi pago: fica como não cancelado.
-      req.payload.logger[failureLevel(req)]({
+      logFailure(req, {
         msg: 'Falha ao ler de novo o Pix anterior no Mercado Pago',
         transactionID: tx.id,
         ...safeErrorFields(rereadError),
@@ -261,7 +261,7 @@ const PIX_IN_REVIEW =
  * O Pix que ficou aberto no MP vai para o log, só com o id da tentativa (nada do cliente):
  * ainda pagável (pendente e dentro da validade, ou sem leitura que diga o contrário) → o
  * alerta, nível erro (o cliente pode pagar um QR que a loja quis cancelar; numa tentativa do meio
- * da fila, que a repete, nível aviso: `failureLevel`); em análise no MP
+ * da fila, que a repete, nível aviso: `logFailure`); em análise no MP
  * (`in_review`) → o alerta dele, nível erro (pode virar pago); vencido ou fechado por outro
  * motivo → o aviso (ninguém o paga mais).
  */
@@ -273,7 +273,7 @@ function logOpenPix(req: PayloadRequest, tx: Transaction, payment?: PaymentRespo
   const payable = !payment || (payment.status === 'pending' && !pixExpired(payment))
   if (payable) {
     // Na fila, a tarefa falha e se repete: o alerta só na última tentativa (P-1157).
-    req.payload.logger[failureLevel(req)]({ msg: PIX_STILL_PAYABLE, transactionID: tx.id })
+    logFailure(req, { msg: PIX_STILL_PAYABLE, transactionID: tx.id })
     return
   }
   req.payload.logger.warn({

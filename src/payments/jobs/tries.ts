@@ -42,7 +42,7 @@ const RETRIED_KEY = 'paymentJobRetried'
 /**
  * O `req` de uma tentativa da tarefa, com contexto próprio (a rodada divide o `req` entre as
  * tarefas). `retried`: a fila repete a tarefa se ela falhar; as falhas dela vão ao log como
- * aviso (`failureLevel`), e o alerta (nível erro) fica para a última.
+ * aviso (`logFailure`), e o alerta (nível erro) fica para a última.
  */
 export function tryRequest(req: PayloadRequest, { retried }: { retried: boolean }): PayloadRequest {
   const own = isolateObjectProperty(req, 'context')
@@ -51,9 +51,11 @@ export function tryRequest(req: PayloadRequest, { retried }: { retried: boolean 
 }
 
 /**
- * O nível no log de uma falha que faz a fila repetir a tarefa: aviso numa tentativa do meio,
- * erro (o alerta) na última e fora da fila (o pagamento, o webhook, a conferência).
+ * Registra uma falha que faz a fila repetir a tarefa: aviso numa tentativa do meio, erro (o
+ * alerta) na última e fora da fila (o pagamento, o webhook, a conferência). Quem chama monta os
+ * campos (o erro só por `safeErrorFields`); a função de log nunca sai daqui (trava dos logs).
  */
-export function failureLevel(req: PayloadRequest): 'warn' | 'error' {
-  return req.context?.[RETRIED_KEY] === true ? 'warn' : 'error'
+export function logFailure(req: PayloadRequest, fields: { msg: string; [key: string]: unknown }) {
+  if (req.context?.[RETRIED_KEY] === true) req.payload.logger.warn(fields)
+  else req.payload.logger.error(fields)
 }
