@@ -128,6 +128,29 @@ describe('CheckoutHeader', () => {
     }
   })
 
+  // O mesmo vale para o logo: pelo roteador, a loja mostraria as linhas pagas da memória.
+  test('na Confirmação, o logo abre a página inicial numa carga nova; nas outras, pelo roteador', () => {
+    const assign = vi.fn<(url: string) => void>()
+    vi.stubGlobal('location', { ...window.location, assign })
+    try {
+      nav.pathname = '/checkout/confirmacao/0b9d4c4e-3f43-4d6e-9d55-1f0c3f9b7a10'
+      render(<CheckoutHeader />)
+      const logo = () => screen.getByRole('link', { name: 'Loja 7 Toco' })
+      expect(logo().getAttribute('href')).toBe('/')
+      fireEvent.click(logo())
+      expect(assign).toHaveBeenCalledExactlyOnceWith('/')
+
+      cleanup()
+      assign.mockClear()
+      nav.pathname = '/checkout/pagamento'
+      render(<CheckoutHeader />)
+      fireEvent.click(logo())
+      expect(assign).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   test.each(['/checkout/entrega', '/checkout/pagamento'])(
     'em %s: "Voltar ao carrinho", sem "Continuar comprando"',
     (path) => {

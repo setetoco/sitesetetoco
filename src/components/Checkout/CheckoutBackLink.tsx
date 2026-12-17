@@ -3,7 +3,9 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
-import { openCatalogFresh } from '@/components/Cart/purchasedCart'
+import type { ReactNode } from 'react'
+
+import { openCatalogFresh, openShopFresh } from '@/components/Cart/purchasedCart'
 import { isConfirmationPath } from '@/components/StoreChrome'
 import { Icon } from '@/components/ui/icon'
 
@@ -26,6 +28,34 @@ export function CheckoutBackLink() {
     >
       <Icon name="arrowLeft" className="shrink-0" />
       {confirmation ? 'Continuar comprando' : 'Voltar ao carrinho'}
+    </Link>
+  )
+}
+
+/**
+ * O logo do topo do checkout, para a página inicial. Na Confirmação, numa carga nova, como o
+ * "Continuar comprando" e o "Voltar à loja": pelo roteador, se a tela não conseguiu ler o
+ * carrinho de novo depois do `pago`, a loja mostraria as linhas pagas que ainda estão na
+ * memória. A carga nova lê o carrinho do servidor, e o comprado sai do navegador.
+ */
+export function CheckoutLogoLink({
+  label,
+  className,
+  children,
+}: {
+  label: string
+  className: string
+  children: ReactNode
+}) {
+  const confirmation = isConfirmationPath(usePathname())
+  return (
+    <Link
+      href="/"
+      aria-label={label}
+      onClick={confirmation ? openShopFresh : undefined}
+      className={className}
+    >
+      {children}
     </Link>
   )
 }
