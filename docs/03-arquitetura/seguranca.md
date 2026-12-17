@@ -62,7 +62,7 @@ Ver [controle de acesso](controle-de-acesso.md). Um só admin, a conta do dono; 
 | `GET /next/preview` | `PREVIEW_SECRET` e admin logado |
 | `?redirect=` do login e do cadastro da loja | Só caminho da própria loja, sem o `#`, e nunca o painel nem a saída (`/admin…`, `/logout…`; caminho resolvido como o navegador o resolve): um link de fora com `?redirect=/admin/logout` tiraria a cliente da conta logo depois de entrar, numa ida que sai da própria loja (`redirectOf` em `src/components/Account/pageSetup.ts`, D-0052) |
 | `POST /conta/sair` | Só da própria loja (`Sec-Fetch-Site` `same-origin` ou `none`; sem ele, a `Origin` na lista `csrf`); senão 403 sem `Set-Cookie` (D-0052) |
-| `/admin/logout` e `/admin/logout-inactivity` (do Payload, saem ao abrir) | Vindo de outra página (`Sec-Fetch-Site` diferente de `same-origin` e `none`): redireciona à `/logout` da loja, que pergunta antes de sair (`src/proxy.ts`, D-0052) |
+| `/admin/logout` e `/admin/logout-inactivity` (do Payload: a 1ª sai ao abrir; a 2ª leva ao login do painel, que segue o `?redirect=` até a saída) | Vindo de outra página (`Sec-Fetch-Site` diferente de `same-origin` e `none`): redireciona à `/logout` da loja, que pergunta antes de sair (`src/proxy.ts`, D-0052). A conferência é no caminho decodificado e em minúsculas, porque o Next decodifica o segmento e o Payload casa a rota sem ligar para maiúsculas: `/admin/%6Cogout` também saía (P-1725; `/admin/LOGOUT` só tira o admin, porque a cliente vai a `/unauthorized`). Pega qualquer segmento depois de `admin`, sem segmentos vazios, com `/`, `#` ou `?` no fim, e trata a codificação inválida de um caminho do painel como saída: é folga de propósito (hoje o Next e o Payload já barram essas variantes) |
 
 ## Cabeçalhos
 
