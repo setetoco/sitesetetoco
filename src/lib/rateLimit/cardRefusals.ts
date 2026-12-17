@@ -1,5 +1,6 @@
 import type { Payload } from 'payload'
 
+import { CARD_PAUSE_SECONDS } from '@/lib/checkout/cardMessages'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 
 import { clientIp } from './clientIp'
@@ -24,9 +25,6 @@ import { alarmOwner, LIMITS, type LimitName, limiterFor, rateLimitsOff } from '.
  *   por hora), sem pausar ninguém.
  * Falha ao contar ou ler: deixa pagar e registra, nunca a chave (que tem a conta ou o IP).
  */
-
-/** Quanto o cartão fica pausado, contado da recusa que atingiu o teto. */
-export const CARD_PAUSE_SECONDS = 60 * 60
 
 /**
  * Uma chave do teto: a das recusas (`key`) e a dos pagamentos em curso que somam com elas

@@ -326,6 +326,24 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
     expect((guard.calls.at(-1)![1] as { paying: boolean }).paying).toBe(true)
   })
 
+  // P-1190: sem a reserva, o roteador que falha deixava a tela no esqueleto para sempre.
+  test('`follow` e o roteador falha ao abrir a Confirmação → a Confirmação numa carga nova', async () => {
+    guard.decide = (pixReopen) =>
+      pixReopen === 'checking'
+        ? { status: 'checking', lines: [] }
+        : { status: 'ready', lines: LINES }
+    openPix.mockResolvedValue({ kind: 'follow', reference: 'ref/paga' })
+    router.replace.mockImplementationOnce(() => {
+      throw new Error('roteador')
+    })
+    const replace = vi.fn()
+    vi.stubGlobal('location', { ...window.location, replace })
+    await renderStep()
+
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref%2Fpaga')
+    expect(replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref%2Fpaga')
+  })
+
   // P-1716: o 429 não diz se há Pix aberto. "Nenhum" mandaria à Entrega (sem CPF) ou deixaria
   // gerar um Pix novo, que cancela o QR que a cliente pode ter aberto no banco.
   describe('limite por IP (429)', () => {

@@ -34,6 +34,7 @@ import { CheckoutSteps } from './CheckoutSteps'
 import { CheckoutSummary } from './CheckoutSummary'
 
 import { DeliveryRecap, DeliveryRecapSkeleton } from './DeliveryRecap'
+import { openConfirmation } from './openConfirmation'
 import { PixPanel, useOutdatedPix, usePixWatch } from './PixPanel'
 import { useCheckoutGuard } from './useCheckoutGuard'
 import { useStepHeadingFocus } from './useStepHeadingFocus'
@@ -376,7 +377,8 @@ export function PaymentStep({
   ])
   // Fora do efeito do pedido: o roteador nas dependências dele não aborta o pedido em curso.
   useEffect(() => {
-    if (following) router.replace(`/checkout/confirmacao/${encodeURIComponent(following)}`)
+    // O roteador que falha não deixa a tela no esqueleto: a Confirmação numa carga nova (P-1190).
+    if (following) openConfirmation(router, following)
   }, [following, router])
 
   // A resposta do "Tentar de novo" do limite: o botão saiu da tela, e o foco vai ao que entrou no

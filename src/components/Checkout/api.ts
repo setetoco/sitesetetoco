@@ -88,6 +88,11 @@ export type InitiateOutcome =
        * página https do Mercado Pago (`challengeUrl`).
        */
       challengeUrl?: string
+      /**
+       * O desafio do 3DS sem uma página que a tela possa abrir (o servidor o manda sem URL, ou
+       * com uma que não passa em `challengeUrl`): ninguém o conclui, nada a esperar (P-1190).
+       */
+      challengeMissing?: true
       pix?: Pix & { ticketUrl?: string }
       /** O prazo gravado no Pix gerado (o da recotação do servidor), quando vem inteiro. */
       days?: ShippingDays
@@ -251,6 +256,7 @@ export async function initiateCheckoutPayment(input: InitiateInput): Promise<Ini
   const ticketUrl =
     isObject(data.pix) && isText(data.pix.ticketUrl) ? data.pix.ticketUrl : undefined
   const challenge = isObject(data.desafio) ? challengeUrl(data.desafio.url) : undefined
+  const challengeMissing = isObject(data.desafio) && !challenge
   return {
     ok: true,
     reference,
@@ -258,6 +264,7 @@ export async function initiateCheckoutPayment(input: InitiateInput): Promise<Ini
     ...(isRefusalKind(recusa) ? { recusa } : {}),
     ...(data.cartaoPausado === true ? { cardPaused: true as const } : {}),
     ...(challenge ? { challengeUrl: challenge } : {}),
+    ...(challengeMissing ? { challengeMissing: true as const } : {}),
     ...(pix ? { pix: { ...pix, ...(ticketUrl ? { ticketUrl } : {}) } } : {}),
     ...(pix ? daysOf(isObject(data.days) ? data.days : undefined) : {}),
   }

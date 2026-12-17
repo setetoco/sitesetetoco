@@ -17,8 +17,8 @@ import {
   storedKey,
   TOO_MANY_REQUESTS,
 } from '@/lib/rateLimit'
+import { CARD_PAUSE_SECONDS } from '@/lib/checkout/cardMessages'
 import {
-  CARD_PAUSE_SECONDS,
   type CardReservation,
   cardPaused,
   countLateCardRefusal,

@@ -104,6 +104,13 @@ const MESSAGES: Record<RefusalKind, string> = {
 export const refusalMessage = (kind: RefusalKind | undefined): string => MESSAGES[kind ?? 'geral']
 
 /**
+ * Quanto o cartão fica pausado pelo teto de recusas, contado da recusa que atingiu o teto
+ * (`src/lib/rateLimit/cardRefusals.ts`). Aqui, sem nada de servidor, porque a tela do Cartão
+ * também o usa: passada a hora inteira, oferece "Tentar o cartão de novo" (P-1190).
+ */
+export const CARD_PAUSE_SECONDS = 60 * 60
+
+/**
  * O cartão pausado pelo teto de recusas (D-0057, decisão 4 da parte 6, no lugar dos números da
  * D-0044: 3 recusas numa hora na conta, 10 no IP; src/lib/rateLimit/cardRefusals.ts): a resposta
  * da recusa que atingiu o teto e a do "Pagar" com cartão durante a pausa. Texto do dono (lote da

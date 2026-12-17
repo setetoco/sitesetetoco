@@ -4841,14 +4841,20 @@ describe('desafio do 3DS (D-0039)', () => {
     expect((await initiate(PIX)).result).not.toHaveProperty('desafio')
   })
 
-  test('desafio sem URL que sirva: a resposta segue sem ele e o alerta vai ao log, só com o id da tentativa', async () => {
+  // P-1190: sem a página do banco, a tela esperava a order vencer (até 40 min) em "Confirmando".
+  test('desafio sem URL que sirva: o desafio vai sem página (a tela não espera por ele) e o alerta vai ao log, só com o id da tentativa', async () => {
     const logError = vi.spyOn(payload.logger, 'error')
     const { result, txs } = await initiate({
       ...CARD_CHALLENGE,
       payment: { ...CARD_CHALLENGE.payment, token: 'tok_challenge_no_url' },
     })
     expect(result).toMatchObject({ status: 'pending' })
-    expect(result).not.toHaveProperty('desafio')
+    expect((result as { desafio?: unknown }).desafio).toEqual({})
+    // a tentativa fica aberta com o motivo: o próximo pagamento cancela o desafio antes de cobrar
+    expect(txs[0]).toMatchObject({
+      status: 'pending',
+      mercadopago: { statusDetail: 'pending_challenge' },
+    })
     expect(logError).toHaveBeenCalledWith({
       msg: 'ALERTA: desafio do 3DS sem URL do Mercado Pago: a cliente não o vê',
       transactionID: txs[0]!.id,

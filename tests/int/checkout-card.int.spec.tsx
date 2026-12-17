@@ -2015,6 +2015,77 @@ describe('CardPanel — envio', () => {
       await choose('Pix')
       expect(screen.getByRole('button', { name: 'Gerar código Pix' })).toBeTruthy()
     })
+
+    // P-1190: acabada a pausa com a aba aberta, o cartão só voltava recarregando a página.
+    describe('o fim da pausa (temporizador falso)', () => {
+      const AGAIN = 'Tentar o cartão de novo'
+      const again = () => screen.queryByRole('button', { name: AGAIN })
+      const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+      })
+      afterEach(() => {
+        vi.useRealTimers()
+      })
+      /** O Cartão marcado e o "Pagar" com a resposta dada, no relógio falso. */
+      async function pausedOnFakeClock(reply: unknown) {
+        api.initiate.mockResolvedValueOnce(reply)
+        render(tree())
+        act(() => checkout.save({ cpf: CPF }))
+        await advance(0)
+        act(() => fireEvent.click(radio('Cartão de crédito')))
+        await advance(0)
+        await act(
+          async () =>
+            void lastBrick()
+              .settings.callbacks.onSubmit(FORM)
+              .catch(() => {}),
+        )
+        await advance(0)
+      }
+
+      test.each([
+        ['429 `cartao_pausado`', refused(429, CARD_PAUSED, { code: 'cartao_pausado' })],
+        [
+          'a recusa que pausou',
+          { ...charged('rejected', 'cc_rejected_other_reason'), cardPaused: true },
+        ],
+      ])(
+        '%s: só depois da hora inteira da pausa, "Tentar o cartão de novo", que traz o Brick de volta',
+        async (_, reply) => {
+          await pausedOnFakeClock(reply)
+          expect(focusedText()).toBe(CARD_PAUSED)
+          await advance(60 * 60_000 - 1)
+          expect(again()).toBeNull()
+          expect(brickPlace()).toBeNull()
+          await advance(1)
+          expect(again()).not.toBeNull()
+          // o botão aparece sem tirar o foco da mensagem
+          expect(focusedText()).toBe(CARD_PAUSED)
+
+          const bricks = sdk.bricks.length
+          act(() => fireEvent.click(again()!))
+          await advance(0)
+          expect(again()).toBeNull()
+          expect(cardPanel()!.textContent).not.toContain(CARD_PAUSED)
+          expect(brickPlace()).not.toBeNull()
+          expect(sdk.bricks.length).toBe(bricks + 1)
+          expect(document.activeElement).toBe(cardPanel())
+        },
+      )
+
+      test('a aba volta à vista depois da hora (o relógio andou com o aparelho dormindo): o botão na hora', async () => {
+        await pausedOnFakeClock(refused(429, CARD_PAUSED, { code: 'cartao_pausado' }))
+        // o relógio anda sem os temporizadores (aparelho dormindo)
+        vi.setSystemTime(Date.now() + 61 * 60_000)
+        expect(again()).toBeNull()
+        act(() => void document.dispatchEvent(new Event('visibilitychange')))
+        expect(again()).not.toBeNull()
+        // o axe não roda no relógio falso
+        vi.useRealTimers()
+        expect(await axeViolations(cardPanel()!)).toEqual([])
+      })
+    })
   })
 
   describe('total_mudou', () => {
@@ -2894,6 +2965,20 @@ describe('CardPanel — envio', () => {
       const shown = cardPanel()!.querySelector('p[tabindex="-1"]')!
       expect(shown.className).toContain('text-feedback-aviso-texto')
       expect(await axeViolations(cardPanel()!)).toEqual([])
+    })
+
+    // P-1190: sem a página do banco, a cliente esperava a order vencer (até 40 min) em
+    // "Confirmando seu pagamento…". O próximo pagamento cancela o desafio antes de cobrar.
+    test('o desafio sem a página do banco → nada a esperar: o texto do 3DS não concluído e o formulário, sem ir à Confirmação', async () => {
+      api.initiate.mockResolvedValueOnce({ ...charged('pending'), challengeMissing: true })
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      expect(focusedText()).toBe(AUTH_FAILED)
+      expect(frame()).toBeNull()
+      expect(brickPlace()).not.toBeNull()
+      expect(router.replace).not.toHaveBeenCalled()
+      expect(guard.paying.at(-1)).toBe(false)
     })
 
     test('"Usar outro cartão" → o formulário volta, sem a página do banco; a guarda solta o carrinho', async () => {

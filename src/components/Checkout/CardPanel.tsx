@@ -10,7 +10,7 @@ import { keepFocusOnPress } from '@/components/store/keepFocusOnPress'
 import { LoadingAnnouncer } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
 import type { CartLineData } from '@/lib/cart/lines'
-import { pausedMessage, refusalMessage } from '@/lib/checkout/cardMessages'
+import { CARD_PAUSE_SECONDS, pausedMessage, refusalMessage } from '@/lib/checkout/cardMessages'
 import { CHALLENGE_MINUTES } from '@/lib/checkout/challenge'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { installmentPlan } from '@/lib/payment'
@@ -22,6 +22,7 @@ import { CardAlert } from './CardAlert'
 import { CardChallenge, type ChallengeEnd } from './CardChallenge'
 import { useCheckoutState } from './CheckoutState'
 import { checkAttempt } from './attemptCheck'
+import { openConfirmation } from './openConfirmation'
 import {
   CARD_SENDING,
   CHALLENGE,
@@ -62,6 +63,38 @@ const READY_TIMEOUT_MS = SCRIPT_TIMEOUT_MS
  * com 1 min de folga para o Mercado Pago fechá-la e a loja ler.
  */
 const CHALLENGE_WAIT_MS = (CHALLENGE_MINUTES + 1) * 60_000
+/** O maior prazo do `setTimeout` (acima dele, dispara na hora). */
+const MAX_TIMEOUT_MS = 2 ** 31 - 1
+
+/**
+ * O fim da pausa do cartão (P-1190): a hora inteira dela contada de quando a tela soube. Nunca
+ * antes do fim de verdade (a pausa começou nessa hora ou antes); pode passar dele, e o "Pagar"
+ * ainda pausado recebe a mesma mensagem, com outra hora. O prazo exato não vem do servidor: ele
+ * ajudaria o robô (D-0054).
+ */
+const pauseEnd = () => new Date(Date.now() + CARD_PAUSE_SECONDS * 1000).toISOString()
+
+/**
+ * `until` já passou? Confere no prazo e quando a aba volta à vista (o aparelho que dormiu não
+ * conta o tempo nos temporizadores). Sem `until`, `false`.
+ */
+function usePassed(until: string | undefined): boolean {
+  const [passed, setPassed] = useState<string | null>(null)
+  useEffect(() => {
+    if (!until) return
+    const end = Date.parse(until)
+    const check = () => {
+      if (Date.now() >= end) setPassed(until)
+    }
+    const timer = setTimeout(check, Math.min(Math.max(0, end - Date.now()), MAX_TIMEOUT_MS))
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [until])
+  return until !== undefined && passed === until
+}
 
 /**
  * O tema do Brick (`customization.visual.style.customVariables`, doc "Alterar variáveis
@@ -349,7 +382,8 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
  * `cart`: "Voltar ao carrinho", sem o Brick; `check` (a resposta do "Pagar" se perdeu: não se
  * sabe se cobrou): sem o Brick, "Conferir" volta a acompanhar a tentativa esperada
  * (`reference`) ou pergunta pela do clique (`click`); `paused` (o teto de recusas, D-0044):
- * sem o Brick e sem botão, a mensagem manda ao Pix (a escolha da forma fica logo acima);
+ * sem o Brick, a mensagem manda ao Pix (a escolha da forma fica logo acima); passada a pausa
+ * (`until`), "Tentar o cartão de novo" traz o Brick de volta;
  * `challenge` (o banco pede a confirmação da compra, 3DS): sem o Brick, a página do banco
  * (`url`) e "Usar outro cartão".
  */
@@ -373,7 +407,10 @@ type CardProblem = {
   ended?: true
   /** No `challenge`: a página do desafio do banco (https do Mercado Pago, `challengeUrl`). */
   url?: string
-  /** No `challenge`: até quando a tela confere a tentativa à espera do desafio. */
+  /**
+   * No `challenge`: até quando a tela confere a tentativa à espera do desafio. No `paused`: quando
+   * a pausa certamente acabou (`pauseEnd`).
+   */
   until?: string
 }
 
@@ -610,14 +647,7 @@ export function CardPanel({
   }
 
   /** A Confirmação da tentativa; o roteador falhou, ela abre numa carga nova. */
-  const toConfirmation = (reference: string) => {
-    const confirmation = `/checkout/confirmacao/${encodeURIComponent(reference)}`
-    try {
-      router.replace(confirmation)
-    } catch {
-      location.replace(confirmation)
-    }
-  }
+  const toConfirmation = (reference: string) => openConfirmation(router, reference)
 
   /**
    * Uma tentativa: `paid` se cobrou (a tela vai à Confirmação); `left` se nada foi cobrado
@@ -647,7 +677,7 @@ export function CardPanel({
       const { status, recusa, reference, cardPaused } = end.outcome
       if (NOT_CHARGING.has(status)) {
         return cardPaused
-          ? { message: pausedMessage(recusa), action: 'paused' }
+          ? { message: pausedMessage(recusa), action: 'paused', until: pauseEnd() }
           : { message: refusalMessage(recusa), action: 'retry' }
       }
       // O banco pede a confirmação da compra (3DS): nada cobrado ainda, a página dele na tela.
@@ -659,6 +689,12 @@ export function CardPanel({
           reference,
           until: new Date(Date.now() + CHALLENGE_WAIT_MS).toISOString(),
         }
+      }
+      // O desafio sem a página do banco (P-1190): ninguém o conclui, e a order venceria em até
+      // 40 min sem cobrar. O texto do 3DS não concluído e o Brick; o próximo pagamento do
+      // carrinho cancela o desafio no servidor antes de cobrar.
+      if (end.outcome.challengeMissing) {
+        return { message: refusalMessage('autenticacao'), action: 'retry' }
       }
       // Cobrado: daqui em diante nenhum erro vira "tente de novo" (o `catch` do envio).
       toConfirmation(reference)
@@ -701,9 +737,10 @@ export function CardPanel({
       case 'lost':
         // Nunca "tente de novo" no cartão sem saber se cobrou: "Conferir" (G10a-2).
         return { message: LOST, action: 'check', ...(end.click ? { click: end.click } : {}) }
+      case 'paused':
+        return { message, action: 'paused', until: pauseEnd() }
       case 'cart':
       case 'retry':
-      case 'paused':
         return { message, action: end.step }
     }
   }
@@ -795,17 +832,22 @@ export function CardPanel({
           : problem
   const view = shown
   const brick = !view || view.action === 'retry'
+  /** A pausa do cartão acabou (P-1190): o Brick pode voltar. */
+  const pauseOver = usePassed(view?.action === 'paused' ? view.until : undefined)
   /**
    * O botão que traz o Brick de volta: nenhum enquanto uma tentativa é conferida (ela ainda
    * pode cobrar); acabada a espera com a tentativa recusada, cancelada, vencida ou sem
-   * cobrança (fechada sem nada no Mercado Pago), sim.
+   * cobrança (fechada sem nada no Mercado Pago), sim; o cartão pausado, só depois da pausa
+   * (texto do dono, 17/12/2026).
    */
   const brickBack =
     view?.action === 'confirm'
       ? 'Confirmar'
       : view?.action === 'wait' && !watch.confirming && !waiting && (view.ended || !view.awaited)
         ? 'Tentar de novo'
-        : null
+        : view?.action === 'paused' && pauseOver
+          ? 'Tentar o cartão de novo'
+          : null
   const brickTotal = sendingTotal ?? totalCents
 
   return (

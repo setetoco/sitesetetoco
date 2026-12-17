@@ -308,15 +308,26 @@ describe('initiateCheckoutPayment', () => {
       status: 'pending',
       challengeUrl: url,
     })
+    // P-1190: o desafio sem uma página que a tela abra (o servidor o manda sem URL) é avisado
     for (const desafio of [
+      {},
       { url: 'https://example.com/x' },
       { url: 'javascript:alert(1)' },
       { url: 7 },
-      url,
-      null,
     ]) {
       json({ reference: REF, status: 'pending', desafio })
-      expect(await initiateCheckoutPayment(pixInput)).not.toHaveProperty('challengeUrl')
+      expect(await initiateCheckoutPayment(pixInput)).toEqual({
+        ok: true,
+        reference: REF,
+        status: 'pending',
+        challengeMissing: true,
+      })
+    }
+    for (const desafio of [url, null, undefined]) {
+      json({ reference: REF, status: 'pending', desafio })
+      const outcome = await initiateCheckoutPayment(pixInput)
+      expect(outcome).not.toHaveProperty('challengeUrl')
+      expect(outcome).not.toHaveProperty('challengeMissing')
     }
   })
 
