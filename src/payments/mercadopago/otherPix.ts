@@ -2,6 +2,7 @@ import type { PayloadRequest } from 'payload'
 
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { Transaction } from '@/payload-types'
+import { failureLevel } from '@/payments/jobs/tries'
 
 import type { MercadoPagoGateway } from './client'
 import { attemptsOf, cancelPix, isPixShown } from './initiate/previousAttempts'
@@ -35,7 +36,8 @@ export async function cancelOtherPix(
       (tx) => isPixShown(tx) && (only == null || tx.id === only),
     )
   } catch (error) {
-    req.payload.logger.error({
+    // Falha que a fila repete: o alerta só na última tentativa (P-1157).
+    req.payload.logger[failureLevel(req)]({
       msg: 'Falha ao buscar os outros Pix do carrinho comprado',
       transactionID: paidID,
       ...safeErrorFields(error),
@@ -49,7 +51,7 @@ export async function cancelOtherPix(
       if ((await cancelOne(req, client, tx)) === 'generating') generating++
     } catch (error) {
       failures++
-      req.payload.logger.error({
+      req.payload.logger[failureLevel(req)]({
         msg: 'Falha ao cancelar o outro Pix do carrinho comprado',
         transactionID: tx.id,
         ...safeErrorFields(error),

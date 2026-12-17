@@ -14,6 +14,7 @@ import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { PayloadJob } from '@/payload-types'
 
 import { PAYMENT_QUEUE } from './names'
+import { retriesOf, SINGLE_TASK_ID, triesOf } from './tries'
 
 const MIN = 60_000
 
@@ -22,13 +23,6 @@ const MIN = 60_000
  * da hospedagem). O Payload não a solta sozinho, e a trava por carrinho seguraria as seguintes.
  */
 const STUCK_AFTER_MS = 15 * MIN
-
-/**
- * O id da tarefa dentro do job: a fila roda cada tarefa avulsa como um fluxo de 1 passo, com o
- * id `'1'` (`runJobs` do Payload). As tentativas dela são contadas pelo registro (`log`) com
- * esse id.
- */
-const SINGLE_TASK_ID = '1'
 
 const STUCK_ERROR = 'A tarefa ficou presa em processamento: o processo caiu no meio'
 
@@ -84,9 +78,7 @@ export async function releaseStuckJobs(req: PayloadRequest, now = Date.now()): P
 async function releaseOne(req: PayloadRequest, job: PayloadJob): Promise<void> {
   const { payload } = req
   const task = payload.config.jobs.tasks?.find(({ slug }) => slug === job.taskSlug)
-  const tries = (job.log ?? []).filter(
-    (entry) => entry.taskSlug === job.taskSlug && entry.taskID === SINGLE_TASK_ID,
-  )
+  const tries = triesOf(job, job.taskSlug)
   // A tarefa terminou e a queda foi antes de fechar o job: a próxima rodada só o fecha. Já
   // fechada com erro (rodada de novo à mão pelo id, no painel): o aviso final já saiu.
   const complete = tries.some((entry) => entry.state === 'succeeded') || job.hasError === true
@@ -165,11 +157,4 @@ async function releaseOne(req: PayloadRequest, job: PayloadJob): Promise<void> {
       taskSlug: job.taskSlug,
     })
   }
-}
-
-/** As novas tentativas da tarefa depois da 1ª (sem `retries`, nenhuma; como no Payload). */
-function retriesOf(task: TaskConfig | undefined): number {
-  const retries = task?.retries
-  if (typeof retries === 'number') return retries
-  return retries?.attempts ?? 0
 }

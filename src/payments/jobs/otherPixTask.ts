@@ -6,6 +6,7 @@ import { cancelOtherPix } from '@/payments/mercadopago/otherPix'
 
 import { OTHER_PIX_TASK, PAYMENT_QUEUE } from './names'
 import { queueOwnerAlert } from './ownerAlert'
+import { tryRequest, willRetry } from './tries'
 
 /**
  * `only`: só esta tentativa do carrinho (o Pix sendo gerado de um checkout que mudou, que o
@@ -68,8 +69,11 @@ export const otherPixTask = (
   concurrency: { key: ({ input }) => `${OTHER_PIX_TASK}:${input.cart}`, exclusive: true },
   // 5 tentativas, de 30 s em diante, dobrando: cobre um MP fora por uns 15 min.
   retries: { attempts: OTHER_PIX_ATTEMPTS, backoff: { type: 'exponential', delay: 30_000 } },
-  handler: async ({ input, req }) => {
-    await runOtherPix(req, gateway(), input)
+  // A tentativa do meio (a fila a repete se falhar) manda as falhas ao log como aviso; a última,
+  // como alerta (P-1157).
+  handler: async ({ input, job, req }) => {
+    const retried = willRetry(job, OTHER_PIX_TASK, OTHER_PIX_ATTEMPTS)
+    await runOtherPix(tryRequest(req, { retried }), gateway(), input)
     return { output: {} }
   },
   // A fila desistiu (P-1157): um Pix do carrinho já pago pode seguir pagável. O aviso ao dono

@@ -8,6 +8,8 @@ import config from '@/payload.config'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import { BAD_SIGNATURE_LOG_MS, resetBadSignatureLog } from '@/payments/mercadopago/webhook'
 import { cancelPix } from '@/payments/mercadopago/initiate/previousAttempts'
+import { runOtherPix } from '@/payments/jobs/otherPixTask'
+import { tryRequest } from '@/payments/jobs/tries'
 import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
 import type { Cart, Transaction } from '@/payload-types'
 
@@ -1660,6 +1662,52 @@ describe('pago um pagamento do carrinho, os outros Pix abertos dele são cancela
       transactionID: txB.id,
     })
     expect(queueError).toEqual(RETRY)
+  })
+
+  // P-1157 (item 3.4 da auditoria): a fila repete a tarefa até 5 vezes; o alerta (nível erro)
+  // só na última. Nas do meio, o mesmo registro em nível aviso.
+  test('numa tentativa do meio da fila, o Pix que segue pagável vai ao log como aviso, não como alerta', async () => {
+    const a = nextId()
+    const b = nextId()
+    const { cart } = await pending(a, { pix: true })
+    const { tx: txB } = await pending(b, { pix: true, cart, mp: PIX_PENDING })
+    cancelPaid = async () => {
+      payments.set(b, Object.assign(new Error('fetch failed'), { code: 'ECONNRESET' }) as never)
+      throw Object.assign(new Error('fetch failed'), { code: 'ECONNRESET' })
+    }
+    await notify(a)
+    const [input] = await queuedOtherPix(payload)
+    const error = vi.spyOn(payload.logger, 'error')
+    const warn = vi.spyOn(payload.logger, 'warn')
+    const req = tryRequest(await createLocalReq({}, payload), { retried: true })
+    await expect(runOtherPix(req, gateway(), input!)).rejects.toEqual(RETRY)
+    const alert = {
+      msg: 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)',
+      transactionID: txB.id,
+    }
+    expect(warn).toHaveBeenCalledWith(alert)
+    expect(error).not.toHaveBeenCalledWith(alert)
+    expect(error).not.toHaveBeenCalledWith(
+      expect.objectContaining({ msg: 'Falha ao cancelar o outro Pix do carrinho comprado' }),
+    )
+    expect(error).not.toHaveBeenCalledWith(
+      expect.objectContaining({ msg: 'Falha ao cancelar o Pix anterior no Mercado Pago' }),
+    )
+    // A última tentativa (ou fora da fila): nível erro. A leitura do Pix B agora falha (o MP
+    // falso ficou com o erro): o erro da tarefa vai ao log como erro.
+    error.mockClear()
+    warn.mockClear()
+    const last = tryRequest(await createLocalReq({}, payload), { retried: false })
+    await expect(runOtherPix(last, gateway(), input!)).rejects.toEqual(RETRY)
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        msg: 'Falha ao cancelar o outro Pix do carrinho comprado',
+        transactionID: txB.id,
+      }),
+    )
+    expect(warn).not.toHaveBeenCalledWith(
+      expect.objectContaining({ msg: 'Falha ao cancelar o outro Pix do carrinho comprado' }),
+    )
   })
 
   test('o banco falha ao buscar os outros Pix: o pedido fica, 200 e o erro vai ao log', async () => {

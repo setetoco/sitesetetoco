@@ -215,12 +215,21 @@ describe('a tarefa falha em todas as rodadas da fila', () => {
       args.collection === 'transactions'
         ? Promise.reject(new Error('banco fora'))
         : find(args)) as typeof find)
+    // P-1157 (item 3.4 da auditoria): a falha vai ao log como erro só na última tentativa; nas
+    // do meio, como aviso.
+    const error = vi.spyOn(payload.logger, 'error')
+    const warn = vi.spyOn(payload.logger, 'warn')
+    const FAILED = 'Falha ao buscar os outros Pix do carrinho comprado'
+    const calls = (spy: typeof error) =>
+      spy.mock.calls.filter(([arg]) => (arg as { msg?: string }).msg === FAILED).length
     const id = await queueOtherPix(41)
     await runRounds(id, OTHER_PIX_RUNS + 1, async (run) => {
       expect((await job(id)).hasError ?? false).toBe(run >= OTHER_PIX_RUNS)
       expect(await queuedOwnerAlerts(payload)).toEqual(
         run >= OTHER_PIX_RUNS ? [{ kind: 'pix-aberto', cart: 41 }] : [],
       )
+      expect(calls(warn)).toBe(Math.min(run, OTHER_PIX_RUNS - 1))
+      expect(calls(error)).toBe(run >= OTHER_PIX_RUNS ? 1 : 0)
     })
   })
 
