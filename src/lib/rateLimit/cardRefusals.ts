@@ -15,9 +15,11 @@ import { alarmOwner, LIMITS, type LimitName, limiterFor, rateLimitsOff } from '.
  * - cada pagamento com cartão entra num contador de pagamentos em curso antes de ir ao Mercado
  *   Pago (`reserveCardAttempt`, `cardInFlight`) e sai dele no fim (`finishCardAttempt`): com as
  *   recusas mais os em curso acima do teto, o pagamento novo nem vai ao MP (pedidos ao mesmo
- *   tempo não passam do teto). Sem pausa, isso é "pagamento em andamento". Na conta, os em curso
+ *   tempo da mesma conta não passam do teto). Sem pausa, isso é "pagamento em andamento". Na conta, os em curso
  *   da conta; no IP, os da conta neste IP (P-1196), somados às recusas do IP inteiro: as contas
- *   que dividem o IP não se barram pelos pagamentos umas das outras. O contador dos em curso tem
+ *   que dividem o IP não se barram pelos pagamentos umas das outras. O preço: no IP, contas
+ *   diferentes pagando ao mesmo tempo podem passar um pouco do teto (cada uma vê só os seus em
+ *   curso); o limite de pagamentos por IP (`payment`) segura esse excesso. O contador dos em curso tem
  *   janela curta (10 min): um servidor que morre no meio não o deixa preso por 1 h;
  * - a recusa tardia (o desafio do 3DS, a análise ou a contingência que o MP recusa depois) chega
  *   sem o IP do pedido: conta só na conta (`countLateCardRefusal`);
