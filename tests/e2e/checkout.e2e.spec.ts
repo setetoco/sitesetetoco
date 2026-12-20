@@ -496,9 +496,14 @@ test.describe('fluxos da compra', () => {
       shipping: { service: 'pac', seenCents: 2490 },
       seenProductsCents: 3290,
     })
-    // O Pagamento confere o código pela referência e segue na tela enquanto ele espera.
+    // O Pagamento confere o código pela referência e segue na tela enquanto ele espera. A URL é
+    // conferida depois da consulta seguinte: ela só sai depois de a tela ler o `aguardando` da
+    // anterior (uma consulta por vez), e a tela que saísse com ele já estaria em outro endereço.
     await expect.poll(() => status.asked, { timeout: 15_000 }).toContain(REF)
+    const seen = status.asked.length
+    await expect.poll(() => status.asked.length, { timeout: 15_000 }).toBeGreaterThan(seen)
     await expect(page).toHaveURL(pagamento)
+    await expect(pixCode(page)).toHaveValue(PIX.qrCode)
 
     await approve(page, status, 'pix')
     await expectCartGone(page)
@@ -615,7 +620,7 @@ test.describe('fluxos da compra', () => {
     await expect(notice).toHaveCount(0)
   })
 
-  test('Cartão em análise: a Confirmação diz que está em análise e o carrinho fica; depois pago, ele sai', async ({
+  test('Cartão em análise: a Confirmação diz que está em análise (axe 1440 e 320 px) e o carrinho fica; depois pago, ele sai', async ({
     page,
   }) => {
     test.setTimeout(90_000)
@@ -636,6 +641,10 @@ test.describe('fluxos da compra', () => {
     await expect(page.getByRole('main')).toContainText(
       'O Mercado Pago está analisando o pagamento. Quando ele responder, o resultado aparece nesta página.',
     )
+    await expectNoAxeViolations(page)
+    await page.setViewportSize({ width: 320, height: 800 })
+    await expectNoAxeViolations(page)
+    await page.setViewportSize({ width: 1440, height: 900 })
     // Uma consulta a mais (a espera segue no `em_analise`) e o carrinho ainda no navegador.
     const seen = status.asked.length
     await expect.poll(() => status.asked.length, { timeout: 15_000 }).toBeGreaterThan(seen)
@@ -645,11 +654,13 @@ test.describe('fluxos da compra', () => {
     await expectCartGone(page)
   })
 
-  test('frete_mudou: o aviso com o foco, o frete novo no resumo e "Confirmar" gera com ele; axe 1440 e 320 px', async ({
+  test('frete_mudou: o aviso com o foco, o frete novo no resumo e "Confirmar" gera com ele, o QR com o total novo; axe 1440 e 320 px, toque e largura em 320 px', async ({
     page,
   }) => {
     test.setTimeout(90_000)
     const NEW_CENTS = 3190
+    // O total do Pix com o frete novo (R$ 32,90 − 5% + R$ 31,90), o que o Pix gerado cobra.
+    const NEW_PIX_CENTS = 6316
     // O texto do servidor (src/lib/checkout/shippingCharge.ts), com o valor novo.
     const CHANGED = `O frete mudou para ${formatBRL(NEW_CENTS)}. Confira o novo total e confirme.`
     const bodies = await answerInitiate(
@@ -661,8 +672,8 @@ test.describe('fluxos da compra', () => {
         message: CHANGED,
         details: { cents: NEW_CENTS },
       },
-      // o Pix gerado com o frete novo cobra o total novo (R$ 32,90 − 5% + R$ 31,90)
-      { ...PIX_CREATED, pix: { ...PIX, totalCents: 6316 } },
+      // o Pix gerado com o frete novo cobra o total novo
+      { ...PIX_CREATED, pix: { ...PIX, totalCents: NEW_PIX_CENTS } },
     )
     await answerStatus(page, AGUARDANDO)
     await cartToPayment(page)
@@ -686,21 +697,27 @@ test.describe('fluxos da compra', () => {
     await expectNoAxeViolations(page)
     await page.setViewportSize({ width: 320, height: 800 })
     await expectNoAxeViolations(page)
+    // Em 320 px, o aviso e o "Confirmar": toque de 44 px e sem rolagem lateral.
+    expect(await smallTouchTargets(page, '[data-slot="pix-panel"]')).toEqual([])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
     await page.setViewportSize({ width: 1440, height: 900 })
 
-    // Só o "Confirmar" cobra, e com o frete novo.
+    // Só o "Confirmar" cobra, e com o frete novo; o QR diz o total novo, o que o Pix cobra.
     await confirm.click()
     await expect(pixCode(page)).toHaveValue(PIX.qrCode)
+    await expect(
+      page.getByRole('img', { name: `QR Code do Pix de ${formatBRL(NEW_PIX_CENTS)}`, exact: true }),
+    ).toBeVisible()
     expect(bodies).toHaveLength(2)
     expect(bodies[1]).toMatchObject({ shipping: { service: 'pac', seenCents: NEW_CENTS } })
   })
 
-  test('F5 no Pagamento com Pix pendente: o mesmo código volta, sem pedir o CPF nem gerar outro (Foco 3)', async ({
+  test('F5 no Pagamento com Pix pendente: o mesmo código volta, sem pedir o CPF nem gerar outro (Foco 3); pago, a Confirmação, sem o carrinho', async ({
     page,
   }) => {
     test.setTimeout(90_000)
     const bodies = await answerInitiate(page, PIX_CREATED)
-    await answerStatus(page, AGUARDANDO)
+    const status = await answerStatus(page, AGUARDANDO)
     await cartToPayment(page)
     await generatePix(page)
 
@@ -719,11 +736,20 @@ test.describe('fluxos da compra', () => {
     await expect(pixRadio(page)).toBeChecked()
     await expect(generate(page)).toHaveCount(0)
     await expect(page.locator('[data-slot="pix-result"] img')).toBeVisible()
-    // Uma pergunta ao Pix aberto, sem CPF; nenhuma cobrança nova.
-    expect(asked).toHaveLength(1)
-    expect(asked[0]).not.toContain(BUYER_CPF)
-    expect(JSON.parse(asked[0]!)).not.toHaveProperty('payer')
+    // A pergunta ao Pix aberto, sem CPF (no dev, o StrictMode monta o efeito duas vezes: a 1ª
+    // pergunta, abortada, pode chegar aqui também); nenhuma cobrança nova.
+    expect(asked.length).toBeGreaterThanOrEqual(1)
+    expect(asked.length).toBeLessThanOrEqual(2)
+    for (const body of asked) {
+      expect(body).not.toContain(BUYER_CPF)
+      expect(JSON.parse(body)).not.toHaveProperty('payer')
+    }
     expect(bodies).toHaveLength(1)
+
+    // O código reaberto segue conferido: pago, a Confirmação dele, sem o carrinho.
+    await approve(page, status, 'pix')
+    await expectCartGone(page)
+    expect(new Set(status.asked)).toEqual(new Set([REF]))
   })
 
   test('SDK do Mercado Pago bloqueado: o Cartão dá a mensagem e o Pix vai até a Confirmação (Foco 5)', async ({
@@ -760,7 +786,7 @@ test.describe('fluxos da compra', () => {
     await expectCartGone(page)
   })
 
-  test('só teclado: o fluxo do Pix inteiro com Tab, Enter e Espaço, sem o foco cair no body', async ({
+  test('só teclado: o fluxo do Pix inteiro com Tab, Enter e Espaço; o foco só fica no body ao abrir o /carrinho e na recarga da Confirmação', async ({
     page,
   }) => {
     test.setTimeout(120_000)
