@@ -15,6 +15,10 @@ import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
 
+/** O "adiantar a fila" (o `after` do Next), espiado. */
+const kick = vi.hoisted(() => vi.fn())
+vi.mock('@/payments/jobs/kick', () => ({ kickPaymentQueue: kick }))
+
 /**
  * P-1112 (opção 1 do dono): depois do 503 `conferindo_anterior` do pagamento, a tela consulta a
  * rota só de leitura `POST /checkout/anterior`. Ela responde `comprado` (com a referência da
@@ -387,6 +391,71 @@ describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
       estado: 'comprado',
       reference,
     })
+  })
+
+  // O aviso do MP compra o carrinho entre a leitura do carrinho e a das tentativas: a tentativa já
+  // não está pendente, e `livre` diria "não foi concluído" a quem pagou.
+  test('o carrinho é comprado entre a leitura dele e a das tentativas → comprado, sem ler o MP', async () => {
+    const { cart } = await newCart()
+    const { tx, reference } = await attempt(cart, { method: 'master', minutesAgo: 5 })
+    const find = payload.find.bind(payload)
+    let bought = false
+    vi.spyOn(payload, 'find').mockImplementation((async (args: { collection: string }) => {
+      if (args.collection === 'transactions' && !bought) {
+        bought = true
+        await payload.update({
+          collection: 'transactions',
+          id: tx.id,
+          data: { status: 'succeeded' },
+        })
+        await payload.update({
+          collection: 'carts',
+          id: cart.id,
+          data: { purchasedAt: new Date().toISOString() },
+        })
+      }
+      return find(args as never)
+    }) as never)
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({
+      estado: 'comprado',
+      reference,
+    })
+    expect(mpReads).toEqual([])
+  })
+
+  // A liquidação daqui pôs trabalho na fila (os outros Pix do carrinho, o aviso ao dono): ela é
+  // adiantada depois da resposta, como no estado da compra e na desistência.
+  test.each([
+    ['o aprovado vira pedido (os outros Pix na fila)', '118.50', 'comprado'],
+    ['o aprovado com outro valor (o aviso ao dono na fila)', '99.00', 'conferindo'],
+  ])('%s → a fila é adiantada', async (_, amount, estado) => {
+    kick.mockClear()
+    const { cart } = await newCart()
+    const { reference } = await attempt(cart, { minutesAgo: 5 })
+    mpOrder = () => ({
+      status: 'processed',
+      status_detail: 'accredited',
+      total_amount: amount,
+      external_reference: reference,
+    })
+    watchLogs()
+    expect(await (await post({ cartID: cart.id })).json()).toMatchObject({ estado })
+    expect(kick).toHaveBeenCalledTimes(1)
+  })
+
+  test('nada posto na fila (o cartão em análise) → a fila não é adiantada', async () => {
+    kick.mockClear()
+    const { cart } = await newCart()
+    const { reference } = await attempt(cart, { method: 'master', minutesAgo: 5 })
+    mpOrder = () => ({
+      method: 'master',
+      status: 'in_review',
+      status_detail: 'in_review',
+      total_amount: '118.50',
+      external_reference: reference,
+    })
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+    expect(kick).not.toHaveBeenCalled()
   })
 
   describe('tentativa sem resposta do MP: a busca pela referência', () => {

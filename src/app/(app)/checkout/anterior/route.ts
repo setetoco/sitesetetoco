@@ -9,6 +9,8 @@ import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { firstInSeconds } from '@/lib/rateLimit'
 import { limitRoute } from '@/lib/rateLimit/route'
 import { safeErrorFields } from '@/lib/safeErrorFields'
+import { kickPaymentQueue } from '@/payments/jobs/kick'
+import { queuedPaymentWork } from '@/payments/jobs/queued'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
 import { sourceContext } from '@/payments/mercadopago/history'
 import {
@@ -34,7 +36,9 @@ export const maxDuration = 120
  *   Mercado Pago (`checkPreviousAttempts`): o aprovado vira pedido só pelo `settlePayment` (o mesmo
  *   caminho do webhook) → `comprado`; ainda pode cobrar, ou na dúvida (leitura que falhou, resposta
  *   ambígua: o "Pagar" também recusaria) → `{ estado: 'conferindo' }`; senão, `{ estado: 'livre' }`.
- *   Comprado durante a leitura (o aviso do MP chegou antes) → `comprado`.
+ *   Comprado durante a leitura (o aviso do MP chegou antes), também antes da leitura das
+ *   tentativas → `comprado`. A liquidação daqui pôs trabalho na fila → ela é adiantada depois da
+ *   resposta (`kickPaymentQueue`).
  * No Mercado Pago, no máximo 1 leitura a cada 10 s por carrinho (`previousRead`, a tabela dos
  * limites: vale para todos os servidores e abas). Na vez de outra leitura, responde só pelo banco:
  * sem tentativa a conferir, `livre`; com ela, `conferindo` (a tela pergunta de novo em 5 s).
@@ -85,10 +89,22 @@ export async function POST(request: Request): Promise<Response> {
       return reply(reference ? { estado: 'comprado', reference } : { estado: 'livre' })
     }
     if (cart.purchasedAt) return await purchased()
+    /**
+     * O aviso do MP pode ter comprado o carrinho depois da leitura acima (a tentativa já não está
+     * pendente, ou a liquidação daqui deu "já liquidado"): relido, a Confirmação, nunca "não foi
+     * concluído". Senão, `estado`.
+     */
+    const unlessPurchased = async (estado: 'conferindo' | 'livre') => {
+      const now = await payload.db.findOne<Cart>({
+        collection: 'carts',
+        where: { id: { equals: cart.id } },
+      })
+      return now?.purchasedAt ? await purchased() : reply({ estado })
+    }
 
     const req = await createLocalReq({ context: sourceContext('estado') }, payload)
     const attempts = await previousAttemptsOf(req, cart.id)
-    if (attempts.length === 0) return reply({ estado: 'livre' })
+    if (attempts.length === 0) return await unlessPurchased('livre')
     // Outra leitura deste carrinho há menos de 10 s: a tentativa segue a conferir.
     if (!(await firstInSeconds(payload, 'previousRead', `carrinho:${cart.id}`))) {
       return reply({ estado: 'conferindo' })
@@ -103,15 +119,11 @@ export async function POST(request: Request): Promise<Response> {
       console.error('Pagamento anterior: a conferência falhou', safeErrorFields(error))
       checked = 'conferindo'
     }
+    // A liquidação daqui pôs trabalho na fila (os outros Pix do carrinho, o aviso ao dono):
+    // adianta a fila depois da resposta.
+    if (queuedPaymentWork(req)) kickPaymentQueue(payload)
     if (checked === 'comprado') return await purchased()
-    // O aviso do MP pode ter comprado o carrinho durante a leitura (a liquidação daqui deu "já
-    // liquidado"): a Confirmação, nunca "não foi concluído".
-    const now = await payload.db.findOne<Cart>({
-      collection: 'carts',
-      where: { id: { equals: cart.id } },
-    })
-    if (now?.purchasedAt) return await purchased()
-    return reply({ estado: checked })
+    return await unlessPurchased(checked)
   } catch (error) {
     // Banco fora: só o nome e o código do erro, nada do cliente.
     console.error('Pagamento anterior: falhou', safeErrorFields(error))
