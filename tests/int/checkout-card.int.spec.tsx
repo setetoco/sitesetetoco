@@ -107,6 +107,9 @@ const VELA: CartLineData = {
   itemStock: 5,
   lineCents: 6000,
 }
+/** O Pix desta compra sendo gerado, no Cartão (texto A do plano v3 do P-1106, D-0063). */
+const CARD_PIX_GENERATING =
+  'Seu código Pix ainda está sendo gerado. Aguarde um instante para pagar com cartão.'
 const EMAIL = 'maria@exemplo.com'
 const CPF = '52998224725'
 const CONTACT: CheckoutContact = { name: 'Maria da Silva', phone: '11987654321' }
@@ -3047,18 +3050,21 @@ describe('CardPanel — envio', () => {
     })
 
     // P-1106, item 1.2: o Pix desta compra sendo gerado não cobra nada até o código chegar.
-    test('`pix_gerando` → a mensagem do servidor (cor de aviso, com o foco) e o mesmo Brick pronto; nunca "sendo confirmado" nem "Conferir"', async () => {
-      const PIX_GENERATING =
-        'Um código Pix desta compra ainda está sendo gerado. Aguarde um instante e tente de novo.'
+    test('`pix_gerando` → o texto do Cartão aprovado (cor de aviso, com o foco) e o mesmo Brick pronto; nunca "sendo confirmado" nem "Conferir"', async () => {
       attemptState('gerando')
       api.initiate.mockResolvedValueOnce(
-        refused(409, PIX_GENERATING, { code: 'pix_gerando', ...details }),
+        refused(
+          409,
+          'Um código Pix desta compra ainda está sendo gerado. Aguarde um instante e tente de novo.',
+          { code: 'pix_gerando', ...details },
+        ),
       )
       await renderStep()
       await choose('Cartão de crédito')
       const first = lastBrick()
       expect(await pay()).toBe('rejeitou')
-      expect(focusedText()).toBe(PIX_GENERATING)
+      // texto A do plano v3 do P-1106 (aprovado pelo dono, 17/12/2026; D-0063)
+      expect(focusedText()).toBe(CARD_PIX_GENERATING)
       expect(cardPanel()!.querySelector('p[tabindex="-1"]')!.className).toContain(
         'text-feedback-aviso-texto',
       )

@@ -2717,6 +2717,44 @@ describe('PixPanel — o código Pix sendo gerado (P-1106)', () => {
     expect(await axeViolations(panel())).toEqual([])
   })
 
+  // Texto A do plano v3 do P-1106 (dono, 17/12/2026; D-0063): o Cartão bloqueado com aviso.
+  test('Pix sendo gerado → no Cartão, o aviso no lugar do Brick, sem botão; o código chega → o Brick volta', async () => {
+    const CARD_PIX_GENERATING =
+      'Seu código Pix ainda está sendo gerado. Aguarde um instante para pagar com cartão.'
+    vi.stubGlobal(
+      'MercadoPago',
+      class {
+        bricks() {
+          return {
+            create: async (_name: string, _id: string, settings: CardPaymentSettings) => {
+              queueMicrotask(settings.callbacks.onReady)
+              return { unmount: () => undefined }
+            },
+          }
+        }
+      },
+    )
+    estado.mockReturnValueOnce(GERANDO).mockReturnValue(ARRIVED)
+    initiate.mockResolvedValueOnce({ status: 200, body: GENERATING_BODY })
+    await renderStep({ mercadoPagoPublicKey: 'TEST-chave-publica-de-teste' })
+    await choosePix()
+    await generate()
+    await settle()
+    await click(
+      within(screen.getByRole('radiogroup', { name: 'Forma de pagamento' })).getByRole('radio', {
+        name: 'Cartão de crédito',
+      }),
+    )
+    await settle()
+    const card = () => document.querySelector<HTMLElement>('[data-slot="card-panel"]')!
+    expect(card().textContent).toBe(CARD_PIX_GENERATING)
+    expect(card().querySelector('[data-slot="card-brick"]')).toBeNull()
+    expect(within(card()).queryByRole('button')).toBeNull()
+    await advance(10_000)
+    expect(card().textContent).not.toContain(CARD_PIX_GENERATING)
+    expect(card().querySelector('[data-slot="card-brick"]')).not.toBeNull()
+  })
+
   // WCAG 3.2: o código que chega até 90 s depois não puxa o foco de quem já foi a outro lugar.
   test('o código chega com o foco fora do painel (a cliente foi ao resumo) → o foco fica onde está; "Código Pix pronto." anunciado', async () => {
     estado.mockReturnValueOnce(GERANDO).mockReturnValue(ARRIVED)

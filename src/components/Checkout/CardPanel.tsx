@@ -52,6 +52,9 @@ const FAILED = 'Não foi possível carregar o pagamento com cartão. Use o Pix o
  * dono, 03/12/2026).
  */
 const CREDIT_ONLY = 'Aceitamos só cartão de crédito. Use um cartão de crédito ou pague com Pix.'
+/** O Pix desta compra sendo gerado (texto A do plano v3 do P-1106, dono, 17/12/2026; D-0063). */
+const PIX_GENERATING =
+  'Seu código Pix ainda está sendo gerado. Aguarde um instante para pagar com cartão.'
 /** O `message` do `onError` do Brick para o tipo excluído (visto com o Brick real, test:net). */
 const TYPE_NOT_ALLOWED = 'payment_method_not_in_allowed_types'
 /** O servidor só aceita o CPF do titular, e o Brick oferece também o CNPJ (spec "Telas" 15). */
@@ -764,7 +767,7 @@ export function CardPanel({
       // O Pix desta compra sendo gerado (P-1106): ele não cobra até o código chegar, e este cartão
       // não foi ao Mercado Pago. A mensagem do servidor com o Brick pronto, nunca "Conferir".
       case 'generating':
-        return { message, action: 'retry', generating: true }
+        return { message: PIX_GENERATING, action: 'retry', generating: true }
       // O pagamento anterior não confirmado (P-1112): este cartão não foi ao Mercado Pago, e a tela
       // já pergunta pelo anterior (`watch.previousWaiting`), sem o Brick nem botão.
       case 'previous':
@@ -862,25 +865,28 @@ export function CardPanel({
         : null
   const shown: CardProblem | null = watch.confirming
     ? { message: watch.confirming, action: 'wait' }
-    : previousView
-      ? previousView
-      : problem?.previous
-        ? null
-        : problem?.productsCents !== undefined && problem.productsCents !== productsCents
-          ? { message: GENERIC, action: 'retry' }
-          : problem && unconfirmed
-            ? unchecked
-              ? {
-                  message: LOST,
-                  action: 'check',
-                  click: problem.click,
-                  reference: problem.reference,
-                  ...(problem.earlier ? { earlier: true } : {}),
-                }
-              : { ...problem, message: unconfirmed, ended: true }
-            : waiting
-              ? { message: CARD_SENDING, action: 'wait' }
-              : problem
+    : // O Pix desta aba sendo gerado (P-1106): nada a cobrar no cartão até o código chegar.
+      watch.generating
+      ? { message: PIX_GENERATING, action: 'wait', generating: true }
+      : previousView
+        ? previousView
+        : problem?.previous
+          ? null
+          : problem?.productsCents !== undefined && problem.productsCents !== productsCents
+            ? { message: GENERIC, action: 'retry' }
+            : problem && unconfirmed
+              ? unchecked
+                ? {
+                    message: LOST,
+                    action: 'check',
+                    click: problem.click,
+                    reference: problem.reference,
+                    ...(problem.earlier ? { earlier: true } : {}),
+                  }
+                : { ...problem, message: unconfirmed, ended: true }
+              : waiting
+                ? { message: CARD_SENDING, action: 'wait' }
+                : problem
   const view = shown
   const brick = !view || view.action === 'retry'
   /** A pausa do cartão acabou (P-1190): o Brick pode voltar. */
@@ -896,6 +902,7 @@ export function CardPanel({
       ? 'Confirmar'
       : view?.action === 'wait' &&
           !watch.confirming &&
+          !watch.generating &&
           !watch.previousWaiting &&
           !waiting &&
           (view.ended || !view.awaited)
