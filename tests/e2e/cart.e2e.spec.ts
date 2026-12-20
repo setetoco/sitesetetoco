@@ -661,7 +661,7 @@ async function delayCartReads(page: Page) {
 }
 
 test.describe('carrinho: estoque que mudou depois de adicionar', () => {
-  test('linha acima do estoque: "Só N disponíveis", "−" funciona, fora do Subtotal, "Finalizar compra" travado (página, barra e mini-carrinho)', async ({
+  test('linha acima do estoque: "Só N disponíveis", "−" funciona, fora do Subtotal, "Finalizar compra" travado (página, barra e mini-carrinho); de volta ao estoque, a barra também libera', async ({
     page,
     request,
   }) => {
@@ -743,6 +743,13 @@ test.describe('carrinho: estoque que mudou depois de adicionar', () => {
       await expect(subtotalOf(summary(page))).toHaveText('SubtotalR$ 65,80')
       await expect(totalOf(summary(page))).toHaveText('TotalR$ 65,80')
       await expectCheckoutLocked(page.getByRole('main'), false)
+      // Celular: a barra presa sai do R$ 0,00 travado junto com o resumo, com o Total da linha
+      // que voltou a caber e "Finalizar compra" livre.
+      await page.setViewportSize(MOBILE)
+      await expect(mobileBar(page)).toBeVisible()
+      await expect(totalOf(mobileBar(page))).toHaveText('TotalR$ 65,80')
+      await expectCheckoutLocked(mobileBar(page), false)
+      await page.setViewportSize(DESKTOP)
     } finally {
       await updateInDb('variants', variant, { inventory: SMALL_STOCK })
       expect(await refreshProductPage(request, GUIDE.slug)).toBe(200)
