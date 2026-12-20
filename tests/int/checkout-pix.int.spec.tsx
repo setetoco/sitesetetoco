@@ -1516,7 +1516,7 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       estado.mockReturnValue(reply)
       await advance(ENDS_MS - 1)
       expect(checks()).toBe(0)
-      expect(notice().textContent).toBe(OVERDUE)
+      expect(message()).toBe(OVERDUE)
       await advance(1)
       expect(checks()).toBe(1)
       expect(qr()).toBeNull()
@@ -1570,8 +1570,10 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  test('venceu pelo relógio, com o servidor ainda em "aguardando" → "venceu, se já pagou aparece aqui" e, depois da folga, "venceu, gere um novo", cada um anunciado uma vez', async () => {
+  test('venceu pelo relógio, com o servidor ainda em "aguardando" e o foco fora do painel → "venceu, se já pagou aparece aqui" e, depois da folga, "venceu, gere um novo", cada um anunciado uma vez', async () => {
     await generated()
+    // com o foco no painel, o "venceu" chega pelo foco (teste da folga, abaixo)
+    act(() => (document.activeElement as HTMLElement).blur())
     const said: string[] = []
     new MutationObserver(() => said.push(notice().textContent ?? '')).observe(notice(), {
       childList: true,
@@ -1618,6 +1620,8 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
         'text-feedback-aviso-texto',
       )
       expect(document.activeElement).toBe(panel().querySelector('p[tabindex="-1"]'))
+      // lido pelo foco: o aviso não o repete
+      expect(notice().textContent).toBe('')
       expect(button('Gerar novo código')).toBeTruthy()
       expect(panel().textContent).not.toContain(ENDED.expirado)
       expect(guard.paying).toBe(true)
@@ -1664,6 +1668,25 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       estado.mockClear()
       await advance(5_000)
       expect(estado.mock.calls).toEqual([['ref-pix-2']])
+    })
+
+    // O clique na folga que não gerou (verificação anti-robô, rede, Pix sendo gerado): a recusa
+    // dele no lugar do "venceu", com o foco; senão o clique parece não fazer nada por 2 min.
+    test('"Gerar novo código" na folga recusado → a recusa no lugar do "venceu", com o foco', async () => {
+      await generated()
+      await advance(2 * 60_000)
+      expect(message()).toBe(OVERDUE)
+      turnstile.getToken.mockResolvedValueOnce({ token: null, reason: 'failed' })
+      await click(button('Gerar novo código'))
+      await settle()
+      expect(message()).toBe(ROBOT)
+      expect(focusedText()).toBe(ROBOT)
+      expect(qr()).toBeNull()
+      expect(initiate).toHaveBeenCalledTimes(1)
+      // a folga segue: pago → a Confirmação
+      estado.mockReturnValue({ status: 200, body: { estado: 'pago' } })
+      await advance(5_000)
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith(PAID_URL)
     })
 
     test('o servidor diz `expirado` antes dos 2 min (a folga dele acabou) → "venceu" na hora', async () => {
@@ -2694,6 +2717,40 @@ describe('PixPanel — o código Pix sendo gerado (P-1106)', () => {
     expect(await axeViolations(panel())).toEqual([])
   })
 
+  // WCAG 3.2: o código que chega até 90 s depois não puxa o foco de quem já foi a outro lugar.
+  test('o código chega com o foco fora do painel (a cliente foi ao resumo) → o foco fica onde está; "Código Pix pronto." anunciado', async () => {
+    estado.mockReturnValueOnce(GERANDO).mockReturnValue(ARRIVED)
+    await generating()
+    const outside = document.body.appendChild(document.createElement('button'))
+    act(() => outside.focus())
+    await advance(10_000)
+    expect(qr()).not.toBeNull()
+    expect(document.activeElement).toBe(outside)
+    expect(notice().textContent).toBe('Código Pix pronto.')
+    outside.remove()
+  })
+
+  test('"Código Pix pronto." é dito uma vez: some do aviso depois de lido, e não volta com o "Tentar de novo" da consulta', async () => {
+    estado.mockReturnValueOnce(GERANDO).mockReturnValue(ARRIVED)
+    await generating()
+    await advance(10_000)
+    expect(notice().textContent).toBe('Código Pix pronto.')
+    const said: string[] = []
+    new MutationObserver(() => said.push(notice().textContent ?? '')).observe(notice(), {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    })
+    estado.mockReturnValue({ status: 404, body: null })
+    await advance(5_000)
+    expect(button('Tentar de novo')).toBeTruthy()
+    estado.mockReturnValue(ARRIVED)
+    await click(button('Tentar de novo'))
+    await settle()
+    await advance(5_000)
+    expect(said).not.toContain('Código Pix pronto.')
+  })
+
   test('o código chega no estado da compra (aguardando com o pix) → o QR, o foco no "Copiar código" e "Código Pix pronto." só para o leitor', async () => {
     estado.mockReturnValueOnce(GERANDO).mockReturnValue(ARRIVED)
     await generating()
@@ -3202,6 +3259,48 @@ describe('PixPanel — 503 `conferindo_anterior` (o pagamento anterior)', () => 
     expect(initiate).toHaveBeenCalledTimes(2)
     expect(within(panel()).queryByRole('img')).toBeTruthy()
     expect(panel().textContent).not.toContain(FREE)
+  })
+
+  test('`livre` → "Tentar de novo" recusado antes de ir ao servidor (verificação anti-robô) → a recusa no lugar do texto, com o foco', async () => {
+    await refusedPrevious()
+    anterior.mockReturnValue({ status: 200, body: { estado: 'livre' } })
+    await advance(5_000)
+    expect(focusedText()).toBe(FREE)
+    turnstile.getToken.mockResolvedValueOnce({ token: null, reason: 'failed' })
+    await click(button('Tentar de novo'))
+    await settle()
+    expect(focusedText()).toBe(ROBOT)
+    expect(panel().textContent).not.toContain(FREE)
+    expect(initiate).toHaveBeenCalledTimes(1)
+  })
+
+  // O "Confirmar" do frete novo nunca é dado por visto sem a cliente o ver (dono, 07/12/2026).
+  test('`livre` e o frete mudou noutra aba → "Tentar de novo" mostra o "Confirmar" (não gera); só o "Confirmar" gera', async () => {
+    const PRAZO = 'O prazo de entrega mudou: chega até sex., 4 de dez. Confira e confirme.'
+    await refusedPrevious()
+    anterior.mockReturnValue({ status: 200, body: { estado: 'livre' } })
+    await advance(5_000)
+    act(() =>
+      checkout.save({
+        shipping: {
+          ...checkout.shipping!,
+          maxDays: 9,
+          chegaAte: '2026-12-04',
+          confirmMessage: PRAZO,
+        },
+      }),
+    )
+    await settle()
+    await click(button('Tentar de novo'))
+    await settle()
+    expect(focusedText()).toBe(PRAZO)
+    expect(checkout.shipping?.confirmMessage).toBe(PRAZO)
+    expect(initiate).toHaveBeenCalledTimes(1)
+    initiate.mockResolvedValueOnce({ status: 200, body: CREATED })
+    await click(button('Confirmar'))
+    await settle()
+    expect(initiate).toHaveBeenCalledTimes(2)
+    expect(checkout.shipping?.confirmMessage).toBeUndefined()
   })
 
   // O "Tentar de novo" do Cartão tira a espera dos dois painéis: o Pix não fica com a mensagem da

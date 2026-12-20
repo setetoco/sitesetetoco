@@ -96,6 +96,8 @@ const UNCHECKED = 'Não foi possível conferir o pagamento. Tente de novo.'
 const GENERATING = 'Gerando seu código Pix. Isso leva alguns segundos. Não feche esta página.'
 /** O código do Pix que estava sendo gerado chegou: só para o leitor de tela (texto do dono). */
 const READY = 'Código Pix pronto.'
+/** Quanto tempo o "Código Pix pronto." fica no aviso: o bastante para o leitor o pegar. */
+const ARRIVED_SAID_MS = 3_000
 /**
  * Quanto a tela espera o código do Pix sendo gerado (decisão B do dono, 17/12/2026): sem ele, a
  * Confirmação da referência, que segue consultando ("Gerando seu código Pix…").
@@ -305,6 +307,8 @@ export function usePixWatch() {
    * pela folga (`watchedUntil`), com "venceu, se já pagou aparece aqui" no lugar dele (item 2.1).
    */
   const [overdue, setOverdue] = useState<string | null>(null)
+  /** O código venceu com o foco no painel: o foco leva o "venceu" ao leitor. */
+  const [overdueFocused, setOverdueFocused] = useState(false)
   /** O código venceu com o foco no painel: o foco vai à mensagem que fica no lugar. */
   const overdueFocusRef = useRef(false)
   /**
@@ -371,7 +375,10 @@ export function usePixWatch() {
       endShown('expirado')
       return
     }
-    overdueFocusRef.current = document.activeElement?.closest('[data-slot="pix-panel"]') != null
+    const inside = document.activeElement?.closest('[data-slot="pix-panel"]') != null
+    overdueFocusRef.current = inside
+    // Com o foco indo à mensagem, o leitor a lê por ele: o aviso não a repete.
+    setOverdueFocused(inside)
     setOverdue(reference)
   })
   const shownReference = shown?.reference
@@ -398,6 +405,15 @@ export function usePixWatch() {
     arrived: (reference, code) => {
       setGenerating(null)
       setShown({ reference, pix: code, arrived: true })
+      // "Código Pix pronto." é dito uma vez: lido, sai do aviso (senão voltaria a cada vez que o
+      // aviso esvazia e se enche de novo, como no "Tentar de novo" da consulta).
+      setTimeout(
+        () =>
+          setShown((now) =>
+            now?.reference === reference && now.arrived ? { reference, pix: now.pix } : now,
+          ),
+        ARRIVED_SAID_MS,
+      )
     },
     paid,
     ended: (reference, state) => {
@@ -562,6 +578,8 @@ export function usePixWatch() {
     generating: generating !== null,
     /** O código na tela venceu e segue conferido pela folga ("se já pagou, aparece aqui", item 2.1). */
     overdue: late,
+    /** O "venceu" chegou ao leitor pelo foco (nada a anunciar de novo). */
+    overdueFocused: late && overdueFocused,
     ended: ended?.message ?? null,
     confirming: awaited?.message ?? null,
     unconfirmed: ongoing?.end ?? null,
@@ -887,12 +905,6 @@ export function PixPanel({
     }
   }
 
-  const generate = () => {
-    // O "Confirmar" do frete novo: a cliente o viu no resumo.
-    if (problem?.action === 'confirm') confirmShown(problem.message)
-    return pix.send(generateOnce)
-  }
-
   /** A espera pela tentativa em curso deste painel acabou sem confirmação: o que houve. */
   const unconfirmed =
     problem?.awaited && pix.unconfirmed
@@ -938,14 +950,32 @@ export function PixPanel({
         : null
   /** O pagamento anterior ainda pode ter cobrado: nenhum código à vista, nada a gerar. */
   const previousOpen = pix.previousWaiting !== null || pix.previousEnd === 'conferindo'
+  /**
+   * A espera do pagamento anterior vem antes de tudo (ele ainda pode ter cobrado). A recusa de
+   * agora (um clique depois do `livre` ou na folga do código vencido) vem antes do texto do
+   * `livre` e do "venceu": senão o clique pareceria não fazer nada, e o "Confirmar" ficaria
+   * escondido atrás deles.
+   */
   const view: Problem | null = pix.confirming
     ? { message: pix.confirming, action: 'wait' }
     : card.paying
       ? { message: card.lost ? LOST : CARD_SENDING, action: 'wait' }
-      : (previousView ??
-        (late
-          ? { message: OVERDUE, action: 'renew' }
-          : (refusal ?? (ended ? { message: ended, action: 'renew' } : null))))
+      : pix.previousEnd === 'livre'
+        ? (refusal ?? previousView)
+        : (previousView ??
+          refusal ??
+          (late
+            ? { message: OVERDUE, action: 'renew' }
+            : ended
+              ? { message: ended, action: 'renew' }
+              : null))
+  const generate = () => {
+    // O "Confirmar" do frete novo: só quando é ele que está à vista (a cliente o viu).
+    if (view?.action === 'confirm' && problem?.action === 'confirm') confirmShown(problem.message)
+    // O texto do `livre` já foi lido: a partir do clique, fala a tentativa nova.
+    if (pix.previousEnd === 'livre') pix.forgetPrevious()
+    return pix.send(generateOnce)
+  }
   const label =
     view?.action === 'cart' || view?.action === 'wait' || view?.action === 'check' || pix.leaving
       ? null
@@ -967,8 +997,10 @@ export function PixPanel({
         : visible.arrived
           ? READY
           : ''
-      : late
-        ? OVERDUE
+      : late && !refusal
+        ? pix.overdueFocused
+          ? ''
+          : OVERDUE
         : pix.previousEnd
           ? (previousView?.message ?? '')
           : (unconfirmed ?? ended ?? '')
@@ -986,6 +1018,7 @@ export function PixPanel({
             // não bate sai da tela).
             pixCents={visible.pix.totalCents}
             focusOnShow={fresh}
+            arrivedLater={visible.arrived === true}
             // A duração cheia só no código gerado agora: no reaberto (F5) e no que chegou depois
             // de gerado, falta menos (item 2.5), e fica só o "Vale até".
             fullDuration={visible.created === true}

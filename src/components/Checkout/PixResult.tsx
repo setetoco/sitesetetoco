@@ -43,6 +43,7 @@ export function PixResult({
   pix,
   pixCents,
   focusOnShow,
+  arrivedLater = false,
   fullDuration = true,
 }: {
   pix: PixCode
@@ -50,6 +51,11 @@ export function PixResult({
   pixCents?: number
   /** Só o código que o cliente acabou de gerar leva o foco (o reaberto ou o da volta à forma, não). */
   focusOnShow: boolean
+  /**
+   * O código chegou depois de gerado (até 90 s, P-1106): o foco só vem se a cliente não foi a
+   * outro lugar enquanto esperava.
+   */
+  arrivedLater?: boolean
   /**
    * "Este código vale por 60 minutos." antes do "Vale até": só no código gerado agora. Na
    * Confirmação, aberta bem depois, e no Pix reaberto (F5), a duração cheia enganaria (só o
@@ -67,8 +73,14 @@ export function PixResult({
   // `useEffect` o foco ficava no `body` por um quadro (o leitor de tela e o teste de teclado o
   // viam: e2e "só teclado" instável).
   useLayoutEffect(() => {
-    if (focusOnShow) copyRef.current?.focus()
-  }, [focusOnShow])
+    if (!focusOnShow) return
+    // O código que chegou depois: só se o foco não foi a outro lugar enquanto ele chegava (WCAG
+    // 3.2), ou seja, está no painel do Pix ou em lugar nenhum (o aviso que tinha o foco saiu).
+    const active = document.activeElement
+    const panel = copyRef.current?.closest('[data-slot="pix-panel"]')
+    if (arrivedLater && active && active !== document.body && !panel?.contains(active)) return
+    copyRef.current?.focus()
+  }, [focusOnShow, arrivedLater])
 
   async function copy() {
     setCopied('')
