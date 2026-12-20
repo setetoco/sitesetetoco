@@ -713,7 +713,7 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     expect((await post(body, {})).status).toBe(404)
   })
 
-  test('vale o e-mail da conta (o que o plugin cobra): um e-mail no corpo não conta', async () => {
+  test('um e-mail a mais no corpo é ignorado: a impressão não leva e-mail (P-1171), o mesmo Pix', async () => {
     const { body, reference } = await pendingPix()
     const res = await post(
       { ...body, email: 'outro@exemplo.com.br' },
