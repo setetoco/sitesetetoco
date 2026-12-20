@@ -233,6 +233,8 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
   const failureRef = useRef<HTMLParagraphElement>(null)
   /** O erro crítico chegou com o foco dentro do Brick, que vai ser desmontado. */
   const focusFailureRef = useRef(false)
+  /** Quantos lugares o Brick já ganhou (um por `create`). */
+  const hostCount = useRef(0)
 
   // O Brick saiu com o foco dentro dele: o foco vai à mensagem da falha, não ao `body`.
   useEffect(() => {
@@ -281,12 +283,19 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
   }, [status])
 
   useEffect(() => {
-    if (!mp || broken) return
+    const place = mp && !broken ? document.getElementById(id) : null
+    if (!mp || !place) return
+    // Cada `create` ganha um lugar só dele dentro do Brick: o `unmount` do SDK esvazia o
+    // lugar, e o de um `create` que terminou depois do desmonte (o efeito desfeito e refeito,
+    // como no StrictMode do dev com o SDK já carregado) apagaria o Brick seguinte.
+    const host = document.createElement('div')
+    host.id = `${id}-${++hostCount.current}`
+    place.append(host)
     let active = true
     let controller: BrickController | null = null
     let stopA11y: (() => void) | undefined
     mp.bricks()
-      .create('cardPayment', id, {
+      .create('cardPayment', host.id, {
         initialization: {
           amount: totalCents / 100,
           payer: {
@@ -300,16 +309,14 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
             if (!active) return
             setStatus((now) => (now === 'loading' ? 'ready' : now))
             // O remendo de acessibilidade, agora e a cada redesenho (brickA11y.ts).
-            const element = document.getElementById(id)
-            if (element && !stopA11y) stopA11y = watchBrickA11y(element)
+            if (!stopA11y) stopA11y = watchBrickA11y(host)
           },
           // Não crítico (um token que falhou, por exemplo): o Brick mostra o dele.
           onError: (error) => {
             if (!active) return
             if (error.message === TYPE_NOT_ALLOWED) setCreditOnly(true)
             if (error.type !== 'critical') return
-            focusFailureRef.current =
-              document.getElementById(id)?.contains(document.activeElement) ?? false
+            focusFailureRef.current = host.contains(document.activeElement)
             setStatus('failed')
           },
           onBinChange: () => {
@@ -331,6 +338,7 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
       active = false
       stopA11y?.()
       controller?.unmount()
+      host.remove()
     }
   }, [mp, broken, id, totalCents, email, cpf])
 

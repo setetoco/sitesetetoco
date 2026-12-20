@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { useEffect } from 'react'
+import { StrictMode, useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { CheckoutStateProvider, useCheckoutState } from '@/components/Checkout/CheckoutState'
@@ -436,7 +436,9 @@ describe('CardPanel — esqueleto, troca e desmontagem', () => {
     const container = lastBrick().container!
     expect(container.closest('.invisible')).toBeTruthy()
     // o lugar guarda a altura do Brick pronto (medida com o real), também a partir de `sm`
-    expect(container.parentElement!.className).toMatch(/\bmin-h-134\b.*\bsm:min-h-104\b/)
+    expect(container.closest('[data-slot="card-brick"]')!.parentElement!.className).toMatch(
+      /\bmin-h-134\b.*\bsm:min-h-104\b/,
+    )
 
     act(() => lastBrick().settings.callbacks.onReady())
     expect(skeleton()).toBeNull()
@@ -522,6 +524,45 @@ describe('CardPanel — esqueleto, troca e desmontagem', () => {
     await settle()
     expect(sdk.bricks).toHaveLength(1)
     expect(lastBrick().unmount).toHaveBeenCalledTimes(1)
+  })
+
+  test('montado de novo com o SDK já carregado e o efeito rodando 2 vezes (StrictMode do dev): o desmonte atrasado do 1º Brick não apaga o 2º', async () => {
+    // Como o SDK real: o `create` desenha no lugar e o `unmount` o esvazia.
+    const Sdk = fakeSdk()
+    vi.stubGlobal(
+      'MercadoPago',
+      class extends Sdk {
+        bricks() {
+          const builder = super.bricks()
+          return {
+            create: async (...args: Parameters<typeof builder.create>) => {
+              const place = document.getElementById(args[1])!
+              place.innerHTML = brickMarkup()
+              const created = await builder.create(...args)
+              const { unmount } = created
+              unmount.mockImplementation(() => {
+                place.innerHTML = ''
+              })
+              return created
+            },
+          }
+        }
+      },
+    )
+    const view = render(<StrictMode>{tree()}</StrictMode>)
+    act(() => checkout.save({ cpf: CPF }))
+    await settle()
+    await choose('Cartão de crédito')
+    // De volta ao Cartão com o SDK já carregado: o Brick monta na hora, e o StrictMode roda o
+    // efeito, desfaz e roda de novo.
+    await choose('Pix')
+    await choose('Cartão de crédito')
+    const live = sdk.bricks.filter((brick) => brick.unmount.mock.calls.length === 0)
+    expect(live).toHaveLength(1)
+    const place = cardPanel()!.querySelector('[data-slot="card-brick"]')!
+    expect(place.querySelector('iframe[name="cardNumber"]')).not.toBeNull()
+    expect(skeleton()).toBeNull()
+    view.unmount()
   })
 })
 
