@@ -1087,6 +1087,8 @@ describe('CardPanel — envio', () => {
     // nada foi pago: o Brick não pode ouvir "deu certo"
     expect(await pay()).toBe('rejeitou')
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
+    // G11b: a Entrega abre com o foco no CPF.
+    expect(checkout.takeFocusRequest()).toBe('cpf')
     expect(turnstile.getToken).not.toHaveBeenCalled()
     expect(api.initiate).not.toHaveBeenCalled()
     expect(cardPanel()!.querySelector('p[tabindex="-1"]')).toBeNull()
@@ -1114,6 +1116,8 @@ describe('CardPanel — envio', () => {
     await settle()
     expect(turnstile.getToken).toHaveBeenCalledTimes(1)
     expect(api.initiate).toHaveBeenCalledTimes(1)
+    // G11b: nenhuma das duas acaba antes da resposta do servidor (a 2ª espera a 1ª).
+    expect(results).toEqual([])
     await act(async () => {
       answer()
       await both
@@ -2607,18 +2611,48 @@ describe('CardPanel — envio', () => {
   })
 
   test('frete_indisponivel → volta à Entrega', async () => {
-    api.initiate.mockResolvedValueOnce(
-      refused(409, 'Esta forma de envio não está mais disponível para o seu CEP. Escolha outra.', {
-        code: 'frete_indisponivel',
-      }),
-    )
+    const message = 'Esta forma de envio não está mais disponível para o seu CEP. Escolha outra.'
+    api.initiate.mockResolvedValueOnce(refused(409, message, { code: 'frete_indisponivel' }))
     await renderStep()
     await choose('Cartão de crédito')
     // nada foi pago: o Brick não pode ouvir "deu certo"
     expect(await pay()).toBe('rejeitou')
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
+    // G11b: a Entrega abre com o erro e o foco no CEP.
+    expect(checkout.takeFocusRequest()).toEqual({ field: 'postalCode', message })
     expect(cardPanel()!.querySelector('p[tabindex="-1"]')).toBeNull()
     expect(guard.paying.at(-1)).toBe(false)
+  })
+
+  // G11b (B5): o 502 do servidor sem código (a recusa do MP na criação ou o erro antes dele:
+  // nada cobrado) deixa tentar de novo; o 5xx sem resposta legível não se sabe: "Conferir".
+  test('502 sem código (nada cobrado) → a mensagem do servidor com o foco e o Brick pronto', async () => {
+    const message = 'Não foi possível iniciar o pagamento. Tente de novo.'
+    api.initiate.mockResolvedValueOnce(refused(502, message))
+    await renderStep()
+    await choose('Cartão de crédito')
+    expect(await pay()).toBe('rejeitou')
+    expect(focusedText()).toBe(message)
+    expect(brickPlace()).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Conferir' })).toBeNull()
+    expect(guard.paying.at(-1)).toBe(false)
+  })
+
+  test('5xx sem resposta legível (`lost`) → "Não pague de novo" e "Conferir", sem o Brick', async () => {
+    api.initiate.mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      message: 'Não foi possível iniciar o pagamento. Tente de novo.',
+      lost: true,
+    })
+    await renderStep()
+    await choose('Cartão de crédito')
+    expect(await pay()).toBe('rejeitou')
+    expect(focusedText()).toBe(
+      'Não conseguimos confirmar se o pagamento passou. Não pague de novo.',
+    )
+    expect(screen.getByRole('button', { name: 'Conferir' })).toBeTruthy()
+    expect(brickPlace()).toBeNull()
   })
 
   test('outra recusa do servidor (Turnstile recusado) → a mensagem dele, o Brick pronto', async () => {
