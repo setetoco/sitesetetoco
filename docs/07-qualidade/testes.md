@@ -69,6 +69,7 @@ Provado por `tests/int/test-env.int.spec.ts` (só URLs de mentira; não lê os a
 | --- | --- | --- |
 | `next/cache`: `revalidateTag` e `revalidatePath` viram `vi.fn()`, `unstable_cache` vira passagem direta | `vitest.setup.ts` (provado por `tests/int/next-cache-mock.int.spec.ts`) | Todo o `test:int` e o `test:net` |
 | Melhor Envio e ViaCEP | `tests/helpers/fakeShipping.ts`, `tests/helpers/fakeShippingRoutes.ts` | E2e |
+| A rota da cotação da loja (`POST /carrinho/frete`) no `fetch` da página, com o `signal` abortado rejeitando como o de verdade | `fakeQuoteRoute` em `tests/helpers/fakeQuoteRoute.ts` | Int da Entrega e do frete |
 | SDK JS do Mercado Pago e o Card Payment Brick | `tests/helpers/fakeMercadoPagoSdk.ts`, `tests/helpers/brickMarkup.ts` | E2e do checkout |
 | Turnstile | `tests/helpers/fakeTurnstile.ts` | E2e do checkout |
 | Provider React do plugin de e-commerce | `tests/helpers/fakeEcommerce.tsx` | Int dos componentes do carrinho e do checkout |

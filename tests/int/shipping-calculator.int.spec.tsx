@@ -17,6 +17,7 @@ import {
   server,
   type CartItem as Item,
 } from '../helpers/fakeEcommerce'
+import { fakeQuoteRoute, quoteOk, type QuoteReply } from '../helpers/fakeQuoteRoute'
 import { memoryStorage } from '../helpers/memoryStorage'
 import { settle } from '../helpers/settle'
 
@@ -68,32 +69,8 @@ const SANTO_ANDRE: QuoteBody = {
   opcoes: [PAC, SEDEX],
 }
 
-type Reply = { status: number; body: unknown }
-const ok = (body: QuoteBody): Reply => ({ status: 200, body })
-
 /** O `fetch` da página: só a rota de frete; cada teste diz o que ela responde. */
-const route = vi.fn<(request: { cep: string; itens: unknown[] }) => Promise<Reply> | Reply>()
-const signals: AbortSignal[] = []
-async function fakeFetch(url: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  if (String(url) !== '/carrinho/frete' || init?.method !== 'POST') {
-    throw new Error(`pedido inesperado: ${String(url)}`)
-  }
-  if (init.signal) signals.push(init.signal)
-  const { status, body } = await untilAborted(route(JSON.parse(String(init.body))), init.signal)
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  })
-}
-
-/** Como o `fetch` de verdade: o `signal` abortado rejeita o pedido na hora, mesmo sem resposta. */
-function untilAborted(reply: Promise<Reply> | Reply, signal?: AbortSignal | null) {
-  return new Promise<Reply>((resolve, reject) => {
-    if (signal?.aborted) return reject(signal.reason)
-    signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
-    Promise.resolve(reply).then(resolve, reject)
-  })
-}
+const { route, signals, fetch: fakeFetch } = fakeQuoteRoute()
 
 class FakeResizeObserver {
   observe() {}
@@ -169,8 +146,8 @@ async function leave(value: string) {
 
 /** Uma resposta que só sai quando o teste manda. */
 function deferred() {
-  let release: (reply: Reply) => void = () => {}
-  const promise = new Promise<Reply>((resolve) => (release = resolve))
+  let release: (reply: QuoteReply) => void = () => {}
+  const promise = new Promise<QuoteReply>((resolve) => (release = resolve))
   return { promise, release }
 }
 
@@ -284,7 +261,7 @@ describe('ShippingCalculator — digitar o CEP', () => {
   })
 
   test('manda o CEP só com números e só as linhas vendáveis, sem `variacao` quando não há', async () => {
-    route.mockResolvedValue(ok(SANTO_ANDRE))
+    route.mockResolvedValue(quoteOk(SANTO_ANDRE))
     renderPage(cartWith(vela(2), esgotada()))
     await screen.findByText('3 itens')
     await calculate('09010000')
@@ -329,7 +306,7 @@ describe('ShippingCalculator — calculando', () => {
     await waitFor(() =>
       expect(within(summary()).getByRole('status').textContent).toBe('Carregando…'),
     )
-    await act(async () => reply.release(ok(SANTO_ANDRE)))
+    await act(async () => reply.release(quoteOk(SANTO_ANDRE)))
     expect(document.querySelector('[data-slot="shipping-skeleton"]')).toBeNull()
   })
 })
@@ -369,7 +346,7 @@ describe('ShippingCalculator — calculando não empurra o resumo', () => {
     const fakeNoteText = fakeNote.textContent
     expect(fakeLines.every(({ oneLine }) => oneLine)).toBe(true)
 
-    await act(async () => reply.release(ok(SANTO_ANDRE)))
+    await act(async () => reply.release(quoteOk(SANTO_ANDRE)))
     const real = document.querySelector('[data-slot="shipping-option"]')!
     expect(boxOf(real)).toEqual(fakeBox)
     expect(boxOf(real.querySelector('[data-part="icone"]')!)).toEqual(fakeIcon)
@@ -401,7 +378,7 @@ describe('ShippingCalculator — o CEP calculado ocupa o lugar do campo', () => 
     ]
     expect(cepInput().className.split(' ')).toContain('min-h-11')
 
-    await act(async () => reply.release(ok(SANTO_ANDRE)))
+    await act(async () => reply.release(quoteOk(SANTO_ANDRE)))
     const chip = document.querySelector('[data-slot="shipping-cep"]')!
     expect([...boxOf(chip), ...chip.className.split(' ').filter((c) => /^flex/.test(c))]).toEqual(
       formBox,
@@ -424,7 +401,7 @@ describe('ShippingCalculator — o cartão cabe em 320 px', () => {
   test('o preço sobe para a linha de cima (canto superior direito); em "chega até", só a data não quebra', async () => {
     storage.removeItem('frete')
     route.mockResolvedValue(
-      ok({ ...SANTO_ANDRE, opcoes: [PAC, { ...SEDEX, precoCentavos: 12090 }] }),
+      quoteOk({ ...SANTO_ANDRE, opcoes: [PAC, { ...SEDEX, precoCentavos: 12090 }] }),
     )
     renderPage(cartWith(vela()))
     await screen.findByText('1 item')
@@ -449,7 +426,7 @@ describe('ShippingCalculator — opções', () => {
   async function quoted(body: QuoteBody = SANTO_ANDRE, cart = cartWith(vela())) {
     // começa sem CEP guardado (o 2º render de um teste não recota o CEP do 1º sozinho)
     storage.removeItem('frete')
-    route.mockResolvedValue(ok(body))
+    route.mockResolvedValue(quoteOk(body))
     renderPage(cart)
     await screen.findByText(/^\d+ ite/)
     await calculate('09010000')
@@ -590,7 +567,7 @@ describe('ShippingCalculator — foco depois de "Calcular"', () => {
 
   test('o cliente esperou no módulo → o foco vai à 1ª opção, sem marcá-la', async () => {
     const reply = await calculating()
-    await act(async () => reply.release(ok(SANTO_ANDRE)))
+    await act(async () => reply.release(quoteOk(SANTO_ANDRE)))
     await waitFor(() => expect(options()).toHaveLength(2))
     expect(document.activeElement).toBe(options()[0])
     expect(options()[0]!.checked).toBe(false)
@@ -603,14 +580,14 @@ describe('ShippingCalculator — foco depois de "Calcular"', () => {
     const reply = await calculating()
     const target = control()
     target.focus()
-    await act(async () => reply.release(ok(SANTO_ANDRE)))
+    await act(async () => reply.release(quoteOk(SANTO_ANDRE)))
     await waitFor(() => expect(options()).toHaveLength(2))
     expect(document.activeElement).toBe(target)
   })
 })
 
 describe('ShippingCalculator — erros', () => {
-  async function failing(reply: Reply) {
+  async function failing(reply: QuoteReply) {
     route.mockResolvedValue(reply)
     renderPage(cartWith(vela()))
     await screen.findByText('1 item')
@@ -682,7 +659,7 @@ describe('ShippingCalculator — erros', () => {
     await failing({ status: 404, body: { erro: 'naoEncontrado' } })
     await within(summary()).findByText(NOT_FOUND, VISIBLE)
     await blur()
-    route.mockResolvedValue(ok(SANTO_ANDRE))
+    route.mockResolvedValue(quoteOk(SANTO_ANDRE))
     await act(async () => fireEvent.click(calcButton()))
     await waitFor(() => expect(options()).toHaveLength(2))
     expect(route).toHaveBeenCalledTimes(2)
@@ -729,7 +706,7 @@ describe('ShippingCalculator — erros', () => {
   test('404 → recotação sozinha traz opções → "Alterar": o campo volta sem o erro antigo', async () => {
     await failing({ status: 404, body: { erro: 'naoEncontrado' } })
     await within(summary()).findByText(NOT_FOUND, VISIBLE)
-    route.mockResolvedValue(ok(SANTO_ANDRE))
+    route.mockResolvedValue(quoteOk(SANTO_ANDRE))
     pressPlus()
     await waitFor(() => expect(options()).toHaveLength(2), { timeout: 2000 })
     await act(async () =>
@@ -784,7 +761,7 @@ describe('ShippingCalculator — erros', () => {
     )
     expect(announcer().textContent).toBe(text)
     // o resto do carrinho segue: tentar de novo pelo mesmo botão
-    route.mockResolvedValue(ok(SANTO_ANDRE))
+    route.mockResolvedValue(quoteOk(SANTO_ANDRE))
     await act(async () => fireEvent.click(calcButton()))
     await waitFor(() => expect(options()).toHaveLength(2))
   })
@@ -806,7 +783,7 @@ describe('ShippingCalculator — erros', () => {
       'Não foi possível calcular o frete agora. Tente de novo em instantes.',
       VISIBLE,
     )
-    route.mockResolvedValue(ok(SANTO_ANDRE))
+    route.mockResolvedValue(quoteOk(SANTO_ANDRE))
     const plus = pressPlus()
     await waitFor(() => expect(options()).toHaveLength(2), { timeout: 2000 })
     expect(document.activeElement).toBe(plus)
@@ -826,7 +803,7 @@ describe('ShippingCalculator — erros', () => {
   })
 
   test('a rota não responde → aos 15 s, a mesma mensagem de "agora não"', async () => {
-    route.mockImplementation(() => new Promise<Reply>(() => {}))
+    route.mockImplementation(() => new Promise<QuoteReply>(() => {}))
     renderPage(cartWith(vela()))
     await screen.findByText('1 item')
     vi.useFakeTimers()
@@ -850,7 +827,7 @@ describe('ShippingCalculator — erros', () => {
   })
 
   test('nenhuma opção → "Não entregamos neste CEP pelos Correios."', async () => {
-    await failing(ok({ ...SANTO_ANDRE, opcoes: [] }))
+    await failing(quoteOk({ ...SANTO_ANDRE, opcoes: [] }))
     const text = 'Não entregamos neste CEP pelos Correios.'
     expect(await within(summary()).findByText(text, VISIBLE)).toBeTruthy()
     expect(announcer().textContent).toBe(text)
@@ -860,7 +837,7 @@ describe('ShippingCalculator — erros', () => {
 
 describe('ShippingCalculator — guardado no aparelho e recotado', () => {
   test('guarda o CEP e o serviço (não o preço); de volta ao carrinho, recota e a escolha volta', async () => {
-    route.mockResolvedValue(ok(SANTO_ANDRE))
+    route.mockResolvedValue(quoteOk(SANTO_ANDRE))
     renderPage(cartWith(vela()))
     await screen.findByText('1 item')
     await calculate('09010000')
@@ -870,7 +847,7 @@ describe('ShippingCalculator — guardado no aparelho e recotado', () => {
     cleanup()
 
     route.mockResolvedValue(
-      ok({ ...SANTO_ANDRE, opcoes: [PAC, { ...SEDEX, precoCentavos: 3100 }] }),
+      quoteOk({ ...SANTO_ANDRE, opcoes: [PAC, { ...SEDEX, precoCentavos: 3100 }] }),
     )
     renderPage(cartWith(vela()))
     await waitFor(() => expect(options()).toHaveLength(2))
@@ -884,7 +861,7 @@ describe('ShippingCalculator — guardado no aparelho e recotado', () => {
   // anunciado quando ele escolhe.
   test('de volta ao carrinho com a escolha guardada: a região do total fica calada; escolher outra anuncia', async () => {
     storage.setItem('frete', JSON.stringify({ cep: '09010000', servico: 'sedex' }))
-    route.mockResolvedValue(ok(SANTO_ANDRE))
+    route.mockResolvedValue(quoteOk(SANTO_ANDRE))
     renderPage(cartWith(vela()))
     await waitFor(() => expect(options()[1]?.checked).toBe(true))
     expect(totalLine(summary())).toBe(`Total${formatBRL(2490 + 2990)}`)
@@ -895,7 +872,7 @@ describe('ShippingCalculator — guardado no aparelho e recotado', () => {
 
   test('escolha guardada → "Alterar" → "Calcular" o mesmo CEP (ação do cliente): o total com frete é anunciado', async () => {
     storage.setItem('frete', JSON.stringify({ cep: '09010000', servico: 'sedex' }))
-    route.mockResolvedValue(ok(SANTO_ANDRE))
+    route.mockResolvedValue(quoteOk(SANTO_ANDRE))
     renderPage(cartWith(vela()))
     await waitFor(() => expect(options()[1]?.checked).toBe(true))
     await act(async () =>
@@ -909,7 +886,7 @@ describe('ShippingCalculator — guardado no aparelho e recotado', () => {
 
   test('serviço guardado some → "Escolha uma opção", e a escolha sai do aparelho', async () => {
     storage.setItem('frete', JSON.stringify({ cep: '09010000', servico: 'pac' }))
-    route.mockResolvedValue(ok({ ...SANTO_ANDRE, opcoes: [SEDEX] }))
+    route.mockResolvedValue(quoteOk({ ...SANTO_ANDRE, opcoes: [SEDEX] }))
     renderPage(cartWith(vela()))
     await waitFor(() => expect(options()).toHaveLength(1))
     expect(options()[0]!.checked).toBe(false)
@@ -920,7 +897,7 @@ describe('ShippingCalculator — guardado no aparelho e recotado', () => {
 
   test('outro CEP não herda a escolha do anterior', async () => {
     storage.setItem('frete', JSON.stringify({ cep: '09010000', servico: 'sedex' }))
-    route.mockResolvedValue(ok(SANTO_ANDRE))
+    route.mockResolvedValue(quoteOk(SANTO_ANDRE))
     renderPage(cartWith(vela()))
     await waitFor(() => expect(options()[1]?.checked).toBe(true))
     await act(async () =>
@@ -937,7 +914,7 @@ describe('ShippingCalculator — guardado no aparelho e recotado', () => {
       throw new Error('bloqueado')
     }
     vi.stubGlobal('localStorage', { getItem: throwing, setItem: throwing, removeItem: throwing })
-    route.mockResolvedValue(ok(SANTO_ANDRE))
+    route.mockResolvedValue(quoteOk(SANTO_ANDRE))
     renderPage(cartWith(vela()))
     await screen.findByText('1 item')
     await calculate('09010000')
@@ -967,9 +944,9 @@ describe('ShippingCalculator — guardado no aparelho e recotado', () => {
     expect(signals[0]!.aborted).toBe(true)
 
     await act(async () =>
-      second.release(ok({ ...SANTO_ANDRE, opcoes: [{ ...SEDEX, precoCentavos: 4000 }] })),
+      second.release(quoteOk({ ...SANTO_ANDRE, opcoes: [{ ...SEDEX, precoCentavos: 4000 }] })),
     )
-    await act(async () => first.release(ok(SANTO_ANDRE)))
+    await act(async () => first.release(quoteOk(SANTO_ANDRE)))
     await waitFor(() => expect(options()).toHaveLength(1))
     expect(options()[0]!.getAttribute('aria-label')).toContain(formatBRL(4000))
   })

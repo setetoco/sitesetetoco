@@ -20,6 +20,7 @@ import type { CartLineData } from '@/lib/cart/lines'
 import { formatBRL } from '@/lib/locale'
 import type { QuoteBody } from '@/lib/shipping/contract'
 import type { ShippingServiceKey } from '@/lib/shipping/services'
+import { fakeQuoteRoute, quoteOk, type QuoteReply } from '../helpers/fakeQuoteRoute'
 import { settle } from '../helpers/settle'
 
 /**
@@ -222,39 +223,17 @@ describe('useShippingQuoteFor', () => {
     ({ id: 'linha-vela', status: 'ok', productId: 3, quantity }) as CartLineData
   const LINES = [line()]
 
-  type Reply = { status: number; body: unknown }
-  const ok = (body: QuoteBody): Reply => ({ status: 200, body })
-  const route = vi.fn<(request: { cep: string; itens: unknown[] }) => Promise<Reply> | Reply>()
-  const signals: AbortSignal[] = []
+  const { route, signals, fetch: quoteFetch } = fakeQuoteRoute()
 
   beforeEach(() => {
     route.mockReset()
     signals.length = 0
-    vi.stubGlobal('fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
-      if (String(url) !== '/carrinho/frete' || init?.method !== 'POST') {
-        throw new Error(`pedido inesperado: ${String(url)}`)
-      }
-      if (init.signal) signals.push(init.signal)
-      const { status, body } = await untilAborted(route(JSON.parse(String(init.body))), init.signal)
-      return new Response(JSON.stringify(body), {
-        status,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    })
+    vi.stubGlobal('fetch', quoteFetch)
   })
 
-  /** Como o `fetch` de verdade: o `signal` abortado rejeita o pedido na hora, mesmo sem resposta. */
-  function untilAborted(reply: Promise<Reply> | Reply, signal?: AbortSignal | null) {
-    return new Promise<Reply>((resolve, reject) => {
-      if (signal?.aborted) return reject(signal.reason)
-      signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
-      Promise.resolve(reply).then(resolve, reject)
-    })
-  }
-
   function deferred() {
-    let release: (reply: Reply) => void = () => {}
-    const promise = new Promise<Reply>((resolve) => (release = resolve))
+    let release: (reply: QuoteReply) => void = () => {}
+    const promise = new Promise<QuoteReply>((resolve) => (release = resolve))
     return { promise, release }
   }
 
@@ -275,7 +254,7 @@ describe('useShippingQuoteFor', () => {
   }
 
   test('CEP `null` não cota (fica sem cotação); com CEP, cota só as linhas à venda', async () => {
-    route.mockResolvedValue(ok(SANTO_ANDRE))
+    route.mockResolvedValue(quoteOk(SANTO_ANDRE))
     const hook = quoteFor({ cep: null })
     await settle()
     expect(route).not.toHaveBeenCalled()
@@ -298,7 +277,7 @@ describe('useShippingQuoteFor', () => {
   })
 
   test('sem linha à venda: `canQuote` falso e a rota não é chamada', async () => {
-    route.mockResolvedValue(ok(SANTO_ANDRE))
+    route.mockResolvedValue(quoteOk(SANTO_ANDRE))
     const hook = quoteFor({ cep: '09010000', lines: [{ ...line(), status: 'unavailable' }] })
     await settle()
     expect(route).not.toHaveBeenCalled()
@@ -307,7 +286,7 @@ describe('useShippingQuoteFor', () => {
   })
 
   test('CEP muda → recota; a escolha que segue na nova cotação fica, a que sumiu cai', async () => {
-    route.mockResolvedValue(ok(SANTO_ANDRE))
+    route.mockResolvedValue(quoteOk(SANTO_ANDRE))
     const hook = quoteFor({ cep: '09010000' })
     await settle()
     act(() => hook.result.current.choose('sedex'))
@@ -319,13 +298,13 @@ describe('useShippingQuoteFor', () => {
     expect(route.mock.calls[1]![0].cep).toBe('20040020')
     expect(hook.result.current.servico).toBe('sedex')
 
-    route.mockResolvedValue(ok({ ...SANTO_ANDRE, opcoes: [PAC] }))
+    route.mockResolvedValue(quoteOk({ ...SANTO_ANDRE, opcoes: [PAC] }))
     hook.rerender({ cep: '01001000' })
     await settle()
     expect(hook.result.current.view).toMatchObject({ status: 'ready', cep: '01001000' })
     expect(hook.result.current.servico).toBeNull()
     // a escolha que caiu não volta numa cotação seguinte que a traga de novo
-    route.mockResolvedValue(ok(SANTO_ANDRE))
+    route.mockResolvedValue(quoteOk(SANTO_ANDRE))
     hook.rerender({ cep: '09010000' })
     await settle()
     expect(hook.result.current.servico).toBeNull()
@@ -343,8 +322,8 @@ describe('useShippingQuoteFor', () => {
     expect(signals[0]!.aborted).toBe(true)
 
     const newer = { ...SANTO_ANDRE, opcoes: [{ ...SEDEX, precoCentavos: 4000 }] }
-    await act(async () => second.release(ok(newer)))
-    await act(async () => first.release(ok(SANTO_ANDRE)))
+    await act(async () => second.release(quoteOk(newer)))
+    await act(async () => first.release(quoteOk(SANTO_ANDRE)))
     await settle()
     expect(hook.result.current.view).toEqual({ status: 'ready', cep: '20040020', body: newer })
   })
@@ -358,11 +337,11 @@ describe('useShippingQuoteFor', () => {
     hook.rerender({ cep: null })
     expect(signals[0]!.aborted).toBe(true)
     expect(hook.result.current.view).toEqual({ status: 'idle' })
-    await act(async () => late.release(ok(SANTO_ANDRE)))
+    await act(async () => late.release(quoteOk(SANTO_ANDRE)))
     await settle()
     // de volta ao mesmo CEP: o pedido cancelado não deixou resposta (sem a guarda do hook, a
     // falha do cancelamento viraria "agora não" aqui); cota de novo
-    route.mockResolvedValueOnce(ok({ ...SANTO_ANDRE, opcoes: [PAC] }))
+    route.mockResolvedValueOnce(quoteOk({ ...SANTO_ANDRE, opcoes: [PAC] }))
     hook.rerender({ cep: '09010000' })
     expect(hook.result.current.view).toEqual({ status: 'loading', cep: '09010000' })
     await settle()
@@ -375,7 +354,7 @@ describe('useShippingQuoteFor', () => {
   })
 
   test('os itens mudam → recota 400 ms depois, com a resposta anterior na tela até a nova chegar', async () => {
-    route.mockResolvedValue(ok(SANTO_ANDRE))
+    route.mockResolvedValue(quoteOk(SANTO_ANDRE))
     const hook = quoteFor({ cep: '09010000' })
     await settle()
     vi.useFakeTimers()
@@ -393,7 +372,7 @@ describe('useShippingQuoteFor', () => {
   })
 
   test('`initialService` vem marcado só se estiver na cotação', async () => {
-    route.mockResolvedValue(ok(SANTO_ANDRE))
+    route.mockResolvedValue(quoteOk(SANTO_ANDRE))
     const hook = quoteFor({ cep: '09010000', initialService: 'sedex' })
     // antes da cotação, nada marcado
     expect(hook.result.current.servico).toBeNull()
@@ -401,7 +380,7 @@ describe('useShippingQuoteFor', () => {
     expect(hook.result.current.servico).toBe('sedex')
     hook.unmount()
 
-    route.mockResolvedValue(ok({ ...SANTO_ANDRE, opcoes: [PAC] }))
+    route.mockResolvedValue(quoteOk({ ...SANTO_ANDRE, opcoes: [PAC] }))
     const missing = quoteFor({ cep: '09010000', initialService: 'sedex' })
     await settle()
     expect(missing.result.current.servico).toBeNull()
@@ -417,7 +396,7 @@ describe('useShippingQuoteFor', () => {
       erro: 'indisponivel',
     })
 
-    route.mockResolvedValue(ok(SANTO_ANDRE))
+    route.mockResolvedValue(quoteOk(SANTO_ANDRE))
     act(() => hook.result.current.retry())
     expect(hook.result.current.view).toEqual({ status: 'loading', cep: '09010000' })
     await settle()
@@ -443,7 +422,7 @@ describe('useShippingQuoteFor', () => {
 
     test('pede a releitura uma vez, sem mostrar erro; as linhas mudam → cota as de agora', async () => {
       const reread = deferred()
-      route.mockResolvedValueOnce(ITENS).mockResolvedValueOnce(ok(SANTO_ANDRE))
+      route.mockResolvedValueOnce(ITENS).mockResolvedValueOnce(quoteOk(SANTO_ANDRE))
       const onStaleItems = vi.fn(() => reread.promise.then(() => undefined))
       const hook = quoteFor({ cep: '09010000', onStaleItems })
       await advance(0)
@@ -493,7 +472,7 @@ describe('useShippingQuoteFor', () => {
 
     test('o CEP muda durante a releitura: a resposta velha não vira erro do CEP novo', async () => {
       const reread = deferred()
-      route.mockResolvedValueOnce(ITENS).mockResolvedValueOnce(ok(SANTO_ANDRE))
+      route.mockResolvedValueOnce(ITENS).mockResolvedValueOnce(quoteOk(SANTO_ANDRE))
       const onStaleItems = vi.fn(() => reread.promise.then(() => undefined))
       const hook = quoteFor({ cep: '09010000', onStaleItems })
       await advance(0)
@@ -533,7 +512,7 @@ describe('useShippingQuoteFor', () => {
 
   describe('tempo limite de 15 s', () => {
     /** Uma rota que nunca responde (rede travada). */
-    const never = () => new Promise<Reply>(() => {})
+    const never = () => new Promise<QuoteReply>(() => {})
     /** Avança o relógio falso e deixa a resposta, os efeitos e o render assentarem. */
     const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
 
@@ -563,7 +542,7 @@ describe('useShippingQuoteFor', () => {
       const back = deferred()
       route
         .mockImplementationOnce(never)
-        .mockResolvedValueOnce(ok(SANTO_ANDRE))
+        .mockResolvedValueOnce(quoteOk(SANTO_ANDRE))
         .mockReturnValueOnce(back.promise)
       const hook = quoteFor({ cep: '09010000' })
       await advance(5_000)
@@ -573,7 +552,7 @@ describe('useShippingQuoteFor', () => {
       // de volta ao primeiro CEP: a mesma chave da cotação que ficou sem resposta
       hook.rerender({ cep: '09010000' })
       await advance(0)
-      await act(async () => back.release(ok(SANTO_ANDRE)))
+      await act(async () => back.release(quoteOk(SANTO_ANDRE)))
       await advance(0)
       expect(route).toHaveBeenCalledTimes(3)
       expect(hook.result.current.view).toEqual({
@@ -594,7 +573,7 @@ describe('useShippingQuoteFor', () => {
       route.mockReturnValueOnce(late.promise)
       const hook = quoteFor({ cep: '09010000' })
       await advance(14_999)
-      await act(async () => late.release(ok(SANTO_ANDRE)))
+      await act(async () => late.release(quoteOk(SANTO_ANDRE)))
       await advance(0)
       expect(hook.result.current.view).toEqual({
         status: 'ready',
@@ -619,7 +598,7 @@ describe('useShippingQuoteFor', () => {
       },
     })
     vi.stubGlobal('localStorage', spy)
-    route.mockResolvedValue(ok(SANTO_ANDRE))
+    route.mockResolvedValue(quoteOk(SANTO_ANDRE))
     const hook = quoteFor({ cep: '09010000', initialService: 'pac' })
     await settle()
     act(() => hook.result.current.choose('sedex'))
