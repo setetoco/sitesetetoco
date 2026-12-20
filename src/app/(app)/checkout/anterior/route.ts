@@ -72,7 +72,6 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     const payload = await getPayload({ config: configPromise })
-    // Só a conta dona do carrinho (P-1152). Um `secret` no corpo fica de fora (o esquema não o lê).
     const cart = await ownedCart(payload, request.headers, parsed.data.cartID)
     if (!cart) return fail(404)
 

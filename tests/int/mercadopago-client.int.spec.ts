@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { PaymentError } from '@/payments/mercadopago/amount'
-import { ACCOUNT_BUDGET_MS, mercadoPagoGateway } from '@/payments/mercadopago/client'
+import {
+  ACCOUNT_BUDGET_MS,
+  mercadoPagoGateway,
+  mercadoPagoRejected,
+} from '@/payments/mercadopago/client'
 import { toOrderBody } from '@/payments/mercadopago/orderMapping'
 
 /**
@@ -70,11 +74,6 @@ const refusal = () => ({
 })
 
 type Gateway = ReturnType<typeof mercadoPagoGateway>
-/** A regra de quem chama (`mercadoPagoRejected`, initiatePayment.ts): só um `status` 4xx é recusa. */
-const mercadoPagoRejectedLike = (error: unknown): boolean => {
-  const status = (error as { status?: unknown })?.status
-  return typeof status === 'number' && status >= 400 && status < 500
-}
 type Answer = (() => Response | Promise<Response>) | 'cai' | 'trava'
 
 /** Rede falsa: cada chamada recebe a próxima resposta da fila (a última se repete). */
@@ -413,7 +412,7 @@ describe('criar o pagamento: POST /v1/orders', () => {
     const error = await outcome
     expect(error).toBeInstanceOf(Error)
     // Não é recusa: a 1ª chamada pode ter criado a order.
-    expect(mercadoPagoRejectedLike(error)).toBe(false)
+    expect(mercadoPagoRejected(error)).toBe(false)
     expect(net).toHaveBeenCalledTimes(1)
   })
 

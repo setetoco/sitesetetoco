@@ -1,7 +1,7 @@
 import type { PayloadRequest } from 'payload'
 
+import { cartPurchased } from '@/lib/checkout/purchase'
 import { safeErrorFields } from '@/lib/safeErrorFields'
-import type { Cart } from '@/payload-types'
 import { OTHER_PIX_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
 import { markPaymentWork } from '@/payments/jobs/queued'
 
@@ -20,18 +20,13 @@ import { cancelPix } from './previousAttempts'
  * A leitura falhou: segue como antes (o QR vai para a tela; se os 2 forem pagos, a liquidação
  * marca o pedido em dobro), com o erro no log.
  */
-export async function cartPurchased(
+export async function purchasedMeanwhile(
   req: PayloadRequest,
   cartID: number,
   transactionID: number,
 ): Promise<boolean> {
   try {
-    const cart = await req.payload.db.findOne<Cart>({
-      collection: 'carts',
-      where: { id: { equals: cartID } },
-      req,
-    })
-    return !cart || Boolean(cart.purchasedAt)
+    return await cartPurchased(req.payload, cartID, req)
   } catch (error) {
     req.payload.logger.error({
       msg: 'Falha ao reler o carrinho depois de criar o Pix',

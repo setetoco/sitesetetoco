@@ -20,7 +20,7 @@ import { queuedPaymentWork } from '@/payments/jobs/queued'
 
 import { cartCharge, chargeFor, PaymentError, PURCHASED } from './amount'
 import { assertMercadoPagoAccount } from './account'
-import type { MercadoPagoGateway, PaymentResponse } from './client'
+import { mercadoPagoRejected, type MercadoPagoGateway, type PaymentResponse } from './client'
 import { setPaymentSource } from './history'
 import { arrivalOf } from './initiateGuard'
 import { buyerOf, createAttempt } from './initiate/attempt'
@@ -32,13 +32,8 @@ import {
   settlePreviousAttempts,
   totalChanged,
 } from './initiate/previousAttempts'
-import { cancelPurchasedPix, cartPurchased, paidHere } from './initiate/purchasedPix'
-import {
-  challengeOf,
-  mercadoPagoRejected,
-  paymentErrorResponse,
-  STARTED,
-} from './initiate/response'
+import { cancelPurchasedPix, paidHere, purchasedMeanwhile } from './initiate/purchasedPix'
+import { challengeOf, paymentErrorResponse, STARTED } from './initiate/response'
 import { closedStatus, updatePending } from './settle'
 
 type Initiate = PaymentAdapter['initiatePayment']
@@ -273,7 +268,7 @@ export const initiatePayment =
       if (
         payment.method === 'pix' &&
         !closedAs &&
-        (await cartPurchased(req, data.cart.id as number, transaction.id))
+        (await purchasedMeanwhile(req, data.cart.id as number, transaction.id))
       ) {
         if (await paidHere(req, transaction.id)) {
           return {
@@ -341,7 +336,8 @@ export const initiatePayment =
       // fecha. Sem resposta definitiva (rede, tempo esgotado, 5xx, chave travada) o
       // pagamento pode existir: fica `pending` e o webhook a encontra pela referência
       // (`external_reference`, settle.ts).
-      if (transactionID !== undefined && !paymentCreated && mercadoPagoRejected(error)) {
+      const rejected = mercadoPagoRejected(error)
+      if (transactionID !== undefined && !paymentCreated && rejected) {
         try {
           // Só se ainda `pending` (P-1153): o webhook ou a conferência podem tê-la fechado.
           await updatePending(req, transactionID, { status: 'failed' })
@@ -364,9 +360,8 @@ export const initiatePayment =
           ? cardPausedError()
           : error
       if (known instanceof PaymentError) return paymentErrorResponse(known)
-      // Enviado ao MP sem resposta definitiva (rede, tempo esgotado, 5xx, chave travada): o
-      // pagamento pode existir.
-      const unanswered = paymentSent && !paymentCreated && !mercadoPagoRejected(error)
+      // Enviado ao MP sem resposta definitiva: o pagamento pode existir.
+      const unanswered = paymentSent && !paymentCreated && !rejected
       // Sem dados do pagador nem detalhe do MP no log: só a transação, o nome e o código do erro.
       payload.logger.error({
         msg: paymentCreated

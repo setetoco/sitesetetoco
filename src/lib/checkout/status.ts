@@ -1,5 +1,6 @@
 import { createLocalReq, type Payload } from 'payload'
 
+import { cartPurchased } from '@/lib/checkout/purchase'
 import { refusalKindOf } from '@/lib/checkout/cardMessages'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 import { ATTEMPT_ISSUES } from '@/lib/orderIssue'
@@ -19,7 +20,7 @@ import {
   sameReference,
   settlePayment,
 } from '@/payments/mercadopago/settle'
-import type { Cart, Order, Transaction } from '@/payload-types'
+import type { Order, Transaction } from '@/payload-types'
 
 /**
  * Estado da compra pela referência da tentativa (spec do checkout, Servidor 7): lido
@@ -154,14 +155,9 @@ function pendingPixOf(
 }
 
 /** O carrinho da tentativa já foi comprado (`purchasedAt`). Sem carrinho: não. */
-async function cartPurchased(payload: Payload, tx: Transaction): Promise<boolean> {
+async function txCartPurchased(payload: Payload, tx: Transaction): Promise<boolean> {
   const cartID = idOf(tx.cart)
-  if (cartID === undefined) return false
-  const cart = await payload.db.findOne<Cart>({
-    collection: 'carts',
-    where: { id: { equals: cartID } },
-  })
-  return !cart || Boolean(cart.purchasedAt)
+  return cartID !== undefined && (await cartPurchased(payload, cartID))
 }
 
 async function statusOf(
@@ -224,7 +220,7 @@ async function statusOf(
       if (!last?.pix || !tx.amount) return status('aguardando')
       // O carrinho já comprado por outra tentativa: nenhum QR (ninguém paga duas vezes); a fila
       // cancela este Pix (P-1106: o código pode chegar depois da compra).
-      if (await cartPurchased(payload, tx)) return status('conferindo')
+      if (await txCartPurchased(payload, tx)) return status('conferindo')
       return { ...status('aguardando'), pix: pendingPixOf(tx, tx.amount, last.pix) }
     }
     case 'processing':

@@ -10,6 +10,7 @@ import { checkRole } from '@/access/utilities'
 import { lockCart } from '@/collections/Carts/lockCart'
 import { unitsByItem } from '@/lib/cart/itemUnits'
 import { ATTEMPT_CUTOFF_MS } from '@/lib/checkout/deadline'
+import { cartOfUser } from '@/lib/checkout/ownedCart'
 import { idOf } from '@/lib/product/stock'
 import type { Cart, Transaction, User } from '@/payload-types'
 
@@ -47,12 +48,8 @@ export async function buyerOf(req: PayloadRequest, cartID: number | string): Pro
   // A conta com o e-mail por confirmar não entra (D-0047); se uma sessão escapasse, nem paga.
   if (!user || user.emailUnconfirmed) throw new PaymentError(LOGIN, 401, { code: 'login' })
   if (!checkRole(['customer'], user)) throw new PaymentError(NOT_YOURS, 403, { code: 'conta' })
-  const own = await req.payload.db.findOne<Cart>({
-    collection: 'carts',
-    where: { and: [{ id: { equals: cartID } }, { customer: { equals: user.id } }] },
-    req,
-  })
-  if (!own) throw new PaymentError(NOT_YOURS, 403, { code: 'conta' })
+  if (!(await cartOfUser(req.payload, user.id, cartID, req)))
+    throw new PaymentError(NOT_YOURS, 403, { code: 'conta' })
   return user
 }
 

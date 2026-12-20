@@ -1,6 +1,7 @@
-import type { Payload } from 'payload'
+import type { Payload, PayloadRequest } from 'payload'
 
 import { DOUBLE_PAYMENT } from '@/lib/orderIssue'
+import type { Cart } from '@/payload-types'
 
 /**
  * A referência da tentativa que comprou o carrinho: a 1ª paga (`succeeded`) que não é pagamento em
@@ -26,4 +27,21 @@ export async function purchaseReference(payload: Payload, cartID: number): Promi
     },
   })
   return docs[0]?.mercadopago?.reference ?? null
+}
+
+/**
+ * O carrinho já foi comprado (`purchasedAt`, gravado junto com a tentativa paga, D-0049), ou nem
+ * existe mais. Lido do banco agora; com `req`, dentro da transação dele. O erro do banco sobe.
+ */
+export async function cartPurchased(
+  payload: Payload,
+  cartID: number,
+  req?: PayloadRequest,
+): Promise<boolean> {
+  const cart = await payload.db.findOne<Cart>({
+    collection: 'carts',
+    where: { id: { equals: cartID } },
+    ...(req ? { req } : {}),
+  })
+  return !cart || Boolean(cart.purchasedAt)
 }

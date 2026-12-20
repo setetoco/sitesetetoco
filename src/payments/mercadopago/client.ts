@@ -124,6 +124,22 @@ class UnconfirmedOrderError extends Error {
 }
 
 /**
+ * O Mercado Pago recusou o pedido e nada foi cobrado lá: erro com `status` de 400 a 499 (o 402 é
+ * o cartão recusado cuja order o gateway não conseguiu ler). Fora da regra: 409, 423 e 424, que
+ * vêm quando a repetição automática (mesma chave de idempotência) encontra uma order já criada ou
+ * a chave travada: a order pode existir. Erro com outro `status` (0, que o SDK dá à falha de rede
+ * e ao tempo esgotado; 5xx) ou sem `status`: alguma chamada ficou sem resposta definitiva (mesmo
+ * que a última tenha sido recusada: a repetição do `createPayment`), e a order também pode
+ * existir. Nos dois casos o `initiatePayment` deixa a tentativa `pending` no banco: é essa linha
+ * que diz, a qualquer instância da loja, que não se pode cobrar de novo sem antes conferir no MP.
+ */
+const MAYBE_CREATED = new Set([409, 423, 424])
+export function mercadoPagoRejected(error: unknown): boolean {
+  const status = (error as { status?: unknown })?.status
+  return typeof status === 'number' && status >= 400 && status < 500 && !MAYBE_CREATED.has(status)
+}
+
+/**
  * Cliente da API de Orders, só no servidor. O Access Token é lido na hora da
  * chamada (o app sobe sem ele) e nunca vai para mensagem de erro nem log.
  * Nunca `NEXT_PUBLIC_`: o Next não envia ao navegador variável sem esse prefixo.

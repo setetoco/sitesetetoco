@@ -1,10 +1,11 @@
 import type { PayloadRequest, TaskConfig, Where } from 'payload'
 
+import { cartPurchased } from '@/lib/checkout/purchase'
 import { ATTEMPT_ISSUES } from '@/lib/orderIssue'
 import { PAYMENT } from '@/lib/payment'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { revalidatePendingStock } from '@/lib/stock/stockWrite'
-import type { Cart, Transaction } from '@/payload-types'
+import type { Transaction } from '@/payload-types'
 import { settleByReference } from '@/payments/mercadopago/byReference'
 import type { MercadoPagoGateway } from '@/payments/mercadopago/client'
 import { jobRequest } from '@/payments/mercadopago/history'
@@ -260,7 +261,7 @@ async function checkAttempt(
   // O Pix ainda pagável de um carrinho já comprado: a fila (`outrosPix`) devia tê-lo cancelado e
   // desistiu, ou o código chegou depois. A conferência o cancela, como a fila faria; o que ficar
   // aberto vai ao log no `cancelPix`.
-  if (open && payment.status === 'pending' && pix && (await cartPurchased(req, tx))) {
+  if (open && payment.status === 'pending' && pix && (await txCartPurchased(req, tx))) {
     await cancelPix(req, client, tx, payment)
     return
   }
@@ -294,15 +295,9 @@ async function checkAttempt(
 }
 
 /** O carrinho da tentativa já foi comprado (`purchasedAt`), ou nem existe mais. */
-async function cartPurchased(req: PayloadRequest, tx: Transaction): Promise<boolean> {
+async function txCartPurchased(req: PayloadRequest, tx: Transaction): Promise<boolean> {
   const cartID = typeof tx.cart === 'object' && tx.cart ? tx.cart.id : tx.cart
-  if (cartID == null) return false
-  const cart = await req.payload.db.findOne<Cart>({
-    collection: 'carts',
-    where: { id: { equals: cartID } },
-    req,
-  })
-  return !cart || Boolean(cart.purchasedAt)
+  return cartID != null && (await cartPurchased(req.payload, cartID, req))
 }
 
 /**
