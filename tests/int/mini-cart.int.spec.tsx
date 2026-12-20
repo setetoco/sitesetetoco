@@ -1121,6 +1121,31 @@ describe('painel: o novo subtotal é anunciado', () => {
     expect(announcers()).toHaveLength(1)
   })
 
+  // G11b: a linha acima do estoque fica fora do subtotal (decisão do dono, 03/12/2026). O "−" que a
+  // deixa ainda acima dele não muda o subtotal: nada a anunciar. O que a faz caber, sim.
+  test('"−" numa linha ainda acima do estoque: nada anunciado; o "−" que a faz caber anuncia o subtotal novo', async () => {
+    const vela3 = (quantity: number) =>
+      ({
+        id: 'linha-vela',
+        product: { ...product(3, 'Vela de sete dias'), inventory: 3 },
+        quantity,
+      }) as unknown as Item
+    renderMiniCart(cartWith(vela3(5), guia()))
+    const dialog = openPanel()
+    let now = 5
+    server.mockImplementation(async (action) => {
+      if (action === 'decrement') return cartWith(vela3(--now), guia())
+      throw new Error(`pedido inesperado: ${action}`)
+    })
+    const minus = () => within(dialog).getAllByRole('button', { name: 'Diminuir quantidade' })[0]!
+    fireEvent.click(minus())
+    await waitFor(() => expect(server).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(within(dialog).getByText('4')).toBeTruthy())
+    expect(announced()).toBe('')
+    fireEvent.click(minus())
+    await waitFor(() => expect(announced()).toBe(`Subtotal: ${formatBRL(3 * 2490 + 2490)}`))
+  })
+
   test('remover anuncia o novo subtotal', async () => {
     renderMiniCart(cartWith(vela(), guia()))
     openPanel()

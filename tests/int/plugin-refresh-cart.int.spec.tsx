@@ -3,6 +3,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { removeCartKeys } from '@/components/Cart/purchasedCart'
 import { Providers } from '@/providers'
 
 import { memoryStorage } from '../helpers/memoryStorage'
@@ -51,6 +52,10 @@ async function answer(
   const url = new URL(String(input), 'http://localhost')
   if (url.pathname === '/api/users/me') {
     return Response.json({ user: shop.loggedIn ? { id: 2, cart: { docs: [CART_ID] } } : null })
+  }
+  // o convidado sem carrinho: o 1º item cria um, com o segredo dele
+  if (url.pathname === '/api/carts' && init?.method === 'POST') {
+    return Response.json({ doc: { ...shop.cart, secret: GUEST_SECRET } })
   }
   if (url.pathname === `/api/carts/${CART_ID}`) {
     const allowed =
@@ -169,6 +174,30 @@ describe('plugin de e-commerce: o pedido do carrinho da loja (`cartFetchQuery`)'
     // regrava as chaves quando o carrinho chega; elas saem quando a página sai.
     expect(replace).toHaveBeenCalledExactlyOnceWith('/')
     window.dispatchEvent(new Event('pagehide'))
+    expect([localStorage.getItem('cart'), localStorage.getItem('cart_secret')]).toEqual([
+      null,
+      null,
+    ])
+  })
+})
+
+/**
+ * G11b: a loja lê e apaga o carrinho do navegador pelas chaves `cart` e `cart_secret`
+ * (`purchasedCart.ts`, `usePaymentAttempt.ts`), que são as do provider do plugin com a configuração
+ * da loja (`Providers`, a chave padrão). Se o plugin ou a configuração mudarem o nome, o segredo
+ * do convidado ficaria numa chave que a loja não vê.
+ */
+describe('plugin de e-commerce: as chaves do carrinho no navegador', () => {
+  test('o carrinho que o convidado cria fica nas chaves `cart` e `cart_secret`, e a saída da loja as apaga', async () => {
+    vi.stubGlobal('sessionStorage', memoryStorage())
+    const { result } = renderHook(() => useCart(), {
+      wrapper: ({ children }: { children: ReactNode }) => <Providers>{children}</Providers>,
+    })
+    await act(() => result.current.addItem({ product: 3 }, 1))
+    await waitFor(() => expect(localStorage.getItem('cart_secret')).toBe(GUEST_SECRET))
+    expect(localStorage.getItem('cart')).toBe(String(CART_ID))
+
+    removeCartKeys(CART_ID)
     expect([localStorage.getItem('cart'), localStorage.getItem('cart_secret')]).toEqual([
       null,
       null,

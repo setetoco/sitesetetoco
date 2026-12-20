@@ -434,6 +434,20 @@ describe('cartSummary', () => {
     })
   })
 
+  // G11b: as linhas do mesmo item somam no estoque (`toCartLines`); juntas acima dele, as duas
+  // ficam fora do subtotal, mesmo cada uma cabendo sozinha.
+  test('duas linhas do mesmo item, 2 + 2 com estoque 3: as duas fora do subtotal, count conta todas, não finaliza', () => {
+    const twin = (id: string) =>
+      item({ id, product: product({ id: 8, inventory: 3 }), quantity: 2 })
+    const lines = toCartLines(cartOf(ok, twin('a'), twin('b')))
+    expect(lines.map((line) => line.status)).toEqual(['ok', 'overStock', 'overStock'])
+    expect(cartSummary(lines)).toEqual({
+      count: 6,
+      subtotalCents: 4980,
+      canCheckout: false,
+    })
+  })
+
   test('sem linhas: não finaliza', () => {
     expect(cartSummary([])).toEqual({ count: 0, subtotalCents: 0, canCheckout: false })
   })
