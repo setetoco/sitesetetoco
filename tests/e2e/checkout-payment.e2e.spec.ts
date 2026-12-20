@@ -936,6 +936,179 @@ test.describe('Pagamento do checkout', () => {
     await expect(cartSummary(page)).toContainText('R$ 32,90')
   })
 
+  /** Um código Pix como o real (base64 de 1 px), com o total do Pix do resumo e a validade dada. */
+  const pixCode = (validForMs: number) => ({
+    qrCode: `00020101021226850014br.gov.bcb.pix2563qr.mercadopago.com/instore/o/v2/${'b'.repeat(36)}5204000053039865802BR5925Loja7Toco6014Rio de Janeiro62070503***6304ABCD`,
+    qrCodeBase64:
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+    expiresAt: new Date(Date.now() + validForMs).toISOString(),
+    // R$ 32,90 − 5% + R$ 24,90
+    totalCents: 5616,
+  })
+  /** O estado da compra respondido aqui: o que `reply` disser a cada pergunta. */
+  const answerEstado = (page: Page, reply: () => object) =>
+    page.route(
+      (url) => url.pathname === '/checkout/estado',
+      (route) => route.fulfill({ json: reply(), headers: { 'Cache-Control': 'no-store' } }),
+    )
+
+  // P-1106 (plano v3, passo 6): o Pix criado sem código. Textos do dono (17/12/2026, D-0063).
+  test('Pix criado sem código: "Gerando seu código Pix…" com o foco; o Cartão bloqueado com o aviso; o código chega → o QR e "Copiar código"; axe e fotos 1440 e 320 px', async ({
+    page,
+  }, testInfo) => {
+    const GENERATING = 'Gerando seu código Pix. Isso leva alguns segundos. Não feche esta página.'
+    const CARD_WAIT =
+      'Seu código Pix ainda está sendo gerado. Aguarde um instante para pagar com cartão.'
+    await page.route(INITIATE, (route) =>
+      route.fulfill({
+        json: {
+          message: 'Pagamento iniciado.',
+          reference: 'ref-gerando',
+          status: 'in_process',
+          pixGerando: true,
+        },
+      }),
+    )
+    let arrived = false
+    await answerEstado(page, () =>
+      arrived ? { estado: 'aguardando', pix: pixCode(30 * 60_000) } : { estado: 'gerando' },
+    )
+    await openPayment(page)
+    await methods(page).getByRole('radio', { name: 'Pix' }).check()
+    await page.getByRole('button', { name: 'Gerar código Pix' }).click()
+    const pixPanel = page.locator('[data-slot="pix-panel"]')
+    const notice = pixPanel.locator('[data-slot="pix-generating"]')
+    await expect(notice).toHaveText(GENERATING)
+    await expect(notice).toBeFocused()
+    await expect(pixPanel.getByText('Não foi possível iniciar o pagamento')).toHaveCount(0)
+    for (const width of [1440, 320] as const) {
+      await page.setViewportSize({ width, height: width === 1440 ? 900 : 800 })
+      await expectNoAxeViolations(page)
+      await page.screenshot({ path: testInfo.outputPath(`pix-gerando-${width}.png`) })
+    }
+    await page.setViewportSize({ width: 1440, height: 900 })
+
+    await methods(page).getByRole('radio', { name: 'Cartão de crédito' }).check()
+    const cardPanel = page.locator('[data-slot="card-panel"]')
+    await expect(cardPanel).toHaveText(CARD_WAIT)
+    await expect(brick(page)).toHaveCount(0)
+    await expect(cardPanel.getByRole('button')).toHaveCount(0)
+    await methods(page).getByRole('radio', { name: 'Pix' }).check()
+
+    arrived = true
+    await expect(pixPanel.getByRole('button', { name: 'Copiar código' })).toBeVisible({
+      timeout: 15_000,
+    })
+    await expect(pixPanel.getByRole('img', { name: /^QR Code do Pix de/ })).toBeVisible()
+    await expect(notice).toHaveCount(0)
+    await expectNoAxeViolations(page)
+    await expect(page).toHaveURL(pagamento)
+  })
+
+  test('Pix criado sem código e pago antes de o código chegar → a Confirmação dele', async ({
+    page,
+  }) => {
+    await page.route(INITIATE, (route) =>
+      route.fulfill({
+        json: {
+          message: 'Pagamento iniciado.',
+          reference: 'ref-gerando-pago',
+          status: 'in_process',
+          pixGerando: true,
+        },
+      }),
+    )
+    let paid = false
+    await answerEstado(page, () => (paid ? { estado: 'pago' } : { estado: 'gerando' }))
+    await openPayment(page)
+    await methods(page).getByRole('radio', { name: 'Pix' }).check()
+    await page.getByRole('button', { name: 'Gerar código Pix' }).click()
+    await expect(page.locator('[data-slot="pix-generating"]')).toBeVisible()
+    paid = true
+    await expect(page).toHaveURL(`${base}/checkout/confirmacao/ref-gerando-pago`, {
+      timeout: 15_000,
+    })
+  })
+
+  // Item 2.1 (texto do dono, 17/12/2026): o código que vence na tela segue conferido por 2 min.
+  test('Pix vencido na tela: "venceu, se já pagou aparece aqui" com "Gerar novo código" e o foco; axe 1440 e 320 px; pago na folga → a Confirmação', async ({
+    page,
+  }) => {
+    const OVERDUE =
+      'Este código Pix venceu. Se você já pagou, a confirmação aparece aqui em instantes.'
+    await page.route(INITIATE, (route) =>
+      route.fulfill({
+        json: {
+          message: 'Pagamento iniciado.',
+          reference: 'ref-vence',
+          status: 'pending',
+          pix: pixCode(8_000),
+        },
+      }),
+    )
+    let paid = false
+    await answerEstado(page, () => (paid ? { estado: 'pago' } : { estado: 'aguardando' }))
+    await openPayment(page)
+    await methods(page).getByRole('radio', { name: 'Pix' }).check()
+    await page.getByRole('button', { name: 'Gerar código Pix' }).click()
+    const pixPanel = page.locator('[data-slot="pix-panel"]')
+    await expect(pixPanel.getByRole('button', { name: 'Copiar código' })).toBeFocused()
+    const message = pixPanel.locator('p[tabindex="-1"]')
+    await expect(message).toHaveText(OVERDUE, { timeout: 15_000 })
+    await expect(message).toBeFocused()
+    await expect(pixPanel.getByRole('img')).toHaveCount(0)
+    await expect(pixPanel.getByRole('button', { name: 'Gerar novo código' })).toBeVisible()
+    for (const width of [1440, 320] as const) {
+      await page.setViewportSize({ width, height: width === 1440 ? 900 : 800 })
+      await expectNoAxeViolations(page)
+    }
+    paid = true
+    await expect(page).toHaveURL(`${base}/checkout/confirmacao/ref-vence`, { timeout: 15_000 })
+  })
+
+  // P-1112: o 503 do pagamento anterior também no Pix; `livre` → "Tentar de novo" gera.
+  test('Pix: 503 `conferindo_anterior` → a mensagem, sem botão; `livre` → "Tentar de novo" gera o código', async ({
+    page,
+  }) => {
+    const PREVIOUS = 'Estamos conferindo seu pagamento anterior. Não pague de novo.'
+    const FREE =
+      'O pagamento anterior não foi concluído. Você pode gerar um código Pix ou pagar com o cartão.'
+    let refuse = true
+    await page.route(INITIATE, (route) =>
+      route.fulfill({
+        json: refuse
+          ? { error: true, status: 503, code: 'conferindo_anterior', message: PREVIOUS }
+          : {
+              message: 'Pagamento iniciado.',
+              reference: 'ref-depois',
+              status: 'pending',
+              pix: pixCode(30 * 60_000),
+            },
+      }),
+    )
+    let free = false
+    await page.route('**/checkout/anterior', (route) =>
+      route.fulfill({ json: { estado: free ? 'livre' : 'conferindo' } }),
+    )
+    await answerEstado(page, () => ({ estado: 'aguardando' }))
+    await openPayment(page)
+    await methods(page).getByRole('radio', { name: 'Pix' }).check()
+    await page.getByRole('button', { name: 'Gerar código Pix' }).click()
+    const pixPanel = page.locator('[data-slot="pix-panel"]')
+    const message = pixPanel.locator('p[tabindex="-1"]')
+    await expect(message).toHaveText(PREVIOUS)
+    await expect(message).toBeFocused()
+    await expect(pixPanel.getByRole('button')).toHaveCount(0)
+    await expectNoAxeViolations(page)
+
+    free = true
+    refuse = false
+    await expect(message).toHaveText(FREE, { timeout: 15_000 })
+    await pixPanel.getByRole('button', { name: 'Tentar de novo' }).click()
+    await expect(pixPanel.getByRole('button', { name: 'Copiar código' })).toBeVisible()
+    await expect(pixPanel.getByText(FREE)).toHaveCount(0)
+  })
+
   test('toque mínimo de 44 px e sem rolagem lateral (320 px)', async ({ page }) => {
     await openPayment(page)
     await page.setViewportSize({ width: 320, height: 800 })
