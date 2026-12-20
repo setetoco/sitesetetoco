@@ -2425,6 +2425,8 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       expect(message()).toBe(OVERDUE)
       // o foco já estava na mensagem (o texto trocou embaixo dele, e isso não é lido): o aviso diz
       expect(notice().textContent).toBe(OVERDUE)
+      // e o foco fica parado (senão o "venceu" seria lido 2 vezes)
+      expect(document.activeElement).toBe(panel().querySelector('p[tabindex="-1"]'))
     })
 
     test('Cartão `confirmando` com outra referência, o código vence nessa espera: segue conferido pela folga, até a última consulta no fim dela; a espera do cartão acaba sem notícia → o Pix mostra a resposta perdida, sem gerar e sem consultar de novo', async () => {

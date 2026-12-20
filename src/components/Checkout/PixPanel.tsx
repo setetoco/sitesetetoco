@@ -833,7 +833,11 @@ export function PixPanel({
   }, [problem, cardPaying, takeProblemFocus])
   // O código venceu com o foco no painel: o foco vai à mensagem que fica no lugar dele.
   useLayoutEffect(() => {
-    if (late && !cardPaying && takeOverdueFocus()) messageRef.current?.focus()
+    if (!late || cardPaying || !takeOverdueFocus()) return
+    // Puxado depois (o envio do cartão acabou): só se a cliente não levou o foco para fora.
+    const active = document.activeElement
+    if (active && active !== document.body && !active.closest('[data-slot="pix-panel"]')) return
+    messageRef.current?.focus()
   }, [late, cardPaying, takeOverdueFocus])
   // O código saiu com o foco no painel: o foco vai ao "Gerar novo código".
   useLayoutEffect(() => {

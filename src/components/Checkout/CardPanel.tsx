@@ -347,7 +347,12 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
     return () => {
       active = false
       stopA11y?.()
-      controller?.unmount()
+      // Um erro do SDK ao desmontar não derruba a tela: o lugar dele sai logo abaixo.
+      try {
+        controller?.unmount()
+      } catch {
+        // nada a fazer
+      }
       host.remove()
     }
   }, [mp, broken, id, totalCents, email, cpf])
