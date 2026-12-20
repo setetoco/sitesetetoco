@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
+import { getPayload } from 'payload'
 
+import config from '../../src/payload.config.js'
+import { FIXTURE_PRODUCTS } from '../helpers/catalogFixtures'
 import { BUYER_CPF } from '../helpers/checkoutData'
 import {
   asAccount,
@@ -99,16 +102,50 @@ const heights = (page: Page) =>
     }
   })
 
+/** Os produtos simples à venda do catálogo do e2e (o 01 ao 12): uma linha de cada. */
+const SIMPLE_ON_SALE = FIXTURE_PRODUCTS.filter(
+  ({ variants, draft, inventory }) => !variants && !draft && inventory > 0,
+)
+
+/**
+ * Uma linha de cada produto simples à venda (`SIMPLE_ON_SALE`) no carrinho da conta, pela API
+ * local (fora do Next, como o `markCartPurchased`). O navegador só as vê na carga nova seguinte
+ * (o "Finalizar compra" abre a Entrega numa carga nova).
+ */
+async function addSimpleLines(page: Page) {
+  const payload = await getPayload({ config })
+  const cartID = Number(await page.evaluate(() => localStorage.getItem('cart')))
+  const { docs } = await payload.find({
+    collection: 'products',
+    where: { slug: { in: SIMPLE_ON_SALE.map(({ slug }) => slug) } },
+    depth: 0,
+    limit: SIMPLE_ON_SALE.length,
+    pagination: false,
+  })
+  expect(docs).toHaveLength(SIMPLE_ON_SALE.length)
+  const cart = await payload.findByID({ collection: 'carts', id: cartID, depth: 0 })
+  await payload.update({
+    collection: 'carts',
+    id: cartID,
+    data: {
+      items: [...(cart.items ?? []), ...docs.map(({ id }) => ({ product: id, quantity: 1 }))],
+    },
+    context: { disableRevalidate: true },
+  })
+}
+
 /**
  * Do `/carrinho` ao Pagamento: a Entrega gravada (o PAC; o dia de chegada a cotação da
  * Entrega troca), o CPF digitado e "Continuar para o pagamento". Termina com a tela pronta.
+ * `manyLines`: antes da Entrega, as linhas dos produtos simples também (`addSimpleLines`).
  * Devolve o Turnstile falso, já no lugar do da Cloudflare (`served`: o que ele respondeu),
  * e o SDK do Mercado Pago falso (`mercadoPago.served`).
  */
-async function openPayment(page: Page) {
+async function openPayment(page: Page, { manyLines = false } = {}) {
   const turnstile = await fakeTurnstile(page)
   const mercadoPago = await fakeMercadoPagoSdk(page)
   const email = await guideInCartPage(page)
+  if (manyLines) await addSimpleLines(page)
   await page.evaluate(
     (buyer) => {
       const shipping = {
@@ -327,6 +364,53 @@ test.describe('Pagamento do checkout', () => {
       if (width >= 1024) expect(loading.footer, message).toBeGreaterThanOrEqual(height)
     })
   }
+
+  // O caso que o comentário acima promete (p:389): com muitos itens, o resumo pronto é bem mais
+  // alto que o do esqueleto (que reserva uma linha), mas não passa da tela (rola por dentro), e o
+  // rodapé, que ele empurra, segue abaixo da dobra nos dois. Nada à vista se move.
+  test('em 1440 px, com muitos itens: o resumo pronto rola por dentro sem passar da tela; o rodapé fica abaixo da dobra no esqueleto e na tela pronta, e a coluna da tarefa não se move', async ({
+    page,
+  }) => {
+    const [width, height] = [1440, 900]
+    await openPayment(page, { manyLines: true })
+    await page.setViewportSize({ width, height })
+    await expect(cartSummary(page).getByRole('listitem')).toHaveCount(SIMPLE_ON_SALE.length + 1)
+    await waitForFiniteAnimations(page)
+    const ready = await heights(page)
+    // O cartão do resumo (preso a 20 px do topo) e a caixa de dentro dele, a que rola.
+    const summary = await cartSummary(page).evaluate((aside) => {
+      const scroll = aside.firstElementChild!
+      return {
+        height: aside.getBoundingClientRect().height,
+        scrolls: scroll.scrollHeight > scroll.clientHeight + 1,
+      }
+    })
+    expect(summary.scrolls, 'o resumo rola por dentro (muitos itens)').toBe(true)
+    expect(
+      summary.height,
+      'o resumo cabe na tela (menos 20 px em cima e embaixo)',
+    ).toBeLessThanOrEqual(height - 40 + 1)
+
+    // F5 com a leitura do carrinho presa: o esqueleto, como no teste acima.
+    let release = () => {}
+    const released = new Promise<void>((resolve) => (release = resolve))
+    await page.route(CART_READ, async (route) => {
+      if (route.request().method() === 'GET') await released
+      await route.continue()
+    })
+    await page.reload()
+    const skeleton = page.locator('[data-slot="payment-skeleton"]')
+    await expect(skeleton).toBeVisible()
+    const loading = await heights(page)
+    // Medido com o esqueleto ainda na tela.
+    await expect(skeleton).toBeVisible()
+    release()
+
+    const message = `esqueleto ${JSON.stringify(loading)}, pronta ${JSON.stringify(ready)}`
+    expect(Math.abs(ready.task - loading.task), message).toBeLessThanOrEqual(2)
+    expect(loading.footer, message).toBeGreaterThanOrEqual(height)
+    expect(ready.footer, message).toBeGreaterThanOrEqual(height)
+  })
 
   test('axe sem violações, sem forma, com o Pix e com o Cartão (1440 e 320 px)', async ({
     page,
@@ -786,7 +870,7 @@ test.describe('Pagamento do checkout', () => {
     expect(await overflowingRight(brick(page), '[data-slot="card-panel"]')).toBe(0)
   })
 
-  test('Pix com o código (à espera e sem conferir): nada cortado pela caixa da forma, "Copiar código" inteiro e com 44 px (1440 e 320 px)', async ({
+  test('Pix com o código (à espera e sem conferir): nada cortado pela caixa da forma nem pela tela, "Copiar código" inteiro e com 44 px, o campo do código com 64 px ou mais (1440 e 320 px)', async ({
     page,
   }) => {
     // Um copia e cola do tamanho do real (o campo encolhe; o valor nunca alarga o painel).
@@ -831,17 +915,23 @@ test.describe('Pagamento do checkout', () => {
     await expect(expire).toBeVisible()
 
     /**
-     * Medido de verdade, com as fontes carregadas: o que passa da borda de dentro do painel
-     * da forma (a caixa dela corta a sobra, sem rolagem lateral), o botão e a validade
-     * inteiros (nem cortados por dentro) e o tamanho do botão.
+     * Medido de verdade, com as fontes carregadas: o que passa da área à vista do painel (a
+     * borda de dentro dele, a caixa da forma, que corta a sobra sem rolagem lateral, e a
+     * tela), o botão e a validade inteiros (nem cortados por dentro), o tamanho do botão e a
+     * largura do campo do código (encolhido demais, o código some sem nada passar da borda).
      */
     const measure = () =>
       panel.evaluate(async (box) => {
         await document.fonts.ready
         const style = getComputedStyle(box)
         const rect = box.getBoundingClientRect()
-        const left = rect.left + parseFloat(style.paddingLeft)
-        const right = rect.right - parseFloat(style.paddingRight)
+        const method = box.closest('[data-slot="payment-method"]')!.getBoundingClientRect()
+        const left = Math.max(rect.left + parseFloat(style.paddingLeft), method.left, 0)
+        const right = Math.min(
+          rect.right - parseFloat(style.paddingRight),
+          method.right,
+          window.innerWidth,
+        )
         const out = (el: Element) => {
           const r = el.getBoundingClientRect()
           return r.width > 0 && (r.left < left - 1 || r.right > right + 1)
@@ -851,6 +941,7 @@ test.describe('Pagamento do checkout', () => {
           (b) => b.textContent?.trim() === 'Copiar código',
         )!
         const expire = box.querySelector('[data-slot="pix-result"] p[id$="expire"]')!
+        const field = box.querySelector('input[aria-label="Código Pix copia e cola"]')!
         return {
           outside: [...box.querySelectorAll('*')]
             .filter(out)
@@ -858,6 +949,7 @@ test.describe('Pagamento do checkout', () => {
           button: { out: out(button), clipped: clipped(button) },
           expire: { out: out(expire), clipped: clipped(expire) },
           buttonHeight: button.getBoundingClientRect().height,
+          fieldWidth: field.getBoundingClientRect().width,
         }
       })
     const fits = {
@@ -881,6 +973,7 @@ test.describe('Pagamento do checkout', () => {
         const measured = await measure()
         expect(measured, `${state}, ${width} px`).toMatchObject(fits)
         expect(measured.buttonHeight, `${state}, ${width} px`).toBeGreaterThanOrEqual(44)
+        expect(measured.fieldWidth, `${state}, ${width} px`).toBeGreaterThanOrEqual(64)
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           width,
         )
