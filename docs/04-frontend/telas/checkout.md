@@ -1,7 +1,7 @@
 # Tela: checkout
 
 > Objetivo: regras das telas de Entrega, Pagamento e Confirmação. · Ler antes de: mexer em qualquer tela de `/checkout`. · Fonte de verdade de: as telas do checkout.
-> Conferido contra o código em: 2026-12-20, sobre o commit e9ed905 com as correções da revisão de 20/12 (o commit entra quando o ramo for publicado); antes, 2026-12-15, commit e0c4a83 (parte 4 do checkout). Veio do antigo doc de design (fase 4); onde a migração corrigiu algo, a seção "Correções da migração" no fim diz o quê.
+> Conferido contra o código em: 2026-12-20, sobre o commit ecea6ee (correções da revisão de 20/12); antes, 2026-12-15, commit e0c4a83 (parte 4 do checkout). Veio do antigo doc de design (fase 4); onde a migração corrigiu algo, a seção "Correções da migração" no fim diz o quê.
 
 ## Checkout
 
