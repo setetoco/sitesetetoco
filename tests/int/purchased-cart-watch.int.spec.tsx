@@ -20,6 +20,7 @@ import {
   useFakeCart,
   type CartItem as Item,
 } from '../helpers/fakeEcommerce'
+import { DropsSavedCartKeysOnMount } from '../helpers/dropsSavedCartKeys'
 import { memoryStorage } from '../helpers/memoryStorage'
 
 /**
@@ -481,20 +482,10 @@ describe('PurchasedCartWatch — a chave do navegador já é de outro carrinho',
 })
 
 /**
- * No dev, o StrictMode roda os efeitos do plugin de novo ao montar a página, e o que grava
- * as chaves `cart` e `cart_secret` as apaga (o id do carrinho ainda não chegou); elas voltam
- * com o carrinho. Aqui, um efeito acima do provider falso as apaga logo depois de ele pedir
- * o carrinho salvo. O e2e roda no dev.
+ * As chaves `cart` e `cart_secret` apagadas ao montar, como o StrictMode do dev faz
+ * (`DropsSavedCartKeysOnMount`). O e2e roda no dev.
  */
 describe('PurchasedCartWatch — as chaves apagadas ao montar (StrictMode do dev)', () => {
-  function DropsSavedCartKeysOnMount({ children }: { children: ReactNode }) {
-    useEffect(() => {
-      localStorage.removeItem('cart')
-      localStorage.removeItem('cart_secret')
-    }, [])
-    return children
-  }
-
   /** A carga nova do documento: o HTML do servidor, hidratado; `arrive` entrega o carrinho salvo. */
   function load() {
     let arrive: (cart: Cart) => void = () => {}

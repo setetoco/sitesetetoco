@@ -1,5 +1,5 @@
 import { act, cleanup, render, renderHook } from '@testing-library/react'
-import { useEffect, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -24,6 +24,7 @@ import {
   useFakeCart,
   type CartItem as Item,
 } from '../helpers/fakeEcommerce'
+import { DropsSavedCartKeysOnMount } from '../helpers/dropsSavedCartKeys'
 import { memoryStorage } from '../helpers/memoryStorage'
 
 // O carrinho do provider falso do plugin (como em tests/int/cart-page.int.spec.tsx);
@@ -435,21 +436,10 @@ describe('useCheckoutGuard — o carrinho', () => {
 })
 
 /**
- * No dev, o StrictMode roda os efeitos do plugin de novo ao montar a página, e o
- * que grava as chaves `cart` e `cart_secret` as apaga (o id do carrinho ainda não
- * chegou); elas voltam com o carrinho. Aqui, um efeito acima do provider falso as
- * apaga logo depois de ele pedir o carrinho salvo, e o login (`useAuth`, `null`) já
- * respondeu.
+ * F5 na Entrega: o HTML do servidor e a hidratação; devolve o `status` de cada desenho. As
+ * chaves salvas saem ao montar (`DropsSavedCartKeysOnMount`, o StrictMode do dev), com o
+ * login (`useAuth`, `null`) já respondido.
  */
-function DropsSavedCartKeyOnMount({ children }: { children: ReactNode }) {
-  useEffect(() => {
-    localStorage.removeItem('cart')
-    localStorage.removeItem('cart_secret')
-  }, [])
-  return children
-}
-
-/** F5 na Entrega: o HTML do servidor e a hidratação; devolve o `status` de cada desenho. */
 function reloadDelivery() {
   nav.pathname = '/checkout/entrega'
   const statuses: string[] = []
@@ -458,7 +448,7 @@ function reloadDelivery() {
     return null
   }
   const page = (
-    <DropsSavedCartKeyOnMount>
+    <DropsSavedCartKeysOnMount>
       <FakeEcommerceProvider>
         <PurchasedCartWatch>
           <CheckoutStateProvider>
@@ -466,7 +456,7 @@ function reloadDelivery() {
           </CheckoutStateProvider>
         </PurchasedCartWatch>
       </FakeEcommerceProvider>
-    </DropsSavedCartKeyOnMount>
+    </DropsSavedCartKeysOnMount>
   )
   const container = document.createElement('div')
   container.innerHTML = renderToString(page)
