@@ -111,7 +111,118 @@ export async function waitForFiniteAnimations(page: Page) {
 /** As violações WCAG 2.2 AA da página inteira, em "regra: alvo | alvo". */
 export async function axeViolationsOf(page: Page): Promise<string[]> {
   const found = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
-  return found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)
+  return [
+    ...found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`),
+    ...(await gradientContrastFailures(page, found.incomplete)),
+  ]
+}
+
+type AxeResult = Awaited<ReturnType<AxeBuilder['analyze']>>['incomplete'][number]
+
+/**
+ * O contraste que o axe não mede (P-1216): o fundo do `<main>` do checkout é um gradiente
+ * (`CHECKOUT_BACKGROUND`, src/components/StoreChrome.tsx), e o axe deixa o `color-contrast` do
+ * texto sobre ele em `incomplete` (`bgGradient`), que não reprova. Aqui, cada um desses textos é
+ * medido: a cor efetiva (com a transparência dela e a `opacity` dos ancestrais) sobre as 2 pontas
+ * do gradiente (`superficie-elevada` e `superficie-base`), contra o mínimo que o próprio axe pede
+ * (4,5:1, ou 3:1 no texto grande). Reprova também, em vez de medir errado: cor que o teste não lê,
+ * gradiente fora do `main#conteudo`, fundo entre o texto e o `main`, alvo em iframe ou
+ * shadow DOM. Fora da medida: o que o axe marca com outro motivo (`shortTextContent`, texto de 1
+ * caractere; `pseudoContent`; `elmPartiallyObscured`; `imgNode`).
+ */
+async function gradientContrastFailures(page: Page, incomplete: AxeResult[]): Promise<string[]> {
+  const nodes = incomplete
+    .filter(({ id }) => id === 'color-contrast')
+    .flatMap(({ nodes }) => nodes)
+    .filter(({ any }) =>
+      any.every(
+        (check) => (check.data as { messageKey?: string } | null)?.messageKey === 'bgGradient',
+      ),
+    )
+  const failures: string[] = []
+  for (const node of nodes) {
+    const [selector, ...nested] = node.target
+    if (typeof selector !== 'string' || nested.length > 0) {
+      failures.push(
+        `color-contrast (sobre o gradiente): ${JSON.stringify(node.target)} (alvo em iframe ou shadow DOM, que o teste não mede)`,
+      )
+      continue
+    }
+    const data = node.any[0]?.data as { expectedContrastRatio?: string } | undefined
+    const expected = Number.parseFloat(data?.expectedContrastRatio ?? '4.5')
+    const problem = await page.evaluate(
+      ([selector, expected]) => {
+        const element = document.querySelector(selector)
+        if (!element) return 'não achado'
+        const channels = (value: string): number[] | null => {
+          const rgb = /^rgba?\(([^)]+)\)$/.exec(value)
+          if (rgb) {
+            const [r, g, b, a = 1] = rgb[1]!
+              .split(/[\s,/]+/)
+              .filter(Boolean)
+              .map(Number)
+            return [r!, g!, b!, a]
+          }
+          const srgb = /^color\(srgb ([^)]+)\)$/.exec(value)
+          if (srgb) {
+            const [r, g, b, a = 1] = srgb[1]!
+              .split(/[\s/]+/)
+              .filter(Boolean)
+              .map(Number)
+            return [r! * 255, g! * 255, b! * 255, a]
+          }
+          const hex = /^#([0-9a-f]{6})$/i.exec(value)
+          if (hex) {
+            const n = Number.parseInt(hex[1]!, 16)
+            return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 1]
+          }
+          return null
+        }
+        const color = getComputedStyle(element).color
+        const text = channels(color)
+        if (!text) return `cor que o teste não lê: ${color}`
+        // A transparência da cor e a `opacity` de cada ancestral abaixo do fundo com gradiente.
+        let alpha = text[3]!
+        let gradient: Element | null = element
+        for (; gradient; gradient = gradient.parentElement) {
+          const style = getComputedStyle(gradient)
+          if (style.backgroundImage !== 'none') break
+          const fill = channels(style.backgroundColor)
+          if (fill?.[3]) return `fundo próprio entre o texto e o main: ${style.backgroundColor}`
+          alpha *= Number(style.opacity)
+        }
+        if (gradient?.tagName !== 'MAIN' || gradient.id !== 'conteudo') {
+          return 'gradiente fora do main#conteudo, com pontas que o teste não conhece'
+        }
+        const root = getComputedStyle(document.documentElement)
+        const luminance = (rgb: number[]) => {
+          const [r, g, b] = rgb.map((c) => {
+            const v = c / 255
+            return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+          })
+          return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+        }
+        const stops = ['--color-superficie-elevada', '--color-superficie-base'].map((name) => {
+          const value = root.getPropertyValue(name).trim()
+          return { value, stop: channels(value) }
+        })
+        const unread = stops.find(({ stop }) => !stop)
+        if (unread) return `ponta do gradiente que o teste não lê: ${unread.value || '(vazia)'}`
+        const ratios = stops.map(({ stop }) => {
+          if (!stop) return 0
+          const shown = text.slice(0, 3).map((c, i) => c * alpha + stop[i]! * (1 - alpha))
+          const [light, dark] = [luminance(shown), luminance(stop)].sort((a, b) => b - a)
+          return (light! + 0.05) / (dark! + 0.05)
+        })
+        const worst = Math.min(...ratios)
+        // Como o axe: passa só acima do mínimo (`contrast > expected`).
+        return worst > expected ? null : `${worst.toFixed(2)}:1, pede ${expected}:1`
+      },
+      [selector, expected] as const,
+    )
+    if (problem) failures.push(`color-contrast (sobre o gradiente): ${selector} (${problem})`)
+  }
+  return failures
 }
 
 /** Página inteira (cabeçalho, etapas, conteúdo e rodapé) sem violação WCAG 2.2 AA. */
