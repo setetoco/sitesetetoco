@@ -32,6 +32,9 @@ const snapshot = (root: Element) =>
       .join(' '),
   )
 
+/** Deixa o observador do remendo (`watchBrickA11y`) responder ao que o Brick desenhou. */
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+
 afterEach(() => {
   document.body.innerHTML = ''
 })
@@ -367,7 +370,7 @@ describe('watchBrickA11y — o Brick redesenha', () => {
     holder.parentElement!.insertAdjacentHTML('beforeend', drawn('Dado obrigatório'))
     const submit = root.querySelector('[data-testid="submit-wrapper"]')!
     submit.insertAdjacentHTML('afterbegin', drawn('Preencha todos os dados para continuar'))
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    await flush()
     const message = holder.parentElement!.querySelector('p')!
     expect(message.hasAttribute('role')).toBe(false)
     expect(holder.getAttribute('aria-describedby')).toBe(message.id)
@@ -523,8 +526,6 @@ describe('watchBrickA11y — o Brick redesenha', () => {
       stop()
     })
   })
-
-  const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
   test('nós novos do Brick são remendados; depois de parar, não', async () => {
     const root = document.createElement('div')

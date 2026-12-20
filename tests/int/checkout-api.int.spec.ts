@@ -642,7 +642,7 @@ describe('fetchPreviousAttempt', () => {
     expect(await fetchPreviousAttempt(12)).toBeNull()
   })
 
-  test('abortar não vira resultado: propaga o AbortError, que a tela ignora', async () => {
+  test('abortar a consulta do pagamento anterior não vira resultado: propaga o AbortError, que a tela ignora', async () => {
     const controller = new AbortController()
     controller.abort()
     abortedFetch()
@@ -846,7 +846,7 @@ describe('fetchCheckoutStatus', () => {
     expect(await fetchCheckoutStatus(REF)).toEqual({ ok: true, status: { estado: 'aguardando' } })
   })
 
-  test('abortar não vira resultado: propaga o AbortError, que a tela ignora', async () => {
+  test('abortar a consulta do estado não vira resultado: propaga o AbortError, que a tela ignora', async () => {
     const controller = new AbortController()
     controller.abort()
     abortedFetch()
@@ -1019,7 +1019,7 @@ describe('fetchOpenPix', () => {
     expect(await fetchOpenPix(openPixInput)).toEqual(NONE)
   })
 
-  test('abortar não vira resultado: propaga o AbortError, que a tela ignora', async () => {
+  test('abortar a busca do Pix aberto não vira resultado: propaga o AbortError, que a tela ignora', async () => {
     const controller = new AbortController()
     controller.abort()
     abortedFetch()
