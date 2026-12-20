@@ -87,7 +87,7 @@ Teste com avisos reais chegando por túnel ao PC do dono (P-1147), contra a cont
 | `tests/int/mercadopago-client.int.spec.ts` | Repetições, tetos de tempo, erros do cliente |
 | `tests/int/mercadopago-order-mapping.int.spec.ts` | Tradução Orders ↔ loja |
 | `tests/int/mercadopago-webhook.int.spec.ts` | Assinatura, anti-replay, respostas |
-| `tests/int/mercadopago-initiate.int.spec.ts` | O `initiate` de ponta a ponta com o Mercado Pago falso |
+| `tests/int/mercadopago-initiate-<assunto>.int.spec.ts` (preparo comum em `tests/helpers/mercadopagoInitiate.ts`) | O `initiate` de ponta a ponta com o Mercado Pago falso, um arquivo por assunto: `create` (a criação), `retry` (nova tentativa no mesmo carrinho), `old-pix` (Pix antigo cancelado), `inputs` (o que a tela manda, o que vai ao MP e a conta do MP), `attempt` (a tentativa em curso e a corrida na criação), `card` (teto de recusas e 3DS) |
 | `tests/int/mercadopago-secrets.int.spec.ts` | Segredos fora do navegador e dos logs |
 | `tests/net/mercadopago.net.spec.ts`, `tests/net/card-brick.net.spec.ts` (`pnpm test:net`) | Chamadas reais à conta de teste e o formulário do cartão |
 | `tests/sandbox/compra.sandbox.spec.ts` (`pnpm test:sandbox`) | A compra inteira na loja, no navegador do computador (Chromium e Firefox) e do celular: Brick real, order na conta de teste, aviso assinado ao webhook (repetido), pedido, estoque e Confirmação; o aviso perdido resolvido pela conferência periódica |
