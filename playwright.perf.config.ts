@@ -58,8 +58,9 @@ export default defineConfig({
     timeout: 600_000,
     // Nunca reaproveitar um servidor já de pé: pode ser o dev, ligado ao banco de dev.
     reuseExistingServer: false,
-    // O `tsx/esm` do `test:perf` é só para o globalTeardown e a spec do produto importarem
-    // o Payload: o build e o servidor de produção rodam sem ele, como antes.
+    // O `tsx/esm` do `test:perf` é só para o globalTeardown e as specs que importam o Payload
+    // (produto, carrinho comprado, F5 no /carrinho): o build e o servidor de produção rodam sem
+    // ele, como antes.
     // O build de produção exige as chaves do Turnstile (src/lib/turnstile.ts): aqui, as de
     // teste da Cloudflare, a menos que o .env.test traga outras.
     env: {

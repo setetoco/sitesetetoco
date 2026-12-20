@@ -8,6 +8,7 @@ import { FIXTURE_CATEGORY, FIXTURE_PRODUCTS } from '../helpers/catalogFixtures'
 import {
   buyButton,
   CART_PATH,
+  customerWithCart,
   DESKTOP,
   EMPTY_CART_TITLE,
   emptyCartSeen,
@@ -558,34 +559,6 @@ async function updateInDb(
 ) {
   const payload = await getPayload({ config })
   await payload.update({ collection, id, data, context: noRevalidate })
-}
-
-/**
- * Cliente (perfil `customer`) com um carrinho na conta, gravados pela API local, e já
- * logado neste contexto (o cookie do `POST /api/users/login` vale para a página). Os dois
- * saem no `afterAll` (`deleteDocsCreatedSince`).
- */
-async function customerWithCart(
-  page: Page,
-  items: { product: number; variant?: number; quantity: number }[],
-) {
-  const payload = await getPayload({ config })
-  const email = `e2e-carrinho-${Date.now()}@example.com`
-  const password = 'senha-do-e2e-do-carrinho'
-  const user = await payload.create({
-    collection: 'users',
-    data: { email, password, name: 'Cliente do e2e', roles: ['customer'] },
-    context: noRevalidate,
-  })
-  await payload.create({
-    collection: 'carts',
-    data: { customer: user.id, items, currency: 'BRL' },
-    context: noRevalidate,
-  })
-  const response = await page.request.post(`${base}/api/users/login`, {
-    data: { email, password },
-  })
-  expect(response.status()).toBe(200)
 }
 
 /** Quanto o carrinho da conta demora para chegar ao navegador (só a leitura `GET /api/carts/<id>`). */

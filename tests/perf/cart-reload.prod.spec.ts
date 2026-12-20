@@ -5,6 +5,7 @@ import config from '../../src/payload.config.js'
 import { FIXTURE_PRODUCTS } from '../helpers/catalogFixtures'
 import {
   CART_PATH,
+  customerWithCart,
   DESKTOP,
   EMPTY_CART_TITLE,
   emptyCartSeen,
@@ -13,7 +14,7 @@ import {
   openCartWithGuide,
   recordEmptyCart,
 } from '../helpers/cartE2e'
-import { base, holdCartReads, newCustomer, responseUsed } from '../helpers/checkoutE2e'
+import { base, holdCartReads, responseUsed } from '../helpers/checkoutE2e'
 
 /**
  * O F5 no `/carrinho` na loja de produção (`pnpm test:perf`: `next build` + `next start`;
@@ -48,7 +49,9 @@ const customers: number[] = []
 const carts: number[] = []
 
 test.beforeAll(async ({ request }) => {
+  // A 1ª chamada ao Payload neste processo sobe o schema: aqui, fora do prazo de 30 s dos testes.
   test.setTimeout(120_000)
+  await getPayload({ config })
   expect((await request.get(guideProduct)).status(), 'o produto do catálogo do e2e').toBe(200)
 })
 
@@ -99,6 +102,7 @@ test('convidado: F5 no /carrinho com a leitura do carrinho presa → esqueleto a
   ])
   // O carrinho de convidado: o id e o segredo salvos no navegador.
   expect(secret).toEqual(expect.any(String))
+  expect(cartID).toMatch(/^\d+$/)
   carts.push(Number(cartID))
 
   await loadWithCartHeld(page, () => page.reload())
@@ -113,15 +117,6 @@ test('cliente logado: abrir o /carrinho e o F5, com a leitura do carrinho presa 
 }) => {
   // Cliente com um carrinho na conta, gravados pela API local, e o login neste contexto.
   const payload = await getPayload({ config })
-  const { email, password } = await newCustomer()
-  const { docs } = await payload.find({
-    collection: 'users',
-    where: { email: { equals: email } },
-    depth: 0,
-    limit: 1,
-    pagination: false,
-  })
-  customers.push(docs[0]!.id)
   const product = await payload.find({
     collection: 'products',
     where: { slug: { equals: YELLOW.slug } },
@@ -129,17 +124,7 @@ test('cliente logado: abrir o /carrinho e o F5, com a leitura do carrinho presa 
     limit: 1,
     pagination: false,
   })
-  await payload.create({
-    collection: 'carts',
-    data: {
-      customer: docs[0]!.id,
-      items: [{ product: product.docs[0]!.id, quantity: 2 }],
-      currency: 'BRL',
-    },
-    context: { disableRevalidate: true },
-  })
-  const login = await page.request.post(`${base}/api/users/login`, { data: { email, password } })
-  expect(login.status(), 'o login do arquivo').toBe(200)
+  customers.push(await customerWithCart(page, [{ product: product.docs[0]!.id, quantity: 2 }]))
   await recordEmptyCart(page)
 
   for (const load of [() => page.goto(`${base}${CART_PATH}`), () => page.reload()]) {

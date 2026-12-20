@@ -4,7 +4,7 @@ import { getPayload } from 'payload'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 
 import config from '../../src/payload.config.js'
-import { addToCart, DESKTOP, guideProduct, headerCart } from '../helpers/cartE2e'
+import { addToCart, DESKTOP, EMPTY_CART_TITLE, guideProduct, headerCart } from '../helpers/cartE2e'
 import {
   asAccount,
   base,
@@ -51,6 +51,8 @@ test.use({
 })
 
 let customer: number | null = null
+/** O e-mail da cliente do arquivo: cada teste confere que entrou com ela (nenhum login a mais). */
+let customerEmail = ''
 let session: Cookie[] = []
 
 async function deleteCarts(where: 'all' | 'open') {
@@ -74,13 +76,23 @@ test.beforeAll(async ({ browser, request }) => {
   // O 13 na Pequena do catálogo que a subida gravou está à venda.
   expect((await request.get(guideProduct)).status(), 'o produto do catálogo do e2e').toBe(200)
   const { email, password } = await newCustomer()
+  // O id antes do login: se o login falhar (ex.: o limite), o `afterAll` ainda apaga a cliente.
+  const payload = await getPayload({ config })
+  const { docs } = await payload.find({
+    collection: 'users',
+    where: { email: { equals: email } },
+    depth: 0,
+    limit: 1,
+    pagination: false,
+  })
+  customer = docs[0]!.id
+  customerEmail = email
   const context = await browser.newContext()
   try {
     const login = await context.request.post(`${base}/api/users/login`, {
       data: { email, password },
     })
     expect(login.status(), 'o login do arquivo').toBe(200)
-    customer = ((await login.json()) as { user: { id: number } }).user.id
     session = await context.cookies()
   } finally {
     await context.close()
@@ -189,7 +201,9 @@ test.describe('Confirmação na produção — o carrinho comprado', () => {
   test('pago com o carrinho comprado ainda chegando → espera por ele, uma recarga, as chaves somem e o cabeçalho mostra o carrinho vazio; nenhum /api/carts/*/clear; o do banco fica', async ({
     page,
   }) => {
-    await guideInCartPage(page)
+    expect(await guideInCartPage(page), 'a cliente do arquivo, sem login a mais').toBe(
+      customerEmail,
+    )
     const keys = await savedKeys(page)
     expect(keys).toEqual(ACCOUNT_CART)
     const [cartID] = keys
@@ -229,7 +243,9 @@ test.describe('Confirmação na produção — o carrinho comprado', () => {
   test('a mesma Confirmação reaberta com um carrinho novo → as chaves novas ficam e o cabeçalho mostra o carrinho novo; com âncora no endereço, a 1ª visita recarrega de verdade', async ({
     page,
   }) => {
-    await guideInCartPage(page)
+    expect(await guideInCartPage(page), 'a cliente do arquivo, sem login a mais').toBe(
+      customerEmail,
+    )
     const bought = await savedKeys(page)
     await markCartPurchased(bought[0])
 
@@ -246,7 +262,9 @@ test.describe('Confirmação na produção — o carrinho comprado', () => {
     expect(await savedKeys(page)).toEqual([null, null])
 
     // Um carrinho novo, ainda não comprado (a mesma conta: sem login de novo).
-    await guideInCartPage(page)
+    expect(await guideInCartPage(page), 'a cliente do arquivo, sem login a mais').toBe(
+      customerEmail,
+    )
     const fresh = await savedKeys(page)
     expect(fresh).toEqual(ACCOUNT_CART)
     expect(fresh[0]).not.toBe(bought[0])
@@ -263,7 +281,9 @@ test.describe('Confirmação na produção — o carrinho comprado', () => {
   test('pago de outro carrinho (o link aberto noutro aparelho) → o carrinho do navegador, que não foi comprado, fica; sem recarga', async ({
     page,
   }) => {
-    await guideInCartPage(page)
+    expect(await guideInCartPage(page), 'a cliente do arquivo, sem login a mais').toBe(
+      customerEmail,
+    )
     const kept = await savedKeys(page)
     expect(kept).toEqual(ACCOUNT_CART)
 
@@ -295,7 +315,9 @@ test.describe('carrinho já comprado no banco, na produção', () => {
   test('a Entrega leva ao /carrinho vazio, com o aviso; um carrinho novo chega à Entrega', async ({
     page,
   }) => {
-    await guideInCartPage(page)
+    expect(await guideInCartPage(page), 'a cliente do arquivo, sem login a mais').toBe(
+      customerEmail,
+    )
     const bought = await savedKeys(page)
     expect(bought).toEqual(ACCOUNT_CART)
     await markCartPurchased(bought[0])
@@ -304,7 +326,7 @@ test.describe('carrinho já comprado no banco, na produção', () => {
     await page.goto(entrega)
     await expect(page).toHaveURL(`${base}/carrinho`)
     const main = page.getByRole('main')
-    await expect(main.getByRole('heading', { name: 'Seu carrinho está vazio' })).toBeVisible()
+    await expect(main.getByRole('heading', { name: EMPTY_CART_TITLE })).toBeVisible()
     await expect(notice(page)).toHaveCount(1)
     await expect(notice(page).getByRole('alert')).toHaveText('Este carrinho já foi comprado.')
     await expect(
@@ -314,11 +336,13 @@ test.describe('carrinho já comprado no banco, na produção', () => {
 
     // O aviso vale uma vez: recarregar o /carrinho não o repete.
     await page.reload()
-    await expect(main.getByRole('heading', { name: 'Seu carrinho está vazio' })).toBeVisible()
+    await expect(main.getByRole('heading', { name: EMPTY_CART_TITLE })).toBeVisible()
     await expect(notice(page)).toHaveCount(0)
 
     // Um carrinho novo até a Entrega (o Pagamento pediria o frete); o comprado segue no banco.
-    await guideInCartPage(page)
+    expect(await guideInCartPage(page), 'a cliente do arquivo, sem login a mais').toBe(
+      customerEmail,
+    )
     const fresh = await savedKeys(page)
     expect(fresh).toEqual(ACCOUNT_CART)
     expect(fresh[0]).not.toBe(bought[0])
@@ -331,7 +355,9 @@ test.describe('carrinho já comprado no banco, na produção', () => {
   test('abrir um produto deixa o cliente nele, com o mini-carrinho vazio e o aviso; o "Adicionar" seguinte cria um carrinho novo', async ({
     page,
   }) => {
-    await guideInCartPage(page)
+    expect(await guideInCartPage(page), 'a cliente do arquivo, sem login a mais').toBe(
+      customerEmail,
+    )
     const bought = await savedKeys(page)
     expect(bought).toEqual(ACCOUNT_CART)
     await markCartPurchased(bought[0])

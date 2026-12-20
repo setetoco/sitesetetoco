@@ -1,4 +1,7 @@
 import { expect, type Page } from '@playwright/test'
+import { getPayload } from 'payload'
+
+import config from '../../src/payload.config.js'
 
 import { FIXTURE_PRODUCTS, type FixtureProduct } from './catalogFixtures'
 import { expectHydrated } from './hydration'
@@ -87,4 +90,33 @@ export async function openCartWithGuide(page: Page) {
   await addToCart(page)
   await expect(headerCart(page)).toHaveAccessibleName('Carrinho, 1 item')
   await goToCartPage(page)
+}
+
+/**
+ * Cliente (perfil `customer`) com um carrinho na conta, gravados pela API local, e já logada
+ * neste contexto (o cookie do `POST /api/users/login` vale para a página). Devolve o id da
+ * cliente; quem chama apaga a cliente e o carrinho no fim.
+ */
+export async function customerWithCart(
+  page: Page,
+  items: { product: number; variant?: number; quantity: number }[],
+): Promise<number> {
+  const payload = await getPayload({ config })
+  const email = `e2e-carrinho-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`
+  const password = 'senha-do-e2e-do-carrinho'
+  const user = await payload.create({
+    collection: 'users',
+    data: { email, password, name: 'Cliente do e2e', roles: ['customer'] },
+    context: { disableRevalidate: true },
+  })
+  await payload.create({
+    collection: 'carts',
+    data: { customer: user.id, items, currency: 'BRL' },
+    context: { disableRevalidate: true },
+  })
+  const response = await page.request.post(`${STORE_URL}/api/users/login`, {
+    data: { email, password },
+  })
+  expect(response.status(), 'o login da cliente com carrinho').toBe(200)
+  return user.id
 }
