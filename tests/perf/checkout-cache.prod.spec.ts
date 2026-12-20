@@ -6,9 +6,12 @@ import { STORE_URL } from '../helpers/storeUrl'
  * docs/historico/superpowers/specs/2026-11-16-checkout-design.md, "Telas" 11). Só o build
  * mostra a regra do `next.config.ts`: no dev o Next já manda `no-store` em toda
  * página, e no build a Entrega e o Pagamento são pré-renderizados (sem a regra, saem
- * com `s-maxage`).
+ * com `s-maxage`). A Confirmação (`/checkout/confirmacao/<referência>`, dinâmica, um nível
+ * abaixo) também é da regra: sem ela, o Next mandaria o cabeçalho dele, não o da regra.
  */
 const base = STORE_URL
+/** Uma referência no formato da tentativa (UUID); a página responde 200 com qualquer uma. */
+const REF = '7c1e2a52-5d0b-4c8e-9f7a-2b6f1d3e4a10'
 const cacheControl = (response: APIResponse) => response.headers()['cache-control']
 
 test('toda página do checkout responde com Cache-Control: no-store', async ({ request }) => {
@@ -17,6 +20,7 @@ test('toda página do checkout responde com Cache-Control: no-store', async ({ r
     ['/checkout', 307],
     ['/checkout/entrega', 200],
     ['/checkout/pagamento', 200],
+    [`/checkout/confirmacao/${REF}`, 200],
   ] as const) {
     const document = await request.get(`${base}${path}`, { maxRedirects: 0 })
     expect(document.status(), path).toBe(status)
