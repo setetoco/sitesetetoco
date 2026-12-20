@@ -24,7 +24,7 @@ import { memoryStorage } from '../helpers/memoryStorage'
  * checkout são os de verdade; o carrinho é o do provider falso do plugin (o `server` de cada
  * teste diz o que a releitura traz), e o `fetch` falso responde pela rota do Pix aberto e
  * pela do estado da compra. O painel do Pix e o do Cartão têm os arquivos deles
- * (`checkout-pix` e `checkout-card`, com a guarda falsa).
+ * (`checkout-pix` e `checkout-card-*`, com a guarda falsa).
  */
 vi.mock('@payloadcms/plugin-ecommerce/client/react', async () => ({
   useCart: (await import('../helpers/fakeEcommerce')).useFakeCart,

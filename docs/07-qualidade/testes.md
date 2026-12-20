@@ -73,6 +73,7 @@ Provado por `tests/int/test-env.int.spec.ts` (só URLs de mentira; não lê os a
 | SDK JS do Mercado Pago e o Card Payment Brick | `tests/helpers/fakeMercadoPagoSdk.ts`, `tests/helpers/brickMarkup.ts` | E2e do checkout |
 | Turnstile | `tests/helpers/fakeTurnstile.ts` | E2e do checkout |
 | Provider React do plugin de e-commerce | `tests/helpers/fakeEcommerce.tsx` | Int dos componentes do carrinho e do checkout |
+| O painel do Cartão no Pagamento: a guarda, o carrinho do plugin, o roteador, o Turnstile, a identificação do aparelho e o cliente do pagamento falsos (ligados pelo `vi.mock` de cada arquivo), o SDK do Mercado Pago falso em `window.MercadoPago` e o preparo de cada teste (`setupCardPanel`) | `tests/helpers/cardPanelFakes.ts`, `tests/helpers/cardPanel.tsx`; o comum aos dois painéis em `tests/helpers/paymentStep.tsx` | Int do Cartão (`checkout-card-*`) |
 | Foto sem arquivo nem Cloudinary | `fakeMedia` em `tests/helpers/media.ts` | Int que precisa de produto com foto |
 | Aviso de webhook assinado | `tests/helpers/mercadopagoWebhook.ts` | Int e net do pagamento |
 | Limites por IP desligados (`RATE_LIMITS_OFF=1`) | `vitest.setup.ts` e o `webServer` do `playwright.config.ts`; os testes do limite os ligam de novo | `test:int`, `test:net`, e2e e `test:sandbox` (o config do `test:perf` não a define) |
@@ -107,7 +108,7 @@ Tudo em `tests/helpers/`. Os principais:
 ## Acessibilidade nos testes
 
 - E2e: `@axe-core/playwright` em 8 arquivos (home, catálogo, busca, produto, carrinho, frete, 404, design system) e no ajudante do checkout (`tests/helpers/checkoutE2e.ts`).
-- Int: o mesmo axe-core pelo `tests/helpers/axe.ts`, em 4 arquivos (`error-summary`, `brick-a11y`, `checkout-card`, `checkout-delivery`).
+- Int: o mesmo axe-core pelo `tests/helpers/axe.ts`, nos testes de tela (por exemplo `error-summary`, `brick-a11y`, `checkout-card-*`, `checkout-delivery`).
 - Contraste: o gate `pnpm contrast` (ver [guardas](guardas.md)).
 
 ## Portas e cuidados
