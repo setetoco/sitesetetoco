@@ -3142,6 +3142,23 @@ describe('DeliveryForm: rascunho da Entrega (auditoria 2.8)', () => {
     expect(field('Número').value).toBe('1000')
   })
 
+  // O carrinho sem CEP; ela digita na Entrega um CEP geral de cidade e a rua à mão, volta ao
+  // carrinho e cota esse mesmo CEP: nada mudou para ela, a rua fica.
+  test('o carrinho cotou depois o mesmo CEP que ela digitou na Entrega: o endereço fica', () => {
+    render(page())
+    change('Comece pelo CEP', '13560-970')
+    change('Rua / Avenida', 'Rua Episcopal')
+    change('Bairro', 'Centro')
+    change('Número', '20')
+    cleanup()
+    local.setItem('frete', JSON.stringify({ cep: '13560970' }))
+    render(page())
+    expect(field('Comece pelo CEP').value).toBe('13560-970')
+    expect(field('Rua / Avenida').value).toBe('Rua Episcopal')
+    expect(field('Bairro').value).toBe('Centro')
+    expect(field('Número').value).toBe('20')
+  })
+
   test('o carrinho com o mesmo CEP: o CEP que ela digitou no rascunho vence', () => {
     local.setItem('frete', JSON.stringify({ cep: '01310100' }))
     render(page())

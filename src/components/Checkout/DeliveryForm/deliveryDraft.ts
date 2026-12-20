@@ -10,7 +10,8 @@ import { readSaved } from '@/components/Cart/useShippingQuote'
  * estado do checkout, senão do carrinho. Sai com o estado do checkout (`clear` na compra paga,
  * `forgetStoredCheckout` na saída da conta). Guarda junto o CEP do carrinho de quando foi gravado:
  * se o carrinho cotou outro CEP depois (ela voltou e trocou lá), vale o CEP novo do carrinho, como
- * o frete escolhido lá, e o endereço do CEP antigo sai do rascunho; o resto fica.
+ * o frete escolhido lá, e o endereço do CEP antigo sai do rascunho; o resto fica. O mesmo CEP que
+ * ela digitou aqui, cotado depois no carrinho, não muda nada (o endereço fica).
  */
 const KEY = 'checkout_entrega'
 
@@ -57,7 +58,11 @@ export function readDeliveryDraft(): DeliveryDraft | null {
     const parsed = draftSchema.safeParse(JSON.parse(raw))
     if (parsed.success) {
       const { cartCep, values } = parsed.data
-      if (cartCep === cartCepNow()) return values
+      const now = cartCepNow()
+      // O carrinho não mudou, ou cotou o mesmo CEP que ela digitou aqui: o endereço é dele.
+      if (cartCep === now || (now !== null && values.postalCode?.replace(/\D/g, '') === now)) {
+        return values
+      }
       const rest = { ...values }
       for (const name of CEP_FIELDS) delete rest[name]
       return rest
