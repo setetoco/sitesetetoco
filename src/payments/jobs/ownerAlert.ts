@@ -91,10 +91,10 @@ export const OWNER_ALERTS = {
     body: `Um mesmo e-mail recebeu mais de 30 senhas erradas em menos de 1 hora, vindas de vários IPs. Pode ser alguém tentando adivinhar a senha de uma conta (o e-mail pode nem ter conta na loja). Nenhuma conta foi travada, porque travar deixaria qualquer um bloquear a conta de outra pessoa, e cada IP já tem o seu limite. Por garantia, confira se a senha de cada conta do painel é longa e só usada aqui. Outros e-mails atacados na mesma hora não geram outro aviso. ${HOURLY}`,
   },
   // O Pix antigo de um checkout mudado (a tarefa com `only`, do `pix-aberto`): o carrinho não foi
-  // pago. Texto do dono (17/12/2026).
+  // pago. Texto do dono (17/12/2026; trocado em 20/12/2026: também itens ou preço).
   'pix-antigo-aberto': {
     subject: 'Pix antigo de um carrinho ficou aberto',
-    body: 'A cliente mudou a entrega depois de gerar um Pix, e a loja não conseguiu cancelar o Pix antigo no Mercado Pago. Confira no painel.',
+    body: 'O checkout de um carrinho mudou (entrega, itens ou preço) depois de gerar um Pix, e a loja não conseguiu cancelar o Pix antigo no Mercado Pago. Confira no painel.',
   },
   'pix-aberto': {
     subject: 'Pix de carrinho já pago ficou aberto',

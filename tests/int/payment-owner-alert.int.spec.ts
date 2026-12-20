@@ -178,7 +178,7 @@ describe('a fila desiste de cancelar os outros Pix (P-1157)', () => {
     expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'pix-antigo-aberto', cart: 3 }])
     expect(OWNER_ALERTS['pix-antigo-aberto']).toEqual({
       subject: 'Pix antigo de um carrinho ficou aberto',
-      body: 'A cliente mudou a entrega depois de gerar um Pix, e a loja não conseguiu cancelar o Pix antigo no Mercado Pago. Confira no painel.',
+      body: 'O checkout de um carrinho mudou (entrega, itens ou preço) depois de gerar um Pix, e a loja não conseguiu cancelar o Pix antigo no Mercado Pago. Confira no painel.',
     })
   })
 
