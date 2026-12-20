@@ -11,7 +11,9 @@ const testEnv = loadTestEnv()
 /**
  * Metas de velocidade da home, da categoria e do produto no build de produção (`pnpm test:perf`): o
  * mesmo banco de teste do e2e, mas `next build` + `next start`, que é o que
- * vai ao ar (no dev não há otimização nem cache, e os exemplos aparecem).
+ * vai ao ar (no dev não há otimização nem cache, e os exemplos aparecem). Os `*.prod.spec.ts`
+ * conferem o que só a produção faz (cabeçalhos, 404, cache do checkout, o carrinho comprado e o
+ * F5 sem o StrictMode do dev), sem medir tempo e sem mudar o catálogo gravado na subida.
  */
 export default defineConfig({
   testDir: './tests/perf',

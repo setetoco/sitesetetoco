@@ -1,7 +1,7 @@
 # Testes
 
 > Objetivo: as quatro suítes, o que cada uma prova e como rodar sem estragar nada. · Ler antes de: escrever ou rodar teste. · Fonte de verdade de: suítes, configs, banco de teste, ajudantes.
-> Conferido contra o código em: 2026-12-09, commit fa12fbb.
+> Conferido contra o código em: 2026-12-20, commit 70517b9 (os specs do carrinho comprado no `test:perf`, P-1214).
 
 O que precisa passar em cada momento (mudança, commit, push) está no [Pronto](pronto.md). Este doc diz como as suítes funcionam.
 
@@ -13,7 +13,7 @@ O que precisa passar em cada momento (mudança, commit, push) está no [Pronto](
 | `pnpm test:net` | Vitest 5.1, `vitest.net.config.mts` (cópia da base, `include` próprio) | Os `*.net.spec.ts(x)` de `tests/net/` | Internet: sandbox do Mercado Pago, Cloudinary (pasta `test`), sandbox do Melhor Envio, ViaCEP | 60 s por teste, 120 s por gancho |
 | `pnpm test:e2e` | Playwright 1.66, `playwright.config.ts`, Chromium de computador | Os `*.e2e.spec.ts` de `tests/e2e/` | `pnpm dev` na porta 3000 e o frete falso na 3999 | 1 worker; 1 nova tentativa e instável reprova |
 | `pnpm test:sandbox` | Playwright, `playwright.sandbox.config.ts` (o do e2e, com outra pasta de testes, o segredo do aviso e a conta do Mercado Pago conferida antes, `tests/helpers/sandboxSetup.ts`) | Os `*.sandbox.spec.ts` de `tests/sandbox/`: a compra inteira de verdade (abaixo) | O mesmo servidor do e2e (portas 3000 e 3999) e a internet: sandbox do Mercado Pago (SDK, Brick e API de Orders) e a Cloudflare (o `siteverify`) | 1 worker; 1 nova tentativa e instável reprova |
-| `pnpm test:perf` | Playwright, `playwright.perf.config.ts`, celular Moto G4 | Os `*.spec.ts` de `tests/perf/` (abaixo) | `pnpm build` + `pnpm start` na porta 3000; Cloudinary (uma foto real por rodada) | 1 worker; 1 nova tentativa e instável reprova |
+| `pnpm test:perf` | Playwright, `playwright.perf.config.ts`, celular Moto G4 (os specs do carrinho comprado e do F5, no computador) | Os `*.spec.ts` de `tests/perf/` (abaixo) | `pnpm build` + `pnpm start` na porta 3000; Cloudinary (uma foto real por rodada) | 1 worker; 1 nova tentativa e instável reprova |
 
 `pnpm test` roda só `test:int` e depois `test:e2e`.
 
@@ -38,7 +38,7 @@ No `test:perf`, o `next start` roda em produção, que exige `TRUSTED_IP_HEADER`
 
 ### Metas do `test:perf`
 
-Nome do arquivo: `*.perf.spec.ts` mede velocidade no celular lento; `*.prod.spec.ts` confere o comportamento do build de produção, sem medir tempo. Os dois rodam no mesmo `pnpm test:perf`.
+Nome do arquivo: `*.perf.spec.ts` mede velocidade no celular lento; `*.prod.spec.ts` confere o comportamento do build de produção, sem medir tempo. Os dois rodam no mesmo `pnpm test:perf`. Os `*.prod.spec.ts` usam o catálogo que a subida grava, uma vez: na produção o cache do catálogo não se refaz pelo `no-cache` dos ajudantes do dev (`tests/helpers/devCache.ts`), então nenhum deles o regrava nem o apaga. O limite do login (10 por IP a cada 15 min) vale na produção e fica na tabela do banco de teste entre rodadas: a rodada inteira faz 2 logins (e 1 a mais em cada nova tentativa depois de uma falha).
 
 Celular lento (`tests/helpers/slowPhone.ts`): Moto G4, CPU 4× mais lenta e rede "Fast 3G" por CDP; LCP, CLS e INP medidos por `PerformanceObserver`.
 
@@ -49,6 +49,8 @@ Celular lento (`tests/helpers/slowPhone.ts`): Moto G4, CPU 4× mais lenta e rede
 | `tests/perf/product.perf.spec.ts` | Produto 13 do catálogo do e2e, LCP na foto principal real (meta provisória de 2700 ms até a etapa 20, D-0061); INP ao trocar de Grande para Pequena |
 | `tests/perf/not-found.prod.spec.ts` | 404 da loja (rota sem página, produto inexistente e rascunho); produto à venda com 200; painel sem CSS nem fontes da loja |
 | `tests/perf/checkout-cache.prod.spec.ts` | Páginas do checkout (e o RSC delas) com `Cache-Control: no-store`; o `/carrinho` fora da regra |
+| `tests/perf/purchased-cart.prod.spec.ts` | O carrinho comprado na produção (P-1214), sem a espera do StrictMode que o e2e tem no dev: a Confirmação paga com o carrinho comprado ainda chegando (a leitura dele presa até o `pago`) recarrega uma vez e tira as chaves; reaberta com um carrinho novo, e o `pago` de outro carrinho, deixam as chaves; o carrinho já comprado no banco leva a Entrega ao `/carrinho` vazio com o aviso, e no produto deixa o cliente nele, com o "Adicionar" criando um carrinho novo. Uma cliente e um login só no arquivo; o carrinho novo vai até a Entrega (sem frete falso no perf) |
+| `tests/perf/cart-reload.prod.spec.ts` | O F5 no `/carrinho` na produção (P-1214), com a leitura do carrinho presa até o login responder: o esqueleto, nunca "vazio", para o convidado (a chave salva segura a tela) e para a cliente logada (o carrinho da conta), e o carrinho chega. Um login |
 | `tests/perf/security-headers.prod.spec.ts` | Cabeçalhos de segurança (com HSTS) e sem `X-Powered-By` na loja, no painel, na API, no 404, no redirecionamento do checkout e no JS do Next. O redirecionamento do `redirects.ts` sai sem os cabeçalhos (o Next não aplica o `headers()` a ele): ali o teste confere só o destino e a falta do `X-Powered-By` |
 
 A folga do LCP é pequena (P-2004, P-1101).

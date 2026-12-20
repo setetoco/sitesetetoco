@@ -9,11 +9,14 @@ import {
   buyButton,
   CART_PATH,
   DESKTOP,
+  EMPTY_CART_TITLE,
+  emptyCartSeen,
   GUIDE,
   goToCartPage,
   headerCart,
   miniCart,
   openProduct,
+  recordEmptyCart,
   SMALL,
 } from '../helpers/cartE2e'
 import { refreshDevCache, refreshPage, refreshProductPage } from '../helpers/devCache'
@@ -47,7 +50,6 @@ const BLUE = bySlug(3)
 /** O estoque da Pequena do 13. */
 const SMALL_STOCK = GUIDE.variants!.find(({ option }) => option === SMALL)!.inventory
 
-const EMPTY_TITLE = 'Seu carrinho está vazio'
 const EMPTY_TEXT =
   'Comece pelo que o seu congá pede — firmas, guias, velas e tudo para as suas oferendas.'
 
@@ -130,23 +132,6 @@ async function threeLinesInCartPage(page: Page) {
   return { list, order }
 }
 
-/**
- * Marca em `window.__cartEmptySeen` se o conteúdo da página (`main`; o cabeçalho tem o
- * "vazio" do mini-carrinho, escondido) mostrou "Seu carrinho está vazio" em algum momento,
- * desde antes de a página carregar.
- */
-async function recordEmptyCart(page: Page) {
-  await page.addInitScript((title) => {
-    const seen = window as unknown as { __cartEmptySeen: boolean }
-    seen.__cartEmptySeen = false
-    new MutationObserver(() => {
-      if (document.querySelector('main')?.textContent?.includes(title)) seen.__cartEmptySeen = true
-    }).observe(document, { subtree: true, childList: true, characterData: true })
-  }, EMPTY_TITLE)
-}
-const emptyCartSeen = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __cartEmptySeen: boolean }).__cartEmptySeen)
-
 /** `target` fica escondido durante `ms` (o que sumiu não volta). */
 async function expectStaysHidden(target: Locator, ms = 1_500) {
   const until = Date.now() + ms
@@ -180,7 +165,7 @@ test.describe('carrinho em 1440 px', () => {
   test('o HTML do servidor nasce com o esqueleto, nunca "vazio"', async ({ request }) => {
     const html = await (await request.get(`${base}${CART_PATH}`)).text()
     expect(html).toContain('data-slot="cart-skeleton"')
-    expect(html).not.toContain(EMPTY_TITLE)
+    expect(html).not.toContain(EMPTY_CART_TITLE)
   })
 
   test('"+" até o estoque trava com "Máximo disponível"; "−" desce até 1 e trava', async ({
@@ -296,7 +281,7 @@ test.describe('carrinho em 1440 px', () => {
     await page.setViewportSize(DESKTOP)
     await page.goto(`${base}${CART_PATH}`)
     const main = page.getByRole('main')
-    await expect(main.getByRole('heading', { name: EMPTY_TITLE })).toBeVisible()
+    await expect(main.getByRole('heading', { name: EMPTY_CART_TITLE })).toBeVisible()
     await expect(main.getByText(EMPTY_TEXT)).toBeVisible()
     // Sem contagem ao lado do título com o carrinho vazio.
     await expect(main.getByText(/^\d+ ite(m|ns)$/)).toHaveCount(0)
@@ -318,7 +303,7 @@ test.describe('carrinho em 1440 px', () => {
     await cartLine(cartList(page), YELLOW.title)
       .getByRole('button', { name: `Remover ${YELLOW.title}` })
       .click()
-    await expect(main.getByRole('heading', { name: EMPTY_TITLE })).toBeVisible()
+    await expect(main.getByRole('heading', { name: EMPTY_CART_TITLE })).toBeVisible()
     await expect(page.getByRole('heading', { level: 1, name: 'Seu carrinho' })).toBeFocused()
   })
 
@@ -433,7 +418,7 @@ test.describe('carrinho sem JavaScript', () => {
       await expect(notice).toHaveText('Ative o JavaScript para ver o seu carrinho.')
       await expect(notice).toBeVisible()
       await expect(page.locator('[data-slot="cart-skeleton"]')).toBeHidden()
-      await expect(page.getByText(EMPTY_TITLE)).toHaveCount(0)
+      await expect(page.getByText(EMPTY_CART_TITLE)).toHaveCount(0)
     } finally {
       await context.close()
     }
@@ -908,7 +893,9 @@ test.describe('carrinho: acessibilidade', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize(DESKTOP)
     await page.goto(`${base}${CART_PATH}`)
-    await expect(page.getByRole('main').getByRole('heading', { name: EMPTY_TITLE })).toBeVisible()
+    await expect(
+      page.getByRole('main').getByRole('heading', { name: EMPTY_CART_TITLE }),
+    ).toBeVisible()
     await expect(
       page.getByRole('banner').getByRole('link', { name: /^Carrinho/ }),
     ).toHaveAccessibleName('Carrinho, você está nesta página')
@@ -963,7 +950,9 @@ test.describe('carrinho: acessibilidade', () => {
     // "Remover" pelo teclado: o carrinho fica vazio e o foco vai ao título.
     await remove.focus()
     await page.keyboard.press('Enter')
-    await expect(page.getByRole('main').getByRole('heading', { name: EMPTY_TITLE })).toBeVisible()
+    await expect(
+      page.getByRole('main').getByRole('heading', { name: EMPTY_CART_TITLE }),
+    ).toBeVisible()
     await expect(page.getByRole('heading', { level: 1, name: 'Seu carrinho' })).toBeFocused()
   })
 })
@@ -1216,7 +1205,9 @@ test.describe('carrinho: barra do celular', () => {
     await cartLine(cartList(page), BLUE.title)
       .getByRole('button', { name: `Remover ${BLUE.title}` })
       .click()
-    await expect(page.getByRole('main').getByRole('heading', { name: EMPTY_TITLE })).toBeVisible()
+    await expect(
+      page.getByRole('main').getByRole('heading', { name: EMPTY_CART_TITLE }),
+    ).toBeVisible()
     await expect(bar).toHaveCount(0)
   })
 })

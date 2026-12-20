@@ -60,6 +60,27 @@ export async function goToCartPage(page: Page) {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Seu carrinho')
 }
 
+/** O título do carrinho vazio na `/carrinho`. */
+export const EMPTY_CART_TITLE = 'Seu carrinho está vazio'
+
+/**
+ * Marca em `window.__cartEmptySeen` se o conteúdo da página (`main`; o cabeçalho tem o
+ * "vazio" do mini-carrinho, escondido) mostrou "Seu carrinho está vazio" em algum momento,
+ * desde antes de a página carregar. Vale para cada carga da página (também a recarga), que
+ * recomeça a marca.
+ */
+export async function recordEmptyCart(page: Page) {
+  await page.addInitScript((title) => {
+    const seen = window as unknown as { __cartEmptySeen: boolean }
+    seen.__cartEmptySeen = false
+    new MutationObserver(() => {
+      if (document.querySelector('main')?.textContent?.includes(title)) seen.__cartEmptySeen = true
+    }).observe(document, { subtree: true, childList: true, characterData: true })
+  }, EMPTY_CART_TITLE)
+}
+export const emptyCartSeen = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __cartEmptySeen: boolean }).__cartEmptySeen)
+
 /** O 13 na Pequena no carrinho (o cabeçalho com "1 item") e a `/carrinho` aberta, em 1440 px. */
 export async function openCartWithGuide(page: Page) {
   await openProduct(page)

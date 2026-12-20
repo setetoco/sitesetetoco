@@ -1,5 +1,11 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, type APIRequestContext, type Browser, type Page } from '@playwright/test'
+import {
+  expect,
+  type APIRequestContext,
+  type Browser,
+  type Page,
+  type Response,
+} from '@playwright/test'
 import { getPayload } from 'payload'
 
 import config from '../../src/payload.config.js'
@@ -36,6 +42,34 @@ export async function seedCheckoutCatalog(request: APIRequestContext) {
 /** O `afterAll`: apaga os carrinhos da rodada (criados desde `startedAt`) e o catálogo. */
 export async function deleteCheckoutCatalog(request: APIRequestContext, startedAt: Date) {
   await deleteCatalogPages(request, startedAt, CHECKOUT_PAGES)
+}
+
+/**
+ * Prende as leituras do carrinho salvo (`CART_READ`, só o GET) desta página até `release()`;
+ * depois dele, todas passam. `held()`: quantas ficaram presas. É a rede lenta com a ordem
+ * garantida (o login ou o estado da compra responde antes do carrinho), sem prazo: sem o
+ * `release()`, o carrinho nunca chega.
+ */
+export async function holdCartReads(page: Page) {
+  let release = () => {}
+  const released = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let held = 0
+  await page.route(CART_READ, async (route) => {
+    if (route.request().method() === 'GET') {
+      held += 1
+      await released
+    }
+    await route.continue()
+  })
+  return { release, held: () => held }
+}
+
+/** A resposta chegou inteira e a página terminou de usá-la (ociosa depois dela). */
+export async function responseUsed(page: Page, response: Promise<Response>) {
+  await (await response).finished()
+  await page.evaluate(() => new Promise<void>((resolve) => requestIdleCallback(() => resolve())))
 }
 
 /**
