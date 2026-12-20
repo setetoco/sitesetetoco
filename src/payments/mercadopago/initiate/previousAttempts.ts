@@ -50,7 +50,7 @@ const UNCONFIRMED = 'Estamos conferindo seu pagamento anterior. Não pague de no
  * O `code` do 503 da tentativa anterior não confirmada (P-1112): a tela fica sem botão de pagar e
  * consulta a rota só de leitura `POST /checkout/anterior` até saber se pode pagar.
  */
-export const PREVIOUS_UNCONFIRMED = 'conferindo_anterior'
+const PREVIOUS_UNCONFIRMED = 'conferindo_anterior'
 const unconfirmedPrevious = () => new PaymentError(UNCONFIRMED, 503, { code: PREVIOUS_UNCONFIRMED })
 const SWITCH_FAILED =
   'Não foi possível trocar a forma de pagamento agora. Tente de novo em instantes.'
