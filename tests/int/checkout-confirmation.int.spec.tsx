@@ -725,6 +725,13 @@ describe('Confirmação — o Pix pendente', () => {
     expect(title().textContent).toBe('Confirmando seu pagamento…')
   })
 
+  test.each(['gerando', 'conferindo'] as const)('%s: sem violações do axe', async (estado) => {
+    answer({ estado })
+    const { container } = await renderView()
+    vi.useRealTimers()
+    expect(await axeViolations(container)).toEqual([])
+  })
+
   test('aguardando com o Pix: sem violações do axe', async () => {
     answer(PENDENTE)
     const { container } = await renderView()
