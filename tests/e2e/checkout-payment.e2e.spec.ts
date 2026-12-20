@@ -850,7 +850,7 @@ test.describe('Pagamento do checkout', () => {
         const button = [...box.querySelectorAll('button')].find(
           (b) => b.textContent?.trim() === 'Copiar código',
         )!
-        const expire = box.querySelector('[data-slot="pix-result"] > p:last-child')!
+        const expire = box.querySelector('[data-slot="pix-result"] p[id$="expire"]')!
         return {
           outside: [...box.querySelectorAll('*')]
             .filter(out)
