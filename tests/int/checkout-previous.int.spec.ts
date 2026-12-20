@@ -18,9 +18,9 @@ import { shippingData } from '../helpers/shippingData'
 /**
  * P-1112 (opção 1 do dono): depois do 503 `conferindo_anterior` do pagamento, a tela consulta a
  * rota só de leitura `POST /checkout/anterior`. Ela responde `comprado` (com a referência da
- * tentativa que comprou o carrinho), `conferindo` (ainda há tentativa que pode cobrar) ou `livre`
- * (na dúvida também: o próximo "Pagar" confere de novo e nunca cobra em dobro). Nunca cancela nem
- * cobra; o aprovado vira pedido só pelo `settlePayment`. No MP, 1 leitura a cada 10 s por carrinho.
+ * tentativa que comprou o carrinho), `conferindo` (ainda há tentativa que pode cobrar, e na dúvida:
+ * os casos em que o "Pagar" daria o mesmo 503) ou `livre` (o resto). Nunca cancela nem cobra; o
+ * aprovado vira pedido só pelo `settlePayment`. No MP, 1 leitura a cada 10 s por carrinho.
  * Mesmo acesso das rotas irmãs (só a conta dona, logada) e sem cache. No log, só ids.
  */
 
@@ -410,6 +410,72 @@ describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
       expect(mpSearches).toEqual([reference])
       expect(mpReads).toEqual([paymentId])
       expect((await stored(tx.id)).status).toBe('succeeded')
+    })
+
+    // O "Pagar" dá 503 quando o aprovado achado não pôde ser lido nem aplicado: `livre` seria a
+    // volta sem fim.
+    test('a busca acha o aprovado, mas a leitura dele falha → conferindo, nada liquidado', async () => {
+      const { cart } = await newCart()
+      const { tx, reference } = await attempt(cart, { answered: false, minutesAgo: 5 })
+      mpSearch = () => [
+        {
+          id: nextPaymentId(),
+          status: 'processed',
+          status_detail: 'accredited',
+          total_amount: '118.50',
+          external_reference: reference,
+        },
+      ]
+      vi.mocked(Order.prototype.get).mockRejectedValue(new Error('fetch failed'))
+      watchLogs()
+      expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+      expect((await stored(tx.id)).status).toBe('pending')
+    })
+
+    // O Pix pendente que só a busca achou (a resposta da criação se perdeu): a rota decide como o
+    // "Pagar", que o lê antes de cancelar. Confirmado pendente desta tentativa → `livre` (o "Pagar"
+    // o cancela); a leitura falhou ou não o confirma → `conferindo` (o "Pagar" daria 503). Nunca
+    // cancela aqui (o `cancel` do MP falso reprova o teste).
+    describe('a busca acha um Pix pendente', () => {
+      const unseenPix = async () => {
+        const { cart } = await newCart()
+        const { tx, reference } = await attempt(cart, { answered: false, minutesAgo: 5 })
+        const paymentId = nextPaymentId()
+        mpSearch = () => [{ id: paymentId, total_amount: '118.50', external_reference: reference }]
+        mpOrder = () => ({ total_amount: '118.50', external_reference: reference })
+        return { cart, tx, reference, paymentId }
+      }
+
+      test('lido e confirmado pendente desta tentativa → livre (o "Pagar" o cancela), nada cancelado aqui', async () => {
+        const { cart, tx, paymentId } = await unseenPix()
+        expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'livre' })
+        expect(mpReads).toEqual([paymentId])
+        expect((await stored(tx.id)).status).toBe('pending')
+      })
+
+      test.each([
+        ['a leitura falha', () => Promise.reject(new Error('fetch failed'))],
+        ['a leitura aponta outra referência', () => ({ external_reference: 'outra' })],
+        [
+          'a leitura já não está pendente',
+          () => ({ status: 'in_review', status_detail: 'in_review' }),
+        ],
+      ])('%s → conferindo, nada cancelado', async (_, change) => {
+        const { cart, tx, reference } = await unseenPix()
+        vi.mocked(Order.prototype.get).mockImplementation((async ({ id }: { id: string }) => {
+          mpReads.push(String(id))
+          const changed = await change()
+          return asOrder(String(id), {
+            total_amount: '118.50',
+            external_reference: reference,
+            ...changed,
+          })
+        }) as never)
+        watchLogs()
+        expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+        expect(mpReads).toHaveLength(1)
+        expect((await stored(tx.id)).status).toBe('pending')
+      })
     })
 
     test('a busca acha o cartão ainda em análise → conferindo', async () => {

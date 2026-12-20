@@ -405,6 +405,43 @@ async function settleFound(
   return { ordered, failed, unsettled }
 }
 
+/** Os Pix pendentes que a busca pela referência achou (a resposta da criação se perdeu, P-1127). */
+const pendingPixFound = (found: PaymentSearchResult[]) =>
+  found.filter((p) => p.status === 'pending' && p.payment_method_id === 'pix')
+
+/**
+ * Lê no MP o Pix pendente que só a busca achou (a busca só aponta) e confirma que é o desta
+ * tentativa, ainda pendente: devolve a leitura, que o "Pagar" cancela. Senão (a leitura falhou,
+ * aponta outra referência ou já não está pendente), vai ao log só com ids e devolve `undefined`:
+ * o "Pagar" recusa (503) e a rota `/checkout/anterior` responde `conferindo`. A mesma regra nos 2.
+ */
+async function readFoundPix(
+  req: PayloadRequest,
+  client: MercadoPagoGateway,
+  tx: Transaction,
+  p: PaymentSearchResult,
+): Promise<PaymentResponse | undefined> {
+  const paymentId = String(p.id)
+  let read: PaymentResponse
+  try {
+    read = await client.getPayment(paymentId)
+  } catch (error) {
+    req.payload.logger.error({
+      msg: 'Falha ao ler o Pix achado pela referência',
+      transactionID: tx.id,
+      ...safeErrorFields(error),
+    })
+    return undefined
+  }
+  if (sameReference(tx, read) && read.status === 'pending') return read
+  req.payload.logger.error({
+    msg: 'Pix achado pela referência não cancelado: a leitura não confirma o pendente desta tentativa',
+    transactionID: tx.id,
+    paymentId,
+  })
+  return undefined
+}
+
 /** O que a rota só de leitura `/checkout/anterior` responde (P-1112). */
 export type PreviousCheck = 'comprado' | 'conferindo' | 'livre'
 
@@ -419,11 +456,13 @@ export type PreviousCheck = 'comprado' | 'conferindo' | 'livre'
  *   o desafio do 3DS aberto, achada pela busca ainda cobrando) ou dinheiro recebido sem pedido aqui
  *   (`approvedWithoutOrder`: o "Pagar" daria o mesmo 503 enquanto o MP o der como aprovado);
  *   Na dúvida também `conferindo` (leitura ou busca que falhou, aprovado que não foi aplicado,
- *   leitura que não confirma a tentativa e ainda pode cobrar, tentativa sem referência): são os
- *   casos em que o "Pagar" devolve o mesmo 503, e `livre` diria "não foi concluído" e mandaria a
- *   cliente a uma volta sem fim. A tela segue perguntando; a falha passageira some na próxima.
- * - `livre`: o resto. O Pix pendente e o desafio do 3DS aberto, o "Pagar" cancela antes de cobrar;
- *   o Pix sendo gerado tem a recusa dele.
+ *   aprovado achado pela busca que não pôde ser lido ou aplicado, leitura que não confirma a
+ *   tentativa e ainda pode cobrar, Pix pendente achado só pela busca cuja leitura falhou ou não o
+ *   confirma pendente desta tentativa, `readFoundPix`, tentativa sem referência): são os casos em
+ *   que o "Pagar" devolve o mesmo 503, e `livre` diria "não foi concluído" e mandaria a cliente a
+ *   uma volta sem fim. A tela segue perguntando; a falha passageira some na próxima.
+ * - `livre`: o resto. O Pix pendente (também o achado só pela busca, lido e confirmado) e o desafio
+ *   do 3DS aberto, o "Pagar" cancela antes de cobrar; o Pix sendo gerado tem a recusa dele.
  * As falhas vão ao log só com ids.
  */
 export async function checkPreviousAttempts(
@@ -490,12 +529,27 @@ export async function checkPreviousAttempts(
     }
     const approved = found.filter((p) => p.status === 'approved')
     if (approved.length) {
-      const { ordered, unsettled } = await settleFound(req, client, tx, approved)
+      // O aprovado que não pôde ser lido ou aplicado (`failed`): o "Pagar" dá 503.
+      const { ordered, failed, unsettled } = await settleFound(req, client, tx, approved)
       purchased ||= ordered
-      waiting ||= unsettled
+      waiting ||= unsettled || failed
       continue
     }
-    waiting ||= found.some((p) => charging(p) && !pixAwaitingCode(p, tx.mercadopago))
+    // Ainda cobrando: espera; só o Pix desta tentativa sendo gerado tem a recusa dele (409).
+    const ongoingFound = found.filter(charging)
+    if (ongoingFound.length) {
+      waiting ||= ongoingFound.some((p) => !pixAwaitingCode(p, tx.mercadopago))
+      continue
+    }
+    // O Pix pendente que só a busca achou: o "Pagar" o lê antes de cancelar (`readFoundPix`), e a
+    // leitura que não o confirma dá 503. Confirmado, o "Pagar" o cancela: `livre`. Nada é
+    // cancelado aqui.
+    for (const p of pendingPixFound(found)) {
+      if (!(await readFoundPix(req, client, tx, p))) {
+        waiting = true
+        break
+      }
+    }
   }
   if (purchased) return 'comprado'
   return waiting ? 'conferindo' : 'livre'
@@ -696,23 +750,10 @@ export async function settlePreviousAttempts(
     // Aprovado sem pedido → 503; em análise → espera. Não cancelou: vai ao log (`cancelPix`) e
     // a tentativa fecha mesmo assim, porque ninguém tem o QR dele; se for pago, o webhook ainda
     // aceita a tentativa fechada.
-    for (const p of found.filter((p) => p.status === 'pending' && p.payment_method_id === 'pix')) {
-      const paymentId = String(p.id)
-      let read
-      try {
-        read = await client.getPayment(paymentId)
-      } catch (error) {
-        unconfirmed(req, 'Falha ao ler o Pix achado pela referência', tx, error)
-      }
-      if (!sameReference(tx, read) || read.status !== 'pending') {
-        req.payload.logger.error({
-          msg: 'Pix achado pela referência não cancelado: a leitura não confirma o pendente desta tentativa',
-          transactionID: tx.id,
-          paymentId,
-        })
-        throw unconfirmedPrevious()
-      }
-      const unseen = { ...tx, mercadopago: { ...tx.mercadopago, paymentId } }
+    for (const p of pendingPixFound(found)) {
+      const read = await readFoundPix(req, client, tx, p)
+      if (!read) throw unconfirmedPrevious()
+      const unseen = { ...tx, mercadopago: { ...tx.mercadopago, paymentId: String(p.id) } }
       const result = await cancelPix(req, client, unseen, read)
       if (result === 'unsettled') throw unconfirmedPrevious()
       if (result === 'reviewing') throw confirming(reference)
