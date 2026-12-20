@@ -110,7 +110,7 @@ Tudo em `tests/helpers/`. Os principais:
 ## Acessibilidade nos testes
 
 - E2e: `@axe-core/playwright` em 8 arquivos (home, catálogo, busca, produto, carrinho, frete, 404, design system) e no ajudante do checkout (`tests/helpers/checkoutE2e.ts`).
-- Int: o mesmo axe-core pelo `tests/helpers/axe.ts`, nos testes de tela (por exemplo `error-summary`, `brick-a11y`, `checkout-card-*`, `checkout-delivery`).
+- Int: o mesmo axe-core pelo `tests/helpers/axe.ts`, nos testes de tela (por exemplo `error-summary`, `brick-a11y`, `checkout-card-*` e `checkout-delivery-*`).
 - Contraste: o gate `pnpm contrast` (ver [guardas](guardas.md)).
 
 ## Portas e cuidados
