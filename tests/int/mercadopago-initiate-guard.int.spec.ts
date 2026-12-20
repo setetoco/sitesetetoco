@@ -20,6 +20,7 @@ import { arrivalOf, guardInitiate } from '@/payments/mercadopago/initiateGuard'
 
 import { BUYER_CPF, checkoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { FAKE_TURNSTILE_TOKEN } from '../helpers/fakeTurnstile'
 import { fakeMedia } from '../helpers/media'
 import { clearPaymentJobs } from '../helpers/paymentQueue'
 import { shippingData } from '../helpers/shippingData'
@@ -274,7 +275,7 @@ describe('POST /api/payments/mercadopago/initiate de verdade (config da loja)', 
       delivery,
       shipping: { service: shipping.service, seenCents: shipping.cents },
       seenProductsCents: 5000,
-      turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX',
+      turnstileToken: FAKE_TURNSTILE_TOKEN,
       click: crypto.randomUUID(),
     }
   }

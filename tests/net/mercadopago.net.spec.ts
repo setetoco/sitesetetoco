@@ -15,6 +15,7 @@ import { checkoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { FAKE_SHIPPING_BASE, fakeShippingFetch } from '../helpers/fakeShippingRoutes'
 import { assertMercadoPagoTestAccount } from '../helpers/mercadopagoTestAccount'
+import { FAKE_TURNSTILE_TOKEN } from '../helpers/fakeTurnstile'
 import { fakeMedia } from '../helpers/media'
 import { webhookRequest } from '../helpers/mercadopagoWebhook'
 import { shippingData } from '../helpers/shippingData'
@@ -122,7 +123,7 @@ async function pay(
     delivery: { ...delivery, ...(opts.number ? { number: opts.number } : {}) },
     shipping: { service: SHIPPING.service, seenCents: shippingCents },
     seenProductsCents: PRICE_CENTS,
-    turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX',
+    turnstileToken: FAKE_TURNSTILE_TOKEN,
     click: crypto.randomUUID(),
   }
   const result = await adapter.initiatePayment({

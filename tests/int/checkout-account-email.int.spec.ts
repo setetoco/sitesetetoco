@@ -8,6 +8,7 @@ import config from '@/payload.config'
 
 import { BUYER_CPF, checkoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { FAKE_TURNSTILE_TOKEN } from '../helpers/fakeTurnstile'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
 
@@ -108,7 +109,7 @@ describe('POST /api/payments/mercadopago/initiate: a logada paga com o e-mail da
       delivery,
       shipping: { service: shipping.service, seenCents: shipping.cents },
       seenProductsCents: 5000,
-      turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX',
+      turnstileToken: FAKE_TURNSTILE_TOKEN,
       click: crypto.randomUUID(),
     }
   }

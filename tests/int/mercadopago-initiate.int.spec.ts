@@ -29,6 +29,7 @@ import {
   queuedOwnerAlerts,
   runOtherPixJobs,
 } from '../helpers/paymentQueue'
+import { FAKE_TURNSTILE_TOKEN } from '../helpers/fakeTurnstile'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
 
@@ -241,9 +242,6 @@ async function ownerOf(cart: Cart): Promise<User | null> {
   return id ? payload.findByID({ collection: 'users', id, depth: 0, overrideAccess: true }) : null
 }
 
-/** Token de teste do Turnstile (o `siteverify` falso aceita qualquer um). */
-const TURNSTILE_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX'
-
 /**
  * O que a tela manda além do pagamento, válido por padrão: contato, entrega, frete
  * visto, total dos produtos visto, token do Turnstile, o código do clique e, no cartão, o
@@ -261,7 +259,7 @@ function withCheckout(paymentData: unknown, seenProductsCents: number): unknown 
     delivery,
     shipping: { service: shipping.service, seenCents: shipping.cents },
     seenProductsCents,
-    turnstileToken: TURNSTILE_TOKEN,
+    turnstileToken: FAKE_TURNSTILE_TOKEN,
     // Um código novo por "Pagar", como a tela (`crypto.randomUUID`).
     click: crypto.randomUUID(),
     ...data,
@@ -3502,7 +3500,7 @@ describe('entrada do checkout: contato, entrega, frete, Turnstile e CPF do titul
     const { result } = await initiateOn(cart, PIX, { 'x-forwarded-for': '6.6.6.6, 203.0.113.7' })
     expect(result).not.toHaveProperty('error')
     expect(siteverified).toEqual([
-      { secret: 'segredo-do-teste', response: TURNSTILE_TOKEN, remoteip: '203.0.113.7' },
+      { secret: 'segredo-do-teste', response: FAKE_TURNSTILE_TOKEN, remoteip: '203.0.113.7' },
     ])
   })
 
