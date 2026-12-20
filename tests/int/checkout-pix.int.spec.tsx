@@ -1333,6 +1333,13 @@ describe('PixPanel — respostas de erro', () => {
     expect(initiate).toHaveBeenCalledTimes(1)
     expect(focusedText()).toBe(ROBOT)
     expect(button('Tentar de novo')).toBeTruthy()
+
+    // G11b: depois da recusa 403, a tentativa seguinte leva um token novo (o da Cloudflare vale
+    // uma vez só), nunca o recusado.
+    await click(button('Tentar de novo'))
+    await settle()
+    expect(turnstile.getToken).toHaveBeenCalledTimes(3)
+    expect(bodies().map((body) => body.turnstileToken)).toEqual(['token-1', 'token-2'])
   })
 })
 
@@ -1435,6 +1442,26 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     expect(checks()).toBe(1)
     await advance(5_000)
     expect(checks()).toBe(2)
+  })
+
+  // G11b: esconder a aba aborta a consulta que está no ar; a resposta dela, que chega depois, não
+  // decide nada (a tela escondida não navega), e ao voltar a tela confere de novo.
+  test('aba escondida com uma consulta no ar: ela é abortada e a resposta atrasada não navega; ao voltar, confere de novo', async () => {
+    await generated()
+    let answer!: (reply: Reply) => void
+    estado.mockImplementationOnce(() => new Promise<Reply>((resolve) => (answer = resolve)))
+    await advance(5_000)
+    expect(checks()).toBe(1)
+    await setVisibility('hidden')
+    await act(async () => answer({ status: 200, body: { estado: 'pago' } }))
+    await advance(30_000)
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(checks()).toBe(1)
+
+    estado.mockReturnValue({ status: 200, body: { estado: 'pago' } })
+    await setVisibility('visible')
+    expect(checks()).toBe(2)
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith(PAID_URL)
   })
 
   test.each(['pago', 'em_analise', 'conferindo'])(
@@ -2956,6 +2983,29 @@ describe('Pix reaberto — só com o frete que o cliente vê', () => {
   })
 })
 
+// G11b: a rota do Pix aberto responde 400 ao pedido que ela não aceita (`{ reference: null }`).
+// Não é o limite (429, ou 503 sem o IP): nenhum Pix a reabrir, e a tela segue para um pagamento
+// novo, como sem Pix aberto.
+describe('Pix reaberto — a rota recusa o pedido (400)', () => {
+  test('400 → como sem Pix aberto: o Pix não vem marcado e "Gerar código Pix" gera um código novo', async () => {
+    openPix.mockReturnValue({ status: 400, body: { reference: null } })
+    initiate.mockResolvedValueOnce({ status: 200, body: CREATED })
+    await renderStep()
+    expect(openPix).toHaveBeenCalledTimes(1)
+    const pix = within(screen.getByRole('radiogroup', { name: 'Forma de pagamento' })).getByRole(
+      'radio',
+      { name: 'Pix' },
+    ) as HTMLInputElement
+    expect(pix.checked).toBe(false)
+    await choosePix()
+    expect(within(panel()).queryByRole('img')).toBeNull()
+    await generate()
+    await settle()
+    expect(initiate).toHaveBeenCalledTimes(1)
+    expect(within(panel()).getByRole('img')).toBeTruthy()
+  })
+})
+
 describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => {
   const SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
   type Options = {
@@ -3077,6 +3127,33 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
     await advance(1)
     expect(token).toEqual({ token: null, reason: 'failed' })
     expect(api.remove.mock.calls).toEqual([['w1']])
+  })
+
+  // G11b: a tentativa que acabou no prazo fica acabada (o `settled`). O começo e o fim da
+  // interação e o token que a Cloudflare mandar depois não ligam o aviso da interação, não armam
+  // prazo nem tiram o widget de novo.
+  test('a interação e o token que chegam depois do prazo de 30 s não mudam nada', async () => {
+    const hook = await mountHook()
+    const api = fakeApi()
+    api.execute.mockImplementation(() => undefined)
+    Object.assign(window, { turnstile: api })
+    await act(async () => void scripts()[0]!.dispatchEvent(new Event('load')))
+
+    let token: TurnstileResult | undefined
+    void hook.current.getToken().then((value) => (token = value))
+    await advance(30_000)
+    expect(token).toEqual({ token: null, reason: 'failed' })
+    const options = api.render.mock.calls[0]![1]
+    await act(async () => {
+      options['before-interactive-callback']!()
+      options['after-interactive-callback']!()
+      options.callback('cf-token-tardio')
+    })
+    await advance(0)
+    expect(token).toEqual({ token: null, reason: 'failed' })
+    expect(hook.current.interactive).toBe(false)
+    expect(api.remove.mock.calls).toEqual([['w1']])
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   describe('desafio com interação (a Cloudflare pede um clique ao cliente)', () => {
