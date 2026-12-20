@@ -49,7 +49,7 @@ vi.mock('@/components/Checkout/api', async (importOriginal) => ({
 
 /**
  * O painel do Pix (14B1) monta com o Pix marcado: o carrinho do plugin, o roteador e o
- * Turnstile são falsos aqui (o painel é testado em `checkout-pix.int.spec.tsx`).
+ * Turnstile são falsos aqui (o painel é testado em `checkout-pix-{generate,errors,wait}.int.spec.tsx`).
  */
 vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
   useCart: () => ({ cart: { id: 42 }, refreshCart: async () => undefined }),

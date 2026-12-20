@@ -41,7 +41,7 @@ vi.mock('@/components/Cart/useJoinGuestCart', async (importOriginal) => ({
   },
 }))
 
-/** O anti-robô falso (o hook de verdade é provado em checkout-pix): o token, ou o motivo. */
+/** O anti-robô falso (o hook de verdade é provado em checkout-pix-turnstile): o token, ou o motivo. */
 const turnstile = vi.hoisted(() => ({
   /** A Cloudflare pedindo o clique agora. */
   interactive: false,

@@ -58,7 +58,7 @@ Ninguém precisa pô-las no arquivo de ambiente.
 | `NODE_ENV` | O Next (`dev`, `build`, `start`) | Liga as regras de produção |
 | `CI` | O serviço de CI | Os configs do Playwright proíbem `test.only` |
 | `NEXT_PHASE` | O Next | No `next build`, a conferência do `TRUSTED_IP_HEADER` fica de fora |
-| `TZ` | A máquina | Só dois testes a trocam (`tests/int/checkout-pix.int.spec.tsx` para UTC e `tests/int/checkout-pix-result.int.spec.tsx` para Manaus); a loja fixa o fuso em `TIME_ZONE` de `src/lib/locale.ts` |
+| `TZ` | A máquina | Só os testes do Pix a trocam (os do painel, `checkout-pix-generate`, `-errors`, `-wait` e `-turnstile` em `tests/int/`, para UTC, e `tests/int/checkout-pix-result.int.spec.tsx` para Manaus); a loja fixa o fuso em `TIME_ZONE` de `src/lib/locale.ts` |
 | `E2E_DIST_DIR` | O `playwright.config.ts` (`.next-e2e`) | Pasta de build do `pnpm dev` do e2e (`distDirFor` em `distDir.ts`, lido pelo `next.config.ts`); outro valor para a subida |
 | `CHECK_BASE` | Quem roda o `pnpm check` | Ponto de partida do ramo ([Pronto](../07-qualidade/pronto.md)) |
 
