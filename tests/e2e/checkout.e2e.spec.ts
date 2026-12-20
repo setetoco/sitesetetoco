@@ -3,9 +3,9 @@ import { expect, test, type Locator, type Page, type Request } from '@playwright
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 import { formatBRL } from '@/lib/locale'
 
+import { addToCart, guideProduct, headerCart } from '../helpers/cartE2e'
 import { BUYER_CPF } from '../helpers/checkoutData'
 import {
-  addToCart,
   asAccount,
   base,
   CART_READ,
@@ -17,8 +17,6 @@ import {
   expectHydrated,
   expectNoAxeViolations,
   guideInCartPage,
-  guideProduct,
-  headerCart,
   markCartPurchased,
   openDelivery,
   seedCheckoutCatalog,
@@ -166,15 +164,12 @@ test.describe('moldura do checkout', () => {
     const cartReads = await holdCartReadsUntilLogin(page)
     await page.goto(entrega)
     await expectDeliveryReady(page)
-    await expect(page).toHaveURL(entrega)
     expect(cartReads.held(), 'leituras do carrinho presas ao abrir').toBeGreaterThan(0)
     await page.reload()
     await expectDeliveryReady(page)
-    await expect(page).toHaveURL(entrega)
     expect(cartReads.held(), 'leituras do carrinho presas ao recarregar').toBeGreaterThan(0)
     await page.goto(`${base}/checkout`)
     await expectDeliveryReady(page)
-    await expect(page).toHaveURL(entrega)
     expect(cartReads.held(), 'leituras do carrinho presas em /checkout').toBeGreaterThan(0)
   })
 
@@ -842,7 +837,6 @@ test.describe('fluxos da compra', () => {
     // com o Enter: o foco só se confere de novo na Entrega carregada (o h1, logo abaixo).
     await focusOffBody('antes de Enter em "Finalizar compra"')
     await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(entrega)
     await expectDeliveryReady(page)
     await expect(page.getByRole('heading', { level: 1, name: 'Entrega' })).toBeFocused()
 

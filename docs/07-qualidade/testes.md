@@ -101,6 +101,7 @@ Tudo em `tests/helpers/`. Os principais:
 | `settle.ts` | Int de tela: deixa as promessas e os timers curtos rodarem dentro do `act` (relógio real) |
 | `hydration.ts` | E2e: espera a hidratação (`expectHydrated`) e as fotos e fontes (`expectImagesAndFonts`), no lugar do `networkidle` (P-2010) |
 | `storeUrl.ts` | Endereço da loja nos testes de navegador (acima) |
+| `cartE2e.ts`, `catalogE2e.ts`, `checkoutE2e.ts` | E2e: o carrinho (o 13 na Pequena, "Adicionar", o mini-carrinho até a `/carrinho`), o catálogo do e2e gravado e apagado pelo spec (`registerCatalogFixtures`) e o checkout (conta, Entrega pronta, axe, carrinho comprado) |
 | `logCalls.ts` | Cada chamada de log inteira, mesmo em várias linhas: base da trava de segredo em log ([guardas](guardas.md)) |
 
 ## Acessibilidade nos testes

@@ -3,9 +3,8 @@ import { expect, type APIRequestContext, type Browser, type Page } from '@playwr
 import { getPayload } from 'payload'
 
 import config from '../../src/payload.config.js'
-import { deleteCatalogFixtures, FIXTURE_PRODUCTS, seedCatalogFixtures } from './catalogFixtures'
-import { deleteDocsCreatedSince } from './cleanup'
-import { refreshDevCache, refreshPage, refreshProductPage } from './devCache'
+import { deleteCatalogPages, seedCatalogPages } from './catalogE2e'
+import { CART_PATH, DESKTOP, GUIDE, openCartWithGuide } from './cartE2e'
 import { withScriptlessCopy } from './scriptless'
 import { smallTouchTargets } from './touch'
 import { expectHydrated } from './hydration'
@@ -20,34 +19,23 @@ import { STORE_URL } from './storeUrl'
  */
 export const base = STORE_URL
 export const entrega = `${base}/checkout/entrega`
-const DESKTOP = { width: 1440, height: 900 }
-const CART_PATH = '/carrinho'
 /** A leitura do carrinho salvo (`GET /api/carts/<id>`), que a guarda da Entrega espera. */
 export const CART_READ = /\/api\/carts\/\d+(\?|$)/
 
-const GUIDE = FIXTURE_PRODUCTS.find(({ slug }) => slug === 'e2e-catalogo-13')!
-const SMALL = 'e2e-pequena'
+/** O 13 na página dele, o `/carrinho` e a Entrega: o que os specs do checkout abrem primeiro. */
+const CHECKOUT_PAGES = { products: [GUIDE], paths: [CART_PATH, '/checkout/entrega'] }
 
 /**
  * O `beforeAll` dos specs do checkout: grava o catálogo do e2e e compila no dev as
  * rotas, antes das checagens com prazo curto.
  */
 export async function seedCheckoutCatalog(request: APIRequestContext) {
-  const payload = await getPayload({ config })
-  if ((await seedCatalogFixtures(payload)) > 0) await refreshDevCache(request)
-  expect(await refreshProductPage(request, GUIDE.slug)).toBe(200)
-  for (const path of [CART_PATH, '/checkout/entrega']) {
-    expect(await refreshPage(request, path), path).toBe(200)
-  }
+  await seedCatalogPages(request, CHECKOUT_PAGES)
 }
 
 /** O `afterAll`: apaga os carrinhos da rodada (criados desde `startedAt`) e o catálogo. */
 export async function deleteCheckoutCatalog(request: APIRequestContext, startedAt: Date) {
-  const payload = await getPayload({ config })
-  await deleteDocsCreatedSince(startedAt)
-  await deleteCatalogFixtures(payload)
-  await refreshDevCache(request)
-  expect(await refreshProductPage(request, GUIDE.slug)).toBe(404)
+  await deleteCatalogPages(request, startedAt, CHECKOUT_PAGES)
 }
 
 /**
@@ -101,22 +89,6 @@ export async function expectNoAxeViolations(page: Page) {
 export const cartSummary = (page: Page) =>
   page.getByRole('complementary', { name: 'Resumo do pedido' })
 
-/** O botão do carrinho no cabeçalho da loja ("Carrinho, N itens"). */
-export const headerCart = (page: Page) =>
-  page.getByRole('banner').getByRole('button', { name: /^Carrinho, / })
-
-/** A página do 13 na Pequena. */
-export const guideProduct = `${base}/produto/${GUIDE.slug}?variacao=${SMALL}`
-
-/** O "Adicionar ao carrinho" da página do produto, depois de o React ligar os eventos nele. */
-export async function addToCart(page: Page) {
-  const buy = page
-    .getByRole('region', { name: 'Informações de compra' })
-    .getByRole('button', { name: 'Adicionar ao carrinho' })
-  await expectHydrated(buy)
-  await buy.click()
-}
-
 /**
  * Só compra quem tem conta (D-0036): uma cliente nova (perfil `customer`), gravada pela API
  * local e logada neste contexto (o cookie do `POST /api/users/login` vale para a página). O
@@ -167,17 +139,7 @@ export async function newCustomer(): Promise<{ email: string; password: string }
  */
 export async function guideInCartPage(page: Page, { guest = false } = {}): Promise<string | null> {
   const email = guest ? null : await signInCustomer(page)
-  await page.setViewportSize(DESKTOP)
-  await page.goto(guideProduct)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(GUIDE.title)
-  await addToCart(page)
-  await expect(headerCart(page)).toHaveAccessibleName('Carrinho, 1 item')
-  await headerCart(page).click()
-  await page
-    .getByRole('dialog', { name: 'Seu carrinho' })
-    .getByRole('link', { name: 'Ver carrinho completo' })
-    .click()
-  await expect(page).toHaveURL(`${base}${CART_PATH}`)
+  await openCartWithGuide(page)
   return email
 }
 
@@ -190,11 +152,15 @@ export async function cartToDelivery(page: Page) {
   const finish = cartSummary(page).getByRole('link', { name: 'Finalizar compra' })
   await expectHydrated(finish)
   await finish.click()
-  await expect(page).toHaveURL(entrega)
   await expectDeliveryReady(page)
 }
 
+/**
+ * A Entrega pronta: no endereço dela (a guarda não levou ao `/carrinho`), o formulário à
+ * vista e nenhum aviso na tela (o `<li>` do toast, focável, não é alvo de toque).
+ */
 export async function expectDeliveryReady(page: Page) {
+  await expect(page).toHaveURL(entrega)
   await expect(page.getByRole('button', { name: 'Continuar para o pagamento' })).toBeVisible()
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 })
 }

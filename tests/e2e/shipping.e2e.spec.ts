@@ -1,15 +1,14 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { getPayload } from 'payload'
 
-import config from '../../src/payload.config.js'
+import { registerCatalogFixtures } from '../helpers/catalogE2e'
 import {
-  deleteCatalogFixtures,
-  FIXTURE_PRODUCTS,
-  seedCatalogFixtures,
-} from '../helpers/catalogFixtures'
-import { deleteDocsCreatedSince } from '../helpers/cleanup'
-import { refreshDevCache, refreshPage, refreshProductPage } from '../helpers/devCache'
+  CART_PATH,
+  DESKTOP,
+  GUIDE,
+  goToCartPage as openCartPage,
+  openCartWithGuide,
+} from '../helpers/cartE2e'
 import { smallTouchTargets } from '../helpers/touch'
 import { STORE_URL } from '../helpers/storeUrl'
 import { expectHydrated } from '../helpers/hydration'
@@ -27,16 +26,12 @@ import { expectHydrated } from '../helpers/hydration'
  * O carrinho tem o 13 na Pequena (R$ 32,90) do catálogo do e2e. Como em
  * cart.e2e.spec.ts: o dev apaga o carrinho de convidado num `page.goto`, então cada
  * teste adiciona e só anda pela navegação do site; o `beforeAll` grava o catálogo e
- * regrava o cache do dev; o `afterAll` apaga os carrinhos da rodada e o catálogo.
+ * regrava o cache do dev; o `afterAll` apaga os carrinhos da rodada e o catálogo
+ * (`registerCatalogFixtures`).
  */
 const base = STORE_URL
-const DESKTOP = { width: 1440, height: 900 }
 const MOBILE = { width: 320, height: 800 }
 const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
-const CART_PATH = '/carrinho'
-
-const GUIDE = FIXTURE_PRODUCTS.find(({ slug }) => slug === 'e2e-catalogo-13')!
-const SMALL = 'e2e-pequena'
 
 const RIO = { cep: '20040020', masked: '20040-020', place: 'Rio de Janeiro/RJ' }
 const SAO_PAULO = { cep: '01310100', masked: '01310-100', place: 'São Paulo/SP' }
@@ -49,28 +44,8 @@ const TEXT_SPACING = `
   p { margin-bottom: 2em !important; }
 `
 
-const startedAt = new Date()
+registerCatalogFixtures({ products: [GUIDE], paths: [CART_PATH] })
 
-test.beforeAll(async ({ request }) => {
-  // A 1ª chamada ao Payload neste processo sobe o schema: pode passar de 30 s.
-  test.setTimeout(120_000)
-  const payload = await getPayload({ config })
-  if ((await seedCatalogFixtures(payload)) > 0) await refreshDevCache(request)
-  expect(await refreshProductPage(request, GUIDE.slug)).toBe(200)
-  expect(await refreshPage(request, CART_PATH)).toBe(200)
-})
-
-test.afterAll(async ({ request }) => {
-  test.setTimeout(120_000)
-  const payload = await getPayload({ config })
-  await deleteDocsCreatedSince(startedAt)
-  await deleteCatalogFixtures(payload)
-  await refreshDevCache(request)
-  expect(await refreshProductPage(request, GUIDE.slug)).toBe(404)
-})
-
-const headerCart = (page: Page) =>
-  page.getByRole('banner').getByRole('button', { name: /^Carrinho, / })
 const summary = (page: Page) => page.getByRole('complementary', { name: 'Resumo do pedido' })
 const cepField = (page: Page) => summary(page).getByRole('textbox', { name: 'Calcular entrega' })
 const calculateButton = (page: Page) => summary(page).getByRole('button', { name: 'Calcular' })
@@ -96,26 +71,13 @@ const summaryLine = (page: Page, label: string) =>
 
 /** O 13 na Pequena no carrinho e a página `/carrinho` aberta (pelo mini-carrinho). */
 async function guideInCartPage(page: Page) {
-  await page.setViewportSize(DESKTOP)
-  await page.goto(`${base}/produto/${GUIDE.slug}?variacao=${SMALL}`)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(GUIDE.title)
-  const buy = page
-    .getByRole('region', { name: 'Informações de compra' })
-    .getByRole('button', { name: 'Adicionar ao carrinho' })
-  await expectHydrated(buy)
-  await buy.click()
-  await expect(headerCart(page)).toHaveAccessibleName('Carrinho, 1 item')
-  await goToCartPage(page)
+  await openCartWithGuide(page)
+  await expect(summaryLine(page, 'Subtotal')).toHaveText('SubtotalR$ 32,90')
 }
 
-/** Vai para `/carrinho` pelo mini-carrinho: o carrinho segue na memória. */
+/** Vai para `/carrinho` pelo mini-carrinho (o carrinho segue na memória), com o 13 no Subtotal. */
 async function goToCartPage(page: Page) {
-  await headerCart(page).click()
-  await page
-    .getByRole('dialog', { name: 'Seu carrinho' })
-    .getByRole('link', { name: 'Ver carrinho completo' })
-    .click()
-  await expect(page).toHaveURL(`${base}${CART_PATH}`)
+  await openCartPage(page)
   await expect(summaryLine(page, 'Subtotal')).toHaveText('SubtotalR$ 32,90')
 }
 

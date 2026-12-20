@@ -245,7 +245,6 @@ test.describe('Pagamento do checkout', () => {
   }) => {
     await openPayment(page)
     await recap(page).getByRole('link', { name: 'Alterar entrega' }).click()
-    await expect(page).toHaveURL(entrega)
     await expectDeliveryReady(page)
     await expect(pacOption(page)).toBeChecked()
     await expect(
@@ -312,7 +311,6 @@ test.describe('Pagamento do checkout', () => {
   test('F5 no Pagamento (o CPF some): volta à Entrega com o foco no CPF', async ({ page }) => {
     await openPayment(page)
     await page.reload()
-    await expect(page).toHaveURL(entrega)
     await expectDeliveryReady(page)
     await expect(cpfField(page)).toBeFocused()
     await expect(cpfField(page)).toHaveValue('')

@@ -3,13 +3,19 @@ import { expect, test, type Browser, type Locator, type Page } from '@playwright
 import { getPayload } from 'payload'
 
 import config from '../../src/payload.config.js'
+import { registerCatalogFixtures } from '../helpers/catalogE2e'
+import { FIXTURE_CATEGORY, FIXTURE_PRODUCTS } from '../helpers/catalogFixtures'
 import {
-  deleteCatalogFixtures,
-  FIXTURE_CATEGORY,
-  FIXTURE_PRODUCTS,
-  seedCatalogFixtures,
-} from '../helpers/catalogFixtures'
-import { deleteDocsCreatedSince } from '../helpers/cleanup'
+  buyButton,
+  CART_PATH,
+  DESKTOP,
+  GUIDE,
+  goToCartPage,
+  headerCart,
+  miniCart,
+  openProduct,
+  SMALL,
+} from '../helpers/cartE2e'
 import { refreshDevCache, refreshPage, refreshProductPage } from '../helpers/devCache'
 import { smallTouchTargets } from '../helpers/touch'
 import { STORE_URL } from '../helpers/storeUrl'
@@ -25,66 +31,30 @@ import { expectHydrated } from '../helpers/hydration'
  * contexto novo (carrinho vazio), adiciona e só anda pela navegação do próprio site
  * (link do cartão, "Ver carrinho completo", link de categoria).
  *
- * Como em product.e2e.spec.ts: o `beforeAll` grava o que falta do catálogo e regrava
- * o cache do dev (a API local grava sem revalidar: a loja seguiria com a página
- * guardada); o `afterAll` apaga os carrinhos da rodada e o catálogo, e regrava. Partes: 12B (fluxos principais
+ * O `beforeAll` grava o que falta do catálogo e regrava o cache do dev (a API local grava sem
+ * revalidar: a loja seguiria com a página guardada); o `afterAll` apaga os carrinhos da rodada
+ * e o catálogo, e regrava (`registerCatalogFixtures`). Partes: 12B (fluxos principais
  * e sem JavaScript, abaixo); a 12C (estoque baixado, contas, acessibilidade, barra do
  * celular) entra em `describe`s próprios no fim, com estes mesmos ajudantes.
  */
 const base = STORE_URL
-const DESKTOP = { width: 1440, height: 900 }
-const CART_PATH = '/carrinho'
 const CATEGORY_PATH = `/categoria/${FIXTURE_CATEGORY.slug}`
 
 const bySlug = (n: number) =>
   FIXTURE_PRODUCTS.find((item) => item.slug === `e2e-catalogo-${String(n).padStart(2, '0')}`)!
-const GUIDE = bySlug(13)
 const YELLOW = bySlug(2)
 const BLUE = bySlug(3)
-/** Valor do `?variacao` da Pequena (src/lib/product/selection.ts) e o estoque dela. */
-const SMALL = 'e2e-pequena'
+/** O estoque da Pequena do 13. */
 const SMALL_STOCK = GUIDE.variants!.find(({ option }) => option === SMALL)!.inventory
 
 const EMPTY_TITLE = 'Seu carrinho está vazio'
 const EMPTY_TEXT =
   'Comece pelo que o seu congá pede — firmas, guias, velas e tudo para as suas oferendas.'
 
-const startedAt = new Date()
-
-test.beforeAll(async ({ request }) => {
-  // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.
-  test.setTimeout(120_000)
-  const payload = await getPayload({ config })
-  if ((await seedCatalogFixtures(payload)) > 0) await refreshDevCache(request)
-  // Regrava e compila (o dev compila na 1ª visita): o produto (cache por slug, com os ids
-  // de agora), a categoria (os cartões) e o carrinho (as categorias do carrinho vazio).
-  for (const { slug } of [GUIDE, YELLOW, BLUE]) {
-    expect(await refreshProductPage(request, slug), slug).toBe(200)
-  }
-  for (const path of [CATEGORY_PATH, CART_PATH]) {
-    expect(await refreshPage(request, path), path).toBe(200)
-  }
-})
-
-test.afterAll(async ({ request }) => {
-  test.setTimeout(120_000)
-  const payload = await getPayload({ config })
-  // Os carrinhos (apontam para os produtos do e2e) e os clientes da rodada saem antes do catálogo.
-  await deleteDocsCreatedSince(startedAt)
-  await deleteCatalogFixtures(payload)
-  await refreshDevCache(request)
-  for (const { slug } of [GUIDE, YELLOW, BLUE]) {
-    expect(await refreshProductPage(request, slug), slug).toBe(404)
-  }
-})
+// O produto, a categoria (os cartões) e o carrinho (as categorias do carrinho vazio).
+registerCatalogFixtures({ products: [GUIDE, YELLOW, BLUE], paths: [CATEGORY_PATH, CART_PATH] })
 
 const purchase = (page: Page) => page.getByRole('region', { name: 'Informações de compra' })
-const buyButton = (page: Page) =>
-  purchase(page).getByRole('button', { name: 'Adicionar ao carrinho' })
-/** O botão do carrinho no cabeçalho (hidratado; sem JavaScript é link). */
-const headerCart = (page: Page) =>
-  page.getByRole('banner').getByRole('button', { name: /^Carrinho, / })
-const miniCart = (page: Page) => page.getByRole('dialog', { name: 'Seu carrinho' })
 /** A lista da página `/carrinho` (lá o cabeçalho é link: não há mini-carrinho). */
 const cartList = (page: Page) => page.getByRole('list', { name: 'Itens do carrinho' })
 const lineNames = (list: Locator) => list.locator('[data-cart-line-name]')
@@ -101,14 +71,6 @@ async function expectQuantity(line: Locator, title: string, quantity: number) {
   )
 }
 const itemsLabel = (count: number) => (count === 1 ? '1 item' : `${count} itens`)
-
-/** Abre a página do produto num contexto novo (carrinho vazio) e espera a hidratação. */
-async function openProduct(page: Page, product = GUIDE, query = `?variacao=${SMALL}`) {
-  await page.setViewportSize(DESKTOP)
-  await page.goto(`${base}/produto/${product.slug}${query}`)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(product.title)
-  await expectHydrated(buyButton(page))
-}
 
 /** "Adicionar ao carrinho" da página do produto: o aviso de sucesso e a contagem do cabeçalho. */
 async function addOnProductPage(page: Page, count: number) {
@@ -136,14 +98,6 @@ async function addOnCard(page: Page, title: string, count: number) {
   // A adição termina (o painel já abriu por ela): com o painel aberto antes, o
   // clique não o fecha, e um Esc logo depois seria desfeito pela adição chegando.
   await expect(card(page, title).locator('[aria-busy="true"]')).toHaveCount(0)
-}
-
-/** Vai para `/carrinho` pelo mini-carrinho ("Ver carrinho completo"): o carrinho segue na memória. */
-async function goToCartPage(page: Page) {
-  await headerCart(page).click()
-  await miniCart(page).getByRole('link', { name: 'Ver carrinho completo' }).click()
-  await expect(page).toHaveURL(`${base}${CART_PATH}`)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Seu carrinho')
 }
 
 /** O 13 na Pequena no carrinho e a página `/carrinho` aberta. */

@@ -408,7 +408,6 @@ test.describe('Entrega sem conta: o bloco da conta', () => {
 
   /** A Entrega aberta de novo com a conta: o formulário, o e-mail da conta fixo e o carrinho. */
   async function expectDeliveryWithAccount(page: Page, email: string) {
-    await expect(page).toHaveURL(entrega)
     await expectDeliveryReady(page)
     await expect(gate(page)).toHaveCount(0)
     await expect(field(page, 'E-mail')).toHaveValue(email)
