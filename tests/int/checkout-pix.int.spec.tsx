@@ -2410,6 +2410,23 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       expect(router.replace).toHaveBeenCalledExactlyOnceWith(PAID_URL)
     })
 
+    // O "venceu" chega ao leitor de um jeito: pelo foco que sai do código ou pelo aviso. Com o
+    // foco na mensagem da espera do cartão, só o aviso o diz.
+    test('o código vence com o foco na mensagem da espera do cartão; a espera acaba recusada → o aviso diz o "venceu"', async () => {
+      await generated(CARD)
+      await advance(90_000)
+      await cardRefused('confirmando', CONFIRMING)
+      await choosePix()
+      act(() => panel().querySelector<HTMLElement>('p[tabindex="-1"]')!.focus())
+      await advance(30_000)
+      expect(panel().textContent).toContain(CONFIRMING)
+      serverSays({ [ONGOING]: saying('recusado') })
+      await advance(5_000)
+      expect(message()).toBe(OVERDUE)
+      // o foco já estava na mensagem (o texto trocou embaixo dele, e isso não é lido): o aviso diz
+      expect(notice().textContent).toBe(OVERDUE)
+    })
+
     test('Cartão `confirmando` com outra referência, o código vence nessa espera: segue conferido pela folga, até a última consulta no fim dela; a espera do cartão acaba sem notícia → o Pix mostra a resposta perdida, sem gerar e sem consultar de novo', async () => {
       await generated(CARD)
       await advance(90_000)
@@ -2765,6 +2782,9 @@ describe('PixPanel — o código Pix sendo gerado (P-1106)', () => {
     expect(qr()).not.toBeNull()
     expect(document.activeElement).toBe(outside)
     expect(notice().textContent).toBe('Código Pix pronto.')
+    // nem depois, quando o "pronto" sai do aviso
+    await advance(5_000)
+    expect(document.activeElement).toBe(outside)
     outside.remove()
   })
 

@@ -331,7 +331,14 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
       .then(
         (created) => {
           if (active) controller = created
-          else created.unmount()
+          else {
+            // O lugar dele já saiu da tela: um erro do SDK ao desmontar não tem o que estragar.
+            try {
+              created.unmount()
+            } catch {
+              // nada a fazer
+            }
+          }
         },
         () => {
           if (active) setStatus('failed')

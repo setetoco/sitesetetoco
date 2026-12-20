@@ -72,15 +72,18 @@ export function PixResult({
   // Antes da pintura (`useLayoutEffect`): o botão que tinha o foco já saiu do DOM, e com o
   // `useEffect` o foco ficava no `body` por um quadro (o leitor de tela e o teste de teclado o
   // viam: e2e "só teclado" instável).
+  // Decidido uma vez, quando o código aparece: o `arrivedLater` que muda depois não move o foco.
+  const arrivedLaterAtShow = useRef(arrivedLater)
   useLayoutEffect(() => {
     if (!focusOnShow) return
     // O código que chegou depois: só se o foco não foi a outro lugar enquanto ele chegava (WCAG
     // 3.2), ou seja, está no painel do Pix ou em lugar nenhum (o aviso que tinha o foco saiu).
     const active = document.activeElement
     const panel = copyRef.current?.closest('[data-slot="pix-panel"]')
-    if (arrivedLater && active && active !== document.body && !panel?.contains(active)) return
+    const elsewhere = active && active !== document.body && !panel?.contains(active)
+    if (arrivedLaterAtShow.current && elsewhere) return
     copyRef.current?.focus()
-  }, [focusOnShow, arrivedLater])
+  }, [focusOnShow])
 
   async function copy() {
     setCopied('')

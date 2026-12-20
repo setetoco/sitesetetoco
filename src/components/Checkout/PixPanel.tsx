@@ -375,10 +375,11 @@ export function usePixWatch() {
       endShown('expirado')
       return
     }
-    const inside = document.activeElement?.closest('[data-slot="pix-panel"]') != null
-    overdueFocusRef.current = inside
-    // Com o foco indo à mensagem, o leitor a lê por ele: o aviso não a repete.
-    setOverdueFocused(inside)
+    overdueFocusRef.current = document.activeElement?.closest('[data-slot="pix-panel"]') != null
+    // O foco sai do código para a mensagem: o leitor a lê por ele, e o aviso não a repete. Com o
+    // foco já numa mensagem (a da espera do cartão), o texto troca embaixo dele sem ser lido: o
+    // aviso a diz.
+    setOverdueFocused(document.activeElement?.closest('[data-slot="pix-result"]') != null)
     setOverdue(reference)
   })
   const shownReference = shown?.reference
@@ -400,6 +401,9 @@ export function usePixWatch() {
       lost: () => setOngoing(finished('unchecked')),
     },
   )
+  /** O "Código Pix pronto." sai do aviso depois de lido (limpo ao sair da tela). */
+  const arrivedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(arrivedTimer.current), [])
   // O Pix criado sem código (P-1106): o código chega pelo estado da compra.
   useGeneratingWatch(generating, {
     arrived: (reference, code) => {
@@ -407,7 +411,8 @@ export function usePixWatch() {
       setShown({ reference, pix: code, arrived: true })
       // "Código Pix pronto." é dito uma vez: lido, sai do aviso (senão voltaria a cada vez que o
       // aviso esvazia e se enche de novo, como no "Tentar de novo" da consulta).
-      setTimeout(
+      clearTimeout(arrivedTimer.current)
+      arrivedTimer.current = setTimeout(
         () =>
           setShown((now) =>
             now?.reference === reference && now.arrived ? { reference, pix: now.pix } : now,
