@@ -25,6 +25,7 @@ import {
 import { stockEndpoints } from '@/collections/Products/stockEndpoints'
 import { adminOrOutsideTrash, adminOrPublishedOutsideTrash } from '@/access/adminOrPublishedStatus'
 import { customerOnlyFieldAccess } from '@/access/customerOnlyFieldAccess'
+import { withAddressLimits } from '@/collections/Addresses'
 import { isAdmin } from '@/access/isAdmin'
 import { isDocumentOwner } from '@/access/isDocumentOwner'
 import { revalidateTags } from '@/lib/cacheTags'
@@ -184,6 +185,10 @@ export const plugins: Plugin[] = [
       customerOnlyFieldAccess,
       isAdmin,
       isDocumentOwner,
+    },
+    // Endereços salvos com teto por conta e por campo (src/collections/Addresses.ts, P-1731).
+    addresses: {
+      addressesCollectionOverride: ({ defaultCollection }) => withAddressLimits(defaultCollection),
     },
     currencies: currenciesConfig,
     customers: {
