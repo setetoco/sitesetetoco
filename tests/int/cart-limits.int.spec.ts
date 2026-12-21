@@ -136,6 +136,9 @@ beforeAll(async () => {
       data: { email, password: 'senha-de-teste' },
     })
   ).token!
+  // Linhas de limite que outra suíte deixou no banco (o `test:perf` conta pedidos de verdade) não
+  // entram na conta do 1º teste: o `afterEach` só limpa depois de cada um.
+  await db().execute(sql`delete from rate_limits`)
 }, 120_000)
 
 afterEach(async () => {
