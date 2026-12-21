@@ -256,6 +256,8 @@ export async function POST(request: Request): Promise<Response> {
       return follow(reference)
     }
     const qr = payment.point_of_interaction?.transaction_data
+    // Um relógio só para a validade e a marca `vencido`.
+    const now = Date.now()
     const expiresAt = payment.date_of_expiration
     if (
       payment.status !== 'pending' ||
@@ -265,7 +267,7 @@ export async function POST(request: Request): Promise<Response> {
       !expiresAt ||
       // Vencido há pouco, ainda na folga (P-1213): pode ter sido pago no último instante. A tela,
       // vendo-o vencido, não mostra o código e segue conferindo pela folga (item 2.1).
-      !(Date.parse(expiresAt) + PIX_EXPIRY_MARGIN_MS > Date.now())
+      !(Date.parse(expiresAt) + PIX_EXPIRY_MARGIN_MS > now)
     ) {
       return none()
     }
@@ -283,7 +285,7 @@ export async function POST(request: Request): Promise<Response> {
           ...(tx.amount ? { totalCents: tx.amount } : {}),
           // Vencido pelo relógio do servidor (na folga, P-1213): a tela não mostra o código, mesmo
           // com o relógio do aparelho atrasado.
-          ...(Date.parse(expiresAt) <= Date.now() ? { vencido: true } : {}),
+          ...(Date.parse(expiresAt) <= now ? { vencido: true } : {}),
         },
         days,
       },
