@@ -274,6 +274,20 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
       expect(vi.getTimerCount()).toBe(0)
     })
 
+    // A resposta atrasada de um widget que já acabou não mexe na tentativa seguinte (P-1215).
+    test('o fim da interação de uma tentativa que já acabou não esconde o desafio da tentativa seguinte', async () => {
+      const { api, seen, options: first, hook } = await challenged()
+      await advance(20_000)
+      expect(seen.token).toEqual({ token: null, reason: 'failed' })
+      void hook.current.getToken()
+      await advance(0)
+      const second = api.render.mock.calls[1]![1]
+      await act(async () => second['before-interactive-callback']!())
+      expect(hook.current.interactive).toBe(true)
+      await act(async () => first['after-interactive-callback']!())
+      expect(hook.current.interactive).toBe(true)
+    })
+
     test('a interação tem o teto dela: 5 min (a validade de um token) sem nenhuma resposta → sem token, `failed`', async () => {
       const { seen, options } = await challenged()
       await act(async () => options['before-interactive-callback']!())

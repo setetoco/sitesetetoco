@@ -149,6 +149,7 @@ export function useTurnstile(siteKey: string) {
                   startDeadline(true)
                 },
                 'after-interactive-callback': () => {
+                  // Um widget que já acabou não desliga o desafio da tentativa seguinte.
                   if (settled) return
                   setInteractive(false)
                   startDeadline(false)
