@@ -9,9 +9,9 @@ import {
   type Payload,
   type PayloadRequest,
 } from 'payload'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 
-import { lockCart } from '@/collections/Carts/lockCart'
+import { lockCart, lockCartForClient } from '@/collections/Carts/lockCart'
 import config from '@/payload.config'
 import type { Cart, User } from '@/payload-types'
 
@@ -31,7 +31,20 @@ const PASSWORD = 'senha-da-cliente-123'
 const BUSY = 'Carrinho: altere um de cada vez.'
 let customer: User
 let token: string
+let adminToken: string
 let productId: number
+
+const loginOf = async (email: string) => {
+  const res = await handleEndpoints({
+    config,
+    request: new Request('http://localhost:3000/api/users/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: PASSWORD }),
+    }),
+  })
+  return ((await res.json()) as { token: string }).token
+}
 
 beforeAll(async () => {
   payload = await getPayload({ config })
@@ -44,18 +57,10 @@ beforeAll(async () => {
     return { created, email }
   }
   // O admin nasce antes: num banco vazio o primeiro usuário vira admin.
-  await user(['admin'])
+  adminToken = await loginOf((await user(['admin'])).email)
   const { created, email } = await user(['customer'])
   customer = created
-  const res = await handleEndpoints({
-    config,
-    request: new Request('http://localhost:3000/api/users/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password: PASSWORD }),
-    }),
-  })
-  token = ((await res.json()) as { token: string }).token
+  token = await loginOf(email)
   productId = (
     await payload.create({
       collection: 'products',
@@ -126,14 +131,22 @@ const addItem = async (cartID: number) => {
   return endpoint.handler(req)
 }
 
-const rest = (method: 'PATCH' | 'DELETE', id: number, body?: Record<string, unknown>) =>
+const rest = (
+  method: 'PATCH' | 'DELETE',
+  path: number | string,
+  body?: Record<string, unknown>,
+  auth = token,
+) =>
   handleEndpoints({
     config,
-    request: new Request(`http://localhost:3000/api/carts/${id}`, {
-      method,
-      headers: { 'Content-Type': 'application/json', Authorization: `JWT ${token}` },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    }),
+    request: new Request(
+      `http://localhost:3000/api/${typeof path === 'number' ? `carts/${path}` : path}`,
+      {
+        method,
+        headers: { 'Content-Type': 'application/json', Authorization: `JWT ${auth}` },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      },
+    ),
   })
 const errorOf = async (res: Response) =>
   ((await res.json()) as { errors?: { message: string }[] }).errors?.[0]?.message
@@ -182,7 +195,11 @@ describe('carrinho travado por outra transação', () => {
     const cart = await newCart()
     const release = await holdCart(cart.id)
     const adding = addItem(cart.id)
-    await sleep(50)
+    // Só solta depois de o pedido estar parado na trava: prova que ele esperou.
+    await vi.waitFor(async () => expect(await waitingLocks()).toBeGreaterThan(0), {
+      timeout: 15_000,
+      interval: 20,
+    })
     await release()
     expect((await adding).status).toBe(200)
     expect((await read(cart.id))?.items?.map((i) => i.quantity)).toEqual([2])
@@ -221,6 +238,12 @@ describe('carrinho travado por outra transação', () => {
     try {
       const adding = Promise.all(Array.from({ length: 30 }, () => addItem(cart.id)))
       adding.catch(() => undefined)
+      // A 1ª da fila chega à trava; daí em diante, por 1,5 s, nunca mais de uma esperando.
+      await vi.waitFor(async () => expect(await waitingLocks()).toBeGreaterThan(0), {
+        timeout: 15_000,
+        interval: 20,
+      })
+      most = 1
       const until = Date.now() + 1_500
       while (Date.now() < until) {
         most = Math.max(most, await waitingLocks())
@@ -257,4 +280,54 @@ describe('carrinho travado por outra transação', () => {
       await release()
     }
   }, 60_000)
+
+  test('apagar vários carrinhos de uma vez direto na API → 403, nada apagado (cada um esperaria a trava)', async () => {
+    const cart = await newCart()
+    const res = await rest('DELETE', `carts?where[id][equals]=${cart.id}`, undefined, adminToken)
+    expect(res.status).toBe(403)
+    expect(await read(cart.id)).toBeTruthy()
+  })
+
+  test('apagar a conta com um carrinho dela travado → espera a trava e apaga (o prazo curto é só do `DELETE` do carrinho)', async () => {
+    const email = `trava-prazo-conta-${Date.now()}@exemplo.com.br`
+    const owner = await payload.create({
+      collection: 'users',
+      data: { email, password: PASSWORD, roles: ['customer'] },
+    })
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { customer: owner.id, items: [{ product: productId, quantity: 1 }], currency: 'BRL' },
+    })
+    const release = await holdCart(cart.id)
+    const deleting = rest('DELETE', `users/${owner.id}`, undefined, adminToken)
+    await vi.waitFor(async () => expect(await waitingLocks()).toBeGreaterThan(0), {
+      timeout: 15_000,
+      interval: 20,
+    })
+    await sleep(300)
+    await release()
+    expect((await deleting).status).toBe(200)
+    expect(await read(cart.id)).toBeNull()
+  }, 30_000)
+
+  test('depois da trava, o prazo volta ao padrão no resto da transação', async () => {
+    const cart = await newCart()
+    const req = await createLocalReq({}, payload)
+    await initTransaction(req)
+    try {
+      const session = (payload.db as unknown as PostgresAdapter).sessions?.[
+        await req.transactionID!
+      ]
+      const setting = async () =>
+        (
+          (await session!.db.execute(sql`select current_setting('lock_timeout') as value`))
+            .rows[0] as { value: string }
+        ).value
+      const before = await setting()
+      expect(await lockCartForClient(req, cart.id, 'edit')).toBeTruthy()
+      expect(await setting()).toBe(before)
+    } finally {
+      await commitTransaction(req)
+    }
+  })
 })

@@ -308,6 +308,10 @@ export const plugins: Plugin[] = [
         // Sem a cópia do Payload (`POST /api/carts/:id/duplicate`): copiar o carrinho de outra
         // pessoa não é coisa da loja, e cada cópia regravava todas as linhas.
         disableDuplicate: true,
+        // Nem apagar vários de uma vez pela API (`DELETE /api/carts?where=`; some o botão da
+        // lista no painel): cada um esperaria a trava sem prazo, com a conexão do banco presa
+        // (P-1728). Apagar a conta apaga os carrinhos dela pelo servidor (`overrideAccess`).
+        disableBulkDelete: true,
         // Dono e data da compra só pelo servidor (src/fields/cartServerFields.ts).
         fields: withCartServerFields(defaultCollection.fields),
         // A junção do login é a rota da loja (`/conta/carrinho`): o `/:id/merge` do plugin sai

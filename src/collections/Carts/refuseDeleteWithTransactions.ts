@@ -12,10 +12,15 @@ import { CART_BUSY, lockCart, lockCartForClient } from './lockCart'
 export const refuseDeleteWithTransactions: CollectionBeforeDeleteHook = async ({ id, req }) => {
   // Travado até o commit do delete: uma tentativa sendo criada agora termina antes da
   // contagem, e a transação nova é vista. Carrinho já comprado não trava, e não precisa:
-  // ele só fica comprado por uma transação já gravada, que a contagem acha. Pela API (o cliente,
-  // o painel), a espera tem prazo: passou, 409 "um de cada vez" (P-1728); o servidor espera.
-  if (req.payloadAPI === 'local') await lockCart(req, id)
-  else if ((await lockCartForClient(req, id, 'api')) === 'busy') throw new APIError(CART_BUSY, 409)
+  // ele só fica comprado por uma transação já gravada, que a contagem acha. O `DELETE
+  // /api/carts/:id` (o cliente, o painel) quase não espera a linha: passou, 409 "um de cada vez"
+  // (P-1728). Os outros esperam: o servidor e o apagar da conta (que apaga os carrinhos dela num
+  // lote só), em que o prazo abortaria a transação inteira e daria 500 em vez da recusa dele. O
+  // lote direto na API não chega aqui (`disableBulkDelete`, src/plugins/index.ts).
+  const byId = req.routeParams?.collection === 'carts' && req.routeParams?.id !== undefined
+  if (req.payloadAPI !== 'local' && byId) {
+    if ((await lockCartForClient(req, id, 'api')) === 'busy') throw new APIError(CART_BUSY, 409)
+  } else await lockCart(req, id)
   const { totalDocs } = await req.payload.count({
     collection: 'transactions',
     where: { cart: { equals: id } },
