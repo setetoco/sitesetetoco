@@ -29,6 +29,7 @@ const ids = {} as {
   withVariants: number
   variant: number
   variantOut: number
+  variantDraft: number
 }
 let customer: User
 let admin: User
@@ -73,7 +74,7 @@ beforeAll(async () => {
     variantTypes: [type.id],
     priceInBRL: 5000,
   })
-  const variant = async (label: string, inventory: number) =>
+  const variant = async (label: string, inventory: number, extra: Record<string, unknown> = {}) =>
     (
       await payload.create({
         collection: 'variants',
@@ -85,11 +86,14 @@ beforeAll(async () => {
           priceInBRL: 4500,
           _status: 'published',
           ...shippingData(),
+          ...extra,
         },
       })
     ).id
   ids.variant = await variant('Azul', 3)
   ids.variantOut = await variant('Verde', 0)
+  // Rascunho com preço que nunca foi público.
+  ids.variantDraft = await variant('Roxo', 5, { _status: 'draft', priceInBRL: 7777 })
   const user = (roles: User['roles']) =>
     payload.create({
       collection: 'users',
@@ -261,6 +265,63 @@ describe('estoque do carrinho conferido no servidor', () => {
       req: await createLocalReq({}, payload),
     })
     expect(await quantities(cart)).toEqual([1])
+  })
+})
+
+describe('linha sem produto e preço que não está à venda (P-1730)', () => {
+  test('convidado criando carrinho com linha só de variação → 400, nada gravado', async () => {
+    const before = await payload.count({ collection: 'carts' })
+    await expect(
+      payload.create({
+        collection: 'carts',
+        data: { currency: 'BRL', items: [{ variant: ids.variantDraft, quantity: 1 }] as never },
+        req: await restReq(null),
+      }),
+    ).rejects.toMatchObject(refusedWith(UNAVAILABLE))
+    expect((await payload.count({ collection: 'carts' })).totalDocs).toBe(before.totalDocs)
+  })
+
+  test('linha sem produto que já estava gravada (produto apagado de vez) não prende o carrinho: mexer nas outras passa', async () => {
+    const cart = await storedCart([{ product: ids.simple, quantity: 1 }])
+    // Como fica quando o produto é apagado de vez: o banco põe `null` na linha.
+    await payload.db.updateOne({
+      collection: 'carts',
+      where: { id: { equals: cart.id } },
+      data: {
+        items: [
+          { id: `linha-${Date.now()}-a`, product: ids.simple, quantity: 1 },
+          { id: `linha-${Date.now()}-b`, product: null, quantity: 1 },
+        ],
+      },
+    })
+    await updateItems(cart, [
+      { product: ids.simple, quantity: 2 },
+      { product: null, quantity: 1 } as never,
+    ])
+    expect(await quantities(cart)).toEqual([2, 1])
+  })
+
+  test.each([
+    ['produto em rascunho', () => [{ product: ids.draft, quantity: 1 }]],
+    [
+      'variação em rascunho',
+      () => [{ product: ids.withVariants, variant: ids.variantDraft, quantity: 1 }],
+    ],
+  ])('subtotal não conta o preço de %s', async (_, items) => {
+    const cart = await storedCart(items())
+    expect((await payload.findByID({ collection: 'carts', id: cart.id, depth: 0 })).subtotal).toBe(
+      0,
+    )
+  })
+
+  test('subtotal conta o preço publicado', async () => {
+    const cart = await storedCart([
+      { product: ids.simple, quantity: 2 },
+      { product: ids.withVariants, variant: ids.variant, quantity: 1 },
+    ])
+    expect((await payload.findByID({ collection: 'carts', id: cart.id, depth: 0 })).subtotal).toBe(
+      2 * 1290 + 4500,
+    )
   })
 })
 

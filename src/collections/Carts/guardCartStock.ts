@@ -65,7 +65,7 @@ const priced = {
  * `originalDoc` (diminuir ou remover sempre passa). O item que sobe precisa estar à
  * venda, pela regra do pagamento (`forSaleUnitCents`). Antes disso, toda linha
  * gravada precisa de quantidade inteira, de 1 para cima (`isValidQuantity`), suba ou
- * desça. No máximo `MAX_STOCK_IDS` produtos diferentes: o carrinho não ganha outro
+ * desça, e linha nova sem produto não entra. No máximo `MAX_STOCK_IDS` produtos diferentes: o carrinho não ganha outro
  * além disso (`CART_FULL`). Recusa com 400 em pt-BR, e o provider do navegador mantém o
  * carrinho como estava.
  *
@@ -82,6 +82,13 @@ export const guardCartStock: CollectionBeforeChangeHook = async ({ data, origina
   const lines = data.items as Line[]
   if (!lines.every((line) => isValidQuantity(line.quantity))) {
     throw new APIError(BAD_QUANTITY, 400)
+  }
+  // Linha sem produto não entra (P-1730): ela pulava a conferência abaixo, e o subtotal mostrava o
+  // preço de uma variação fora de venda. A que já está gravada (o produto apagado de vez deixa
+  // `null`) não prende o carrinho: as outras linhas ainda mudam.
+  const productless = (items: readonly Line[]) => items.filter((line) => !idOf(line.product)).length
+  if (productless(lines) > productless((originalDoc?.items as Line[] | undefined) ?? [])) {
+    throw new APIError(UNAVAILABLE, 400)
   }
   const wanted = totalsByStockKey(lines)
   const before = totalsByStockKey((originalDoc?.items as Line[] | undefined) ?? [])

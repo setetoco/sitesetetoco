@@ -13,12 +13,12 @@ const prices: Record<string, number | null | undefined> = {
   'products:2': null,
   'products:4': undefined,
 }
+type Where = { and: [{ id: { in: number[] } }, { _status: { equals: string } }] }
+const idsIn = (where: Where) => where.and[0].id.in
 const fakeReq = () => {
-  const find = vi.fn(
-    async ({ collection, where }: { collection: string; where: { id: { in: number[] } } }) => ({
-      docs: where.id.in.map((id) => ({ id, priceInBRL: prices[`${collection}:${id}`] })),
-    }),
-  )
+  const find = vi.fn(async ({ collection, where }: { collection: string; where: Where }) => ({
+    docs: idsIn(where).map((id) => ({ id, priceInBRL: prices[`${collection}:${id}`] })),
+  }))
   return { req: { payload: { find }, context: {} } as unknown as PayloadRequest, find }
 }
 const run = (data: Record<string, unknown>, operation: 'create' | 'update', req: PayloadRequest) =>
@@ -38,8 +38,12 @@ describe('cartSubtotal', () => {
     await run(data, 'update', req)
     expect((data as { subtotal?: number }).subtotal).toBe(2 * 1000 + 2500)
     expect(find).toHaveBeenCalledTimes(2)
-    for (const [args] of find.mock.calls) expect(args).toMatchObject({ req, depth: 0 })
-    expect(find.mock.calls.map(([args]) => [args.collection, args.where.id.in])).toEqual([
+    // Só o publicado (P-1730): a Local API leria o rascunho também.
+    for (const [args] of find.mock.calls) {
+      expect(args).toMatchObject({ req, depth: 0 })
+      expect(args.where.and[1]).toEqual({ _status: { equals: 'published' } })
+    }
+    expect(find.mock.calls.map(([args]) => [args.collection, idsIn(args.where)])).toEqual([
       ['variants', [7]],
       ['products', [1]],
     ])
@@ -55,7 +59,7 @@ describe('cartSubtotal', () => {
     expect((empty as { subtotal?: number }).subtotal).toBe(0)
     // Só os produtos (sem variação nenhuma): 1 leitura.
     expect(find).toHaveBeenCalledTimes(1)
-    expect(find.mock.calls[0][0].where.id.in).toEqual([2, 4])
+    expect(idsIn(find.mock.calls[0][0].where)).toEqual([2, 4])
     const none: Record<string, unknown> = { currency: 'BRL', customer: 3 }
     await run(none, 'update', req)
     expect(none.subtotal).toBe(0)

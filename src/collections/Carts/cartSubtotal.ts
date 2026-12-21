@@ -11,7 +11,8 @@ type Line = { product?: unknown; variant?: unknown; quantity?: number | null }
  * transação do `req`. O do plugin lê sem o `req`, numa conexão a mais do banco: com a linha do
  * carrinho travada (`lockCartEdits.ts`) e as conexões ocupadas por quem espera a trava, quem
  * tem a trava nunca consegue a dela e a loja inteira para (achado F1 do Claude Security).
- * Preço vazio conta como 0, não como `NaN`: o pagamento recalcula tudo do banco (`cartCharge`).
+ * Preço vazio, ou de produto ou variação não publicados, conta como 0, não como `NaN` (P-1730): o
+ * pagamento recalcula tudo do banco (`cartCharge`).
  */
 export const cartSubtotal: CollectionBeforeChangeHook = async ({ data, operation, req }) => {
   if (operation === 'create' && !data.customer && !data.secret) {
@@ -32,12 +33,13 @@ export const cartSubtotal: CollectionBeforeChangeHook = async ({ data, operation
     if (unique.length === 0) return new Map<number, number>()
     const { docs } = await req.payload.find({
       collection,
-      where: { id: { in: unique } },
+      // Só o publicado (P-1730): a Local API lê tudo, e o subtotal volta na resposta da API.
+      where: { and: [{ id: { in: unique } }, { _status: { equals: 'published' } }] },
       depth: 0,
       limit: unique.length,
       pagination: false,
       select: { [field]: true },
-      // Como o `findByID` lia (o documento principal, fora da lixeira); o que falta conta 0.
+      // O documento principal, fora da lixeira; o que falta (ou não está publicado) conta 0.
       // O subtotal é só exibição: o pagamento recalcula tudo e recusa o que saiu de venda.
       draft: false,
       req,
@@ -60,7 +62,7 @@ export const cartSubtotal: CollectionBeforeChangeHook = async ({ data, operation
   for (const line of lines) {
     const variant = idOf(line.variant)
     const product = idOf(line.product)
-    // Linha sem produto: a validação do campo recusa a gravação logo depois.
+    // Linha sem nada: não tem preço. A nova sem produto o cliente nem grava (`guardCartStock`).
     if (!variant && !product) continue
     const price = variant ? variantPrices.get(variant) : productPrices.get(product!)
     subtotal += (price ?? 0) * (line.quantity ?? 0)
