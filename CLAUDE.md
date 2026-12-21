@@ -30,6 +30,7 @@ Ainda não está no ar. Mapa de toda a documentação: `docs/README.md`.
   2. Antes de cada commit: `pnpm check`.
   3. Antes do push, uma vez, no PC do dono: `/pronto` (`pnpm check:full`).
 - Pagamento ou segurança (rota pública, acesso, segredo): `/code-review` e `/security-review` antes do commit, e os 2 revisores do Pronto.
+- Correção grande: uma auditoria, uma lista aprovada pelo dono, tudo corrigido junto com teste que falha antes, um `/pronto` e uma revisão final (`docs/07-qualidade/pronto.md`). Plano ou entrega ao dono passa antes por revisor independente.
 - Mexeu em pagamento: valem também `src/lib/payment.ts`, `src/lib/checkout/`, as rotas de `src/app/(app)/checkout/` e `src/plugins/index.ts`.
 - e2e, `test:sandbox` e `test:perf`: portas 3000 e 3999 livres (`ss -ltnp`). Nunca parar o `pnpm dev` do dono sem OK. Nada de `tsc`, lint ou `knip` durante um e2e.
 - Erro de tipo no editor pode estar velho: confirmar com `pnpm exec tsc --noEmit`.

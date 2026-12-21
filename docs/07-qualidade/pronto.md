@@ -45,6 +45,17 @@ A CI do GitHub roda uma parte do nível 3 em pull request e push na `main` ([tes
 
 Achado grave ou de segurança vai ao dono antes de corrigir. Critical e Important são corrigidos na hora; os Minor entram no lote do fim da etapa, triado e corrigido antes do merge.
 
+### Correção grande (método do dono, 17/12/2026)
+
+Para não cair em ciclos de achar, corrigir e testar de novo:
+
+1. Uma auditoria só, completa, só leitura: revisores por área em paralelo e a documentação oficial; cada achado conferido no código, com prova.
+2. Uma lista única ao dono, que a aprova uma vez.
+3. Tudo corrigido junto, cada item com um teste que falha antes.
+4. Um `/pronto` no PC e uma revisão final; o achado da revisão final também é corrigido antes do merge.
+
+Nada do checkout e do pagamento fica para depois do lançamento. Todo plano ou entrega que vai ao dono passa antes por um revisor independente.
+
 ## Fecha uma etapa
 
 1. Nível 3 verde.
