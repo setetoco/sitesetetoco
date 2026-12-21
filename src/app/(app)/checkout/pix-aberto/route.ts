@@ -154,8 +154,9 @@ export async function POST(request: Request): Promise<Response> {
       // código deste checkout antigo (decisão A). A tela segue para um pagamento novo (que espera
       // com `pix_gerando` até o código chegar e então cancela este), e a fila o cancela mesmo que
       // a cliente desista: só ele (`only`), nunca o Pix novo do carrinho.
-      // Uma vez só por Pix: a tarefa se repete sozinha enquanto ele é gerado, e cada recarga do
-      // Pagamento pergunta de novo (sem isso, uma fila e um aviso ao dono por recarga).
+      // Uma vez por descarte, com uma só tarefa viva por Pix: a tarefa se repete sozinha enquanto
+      // ele é gerado, e cada recarga do Pagamento pergunta de novo (sem isso, uma fila e um aviso
+      // ao dono por recarga).
       if (result === 'generating') {
         try {
           await queueDiscardedPix(payload, cart.id, tx.id)
@@ -207,7 +208,9 @@ export async function POST(request: Request): Promise<Response> {
     if (fingerprint !== tx.checkoutFingerprint) return await stale()
     // O checkout é o deste Pix de novo (a cliente desfez a mudança): o cancelamento dele que ainda
     // estiver na fila não vale mais. A falha só vai ao log: na pior hipótese, a fila o cancela, e a
-    // tela gera outro.
+    // tela gera outro. Resta uma corrida entre pedidos: o da mudança ainda no meio (lendo e
+    // tentando cancelar no MP, ~1 s) quando o da volta chega; a marca dele entra depois desta
+    // limpeza e a fila cancela o Pix (o defeito de antes, só nessa janela; sem perda de dinheiro).
     try {
       await keepPix(payload, tx.id)
     } catch (error) {

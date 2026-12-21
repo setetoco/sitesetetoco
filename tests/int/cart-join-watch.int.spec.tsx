@@ -164,7 +164,7 @@ describe('a junção guardada, de novo ao abrir a loja já com a conta (P-1163)'
 
   // No checkout, juntar mudaria o que está sendo comprado; nas páginas com formulário, recarregar
   // apagaria o que foi digitado. A próxima página tenta.
-  test.each(['/checkout/entrega', '/checkout/pagamento', '/account', '/account/addresses'])(
+  test.each(['/checkout/entrega', '/checkout/pagamento', '/account'])(
     'em %s: não tenta',
     async (path) => {
       window.history.replaceState(null, '', path)

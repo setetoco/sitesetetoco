@@ -26,7 +26,6 @@ describe('isStrictPath: o checkout e a conta', () => {
     '/checkout/pagamento',
     '/checkout/confirmacao/ref',
     '/account',
-    '/account/addresses',
     '/orders',
     '/orders/12',
     '/login',

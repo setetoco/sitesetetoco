@@ -189,7 +189,6 @@ describe('PurchasedCartWatch — onde o cliente fica', () => {
     // Recarregar perderia o link: a página tira o token do endereço ao abrir.
     '/reset-password',
     '/account',
-    '/account/addresses',
   ])('na página com formulário %s: nada sai nem recarrega; na próxima página, sai', (url) => {
     openAt(url)
     const { rerender } = render(shop(BOUGHT))

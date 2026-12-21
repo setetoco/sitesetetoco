@@ -9,7 +9,7 @@ import { expect, test } from 'vitest'
  * mandavam "login to the admin dashboard" para `/admin/collections/users`.
  * O admin entra direto em /admin.
  */
-const STORE = ['src/app/(app)', 'src/components/forms']
+const STORE = ['src/app/(app)', 'src/components/Account']
 
 const files = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {

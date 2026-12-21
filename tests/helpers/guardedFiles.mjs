@@ -2,8 +2,7 @@
  * Arquivos base vigiados pelos guardas de token (cor, escala, camadas e
  * breakpoints) e pela regra de imports do ESLint (ícone e foto só pelos
  * componentes da loja, `eslint.config.mjs`). As páginas do template ficam de fora até serem refeitas
- * (etapa 6 em diante); `forms/FormError` entra porque a loja o
- * usa até a etapa 11.
+ * (etapa 6 em diante).
  *
  * Arquivo `.mjs` para o `eslint.config.mjs` importar sem depender do Node tirar os
  * tipos do TypeScript (o ESLint do editor pode rodar num Node sem isso).
@@ -27,7 +26,6 @@ export const GUARDED = [
   'src/app/(app)/shop',
   'src/app/(app)/page.tsx',
   'src/app/(app)/[slug]',
-  'src/components/forms/FormError.tsx',
   'src/components/Cart',
   'src/components/Checkout',
   'src/components/Shipping',
