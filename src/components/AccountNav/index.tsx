@@ -22,11 +22,6 @@ type Props = {
 const LINKS = [
   { href: '/account', label: ACCOUNT_NAV_COPY.settings, current: (p: string) => p === '/account' },
   {
-    href: '/account/addresses',
-    label: ACCOUNT_NAV_COPY.addresses,
-    current: (p: string) => p === '/account/addresses',
-  },
-  {
     href: '/orders',
     label: ACCOUNT_NAV_COPY.orders,
     current: (p: string) => p === '/orders' || p.startsWith('/orders/'),

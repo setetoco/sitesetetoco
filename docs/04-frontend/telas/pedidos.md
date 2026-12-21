@@ -7,7 +7,7 @@ Os pedidos são só da conta: sem convidado, sem link com chave (D-0036; P-1178)
 
 ## Moldura da conta
 
-1. Layout da conta (`src/app/(app)/(account)/layout.tsx`): o menu da conta (`AccountNav`: Minha conta, Endereços, Meus pedidos, Sair; textos aprovados na parte 3) ao lado do conteúdo a partir de `md`; no celular, numa fileira acima dele. Some na impressão.
+1. Layout da conta (`src/app/(app)/(account)/layout.tsx`): o menu da conta (`AccountNav`: Minha conta, Meus pedidos, Sair; "Endereços" saiu em 21/12/2026, P-1321; textos aprovados na parte 3) ao lado do conteúdo a partir de `md`; no celular, numa fileira acima dele. Some na impressão.
 2. Sem login, as telas levam a "Entrar" e voltam ao mesmo endereço (`signedInOrLogin`).
 
 ## Meus pedidos (`/orders`)

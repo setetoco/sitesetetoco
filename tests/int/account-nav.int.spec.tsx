@@ -22,21 +22,17 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('AccountNav', () => {
+  // Sem "Endereços" (escolha do dono, 21/12/2026, P-1321): o checkout não usa endereço salvo
+  // (P-1301), e a tela era a do modelo, em inglês.
   test('os caminhos da conta, em português', () => {
     render(<AccountNav />)
     expect(
       screen.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')]),
     ).toEqual([
       [ACCOUNT_NAV_COPY.settings, '/account'],
-      [ACCOUNT_NAV_COPY.addresses, '/account/addresses'],
       [ACCOUNT_NAV_COPY.orders, '/orders'],
     ])
-    expect(Object.values(ACCOUNT_NAV_COPY)).toEqual([
-      'Minha conta',
-      'Endereços',
-      'Meus pedidos',
-      'Sair',
-    ])
+    expect(Object.values(ACCOUNT_NAV_COPY)).toEqual(['Minha conta', 'Meus pedidos', 'Sair'])
   })
 
   test('"Sair" pede a saída e abre /logout', () => {
@@ -49,7 +45,6 @@ describe('AccountNav', () => {
 
   test.each([
     ['/account', 'Minha conta'],
-    ['/account/addresses', 'Endereços'],
     ['/orders', 'Meus pedidos'],
     ['/orders/K7P-2Q9M', 'Meus pedidos'],
   ])('em %s, o item aberto leva aria-current="page" (e só ele)', (pathname, label) => {
@@ -69,11 +64,11 @@ describe('AccountNav', () => {
     nav.pathname = '/account'
   })
 
-  test('no celular (fileira): os 3 caminhos e "Sair" na mesma lista, num menu com nome', () => {
+  test('no celular (fileira): os 2 caminhos e "Sair" na mesma lista, num menu com nome', () => {
     render(<AccountNav layout="row" />)
     const menu = screen.getByRole('navigation', { name: 'Minha conta' })
     const items = screen.getAllByRole('listitem').map((li) => li.textContent)
-    expect(items).toEqual(['Minha conta', 'Endereços', 'Meus pedidos', 'Sair'])
+    expect(items).toEqual(['Minha conta', 'Meus pedidos', 'Sair'])
     expect(menu.querySelector('hr')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: ACCOUNT_NAV_COPY.signOut }))
     expect(nav.push).toHaveBeenCalledExactlyOnceWith('/logout')
