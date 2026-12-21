@@ -885,6 +885,16 @@ describe('fetchOpenPix', () => {
     })
   })
 
+  // P-1213: o servidor diz que já venceu (na folga); só `true` conta.
+  test.each([
+    [true, { overdue: true }],
+    ['sim', {}],
+    [1, {}],
+  ] as const)('`vencido: %s` → o Pix reaberto %o', async (vencido, mark) => {
+    json({ reference: REF, pix: { ...pix, vencido } })
+    expect(await fetchOpenPix(openPixInput)).toEqual({ kind: 'open', reference: REF, pix, ...mark })
+  })
+
   test('prazo fora do formato → o Pix reabre sem ele (a tela segue com o prazo que tinha)', async () => {
     json({ reference: REF, pix, days: { prazoMin: 11, prazoMax: 8, chegaAte: '2026-12-16' } })
     expect(await fetchOpenPix(openPixInput)).toEqual({ kind: 'open', reference: REF, pix })

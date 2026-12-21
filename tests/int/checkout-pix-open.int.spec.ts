@@ -335,6 +335,7 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     expect(JSON.parse(text)).toEqual({
       reference,
       // O valor que este Pix cobra (o da tentativa): o QR o mostra, não o resumo da tela.
+      // Dentro da validade: sem a marca `vencido`.
       pix: { qrCode: 'copia-e-cola', qrCodeBase64: 'aW1n', expiresAt, totalCents: 11850 },
       days: { prazoMin: minDays, prazoMax: maxDays, chegaAte: expect.any(String) },
     })
@@ -470,7 +471,8 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     const read = mpPayment
     mpPayment = (id) => ({ ...read(id), date_of_expiration: expiresAt })
     const answer = await (await post(body)).json()
-    expect(answer).toMatchObject({ reference, pix: { expiresAt } })
+    // `vencido` pelo relógio do servidor: o do aparelho pode estar atrasado e mostraria o código.
+    expect(answer).toMatchObject({ reference, pix: { expiresAt, vencido: true } })
     expect(mpCancels).toEqual([])
   })
 

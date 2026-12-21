@@ -467,7 +467,14 @@ export async function fetchPreviousAttempt(
 /** A resposta do Pix aberto, conferida (`fetchOpenPix`). */
 export type OpenPixResult =
   /** Um Pix pendente que pode ser reaberto, com o prazo dele (`days`) quando vem inteiro. */
-  | { kind: 'open'; reference: string; pix: Pix; days?: ShippingDays }
+  | {
+      kind: 'open'
+      reference: string
+      pix: Pix
+      days?: ShippingDays
+      /** Vencido pelo relógio do servidor, ainda na folga (P-1213): a tela não mostra o código. */
+      overdue?: true
+    }
   /**
    * O Pix desta tentativa pago ou em análise no MP (lido agora ou no cancelamento; P-1128): a
    * tela vai à Confirmação dele, onde o estado da compra concilia. Um pagamento novo seria
@@ -527,6 +534,7 @@ export async function fetchOpenPix(
       kind: 'open',
       reference: data.reference,
       pix,
+      ...(isObject(data.pix) && data.pix.vencido === true ? { overdue: true as const } : {}),
       ...daysOf(isObject(data.days) ? data.days : undefined),
     }
   } catch (error) {

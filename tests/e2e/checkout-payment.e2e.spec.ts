@@ -1169,7 +1169,9 @@ test.describe('Pagamento do checkout', () => {
     await openPayment(page)
     await page.route('**/checkout/pix-aberto', (route) =>
       route.fulfill({
-        json: { reference: 'ref-folga', pix: pixCode(-30_000) },
+        // O servidor diz `vencido` (P-1213); o relógio daqui ainda veria 30 s de validade, como o
+        // de um aparelho atrasado: o código não aparece pela marca do servidor.
+        json: { reference: 'ref-folga', pix: { ...pixCode(30_000), vencido: true } },
         headers: { 'Cache-Control': 'no-store' },
       }),
     )

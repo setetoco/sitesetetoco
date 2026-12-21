@@ -254,33 +254,41 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
   // P-1213: o F5 nos 2 min da folga (vencido, mas talvez pago no último instante): a rota o
   // devolve, e a tela nunca mostra o código vencido; diz "venceu, se já pagou aparece aqui" e
   // segue conferindo pela folga (item 2.1).
-  test('Pix aberto já vencido (F5 na folga): nunca mostra o código; o "venceu, se já pagou" no lugar', async () => {
-    guard.decide = (pixReopen) =>
-      pixReopen === 'available'
-        ? { status: 'ready', lines: LINES }
-        : { status: 'checking', lines: [] }
-    const expiresAt = new Date(Date.now() - 60_000).toISOString()
-    openPix.mockResolvedValue({
-      kind: 'open',
-      reference: 'ref-vencida',
-      pix: { ...PIX, expiresAt },
-    })
-    // Qualquer instante com o código na tela conta, não só o fim.
-    let codeSeen = false
-    const observer = new MutationObserver(() => {
-      if (document.querySelector('[aria-label="Código Pix copia e cola"], img[alt^="QR Code"]'))
-        codeSeen = true
-    })
-    observer.observe(document.body, { childList: true, subtree: true })
-    await renderStep()
-    observer.disconnect()
+  test.each([
+    ['pelo relógio do aparelho', -60_000, false],
+    // O servidor diz `vencido` e o aparelho, atrasado, ainda veria 1 min de validade.
+    ['pelo servidor, com o relógio do aparelho atrasado', 60_000, true],
+  ] as const)(
+    'Pix aberto já vencido (F5 na folga) %s: nunca mostra o código; o "venceu, se já pagou" no lugar',
+    async (_, offsetMs, overdue) => {
+      guard.decide = (pixReopen) =>
+        pixReopen === 'available'
+          ? { status: 'ready', lines: LINES }
+          : { status: 'checking', lines: [] }
+      const expiresAt = new Date(Date.now() + offsetMs).toISOString()
+      openPix.mockResolvedValue({
+        kind: 'open',
+        reference: 'ref-vencida',
+        pix: { ...PIX, expiresAt },
+        ...(overdue ? { overdue: true } : {}),
+      })
+      // Qualquer instante com o código na tela conta, não só o fim.
+      let codeSeen = false
+      const observer = new MutationObserver(() => {
+        if (document.querySelector('[aria-label="Código Pix copia e cola"], img[alt^="QR Code"]'))
+          codeSeen = true
+      })
+      observer.observe(document.body, { childList: true, subtree: true })
+      await renderStep()
+      observer.disconnect()
 
-    expect((radio('Pix') as HTMLInputElement).checked).toBe(true)
-    expect(codeSeen).toBe(false)
-    expect(methods()!.textContent).toContain(
-      'Este código Pix venceu. Se você já pagou, a confirmação aparece aqui em instantes.',
-    )
-  })
+      expect((radio('Pix') as HTMLInputElement).checked).toBe(true)
+      expect(codeSeen).toBe(false)
+      expect(methods()!.textContent).toContain(
+        'Este código Pix venceu. Se você já pagou, a confirmação aparece aqui em instantes.',
+      )
+    },
+  )
 
   // Re-revisão (07/12/2026): no F5 o Pix reaberto pode chegar antes do carrinho (guarda ainda
   // conferindo, sem linhas): o total vazio não é "outro total", e nada é cancelado.

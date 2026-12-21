@@ -238,7 +238,8 @@ function PaymentSkeleton() {
  * Ao abrir, antes de tudo, o Pix aberto (spec "Telas" 14; Servidor 8): com a Entrega
  * gravada e o carrinho conhecido, `fetchOpenPix` (sem CPF), sem esperar a guarda, que
  * recebe `pixReopen: 'checking'` até a resposta. Pix válido e com o frete que a tela
- * mostra → `'available'` (abre sem pedir o CPF) com o Pix marcado e o código à vista;
+ * mostra → `'available'` (abre sem pedir o CPF) com o Pix marcado e o código à vista (vencido
+ * há pouco, ainda na folga, sem o código: "venceu, se já pagou aparece aqui", P-1213);
  * nenhum (ou o frete foi recotado com outro preço: o QR cobraria outro total) →
  * `'none'` (sem o CPF, a Entrega); sem resposta em 10 s, o pedido é abortado e vale
  * `'none'` (a tela nunca fica no esqueleto para sempre). A tela espera a resposta no
@@ -350,7 +351,7 @@ export function PaymentStep({
           // (decisão do dono, 07/12/2026); o serviço e o valor já são os mesmos (a rota confere).
           const now = readLatest().shipping
           if (open.days && now) save({ shipping: { ...now, ...open.days } })
-          showPix({ reference: open.reference, pix: open.pix })
+          showPix({ reference: open.reference, pix: open.pix }, open.overdue)
           setMethod('pix')
         }
         setReopen(open.kind === 'open' ? 'available' : 'none')

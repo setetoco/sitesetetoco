@@ -281,6 +281,9 @@ export async function POST(request: Request): Promise<Response> {
           expiresAt,
           // O valor que este Pix cobra (o da tentativa): o nome do QR diz este, não o do resumo.
           ...(tx.amount ? { totalCents: tx.amount } : {}),
+          // Vencido pelo relógio do servidor (na folga, P-1213): a tela não mostra o código, mesmo
+          // com o relógio do aparelho atrasado.
+          ...(Date.parse(expiresAt) <= Date.now() ? { vencido: true } : {}),
         },
         days,
       },
