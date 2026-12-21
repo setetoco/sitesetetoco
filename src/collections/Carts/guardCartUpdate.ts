@@ -1,19 +1,20 @@
 import {
   APIError,
+  NotFound,
   type CollectionBeforeChangeHook,
   type CollectionBeforeOperationHook,
   type PayloadRequest,
 } from 'payload'
 
+import { parseDbId } from '@/lib/dbId'
 import { idOf } from '@/lib/product/stock'
 import type { Cart } from '@/payload-types'
 import { PURCHASED } from '@/payments/mercadopago/amount'
 
-import { lockCart } from './lockCart'
+import { CART_BUSY, lockCartForClient } from './lockCart'
 import { CART_ITEMS_LOCKED, canEditCart } from './lockCartEdits'
 
 const ITEMS_LOCKED = 'Os itens do carrinho só mudam pelas rotas do carrinho.'
-const ONE_AT_A_TIME = 'Carrinho: altere um de cada vez.'
 
 /**
  * Quem grava o carrinho sem estas recusas: o servidor pela Local API (a junção do login,
@@ -25,19 +26,23 @@ const trusted = (req: PayloadRequest) =>
 
 /**
  * A escrita do carrinho pela API (`PATCH /api/carts/:id`, a REST que o painel e o navegador
- * usam) trava a linha (`lockCart`) antes de o Payload ler o carrinho: espera a liquidação que o
- * está comprando e lê o que ela gravou. Sem a trava, o `PATCH` lia o carrinho antes da compra e
+ * usam) trava a linha (`lockCart`) antes de o Payload ler o carrinho: nunca lê o carrinho antes de
+ * uma compra que grava depois. Sem a trava, o `PATCH` lia o carrinho antes da compra e
  * regravava tudo (o `purchasedAt` vazio inclusive) depois dela: o carrinho pago voltava a ser
  * aberto, com os itens já pagos (P-1133). Comprado: 409 "já comprado", nada muda. Só trava quem
  * pode editar o carrinho (`canEditCart`, a regra de acesso do plugin); os outros recebem a recusa
  * do Payload sem segurar a linha de ninguém. Várias de uma vez (`PATCH /api/carts?where=`) não
- * passam: ninguém da loja usa, e cada carrinho precisaria da trava antes da leitura.
+ * passam: ninguém da loja usa, e cada carrinho precisaria da trava antes da leitura. Id fora do
+ * formato do banco (`1.5`, `1e20`): 404, sem chegar ao banco (P-1729). A linha travada por outra
+ * transação (a liquidação, uma edição) quase não é esperada (`CART_LOCK_WAIT_MS.api`): 409 "um de
+ * cada vez", nada muda (P-1728).
  */
 export const lockCartUpdate: CollectionBeforeOperationHook = async ({ args, operation, req }) => {
   if (operation !== 'update' || trusted(req)) return args
-  const id = (args as { id?: number | string }).id
-  if (id === undefined) throw new APIError(ONE_AT_A_TIME, 403)
-  if (!/^\d+$/.test(String(id))) return args
+  const rawId = (args as { id?: number | string }).id
+  if (rawId === undefined) throw new APIError(CART_BUSY, 403)
+  const id = parseDbId(String(rawId))
+  if (id === null) throw new NotFound(req.t)
   // O segredo do convidado onde a regra de acesso do plugin o lê (`hasCartSecretAccess`); o do
   // cabeçalho já foi copiado para o contexto (`cartSecretFromHeader`).
   const fromQuery = req.query?.secret
@@ -48,7 +53,9 @@ export const lockCartUpdate: CollectionBeforeOperationHook = async ({ args, oper
         ? fromQuery
         : ''
   if (!(await canEditCart(req, id, secret))) return args
-  if (!(await lockCart(req, id))) {
+  const cart = await lockCartForClient(req, id, 'api')
+  if (cart === 'busy') throw new APIError(CART_BUSY, 409)
+  if (!cart) {
     // `lockCart` não distingue: comprado → 409; apagado no meio → a resposta do Payload (404).
     const still = await req.payload.db.findOne<Cart>({
       collection: 'carts',

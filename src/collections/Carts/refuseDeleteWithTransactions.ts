@@ -1,6 +1,6 @@
 import { APIError, type CollectionBeforeDeleteHook } from 'payload'
 
-import { lockCart } from './lockCart'
+import { CART_BUSY, lockCart, lockCartForClient } from './lockCart'
 
 /**
  * Carrinho com transação não pode ser apagado, em qualquer status (uma `failed`
@@ -12,8 +12,10 @@ import { lockCart } from './lockCart'
 export const refuseDeleteWithTransactions: CollectionBeforeDeleteHook = async ({ id, req }) => {
   // Travado até o commit do delete: uma tentativa sendo criada agora termina antes da
   // contagem, e a transação nova é vista. Carrinho já comprado não trava, e não precisa:
-  // ele só fica comprado por uma transação já gravada, que a contagem acha.
-  await lockCart(req, id)
+  // ele só fica comprado por uma transação já gravada, que a contagem acha. Pela API (o cliente,
+  // o painel), a espera tem prazo: passou, 409 "um de cada vez" (P-1728); o servidor espera.
+  if (req.payloadAPI === 'local') await lockCart(req, id)
+  else if ((await lockCartForClient(req, id, 'api')) === 'busy') throw new APIError(CART_BUSY, 409)
   const { totalDocs } = await req.payload.count({
     collection: 'transactions',
     where: { cart: { equals: id } },

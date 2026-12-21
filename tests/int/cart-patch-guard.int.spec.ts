@@ -260,6 +260,44 @@ describe('as 4 rotas de item do plugin continuam valendo', () => {
   })
 })
 
+/** Pedido com o id do carrinho escrito como o cliente quiser (`+12`, `012`, `1e20`). */
+const raw = (method: 'PATCH' | 'POST', path: string, who: Who, body: Record<string, unknown>) =>
+  handleEndpoints({
+    config,
+    request: new Request(`http://localhost:3000/api/carts/${path}`, {
+      method,
+      headers: headersOf(who),
+      body: JSON.stringify(body),
+    }),
+  })
+
+describe('id do carrinho fora do formato do banco (P-1729)', () => {
+  // O plugin achava o carrinho por "+12" ou "012" (o banco converte), mas a trava só via só
+  // dígitos: a rota de item passava sem a trava e podia regravar a compra (P-1133).
+  test.each([
+    ['+', (id: number) => `+${id}`],
+    ['zero à esquerda', (id: number) => `0${id}`],
+  ])('rota de item com %s → 404, nada muda', async (_, write) => {
+    const owner = await account()
+    const cart = await ownedCart(owner.id)
+    const [vela] = (await read(cart.id))!.items!
+    const before = (await read(cart.id))!.updatedAt
+    const res = await raw('POST', `${write(cart.id)}/update-item`, owner, {
+      itemID: vela!.id,
+      quantity: 1,
+    })
+    expect(res.status).toBe(404)
+    expect(await lines(cart.id)).toEqual([[ids.vela, 1]])
+    expect((await read(cart.id))!.updatedAt).toBe(before)
+  })
+
+  test.each([['1e20'], ['1.5']])('`PATCH /api/carts/%s` → 404, sem erro do banco', async (id) => {
+    const owner = await account()
+    const res = await raw('PATCH', id, owner, { currency: 'BRL' })
+    expect(res.status).toBe(404)
+  })
+})
+
 describe('carrinho comprado não muda pela API, nem sem `items`', () => {
   test.each([
     ['dona logada', 'owner'],
@@ -345,19 +383,24 @@ const waitingLocks = async () => {
 
 /**
  * O lado da liquidação (`settleCart`): a linha travada e a compra gravada antes do commit,
- * enquanto `write` chega e espera. Devolve a resposta de `write`.
+ * enquanto `write` chega. `waits`: a escrita espera a trava (rota de item) e só responde depois do
+ * commit; senão (o `PATCH`, P-1728) ela responde com a linha ainda travada. Devolve a resposta.
  */
-async function raceWithPurchase(cartID: number, write: () => Promise<Response>) {
+async function raceWithPurchase(cartID: number, write: () => Promise<Response>, waits = true) {
   const settle = await createLocalReq({}, payload)
   await initTransaction(settle)
   let writing: Promise<Response>
   try {
     await lockCart(settle, cartID)
     writing = write()
-    await vi.waitFor(async () => expect(await waitingLocks()).toBeGreaterThan(0), {
-      timeout: 15_000,
-      interval: 20,
-    })
+    if (waits) {
+      await vi.waitFor(async () => expect(await waitingLocks()).toBeGreaterThan(0), {
+        timeout: 15_000,
+        interval: 20,
+      })
+    } else {
+      await writing
+    }
     await payload.db.updateOne({
       collection: 'carts',
       where: { id: { equals: cartID } },
@@ -373,23 +416,30 @@ async function raceWithPurchase(cartID: number, write: () => Promise<Response>) 
 }
 
 describe('PATCH × liquidação ao mesmo tempo', () => {
-  test('PATCH da dona sem `items` chega durante a compra → espera e é recusado; o carrinho fica comprado', async () => {
+  test('PATCH da dona sem `items` chega durante a compra → recusado na hora ("um de cada vez"); o carrinho fica comprado', async () => {
     const owner = await account()
     const cart = await ownedCart(owner.id)
-    const res = await raceWithPurchase(cart.id, () => patch(cart.id, owner, { currency: 'BRL' }))
+    const res = await raceWithPurchase(
+      cart.id,
+      () => patch(cart.id, owner, { currency: 'BRL' }),
+      false,
+    )
     expect(res.status).toBe(409)
+    expect(await errorOf(res)).toBe('Carrinho: altere um de cada vez.')
     expect((await read(cart.id))!.purchasedAt).toBeTruthy()
     expect(await lines(cart.id)).toEqual([[ids.vela, 1]])
   }, 30_000)
 
-  test('PATCH do convidado com `items` durante a compra → espera e é recusado (já comprado); nenhum item gravado depois da compra', async () => {
+  test('PATCH do convidado com `items` durante a compra → recusado na hora ("um de cada vez"); nenhum item gravado depois da compra', async () => {
     const { cart, secret } = await guestCart()
-    const res = await raceWithPurchase(cart.id, () =>
-      patch(cart.id, { secret }, { items: twoItems() }),
+    const res = await raceWithPurchase(
+      cart.id,
+      () => patch(cart.id, { secret }, { items: twoItems() }),
+      false,
     )
-    // 409, não 403: a escrita esperou a trava e leu a compra (sem a trava, os itens diferentes
-    // dariam 403 antes de ver a compra).
+    // 409 da trava, não 403: a trava vem antes de o Payload ler o carrinho.
     expect(res.status).toBe(409)
+    expect(await errorOf(res)).toBe('Carrinho: altere um de cada vez.')
     expect((await read(cart.id))!.purchasedAt).toBeTruthy()
     expect(await lines(cart.id)).toEqual([[ids.vela, 1]])
   }, 30_000)
