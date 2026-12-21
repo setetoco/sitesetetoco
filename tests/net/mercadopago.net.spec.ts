@@ -19,6 +19,7 @@ import { FAKE_TURNSTILE_TOKEN } from '../helpers/fakeTurnstile'
 import { fakeMedia } from '../helpers/media'
 import { webhookRequest } from '../helpers/mercadopagoWebhook'
 import { shippingData } from '../helpers/shippingData'
+import { approvedWithin, cancelStuckPix } from '../helpers/stuckPix'
 
 /**
  * Ponta a ponta no SANDBOX do Mercado Pago (credenciais de teste do .env.test):
@@ -338,18 +339,20 @@ describe('Mercado Pago no sandbox', () => {
   })
 
   test('Pix aprovado no sandbox (comprador APRO) → webhook → pedido pago com o valor do Pix, estoque baixado', async () => {
-    const inventory = (await payload.findByID({ collection: 'products', id: productID, depth: 0 }))
-      .inventory!
-    const { result } = await pay({ method: 'pix' }, { name: 'APRO Teste' })
-    expect(result).toMatchObject({ status: 'pending' })
     // O sandbox da Orders aprova sozinho o Pix do comprador "APRO" (cerca de 8 s, medido em
-    // 05/12/2026): o Pix pago de ponta a ponta, que a API de Payments não deixava testar.
-    await expect
-      .poll(async () => (await realPayment(result.paymentID)).status, {
-        timeout: 60_000,
-        interval: 3_000,
-      })
-      .toBe('approved')
+    // 05/12/2026): o Pix pago de ponta a ponta, que a API de Payments não deixava testar. Às vezes
+    // ele passa de 60 s `pending`: cancelado, anotado e pago de novo, uma vez só (P-2036).
+    let result: Awaited<ReturnType<typeof pay>>['result']
+    let inventory: number
+    for (let round = 1; ; round++) {
+      inventory = (await payload.findByID({ collection: 'products', id: productID, depth: 0 }))
+        .inventory!
+      ;({ result } = await pay({ method: 'pix' }, { name: 'APRO Teste' }))
+      expect(result).toMatchObject({ status: 'pending' })
+      if (await approvedWithin(String(result.paymentID))) break
+      const note = await cancelStuckPix('test:net', String(result.paymentID))
+      expect(round, `2 Pix seguidos sem aprovação: ${note}`).toBe(1)
+    }
 
     const res = await deliver(String(result.paymentID))
     expect(res.status).toBe(200)
@@ -364,7 +367,8 @@ describe('Mercado Pago no sandbox', () => {
     expect(
       (await payload.findByID({ collection: 'products', id: productID, depth: 0 })).inventory,
     ).toBe(inventory - 1)
-  }, 90_000)
+    // Até 2 Pix de 60 s cada (P-2036), mais o cancelamento e o aviso.
+  }, 200_000)
 
   test('endereço com número "S/N" é aceito pelo MP', async () => {
     // A Orders valida o corpo na criação (um campo recusado dá 400 e nenhum Pix nasce) e

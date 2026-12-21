@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Route } from '@playwright/test'
 import { createLocalReq, getPayload } from 'payload'
 
 import type { Order, Transaction } from '@/payload-types'
@@ -19,6 +19,7 @@ import { fakeTurnstile } from '../helpers/fakeTurnstile'
 import { signedNotification } from '../helpers/mercadopagoWebhook'
 import { clearPaymentJobs } from '../helpers/paymentQueue'
 import { SANDBOX_WEBHOOK_SECRET } from '../helpers/sandboxPurchase'
+import { approvedWithin, cancelStuckPix } from '../helpers/stuckPix'
 
 /**
  * Parte 7 do checkout: a compra inteira de verdade, do produto ao "Pedido … confirmado", com a
@@ -36,7 +37,7 @@ import { SANDBOX_WEBHOOK_SECRET } from '../helpers/sandboxPurchase'
  * titular do cartão `APRO` aprova e `OTHE` recusa; o Pix do comprador "APRO" é aprovado sozinho
  * em cerca de 8 s (medido em 05/12/2026).
  * Às vezes o sandbox deixa esse Pix `pending` por mais de 60 s (P-2036): o teste cancela o Pix,
- * anota no registro e compra de novo, uma vez só (`startOverAfterStuckPix`).
+ * anota no registro e compra de novo, uma vez só (`tests/helpers/stuckPix.ts`, `startOver`).
  *
  * Quem cria o pedido é conferido no histórico (`paymentEvents.source`): o aviso (`webhook`) ou a
  * conferência periódica (`conferencia`). Para isso o teste segura, no navegador, as consultas do
@@ -147,22 +148,34 @@ async function cartToPayment(page: Page, name: string): Promise<number> {
   return cartID
 }
 
+/** Solta as consultas seguradas; `drop` derruba as que estão seguradas agora (`startOver`). */
+type Release = (() => void) & { drop: () => void }
+
 /**
  * Segura as consultas do estado da compra (`GET /checkout/estado`) desta página até a função
  * devolvida ser chamada; dali em diante, elas passam (as seguradas também). Sem isso, a tela que
  * espera o pagamento lê o Mercado Pago depois de 10 s e cria o pedido antes do aviso do teste.
  */
-async function holdStatus(page: Page): Promise<() => void> {
-  let release!: () => void
+async function holdStatus(page: Page): Promise<Release> {
+  let open!: () => void
   const gate = new Promise<void>((resolve) => {
-    release = resolve
+    open = resolve
   })
+  const held = new Set<Route>()
   await page.route('**/checkout/estado?ref=*', async (route) => {
+    held.add(route)
     await gate
+    // Caída pelo `drop` enquanto esperava: já foi abortada.
+    if (!held.delete(route)) return
     // A tela pode ter desistido da consulta (abortada) enquanto esperava.
     await route.continue().catch(() => undefined)
   })
-  return release
+  return Object.assign(() => open(), {
+    drop: () => {
+      for (const route of held) void route.abort().catch(() => undefined)
+      held.clear()
+    },
+  })
 }
 
 /**
@@ -347,37 +360,13 @@ async function waitApproved(orderId: string) {
 }
 
 /**
- * Se o Mercado Pago aprova a order em até 60 s (lida na API a cada 3 s, como `waitApproved`), sem
- * reprovar o teste quando não aprova: o Pix do comprador "APRO" às vezes fica `pending` bem mais
- * que isso no sandbox (P-2036; 2 de 9 na rodada de 21/12/2026, e 5 de 40 sem a loja no meio, na
- * medição de 17/12/2026).
+ * Depois de um Pix que o sandbox não aprovou (P-2036, `tests/helpers/stuckPix.ts`): as consultas
+ * do estado desta compra que ainda estão seguradas caem (soltas no fim, a de um Pix aprovado
+ * tarde criaria o pedido da 1ª cliente), e o navegador volta a ser de ninguém (sem a conta nem o
+ * carrinho), para a compra começar de novo com uma cliente nova.
  */
-async function approvedWithin(orderId: string, ms = 60_000): Promise<boolean> {
-  const until = Date.now() + ms
-  for (;;) {
-    if ((await mercadoPagoGateway().getPayment(orderId)).status === 'approved') return true
-    if (Date.now() + 3_000 > until) return false
-    await new Promise((resolve) => setTimeout(resolve, 3_000))
-  }
-}
-
-/**
- * O Pix que o sandbox não aprovou em 60 s (P-2036, escolha do dono em 21/12/2026): cancelado no
- * Mercado Pago e anotado no registro do teste, e o navegador volta a ser de ninguém (sem a conta
- * nem o carrinho), para a compra começar de novo com uma cliente nova. Uma vez só: quem chama
- * reprova se o 2º também não for aprovado.
- */
-async function startOverAfterStuckPix(page: Page, orderId: string) {
-  const cancel = await mercadoPagoGateway()
-    .cancelPayment(orderId)
-    .then(
-      (order) => `cancelado (${order.status})`,
-      (error: unknown) =>
-        `não cancelado: ${error instanceof Error ? error.message : String(error)}`,
-    )
-  const note = `o Mercado Pago não aprovou o Pix ${orderId} em 60 s; ${cancel}; compra nova (P-2036)`
-  test.info().annotations.push({ type: 'P-2036', description: note })
-  console.warn(`[test:sandbox] ${note}`)
+async function startOver(page: Page, release: Release) {
+  release.drop()
   await page.evaluate(() => {
     localStorage.clear()
     sessionStorage.clear()
@@ -415,7 +404,7 @@ async function expectOrder(
     cents,
     source,
     release,
-  }: { stockBefore: number; cents: number; source: 'webhook' | 'conferencia'; release: () => void },
+  }: { stockBefore: number; cents: number; source: 'webhook' | 'conferencia'; release: Release },
 ) {
   const payload = await getPayload({ config })
   const attempt = await payload.findByID({
@@ -583,10 +572,10 @@ test.describe('compra inteira no sandbox do Mercado Pago', () => {
       expect(attempt.mercadopago?.paymentMethodId).toBe('pix')
       orderId = attempt.mercadopago!.paymentId!
       if (await approvedWithin(orderId)) break
-      expect(round, `o Mercado Pago não aprovou o Pix ${orderId} em 60 s, 2 compras seguidas`).toBe(
-        1,
-      )
-      await startOverAfterStuckPix(page, orderId)
+      const note = await cancelStuckPix('test:sandbox', orderId)
+      test.info().annotations.push({ type: 'P-2036', description: note })
+      expect(round, `2 compras seguidas sem aprovação: ${note}`).toBe(1)
+      await startOver(page, release)
     }
     // Aprovado no Mercado Pago e sem o aviso: a tela segue esperando no Pagamento, sem pedido.
     await expect(page).toHaveURL(pagamento)
