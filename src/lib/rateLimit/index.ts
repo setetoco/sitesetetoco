@@ -329,6 +329,18 @@ export async function firstInWindow(
   name: LimitName,
   key: string,
 ): Promise<boolean> {
+  return (await markFirstInWindow(req, name, key)) !== null
+}
+
+/**
+ * Como `firstInWindow`, devolvendo o fim da janela gravado (o `expire` da linha), que serve de
+ * senha da marca (`markState`): `null` quando a marca já estava na janela.
+ */
+export async function markFirstInWindow(
+  req: PayloadRequest,
+  name: LimitName,
+  key: string,
+): Promise<number | null> {
   const adapter = req.payload.db as unknown as PostgresAdapter
   const session = req.transactionID ? adapter.sessions?.[await req.transactionID] : undefined
   if (!session) throw new Error('Contagem única sem transação do banco')
@@ -342,7 +354,40 @@ export async function firstInWindow(
       where ${table}.expire < ${now}
       returning key`,
   )
-  return rows.length > 0
+  return rows.length > 0 ? expire : null
+}
+
+/**
+ * A marca gravada por `markFirstInWindow`, pela senha (o fim da janela que ela devolveu): `same`,
+ * a mesma marca (mesmo depois da janela, enquanto a limpeza não a apaga); `other`, a marca foi
+ * gravada de novo depois; `none`, apagada (`forgetMark` ou a limpeza das vencidas). Lida na
+ * transação do `req`, se houver.
+ */
+export async function markState(
+  req: PayloadRequest,
+  name: LimitName,
+  key: string,
+  expire: number,
+): Promise<'same' | 'other' | 'none'> {
+  const adapter = req.payload.db as unknown as PostgresAdapter
+  const session = req.transactionID ? adapter.sessions?.[await req.transactionID] : undefined
+  const db = session?.db ?? adapter.drizzle
+  const table = sql.identifier(RATE_LIMIT_TABLE)
+  const { rows } = await db.execute(
+    sql`select expire from ${table} where key = ${storedKey(req.payload, name, key)}`,
+  )
+  const row = rows[0] as { expire: number | string } | undefined
+  if (!row) return 'none'
+  return Number(row.expire) === expire ? 'same' : 'other'
+}
+
+/** Apaga a marca de `firstInWindow`: a próxima vez de `key` conta como a 1ª. */
+export async function forgetMark(payload: Payload, name: LimitName, key: string): Promise<void> {
+  const adapter = payload.db as unknown as PostgresAdapter
+  const table = sql.identifier(RATE_LIMIT_TABLE)
+  await adapter.drizzle.execute(
+    sql`delete from ${table} where key = ${storedKey(payload, name, key)}`,
+  )
 }
 
 const NO_IP_ALARM =

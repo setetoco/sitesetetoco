@@ -1,4 +1,14 @@
-import { createLocalReq, type PayloadRequest, type TaskConfig } from 'payload'
+import {
+  commitTransaction,
+  createLocalReq,
+  initTransaction,
+  killTransaction,
+  type Payload,
+  type PayloadRequest,
+  type TaskConfig,
+} from 'payload'
+
+import { forgetMark, markFirstInWindow, markState } from '@/lib/rateLimit'
 
 import type { MercadoPagoGateway } from '@/payments/mercadopago/client'
 import { jobRequest } from '@/payments/mercadopago/history'
@@ -11,14 +21,66 @@ import { tryRequest, willRetry } from './tries'
 /**
  * `only`: só esta tentativa do carrinho (o Pix sendo gerado de um checkout que mudou, que o
  * `pix-aberto` não pôde cancelar, P-1106): o Pix novo que a cliente criar depois não é tocado.
+ * `mark`: a senha da marca de descartado com que a tarefa entrou na fila (`queueDiscardedPix`).
  */
-export type OtherPixInput = { cart: number; paid: number; only?: number | null }
+export type OtherPixInput = {
+  cart: number
+  paid: number
+  only?: number | null
+  mark?: number | null
+}
 
 /**
  * A volta da fila a um Pix ainda sendo gerado no MP (P-1106): o código costuma chegar em
  * segundos, e até ele chegar ninguém paga o Pix.
  */
 const GENERATING_RETRY_MS = 30_000
+
+/** A marca do Pix descartado (a chave é o id da tentativa): a tarefa `only` só cancela com ela. */
+const discardedKey = (attempt: number) => `pix:${attempt}`
+
+/**
+ * O Pix sendo gerado de um checkout que mudou (P-1106): a API não o cancela agora, e a fila o
+ * cancela (`only`: só ele, nunca o Pix novo do carrinho). Uma vez por Pix: a marca no banco
+ * (`markFirstInWindow`, na mesma transação da fila) segura as recargas e as duas abas ao mesmo
+ * tempo (a 2ª espera a 1ª e não enfileira; desfeita a transação, a marca some junto). A marca
+ * também diz que o Pix segue descartado, e a tarefa leva a senha dela (`mark`): a cliente que
+ * volta ao checkout dele a apaga (`keepPix`), e a tarefa então não o cancela; mudar de novo grava
+ * outra marca e põe outra tarefa, e a de antes, com a senha velha, para sem fazer nada (uma
+ * tarefa viva por Pix, um aviso ao dono no máximo).
+ */
+export async function queueDiscardedPix(
+  payload: Payload,
+  cart: number,
+  attempt: number,
+): Promise<void> {
+  const req = await createLocalReq({}, payload)
+  const shouldCommit = await initTransaction(req)
+  try {
+    const mark = await markFirstInWindow(req, 'otherPixQueued', discardedKey(attempt))
+    if (mark !== null) {
+      await payload.jobs.queue({
+        task: OTHER_PIX_TASK,
+        queue: PAYMENT_QUEUE,
+        input: { cart, paid: attempt, only: attempt, mark },
+        req,
+      })
+    }
+    if (shouldCommit) await commitTransaction(req)
+  } catch (error) {
+    await killTransaction(req)
+    throw error
+  }
+}
+
+/**
+ * A cliente voltou ao checkout deste Pix (revisão final do ramo, 21/12/2026): ele não está mais
+ * descartado, e a tarefa `only` que ainda estiver na fila não o cancela. Mudar de novo o
+ * descarta de novo (`queueDiscardedPix` enfileira outra vez).
+ */
+export async function keepPix(payload: Payload, attempt: number): Promise<void> {
+  await forgetMark(payload, 'otherPixQueued', discardedKey(attempt))
+}
 
 /**
  * Cancela os outros Pix do carrinho comprado (`cancelOtherPix`). Com falha (rede, MP fora,
@@ -33,12 +95,38 @@ export async function runOtherPix(
   client: MercadoPagoGateway,
   input: OtherPixInput,
 ): Promise<void> {
+  // A marca de descartado com que a tarefa entrou na fila. Apagada: a cliente voltou ao checkout
+  // deste Pix (`keepPix`), ou a limpeza tirou a marca vencida (3 h depois de enfileirada: o Pix,
+  // de 1 h, já passou da validade e ninguém o paga). Outra: o checkout mudou de novo, e a tarefa
+  // nova cuida dele. Em todos, nada a cancelar, e esta tarefa não volta.
+  const { only, mark } = input
+  const stillDiscarded =
+    only != null && mark != null
+      ? async () => (await markState(req, 'otherPixQueued', discardedKey(only), mark)) === 'same'
+      : undefined
+  if (only != null && mark != null) {
+    const state = await markState(req, 'otherPixQueued', discardedKey(only), mark)
+    if (state !== 'same') {
+      req.payload.logger.info({
+        msg:
+          state === 'none'
+            ? 'Pix antigo não cancelado: a cliente voltou ao checkout dele, ou a marca venceu'
+            : 'Pix antigo: outra tarefa da fila cuida dele',
+        transactionID: only,
+      })
+      return
+    }
+  }
   const { failures, generating } = await cancelOtherPix(
     jobRequest(req, 'fila'),
     client,
     input.cart,
     input.paid,
-    input.only,
+    only,
+    // Conferida de novo logo antes do cancelamento no MP. Resta a janela da própria chamada de
+    // cancelar (a cliente voltando no meio dela): o QR que ela vê sai cancelado, como antes desta
+    // conferência; segurar a marca travada durante a chamada ao MP prenderia uma conexão do banco.
+    stillDiscarded,
   )
   if (failures > 0) throw new Error(`Outros Pix do carrinho: ${failures} falha(s), tentar de novo`)
   if (generating === 0) return
@@ -63,6 +151,7 @@ export const otherPixTask = (
     { name: 'cart', type: 'number', required: true },
     { name: 'paid', type: 'number', required: true },
     { name: 'only', type: 'number' },
+    { name: 'mark', type: 'number' },
   ],
   // Uma de cada vez por carrinho: o `after` e o agendador não leem nem cancelam o mesmo Pix
   // ao mesmo tempo (a 2ª espera na fila).

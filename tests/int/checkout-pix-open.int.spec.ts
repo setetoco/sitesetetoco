@@ -9,10 +9,17 @@ import { saoPauloDayKey } from '@/lib/locale'
 import { addBusinessDays } from '@/lib/shipping/deliveryDate'
 import type { Cart, User } from '@/payload-types'
 import config from '@/payload.config'
+import { keepPix } from '@/payments/jobs/otherPixTask'
+import { mercadoPagoGateway } from '@/payments/mercadopago/client'
 
 import { BUYER_CPF, checkoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
-import { clearPaymentJobs, queuedOtherPix } from '../helpers/paymentQueue'
+import {
+  clearPaymentJobs,
+  laterOtherPix,
+  queuedOtherPix,
+  runOtherPixJobs,
+} from '../helpers/paymentQueue'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
 
@@ -628,7 +635,9 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     expect(stored.status).toBe('pending')
     expect(error).not.toHaveBeenCalledWith(expect.objectContaining({ transactionID: tx.id }))
     // Só este Pix: um Pix novo do carrinho, criado depois, não é tocado pela tarefa.
-    expect(await queuedOtherPix(payload)).toEqual([{ cart: cart.id, paid: tx.id, only: tx.id }])
+    expect(await queuedOtherPix(payload)).toEqual([
+      { cart: cart.id, paid: tx.id, only: tx.id, mark: expect.any(Number) },
+    ])
     await clearPaymentJobs(payload)
   })
 
@@ -642,7 +651,9 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     for (let i = 0; i < 3; i++) {
       expect(await (await post(changed)).json()).toEqual({ reference: null })
     }
-    expect(await queuedOtherPix(payload)).toEqual([{ cart: cart.id, paid: tx.id, only: tx.id }])
+    expect(await queuedOtherPix(payload)).toEqual([
+      { cart: cart.id, paid: tx.id, only: tx.id, mark: expect.any(Number) },
+    ])
     await clearPaymentJobs(payload)
   })
 
@@ -654,7 +665,9 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     const changed = { ...body, contact: { ...body.contact, phone: '11912345678' } }
     const answers = await Promise.all([post(changed), post(changed), post(changed)])
     for (const res of answers) expect(await res.json()).toEqual({ reference: null })
-    expect(await queuedOtherPix(payload)).toEqual([{ cart: cart.id, paid: tx.id, only: tx.id }])
+    expect(await queuedOtherPix(payload)).toEqual([
+      { cart: cart.id, paid: tx.id, only: tx.id, mark: expect.any(Number) },
+    ])
     await clearPaymentJobs(payload)
   })
 
@@ -663,6 +676,107 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     mpPayment = generating(mpPayment)
     expect(await (await post(body)).json()).toEqual({ reference, acompanhar: true })
     expect(mpCancels).toEqual([])
+  })
+
+  // Revisão final do ramo (21/12/2026): a tarefa da fila cancelava o Pix que a cliente voltou a
+  // acompanhar (mudou a entrega, desfez a mudança e recarregou).
+  test.each([
+    ['ainda sem o código: acompanhar na Confirmação', false],
+    ['com o código já pronto: o mesmo QR reaberto', true],
+  ])(
+    'o checkout mudou com o Pix sendo gerado e voltou ao de antes (%s) → a fila não cancela o Pix que a tela mostra',
+    async (_, codeFirst) => {
+      const { body, tx, cart, reference } = await pendingPix()
+      await clearPaymentJobs(payload)
+      const ready = mpPayment
+      mpPayment = generating(ready)
+      const changed = { ...body, contact: { ...body.contact, phone: '11912345678' } }
+      expect(await (await post(changed)).json()).toEqual({ reference: null })
+      expect(await queuedOtherPix(payload)).toEqual([
+        { cart: cart.id, paid: tx.id, only: tx.id, mark: expect.any(Number) },
+      ])
+      if (codeFirst) mpPayment = ready
+      const back = await (await post(body)).json()
+      if (codeFirst) expect(back).toMatchObject({ reference, pix: { qrCode: 'copia-e-cola' } })
+      else expect(back).toEqual({ reference, acompanhar: true })
+      // O código chega; a fila roda depois.
+      mpPayment = ready
+      await runOtherPixJobs(payload, mercadoPagoGateway)
+      expect(mpCancels).toEqual([])
+      expect(
+        (await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })).status,
+      ).toBe('pending')
+      expect(await laterOtherPix(payload)).toEqual([])
+      await clearPaymentJobs(payload)
+    },
+  )
+
+  // A cliente volta ao checkout do Pix enquanto a tarefa o lê no MP: conferida de novo logo antes
+  // de cancelar, a marca apagada segura o cancelamento.
+  test('a cliente volta ao checkout dele enquanto a fila lê o Pix → a fila não o cancela', async () => {
+    const { body, tx } = await pendingPix()
+    await clearPaymentJobs(payload)
+    const ready = mpPayment
+    mpPayment = generating(ready)
+    const changed = { ...body, contact: { ...body.contact, phone: '11912345678' } }
+    expect(await (await post(changed)).json()).toEqual({ reference: null })
+    mpPayment = ready
+    const read = vi.mocked(Order.prototype.get).getMockImplementation()!
+    vi.mocked(Order.prototype.get).mockImplementation(async (args) => {
+      await keepPix(payload, tx.id)
+      return read(args)
+    })
+    await runOtherPixJobs(payload, mercadoPagoGateway)
+    expect(mpReads.length).toBeGreaterThan(0)
+    expect(mpCancels).toEqual([])
+    expect(await laterOtherPix(payload)).toEqual([])
+    await clearPaymentJobs(payload)
+  })
+
+  // Uma tarefa viva por Pix: a de antes de voltar ao checkout dele para sozinha (a senha da marca
+  // mudou), e só a nova se repete enquanto ele é gerado (nunca duas, nem dois avisos ao dono).
+  test('mudou, voltou e mudou de novo, ainda sem o código → só a tarefa nova volta à fila', async () => {
+    const { body, tx, cart } = await pendingPix()
+    await clearPaymentJobs(payload)
+    mpPayment = generating(mpPayment)
+    const changed = { ...body, contact: { ...body.contact, phone: '11912345678' } }
+    expect(await (await post(changed)).json()).toEqual({ reference: null })
+    const [first] = await queuedOtherPix(payload)
+    expect((await (await post(body)).json()).acompanhar).toBe(true)
+    expect(await (await post(changed)).json()).toEqual({ reference: null })
+    const queued = await queuedOtherPix(payload)
+    expect(queued).toHaveLength(2)
+    expect(queued[1]!.mark).not.toBe(first!.mark)
+    await runOtherPixJobs(payload, mercadoPagoGateway)
+    expect(mpCancels).toEqual([])
+    expect(await laterOtherPix(payload)).toEqual([
+      {
+        cart: cart.id,
+        paid: tx.id,
+        only: tx.id,
+        mark: queued[1]!.mark,
+        waitUntil: expect.any(String),
+      },
+    ])
+    await clearPaymentJobs(payload)
+  })
+
+  test('mudou, voltou e mudou de novo, com o Pix sendo gerado → a fila cancela o Pix antigo (uma vez)', async () => {
+    const { body, tx, paymentId } = await pendingPix()
+    await clearPaymentJobs(payload)
+    const ready = mpPayment
+    mpPayment = generating(ready)
+    const changed = { ...body, contact: { ...body.contact, phone: '11912345678' } }
+    expect(await (await post(changed)).json()).toEqual({ reference: null })
+    expect((await (await post(body)).json()).acompanhar).toBe(true)
+    expect(await (await post(changed)).json()).toEqual({ reference: null })
+    mpPayment = ready
+    await runOtherPixJobs(payload, mercadoPagoGateway)
+    expect(mpCancels).toEqual([paymentId])
+    expect(
+      (await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })).status,
+    ).toBe('cancelled')
+    await clearPaymentJobs(payload)
   })
 
   // P-1128: antes, `{ reference: null }` levava a um carrinho vazio (o comprado sai do navegador).

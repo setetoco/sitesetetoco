@@ -1,11 +1,5 @@
 import configPromise from '@payload-config'
-import {
-  commitTransaction,
-  createLocalReq,
-  getPayload,
-  initTransaction,
-  killTransaction,
-} from 'payload'
+import { createLocalReq, getPayload } from 'payload'
 import { z } from 'zod'
 
 import { MAX_DB_ID } from '@/lib/cart/rules'
@@ -17,9 +11,8 @@ import { shippingDays } from '@/lib/checkout/shippingCharge'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { SHIPPING_SERVICES } from '@/lib/shipping/services'
-import { firstInWindow } from '@/lib/rateLimit'
 import { limitRoute } from '@/lib/rateLimit/route'
-import { OTHER_PIX_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
+import { keepPix, queueDiscardedPix } from '@/payments/jobs/otherPixTask'
 import { cartCharge, PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
 import { sourceContext } from '@/payments/mercadopago/history'
@@ -133,29 +126,6 @@ export async function POST(request: Request): Promise<Response> {
      * cancelamento que falha vai ao log (o alerta, se o Pix segue pagável), e o pagamento novo
      * tenta de novo.
      */
-    /**
-     * O cancelamento só deste Pix (`only`) na fila, uma vez por tentativa: a contagem única no
-     * banco vai na mesma transação da tarefa (duas abas ao mesmo tempo: a 2ª espera a 1ª e não
-     * enfileira; desfeita a transação, a contagem some junto).
-     */
-    const queueOnce = async (only: number) => {
-      const txReq = await createLocalReq({}, payload)
-      const shouldCommit = await initTransaction(txReq)
-      try {
-        if (await firstInWindow(txReq, 'otherPixQueued', `pix:${only}`)) {
-          await payload.jobs.queue({
-            task: OTHER_PIX_TASK,
-            queue: PAYMENT_QUEUE,
-            input: { cart: cart.id, paid: only, only },
-            req: txReq,
-          })
-        }
-        if (shouldCommit) await commitTransaction(txReq)
-      } catch (error) {
-        await killTransaction(txReq)
-        throw error
-      }
-    }
     const stale = async () => {
       const client = mercadoPagoGateway()
       // Como a reconciliação do `initiate`: o pagamento que aponta para outra tentativa nunca é
@@ -188,7 +158,7 @@ export async function POST(request: Request): Promise<Response> {
       // Pagamento pergunta de novo (sem isso, uma fila e um aviso ao dono por recarga).
       if (result === 'generating') {
         try {
-          await queueOnce(tx.id)
+          await queueDiscardedPix(payload, cart.id, tx.id)
         } catch (error) {
           payload.logger.error({
             msg: 'Pix aberto: o Pix sendo gerado de um checkout que mudou não entrou na fila',
@@ -235,6 +205,18 @@ export async function POST(request: Request): Promise<Response> {
       items,
     })
     if (fingerprint !== tx.checkoutFingerprint) return await stale()
+    // O checkout é o deste Pix de novo (a cliente desfez a mudança): o cancelamento dele que ainda
+    // estiver na fila não vale mais. A falha só vai ao log: na pior hipótese, a fila o cancela, e a
+    // tela gera outro.
+    try {
+      await keepPix(payload, tx.id)
+    } catch (error) {
+      payload.logger.error({
+        msg: 'Pix aberto: a marca de descartado não saiu',
+        transactionID: tx.id,
+        ...safeErrorFields(error),
+      })
+    }
 
     // O estado e o QR de verdade estão no MP (pago, cancelado, vencido ou sem o código e a
     // imagem do QR não reabre: a tela segue para um pagamento novo).

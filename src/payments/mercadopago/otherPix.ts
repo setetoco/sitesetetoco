@@ -28,6 +28,7 @@ export async function cancelOtherPix(
   cartID: number,
   paidID: number,
   only?: number | null,
+  stillDiscarded?: () => Promise<boolean>,
 ): Promise<{ failures: number; generating: number }> {
   let open
   try {
@@ -48,7 +49,7 @@ export async function cancelOtherPix(
   let generating = 0
   for (const tx of open) {
     try {
-      if ((await cancelOne(req, client, tx)) === 'generating') generating++
+      if ((await cancelOne(req, client, tx, stillDiscarded)) === 'generating') generating++
     } catch (error) {
       failures++
       logFailure(req, {
@@ -77,6 +78,7 @@ async function cancelOne(
   req: PayloadRequest,
   client: MercadoPagoGateway,
   tx: Transaction,
+  stillDiscarded?: () => Promise<boolean>,
 ): Promise<'generating' | void> {
   const read = await client.getPayment(tx.mercadopago!.paymentId!)
   if (!sameReference(tx, read)) {
@@ -93,6 +95,9 @@ async function cancelOne(
     return
   }
   if (read.status === 'pending') {
+    // O Pix antigo de um checkout mudado (`only`): conferido de novo logo antes de cancelar, depois
+    // da leitura no MP, porque a cliente pode ter voltado ao checkout dele nesse meio-tempo.
+    if (stillDiscarded && !(await stillDiscarded())) return
     const result = await cancelPix(req, client, tx, read)
     // Ficou aberto no MP (o alerta já foi ao log): a falha faz a fila tentar de novo.
     if (result === 'open') throw new Error(PIX_STILL_OPEN)

@@ -258,7 +258,7 @@ Todo alerta de dinheiro vai também por e-mail a todas as contas de admin, pela 
 | `cartao-em-analise` | Cartão em análise há mais de 48 h que o MP não deixou cancelar (conferência periódica) |
 | `pix-em-analise` | Pix em análise no MP criado há mais de 24 h (conferência periódica; a tentativa segue aberta) |
 | `pix-aberto` | A fila desistiu de cancelar os outros Pix do carrinho pago (5 falhas, P-1157) |
-| `pix-antigo-aberto` | A fila desistiu de cancelar o Pix antigo de um checkout mudado (a tarefa com `only`, do `pix-aberto`, que a põe na fila uma vez só por Pix: as recargas do Pagamento não repetem a tarefa nem o aviso); o carrinho não foi pago (texto do dono, 17/12/2026) |
+| `pix-antigo-aberto` | A fila desistiu de cancelar o Pix antigo de um checkout mudado (a tarefa com `only`, do `pix-aberto`, que a põe na fila uma vez só por Pix: as recargas do Pagamento não repetem a tarefa nem o aviso; a cliente que volta ao checkout desse Pix apaga a marca de descartado, `keepPix`, e a tarefa, que leva a senha da marca, não o cancela; mudar de novo põe outra tarefa e a de antes para); o carrinho não foi pago (texto do dono, 17/12/2026) |
 
 O aviso entra na mesma transação do que o causou (o pedido, a marca, o detalhe novo): se ele não entra na fila, nada é gravado, o erro sobe e o MP reenvia. Ficam fora só o aviso da fila que desistiu (`pix-aberto`) e o do estorno de uma tentativa achada agora pela referência: a falha ao enfileirar vai ao log, com os ids. O webhook, o estado da compra, o pagamento anterior (`/checkout/anterior`) e o `initiate` adiantam a fila depois da resposta sempre que puseram trabalho nela (`queuedPaymentWork`). A leitura velha do estorno parcial depois do total não muda nada nem avisa.
 

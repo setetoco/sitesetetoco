@@ -18,7 +18,7 @@ import config from '@/payload.config'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import { BAD_SIGNATURE_LOG_MS, resetBadSignatureLog } from '@/payments/mercadopago/webhook'
 import { cancelPix } from '@/payments/mercadopago/initiate/previousAttempts'
-import { runOtherPix } from '@/payments/jobs/otherPixTask'
+import { queueDiscardedPix, runOtherPix } from '@/payments/jobs/otherPixTask'
 import { tryRequest } from '@/payments/jobs/tries'
 import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
 import type { Cart, Transaction } from '@/payload-types'
@@ -1904,11 +1904,8 @@ describe('pago um pagamento do carrinho, os outros Pix abertos dele são cancela
     const c = nextId()
     const { tx: txB, cart } = await pending(b, { pix: true, mp: PIX_PENDING })
     const { tx: txC } = await pending(c, { pix: true, cart, mp: PIX_PENDING })
-    await payload.jobs.queue({
-      task: 'outrosPix',
-      queue: 'pagamentos',
-      input: { cart: cart.id, paid: txB.id, only: txB.id },
-    })
+    // Como o `pix-aberto` enfileira: com a marca de descartado, que a tarefa confere.
+    await queueDiscardedPix(payload, cart.id, txB.id)
     await runOtherPixJobs(payload, gateway)
     expect(cancelled).toEqual([b])
     expect((await reload(txB.id)).status).toBe('cancelled')
