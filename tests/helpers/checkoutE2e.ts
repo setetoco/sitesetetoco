@@ -120,15 +120,15 @@ export async function axeViolationsOf(page: Page): Promise<string[]> {
 type AxeResult = Awaited<ReturnType<AxeBuilder['analyze']>>['incomplete'][number]
 
 /**
- * O contraste que o axe não mede (P-1216): o fundo do `<main>` do checkout é um gradiente
- * (`CHECKOUT_BACKGROUND`, src/components/StoreChrome.tsx), e o axe deixa o `color-contrast` do
- * texto sobre ele em `incomplete` (`bgGradient`), que não reprova. Aqui, cada um desses textos é
- * medido: a cor efetiva (com a transparência dela e a `opacity` dos ancestrais) sobre as 2 pontas
- * do gradiente (`superficie-elevada` e `superficie-base`), contra o mínimo que o próprio axe pede
- * (4,5:1, ou 3:1 no texto grande). Reprova também, em vez de medir errado: cor que o teste não lê,
- * gradiente fora do `main#conteudo`, fundo entre o texto e o `main`, alvo em iframe ou
- * shadow DOM. Fora da medida: o que o axe marca com outro motivo (`shortTextContent`, texto de 1
- * caractere; `pseudoContent`; `elmPartiallyObscured`; `imgNode`).
+ * O contraste que o axe não mede (P-1216): no checkout o fundo do `<main>` é um gradiente
+ * (`CHECKOUT_BACKGROUND`, src/components/StoreChrome.tsx), e o número das etapas da Entrega tem
+ * outro (`DeliveryCard`); o axe deixa o `color-contrast` do texto sobre eles em `incomplete`
+ * (`bgGradient`), que não reprova. Aqui, cada um desses textos é medido: a cor efetiva (com a
+ * transparência dela e a `opacity` dos ancestrais) sobre cada cor do gradiente mais próximo, contra
+ * o mínimo que o próprio axe pede (4,5:1, ou 3:1 no texto grande), nas cores e no meio entre elas. Reprova também, em vez de medir
+ * errado: cor que o teste não lê, gradiente com cor translúcida ou com imagem, fundo entre o texto e
+ * o gradiente, opacidade no gradiente ou acima dele, alvo em iframe ou shadow DOM. Fora da medida: o que o axe marca com outro motivo
+ * (`shortTextContent`; `pseudoContent`; `elmPartiallyObscured`; `imgNode`).
  */
 async function gradientContrastFailures(page: Page, incomplete: AxeResult[]): Promise<string[]> {
   const nodes = incomplete
@@ -188,28 +188,86 @@ async function gradientContrastFailures(page: Page, incomplete: AxeResult[]): Pr
           const style = getComputedStyle(gradient)
           if (style.backgroundImage !== 'none') break
           const fill = channels(style.backgroundColor)
-          if (fill?.[3]) return `fundo próprio entre o texto e o main: ${style.backgroundColor}`
+          if (!fill || fill[3])
+            return `fundo próprio entre o texto e o gradiente: ${style.backgroundColor}`
           alpha *= Number(style.opacity)
         }
-        if (gradient?.tagName !== 'MAIN' || gradient.id !== 'conteudo') {
-          return 'gradiente fora do main#conteudo, com pontas que o teste não conhece'
+        if (!gradient) return 'sem o fundo com gradiente que o axe viu'
+        // Opacidade do próprio gradiente ou acima dele mistura o gradiente com o que está atrás.
+        for (let node: Element | null = gradient; node; node = node.parentElement) {
+          const { opacity } = getComputedStyle(node)
+          if (Number(opacity) !== 1) return `opacidade sobre o gradiente: ${opacity}`
         }
-        const root = getComputedStyle(document.documentElement)
+        // As cores do próprio gradiente (o Chromium devolve cada uma como `rgb(...)`), opacas, num
+        // gradiente que cobre a caixa toda. Qualquer outra imagem, cor ou espaço de mistura reprova.
+        const box = getComputedStyle(gradient)
+        const image = box.backgroundImage
+        if (
+          !/^(?:linear|radial|conic)-gradient\(/.test(image) ||
+          image.includes('url(') ||
+          box.backgroundSize !== 'auto' ||
+          box.backgroundRepeat !== 'repeat'
+        ) {
+          return `fundo que o teste não mede: ${image} (${box.backgroundSize}, ${box.backgroundRepeat})`
+        }
+        const colorPattern = /rgba?\([^)]*\)|color\(srgb [^)]*\)/g
+        const stops = (image.match(colorPattern) ?? []).map(channels)
+        const rest = image.replace(colorPattern, '')
+        const space = / in (oklab|srgb)\b/.exec(rest)?.[1] ?? 'srgb'
+        if (
+          stops.length < 2 ||
+          stops.some((stop) => !stop || stop[3] !== 1) ||
+          /\b(?:oklch|oklab|lab|lch|hsla?|hwb|color|color-mix)\(|currentcolor|\bin (?!oklab\b|srgb\b)/i.test(
+            rest,
+          )
+        ) {
+          return `gradiente com cor ou mistura que o teste não mede: ${image}`
+        }
+        const linear = (c: number) => {
+          const v = c / 255
+          return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+        }
+        const gamma = (v: number) =>
+          255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.max(v, 0) ** (1 / 2.4) - 0.055)
         const luminance = (rgb: number[]) => {
-          const [r, g, b] = rgb.map((c) => {
-            const v = c / 255
-            return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
-          })
+          const [r, g, b] = rgb.map(linear)
           return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
         }
-        const stops = ['--color-superficie-elevada', '--color-superficie-base'].map((name) => {
-          const value = root.getPropertyValue(name).trim()
-          return { value, stop: channels(value) }
+        // O meio do gradiente pode ser mais escuro que as pontas: mede 32 pontos entre cada par
+        // de cores vizinhas, misturadas no espaço que o gradiente usa (oklab ou sRGB).
+        const toOklab = (rgb: number[]) => {
+          const [r, g, b] = rgb.map(linear) as [number, number, number]
+          const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+          const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+          const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+          return [
+            0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+            1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+            0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+          ]
+        }
+        const fromOklab = ([L, A, B]: number[]) => {
+          const l = (L! + 0.3963377774 * A! + 0.2158037573 * B!) ** 3
+          const m = (L! - 0.1055613458 * A! - 0.0638541728 * B!) ** 3
+          const s = (L! - 0.0894841775 * A! - 1.291485548 * B!) ** 3
+          return [
+            4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+            -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+            -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+          ].map(gamma)
+        }
+        const colors = stops as number[][]
+        const shades = colors.flatMap((from, k) => {
+          const to = colors[k + 1]
+          if (!to) return [from]
+          return Array.from({ length: 32 }, (_, step) => {
+            const t = step / 32
+            if (space === 'srgb') return from.map((c, i) => c + (to[i]! - c) * t)
+            const [a, b] = [toOklab(from), toOklab(to)]
+            return fromOklab(a.map((c, i) => c + (b[i]! - c) * t))
+          })
         })
-        const unread = stops.find(({ stop }) => !stop)
-        if (unread) return `ponta do gradiente que o teste não lê: ${unread.value || '(vazia)'}`
-        const ratios = stops.map(({ stop }) => {
-          if (!stop) return 0
+        const ratios = shades.map((stop) => {
           const shown = text.slice(0, 3).map((c, i) => c * alpha + stop[i]! * (1 - alpha))
           const [light, dark] = [luminance(shown), luminance(stop)].sort((a, b) => b - a)
           return (light! + 0.05) / (dark! + 0.05)

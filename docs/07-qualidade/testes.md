@@ -111,7 +111,7 @@ Tudo em `tests/helpers/`. Os principais:
 
 ## Acessibilidade nos testes
 
-- E2e: `@axe-core/playwright` em 8 arquivos (home, catálogo, busca, produto, carrinho, frete, 404, design system) e no ajudante do checkout (`tests/helpers/checkoutE2e.ts`). No checkout o fundo do `<main>` é um gradiente, e o axe deixa o contraste do texto em `incomplete`: o ajudante mede esse texto à parte, contra as 2 pontas do gradiente, e reprova abaixo do mínimo (P-1216).
+- E2e: `@axe-core/playwright` em 8 arquivos (home, catálogo, busca, produto, carrinho, frete, 404, design system) e no ajudante do checkout (`tests/helpers/checkoutE2e.ts`). No checkout o fundo do `<main>` (e o número das etapas da Entrega) é um gradiente, e o axe deixa o contraste do texto em `incomplete`: o ajudante mede esse texto à parte, contra cada cor do gradiente, e reprova abaixo do mínimo (P-1216).
 - Int: o mesmo axe-core pelo `tests/helpers/axe.ts`, nos testes de tela (por exemplo `error-summary`, `brick-a11y`, `checkout-card-*` e `checkout-delivery-*`).
 - Contraste: o gate `pnpm contrast` (ver [guardas](guardas.md)).
 
