@@ -8,9 +8,12 @@ import { mercadoPagoGateway } from '@/payments/mercadopago/client'
  * 2 seguidas reprovam. Usado no `test:net` e no `test:sandbox`.
  */
 
-/** Se a order é aprovada em até `ms` (lida na API a cada 3 s, como a loja lê), sem reprovar. */
-export async function approvedWithin(orderId: string, ms = 60_000): Promise<boolean> {
-  const until = Date.now() + ms
+/** O prazo do sandbox para aprovar o Pix "APRO" (o mesmo de antes da P-2036). */
+const DEADLINE_MS = 60_000
+
+/** Se a order é aprovada em até 60 s (lida na API a cada 3 s, como a loja lê), sem reprovar. */
+export async function approvedWithin(orderId: string): Promise<boolean> {
+  const until = Date.now() + DEADLINE_MS
   for (;;) {
     if ((await mercadoPagoGateway().getPayment(orderId)).status === 'approved') return true
     if (Date.now() + 3_000 > until) return false
@@ -36,7 +39,7 @@ export async function cancelStuckPix(suite: string, orderId: string): Promise<st
       return `não cancelado (estado agora: ${status}): ${reason}`
     },
   )
-  const note = `o Mercado Pago não aprovou o Pix ${orderId} em 60 s; ${outcome} (P-2036)`
+  const note = `o Mercado Pago não aprovou o Pix ${orderId} em ${DEADLINE_MS / 1000} s; ${outcome} (P-2036)`
   console.warn(`[${suite}] ${note}`)
   return note
 }
