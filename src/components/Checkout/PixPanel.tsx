@@ -470,6 +470,9 @@ export function usePixWatch() {
   /** O código gerado ou reaberto entra na tela. */
   const show = useCallback((pix: ShownPix) => {
     setShown(pix)
+    // Já vencido (o Pix reaberto no F5 dentro da folga, P-1213): o código nunca aparece; o
+    // "venceu, se já pagou aparece aqui" no lugar, e a espera segue pela folga (item 2.1).
+    if (Date.parse(pix.pix.expiresAt) <= Date.now()) setOverdue(pix.reference)
     setGenerating(null)
     setEnded(null)
     setOngoing(null)

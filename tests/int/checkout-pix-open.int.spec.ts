@@ -461,8 +461,21 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     }
   })
 
+  // P-1213: vencido há pouco, ainda nos 2 min da folga (`PIX_EXPIRY_MARGIN_MS`), o Pix pode ter
+  // sido pago no último instante: a rota o devolve, e a tela, vendo-o vencido, não mostra o código
+  // e segue conferindo pela folga ("venceu, se já pagou aparece aqui", item 2.1).
+  test('vencido há 1 min, dentro da folga → o mesmo Pix (a tela o dá por vencido e espera a folga)', async () => {
+    const { body, reference } = await pendingPix()
+    const expiresAt = new Date(Date.now() - 60_000).toISOString()
+    const read = mpPayment
+    mpPayment = (id) => ({ ...read(id), date_of_expiration: expiresAt })
+    const answer = await (await post(body)).json()
+    expect(answer).toMatchObject({ reference, pix: { expiresAt } })
+    expect(mpCancels).toEqual([])
+  })
+
   test.each([
-    ['vencido', { date_of_expiration: new Date(Date.now() - 60_000).toISOString() }],
+    ['vencido além da folga', { date_of_expiration: new Date(Date.now() - 121_000).toISOString() }],
     ['cancelado no MP', { status: 'canceled', status_detail: 'expired' }],
     ['de outra tentativa', { external_reference: 'outra-referencia' }],
     ['sem a imagem do QR (a tela mostraria um QR quebrado)', { qr: { qr_code: 'copia-e-cola' } }],

@@ -1157,6 +1157,33 @@ test.describe('Pagamento do checkout', () => {
     await expect(page).toHaveURL(`${base}/checkout/confirmacao/ref-vence`, { timeout: 15_000 })
   })
 
+  // P-1213: o F5 nos 2 min da folga reabre o Pix já vencido (a rota o devolve, talvez pago no
+  // último instante): nunca o código, o "venceu, se já pagou" no lugar; pago → a Confirmação.
+  test('F5 com o Pix vencido na folga: sem o código, "venceu, se já pagou aparece aqui"; pago → a Confirmação', async ({
+    page,
+  }) => {
+    const OVERDUE =
+      'Este código Pix venceu. Se você já pagou, a confirmação aparece aqui em instantes.'
+    let paid = false
+    await answerEstado(page, () => (paid ? { estado: 'pago' } : { estado: 'aguardando' }))
+    await openPayment(page)
+    await page.route('**/checkout/pix-aberto', (route) =>
+      route.fulfill({
+        json: { reference: 'ref-folga', pix: pixCode(-30_000) },
+        headers: { 'Cache-Control': 'no-store' },
+      }),
+    )
+    await page.reload()
+    const pixPanel = page.locator('[data-slot="pix-panel"]')
+    await expect(pixPanel.getByText(OVERDUE)).toBeVisible()
+    await expect(methods(page).getByRole('radio', { name: 'Pix' })).toBeChecked()
+    await expect(pixPanel.getByRole('img')).toHaveCount(0)
+    await expect(pixPanel.getByRole('textbox')).toHaveCount(0)
+    await expectNoAxeViolations(page)
+    paid = true
+    await expect(page).toHaveURL(`${base}/checkout/confirmacao/ref-folga`, { timeout: 15_000 })
+  })
+
   // P-1112: o 503 do pagamento anterior também no Pix; `livre` → "Tentar de novo" gera.
   test('Pix: 503 `conferindo_anterior` → a mensagem, sem botão; `livre` → "Tentar de novo" gera o código', async ({
     page,

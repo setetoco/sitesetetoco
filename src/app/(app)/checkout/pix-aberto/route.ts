@@ -24,7 +24,7 @@ import { cartCharge, PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
 import { sourceContext } from '@/payments/mercadopago/history'
 import { cancelPix } from '@/payments/mercadopago/initiate/previousAttempts'
-import { amountMatches, sameReference } from '@/payments/mercadopago/settle'
+import { amountMatches, PIX_EXPIRY_MARGIN_MS, sameReference } from '@/payments/mercadopago/settle'
 
 /**
  * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
@@ -37,7 +37,8 @@ export const maxDuration = 120
  * com `{ cartID, contact, delivery, shipping: { service, seenCents, seenMaxDays? } }`,
  * sem CPF. O servidor refaz a impressão do checkout (`checkoutFingerprint`) com os
  * itens e preços do banco e o frete gravado na tentativa; Pix pendente no MP,
- * dentro da validade, com a mesma impressão e o frete que a tela mostra
+ * dentro da validade (ou vencido há menos que a folga, `PIX_EXPIRY_MARGIN_MS`: a tela o dá por
+ * vencido e confere o pago no último instante, P-1213), com a mesma impressão e o frete que a tela mostra
  * (`seenCents` igual ao gravado: o QR nunca cobra outro total que o do resumo; `seenMaxDays`, o
  * prazo máximo que a tela mostra, não maior que o gravado: o QR nunca promete um prazo menor que
  * o da tela; decisão do dono, 07/12/2026) →
@@ -262,7 +263,9 @@ export async function POST(request: Request): Promise<Response> {
       !qr?.qr_code ||
       !qr.qr_code_base64 ||
       !expiresAt ||
-      !(Date.parse(expiresAt) > Date.now())
+      // Vencido há pouco, ainda na folga (P-1213): pode ter sido pago no último instante. A tela,
+      // vendo-o vencido, não mostra o código e segue conferindo pela folga (item 2.1).
+      !(Date.parse(expiresAt) + PIX_EXPIRY_MARGIN_MS > Date.now())
     ) {
       return none()
     }
