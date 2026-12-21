@@ -1177,7 +1177,8 @@ test.describe('Pagamento do checkout', () => {
     )
     await page.reload()
     const pixPanel = page.locator('[data-slot="pix-panel"]')
-    await expect(pixPanel.getByText(OVERDUE)).toBeVisible()
+    // A mensagem visível (o aviso para leitor de tela repete o texto num `sr-only`).
+    await expect(pixPanel.locator('p[tabindex="-1"]')).toHaveText(OVERDUE)
     await expect(methods(page).getByRole('radio', { name: 'Pix' })).toBeChecked()
     await expect(pixPanel.getByRole('img')).toHaveCount(0)
     await expect(pixPanel.getByRole('textbox')).toHaveCount(0)
