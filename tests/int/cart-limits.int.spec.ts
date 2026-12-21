@@ -70,8 +70,16 @@ const call = async (
 }
 
 const db = () => (payload.db as unknown as PostgresAdapter).drizzle
+/**
+ * As linhas dos limites. As marcas de "uma vez só" (`firstInWindow`) ficam na mesma tabela e
+ * outros arquivos de teste as gravam ao mesmo tempo, no mesmo banco: não são limites e saem daqui.
+ */
 const limitRows = async () =>
-  (await db().execute(sql`select key, points from rate_limits`)).rows as {
+  (
+    await db().execute(
+      sql`select key, points from rate_limits where key not like 'otherPixQueued:%' and key not like 'paymentAlert:%'`,
+    )
+  ).rows as {
     key: string
     points: number
   }[]
