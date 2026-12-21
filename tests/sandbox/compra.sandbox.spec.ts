@@ -35,6 +35,8 @@ import { SANDBOX_WEBHOOK_SECRET } from '../helpers/sandboxPurchase'
  * Cloudflare). No sandbox o nome decide o resultado (página "Cartões de teste" do Mercado Pago):
  * titular do cartão `APRO` aprova e `OTHE` recusa; o Pix do comprador "APRO" é aprovado sozinho
  * em cerca de 8 s (medido em 05/12/2026).
+ * Às vezes o sandbox deixa esse Pix `pending` por mais de 60 s (P-2036): o teste cancela o Pix,
+ * anota no registro e compra de novo, uma vez só (`startOverAfterStuckPix`).
  *
  * Quem cria o pedido é conferido no histórico (`paymentEvents.source`): o aviso (`webhook`) ou a
  * conferência periódica (`conferencia`). Para isso o teste segura, no navegador, as consultas do
@@ -344,6 +346,45 @@ async function waitApproved(orderId: string) {
     .toBe('approved')
 }
 
+/**
+ * Se o Mercado Pago aprova a order em até 60 s (lida na API a cada 3 s, como `waitApproved`), sem
+ * reprovar o teste quando não aprova: o Pix do comprador "APRO" às vezes fica `pending` bem mais
+ * que isso no sandbox (P-2036; 2 de 9 na rodada de 21/12/2026, e 5 de 40 sem a loja no meio, na
+ * medição de 17/12/2026).
+ */
+async function approvedWithin(orderId: string, ms = 60_000): Promise<boolean> {
+  const until = Date.now() + ms
+  for (;;) {
+    if ((await mercadoPagoGateway().getPayment(orderId)).status === 'approved') return true
+    if (Date.now() + 3_000 > until) return false
+    await new Promise((resolve) => setTimeout(resolve, 3_000))
+  }
+}
+
+/**
+ * O Pix que o sandbox não aprovou em 60 s (P-2036, escolha do dono em 21/12/2026): cancelado no
+ * Mercado Pago e anotado no registro do teste, e o navegador volta a ser de ninguém (sem a conta
+ * nem o carrinho), para a compra começar de novo com uma cliente nova. Uma vez só: quem chama
+ * reprova se o 2º também não for aprovado.
+ */
+async function startOverAfterStuckPix(page: Page, orderId: string) {
+  const cancel = await mercadoPagoGateway()
+    .cancelPayment(orderId)
+    .then(
+      (order) => `cancelado (${order.status})`,
+      (error: unknown) =>
+        `não cancelado: ${error instanceof Error ? error.message : String(error)}`,
+    )
+  const note = `o Mercado Pago não aprovou o Pix ${orderId} em 60 s; ${cancel}; compra nova (P-2036)`
+  test.info().annotations.push({ type: 'P-2036', description: note })
+  console.warn(`[test:sandbox] ${note}`)
+  await page.evaluate(() => {
+    localStorage.clear()
+    sessionStorage.clear()
+  })
+  await page.context().clearCookies()
+}
+
 /** Entrega ao webhook da loja, pelo HTTP, o aviso assinado da order, como o Mercado Pago faria. */
 async function notify(orderId: string) {
   const { url, headers, body } = signedNotification(orderId, { secret: SANDBOX_WEBHOOK_SECRET })
@@ -526,18 +567,27 @@ test.describe('compra inteira no sandbox do Mercado Pago', () => {
   test('Pix aprovado: QR do Mercado Pago → pago no sandbox → aviso → pedido → Confirmação e "Meus pedidos"', async ({
     page,
   }) => {
-    test.setTimeout(240_000)
+    // Até 2 compras (P-2036): cada uma leva de 15 a 90 s, mais o pedido e "Meus pedidos".
+    test.setTimeout(360_000)
     const csp = await watchCsp(page)
     const release = await holdStatus(page)
-    // O primeiro nome "APRO" faz o sandbox aprovar o Pix sozinho.
-    const cartID = await cartToPayment(page, 'APRO Teste')
-    const stockBefore = await smallStock()
-    await generatePix(page)
-    const attempt = await attemptOf(cartID)
-    expect(attempt.mercadopago?.paymentMethodId).toBe('pix')
-
-    const orderId = attempt.mercadopago!.paymentId!
-    await waitApproved(orderId)
+    let attempt: Transaction
+    let orderId: string
+    let stockBefore: number
+    for (let round = 1; ; round++) {
+      // O primeiro nome "APRO" faz o sandbox aprovar o Pix sozinho.
+      const cartID = await cartToPayment(page, 'APRO Teste')
+      stockBefore = await smallStock()
+      await generatePix(page)
+      attempt = await attemptOf(cartID)
+      expect(attempt.mercadopago?.paymentMethodId).toBe('pix')
+      orderId = attempt.mercadopago!.paymentId!
+      if (await approvedWithin(orderId)) break
+      expect(round, `o Mercado Pago não aprovou o Pix ${orderId} em 60 s, 2 compras seguidas`).toBe(
+        1,
+      )
+      await startOverAfterStuckPix(page, orderId)
+    }
     // Aprovado no Mercado Pago e sem o aviso: a tela segue esperando no Pagamento, sem pedido.
     await expect(page).toHaveURL(pagamento)
     expect(await ordersOf(attempt)).toEqual([])
