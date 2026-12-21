@@ -10,6 +10,7 @@ import { Page, Product } from '@/payload-types'
 import { getServerSideURL } from '@/utilities/getURL'
 import { withoutPluginMerge } from '@/collections/Carts/withoutPluginMerge'
 import { refuseDeleteWithTransactions } from '@/collections/Carts/refuseDeleteWithTransactions'
+import { accountCartOnCreate } from '@/collections/Carts/accountCartOnCreate'
 import { cartSecretFromHeader } from '@/collections/Carts/cartSecretFromHeader'
 import { normalizeCartItems } from '@/collections/Carts/normalizeCartItems'
 import { guardCartStock } from '@/collections/Carts/guardCartStock'
@@ -326,6 +327,9 @@ export const plugins: Plugin[] = [
           // nas rotas de item do plugin, o convidado chega sem os cabeçalhos (P-1134).
           beforeOperation: [
             cartSecretFromHeader,
+            // A cliente logada que cria o carrinho sem dono fica com o da conta, não de convidado
+            // (src/collections/Carts/accountCartOnCreate.ts).
+            accountCartOnCreate,
             ...(defaultCollection.hooks?.beforeOperation ?? []),
             // A escrita pela API trava a linha antes da leitura e recusa o carrinho comprado
             // (src/collections/Carts/guardCartUpdate.ts, P-1133).

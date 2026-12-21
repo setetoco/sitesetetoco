@@ -50,7 +50,7 @@
 | Cookie de login só vale vindo da própria loja (lista `csrf` com o `serverURL`); link do "esqueci a senha" absoluto, sempre no `serverURL` (nunca o `Host` do pedido: quem pede o e-mail não escolhe para onde o link leva), com o token depois do `#` (não chega a log de servidor) | `serverURL` em `src/payload.config.ts`; `resetLink` em `src/lib/auth/passwordReset.ts` |
 | GraphQL desligada | `graphQL.disable` em `src/payload.config.ts` |
 | Versões (rascunho e histórico) e travas de edição do painel só do admin | `readVersions` em páginas, produtos e variações; `src/access/adminOnlyDocumentLocks.ts` |
-| Dono do carrinho (`customer`) só pelo servidor, pelo admin ou pela própria conta logada pondo a si mesma ao criar o carrinho (trocar o dono depois, só o admin; o de convidado passa para a conta só pela junção do login, com as recusas dela); outra conta ou convidado: o valor enviado é ignorado. Data da compra (`purchasedAt`) só pelo servidor e pelo admin | `ownCustomer` e `withCartServerFields` em `src/fields/cartServerFields.ts` |
+| Dono do carrinho (`customer`) só pelo servidor, pelo admin ou pela própria conta logada pondo a si mesma ao criar o carrinho (a cliente logada que cria sem dono fica com o da conta: `accountCartOnCreate`, P-2050) (trocar o dono depois, só o admin; o de convidado passa para a conta só pela junção do login, com as recusas dela); outra conta ou convidado: o valor enviado é ignorado. Data da compra (`purchasedAt`) só pelo servidor e pelo admin | `ownCustomer` e `withCartServerFields` em `src/fields/cartServerFields.ts`; `accountCartOnCreate` em `src/collections/Carts/accountCartOnCreate.ts` |
 
 ## Acesso
 

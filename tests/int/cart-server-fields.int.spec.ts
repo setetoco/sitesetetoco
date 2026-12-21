@@ -16,6 +16,7 @@ import { shippingData } from '../helpers/shippingData'
  */
 let payload: Payload
 const startedAt = new Date()
+let admin: User
 let alice: User
 let bob: User
 let productId: number
@@ -53,7 +54,7 @@ beforeAll(async () => {
         roles,
       },
     })
-  await user(['admin'])
+  admin = await user(['admin'])
   alice = await user(['customer'])
   bob = await user(['customer'])
 })
@@ -87,6 +88,59 @@ describe('carrinho: dono e data da compra só pelo servidor', () => {
       data: { customer: bob.id, items: item(), currency: 'BRL' },
     })
     expect(customerId(await ownerOf(own.id))).toBe(bob.id)
+  })
+
+  // O provider do plugin cria o carrinho sem dono quando a leitura da conta dele ainda não
+  // voltou (a do `useAuth` já liberou o "Adicionar"): logada como cliente, o carrinho é da conta
+  // dela, sem segredo de convidado (e2e "leitura da conta pelo plugin atrasada").
+  test('cliente logada cria sem dono → o carrinho nasce da conta dela, sem segredo', async () => {
+    const cart = await payload.create({
+      collection: 'carts',
+      overrideAccess: false,
+      user: bob,
+      data: { items: item(), currency: 'BRL' },
+    })
+    const saved = await ownerOf(cart.id)
+    expect(customerId(saved)).toBe(bob.id)
+    expect(saved.secret ?? null).toBeNull()
+  })
+
+  // A mesma regra de quem paga (`buyerOf`): a conta com os dois papéis compra como cliente. No
+  // banco de teste vazio, a 1ª conta vira admin também (`ensureFirstUserIsAdmin`), e o e2e a usa.
+  test('conta cliente e admin cria sem dono → o carrinho nasce da conta dela', async () => {
+    const both = await payload.create({
+      collection: 'users',
+      data: {
+        email: `dono-${Date.now()}-${Math.random()}@exemplo.com.br`,
+        password: 'senha-de-teste',
+        roles: ['customer', 'admin'],
+      },
+    })
+    const cart = await payload.create({
+      collection: 'carts',
+      overrideAccess: false,
+      user: both,
+      data: { items: item(), currency: 'BRL' },
+    })
+    expect(customerId(await ownerOf(cart.id))).toBe(both.id)
+  })
+
+  test('sem login, ou o admin pelo painel, sem dono → segue sem dono (o convidado com segredo)', async () => {
+    const guest = await payload.create({
+      collection: 'carts',
+      overrideAccess: false,
+      user: null,
+      data: { items: item(), currency: 'BRL' },
+    })
+    expect(customerId(await ownerOf(guest.id))).toBeNull()
+    expect((await ownerOf(guest.id)).secret).toMatch(/^[0-9a-f]{40}$/)
+    const byAdmin = await payload.create({
+      collection: 'carts',
+      overrideAccess: false,
+      user: admin,
+      data: { items: item(), currency: 'BRL' },
+    })
+    expect(customerId(await ownerOf(byAdmin.id))).toBeNull()
   })
 
   // A conta logada também não o pega para si pela API: a junção é só a da loja, com as regras

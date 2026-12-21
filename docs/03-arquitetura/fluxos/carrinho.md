@@ -16,6 +16,8 @@
 
 O provider do plugin tem um patch da loja: `patches/@payloadcms__plugin-ecommerce@3.97.0.patch` manda o segredo do convidado no cabeçalho `X-Cart-Secret`, e não na URL, onde ficaria no log da hospedagem. No servidor, `cartSecretFromHeader` (`src/collections/Carts/cartSecretFromHeader.ts`) lê o cabeçalho. O mesmo patch corrige o `refreshCart()` do convidado ([dependências](../../09-engenharia/dependencias.md), "Patch").
 
+A loja lê a conta duas vezes ao abrir a página: o `useAuth` (`src/providers/Auth`), que libera o "Adicionar" (`useCartState`), e o provider do plugin, que cria o carrinho com a conta que ele leu. Quando a leitura do plugin volta depois do clique, o carrinho chega ao servidor sem dono; para a cliente logada, `accountCartOnCreate` (`src/collections/Carts/accountCartOnCreate.ts`) o dá à conta dela, sem segredo de convidado (P-2050). Sem login, segue de convidado.
+
 Só no desenvolvimento: com `reactStrictMode`, o Next roda de novo os efeitos do provider ao montar a página, e o efeito que grava a chave `cart` no `localStorage` a apaga até o id do carrinho chegar. Por isso, fora de produção, `useCartState` (`src/components/Cart/useCartState.ts`) espera pela chave vista no 1º desenho até a chave ou o carrinho voltarem. Na produção essa espera não existe.
 
 ## Mudar o carrinho

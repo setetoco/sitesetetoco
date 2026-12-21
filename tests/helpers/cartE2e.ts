@@ -101,6 +101,18 @@ export async function customerWithCart(
   page: Page,
   items: { product: number; variant?: number; quantity: number }[],
 ): Promise<number> {
+  return signedInCustomer(page, items)
+}
+
+/**
+ * Cliente (perfil `customer`) gravada pela API local e já logada neste contexto; com `items`,
+ * também um carrinho na conta. Devolve o id da cliente; quem chama apaga a cliente e o
+ * carrinho no fim.
+ */
+export async function signedInCustomer(
+  page: Page,
+  items?: { product: number; variant?: number; quantity: number }[],
+): Promise<number> {
   const payload = await getPayload({ config })
   const email = `e2e-carrinho-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.com`
   const password = 'senha-do-e2e-do-carrinho'
@@ -109,14 +121,16 @@ export async function customerWithCart(
     data: { email, password, name: 'Cliente do e2e', roles: ['customer'] },
     context: { disableRevalidate: true },
   })
-  await payload.create({
-    collection: 'carts',
-    data: { customer: user.id, items, currency: 'BRL' },
-    context: { disableRevalidate: true },
-  })
+  if (items) {
+    await payload.create({
+      collection: 'carts',
+      data: { customer: user.id, items, currency: 'BRL' },
+      context: { disableRevalidate: true },
+    })
+  }
   const response = await page.request.post(`${STORE_URL}/api/users/login`, {
     data: { email, password },
   })
-  expect(response.status(), 'o login da cliente com carrinho').toBe(200)
+  expect(response.status(), 'o login da cliente do e2e').toBe(200)
   return user.id
 }

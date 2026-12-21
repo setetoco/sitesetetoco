@@ -18,6 +18,7 @@ import {
   miniCart,
   openProduct,
   recordEmptyCart,
+  signedInCustomer,
   SMALL,
 } from '../helpers/cartE2e'
 import { refreshDevCache, refreshPage, refreshProductPage } from '../helpers/devCache'
@@ -830,6 +831,53 @@ test.describe('carrinho: cliente logado', () => {
     })
     expect(Math.abs(after.height - before.height), 'altura').toBeLessThanOrEqual(1)
     expect(Math.abs(after.y - before.y), 'topo').toBeLessThanOrEqual(1)
+  })
+
+  // A loja lê a conta duas vezes ao abrir a página: o `useAuth` (o `/api/users/me` puro) e o
+  // provider do plugin (o dele, com `?depth=0&select…`). O "Adicionar" segue com a 1ª; o
+  // plugin cria o carrinho com a dele. Com a do plugin atrasada, o carrinho nascia de
+  // convidado (com segredo), fora da conta, e o Pagamento recusava ("Este carrinho não é o da
+  // sua conta"), mesmo depois de recarregar (achado no e2e instável da Confirmação, 21/12).
+  test('conta sem carrinho, a leitura da conta pelo plugin atrasada: o "Adicionar" cria o carrinho da conta, sem segredo', async ({
+    page,
+  }) => {
+    await signedInCustomer(page)
+    // A leitura do plugin fica presa até o carrinho ser criado (no máximo 20 s: o `next dev` frio
+    // da CI pode levar mais de 10 s para abrir o produto).
+    let created = false
+    /** O corpo do `POST /api/carts`: prova que o plugin pediu SEM dono (a corrida aconteceu). */
+    const bodies: Record<string, unknown>[] = []
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/carts') {
+        bodies.push(request.postDataJSON() as Record<string, unknown>)
+      }
+    })
+    page.on('response', (response) => {
+      const url = new URL(response.url())
+      if (response.request().method() === 'POST' && url.pathname === '/api/carts') created = true
+    })
+    await page.route('**/api/users/me?*', async (route) => {
+      const until = Date.now() + 20_000
+      while (!created && Date.now() < until) await new Promise((r) => setTimeout(r, 50))
+      await route.continue()
+    })
+    await openProduct(page)
+    await addOnProductPage(page, 1)
+    expect(created, 'o carrinho foi criado pelo "Adicionar"').toBe(true)
+    // Sem isto o teste passaria sem a corrida (a leitura solta no prazo, o plugin já com a conta).
+    expect(bodies).toHaveLength(1)
+    expect(bodies[0], 'o plugin pediu o carrinho sem dono').not.toHaveProperty('customer')
+
+    const [cartID, secret] = await page.evaluate(() => [
+      localStorage.getItem('cart'),
+      localStorage.getItem('cart_secret'),
+    ])
+    expect(secret, 'carrinho de convidado: com segredo').toBeNull()
+    const me = await page.request.get(`${base}/api/users/me?depth=0`, {
+      headers: { Origin: base },
+    })
+    const carts = ((await me.json()) as { user: { cart: { docs: unknown[] } } }).user.cart.docs
+    expect(carts, 'o carrinho da conta').toEqual([Number(cartID)])
   })
 })
 
