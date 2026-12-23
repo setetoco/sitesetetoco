@@ -1,15 +1,17 @@
 # Pronto
 
 > Objetivo: o que precisa passar antes de dizer "pronto", fazer commit, fazer push e fechar uma etapa. · Ler antes de: commit, push ou fechar etapa. · Fonte de verdade de: os 3 níveis de verificação e as revisões.
-> Conferido contra o código em: 2026-12-09, commit fa12fbb.
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
 
-São 3 níveis (D-0032). Cada nível inclui o anterior. A bateria completa roda uma vez, antes do push, e não a cada lote: nada chega ao GitHub sem ela. Exceção (D-0060): o ramo feito na nuvem pode ir ao GitHub antes dela, só para chegar ao PC; aí a bateria roda no PC antes do PR e da `main`.
+São 3 níveis (D-0032). Cada nível inclui o anterior. A bateria completa roda uma vez, antes do push, e não a cada lote. Exceção (aberta pela D-0060): o ramo feito na nuvem pode ir ao GitHub antes dela, com OK do dono, porque só assim chega ao PC; aí a bateria roda no PC antes da `main`.
+
+A CI não troca a bateria do PC, soma: todo push num ramo `claude/**` e na `main` roda no GitHub o mesmo do `check:full`, e a `main` só aceita um commit com o check "CI completa" verde (P-2001; o que entra nesse check: [testes](testes.md#ci); o caminho até a `main`: [git](../09-engenharia/git.md)).
 
 ## Os níveis
 
 | Nível | Quando | O que roda | Onde |
 | --- | --- | --- | --- |
-| 1. Mudança | Depois de cada mudança (skill `/verificar`, `pnpm check --agora`) | Só o que ainda não tem commit: ESLint e Prettier nos arquivos mudados. Mudou TypeScript, `tsconfig.json` ou `package.json`: `pnpm exec tsc --noEmit`. Mudou cor: `pnpm contrast`. Mudou doc ou arquivo do Claude Code: `tests/int/docs-index.int.spec.ts` e `tests/int/claude-files.int.spec.ts`. Mudou código: `knip` e os testes de `test:int` ligados ao que mudou (`vitest --changed`). Mais o teste do arquivo mudado, pelo nome | Nuvem e PC |
+| 1. Mudança | Depois de cada mudança (skill `/verificar`, `pnpm check --agora`) | Só o que ainda não tem commit: ESLint e Prettier nos arquivos mudados. Mudou TypeScript, `tsconfig.json` ou `package.json`: `pnpm exec tsc --noEmit`. Mudou cor (`tokens.css` ou `scripts/contrast/`): `pnpm contrast`. Mudou doc ou arquivo do Claude Code: `tests/int/docs-index.int.spec.ts` e `tests/int/claude-files.int.spec.ts`. Mudou código: `knip` e os testes de `test:int` ligados ao que mudou (`vitest --changed`). Mais o teste do arquivo mudado, pelo nome | Nuvem e PC |
 | 2. Commit | Antes de cada commit (`pnpm check`) | O mesmo do nível 1, sobre tudo que o ramo mudou desde o ponto de partida, mais o que não tem commit. Mudou tela: o e2e daquela tela, pelo nome (ex.: `pnpm test:e2e tests/e2e/cart.e2e.spec.ts`). Pagamento ou segurança: as revisões abaixo | Completo no PC. Fora dele, o `pnpm check` pula o que precisa dos arquivos de ambiente e avisa (abaixo) |
 | 3. Push | Uma vez, antes de enviar ao GitHub (skill `/pronto`, `pnpm check:full`) | Tudo, do mais barato ao mais caro, parando na 1ª falha: lint, tsc, knip, format, contraste → `test:int` → `test:net` → `test:e2e` → `test:sandbox` → `test:perf` (que já faz o build de produção). Depois: as revisões e os screenshots | Só no PC do dono (precisa do banco de teste, das chaves de teste e da internet) |
 
@@ -19,12 +21,10 @@ O build com o ambiente real (`pnpm build`) roda antes do deploy, não no "Pronto
 
 O plano é `planCheck` em `scripts/check/plan.ts`; quem roda é `scripts/check/run.ts`, parando na 1ª falha.
 
-- Ponto de partida do ramo, nesta ordem: a variável `CHECK_BASE`; o `git config branch.<ramo>.base`; o `origin/main`. Com `--agora`, o `HEAD`.
+- Ponto de partida do ramo, nesta ordem: a variável `CHECK_BASE`; o `git config branch.<ramo>.base`; o `origin/main` (o certo para ramo novo, que parte da `main`). Com `--agora`, o `HEAD`.
 - Arquivo apagado não passa por ESLint nem Prettier, mas conta para os outros passos (quem o usava precisa conferir).
 - Sem o arquivo de ambiente local ou sem o de teste: pula `knip` e os testes ligados ao ramo. Sem o de teste: pula também o teste dos docs. O `pnpm check` só confere se os arquivos existem; nunca lê o conteúdo.
 - Na nuvem não há arquivo de ambiente: o `pnpm check` roda ESLint e Prettier nos mudados, e `tsc` e contraste quando a mudança os pede; pula o resto e avisa. Como rodar `test:int` e `knip` lá: [desenvolvimento local](../08-operacao/desenvolvimento-local.md).
-
-A CI do GitHub roda uma parte do nível 3 em pull request e push na `main` ([testes](testes.md#ci)).
 
 ## Regras de todo nível
 
@@ -32,7 +32,7 @@ A CI do GitHub roda uma parte do nível 3 em pull request e push na `main` ([tes
 2. Teste instável reprova.
 3. Falhou um teste: roda só ele até passar; no fim, o nível inteiro de novo.
 4. Nada de `tsc`, lint ou `knip` durante um e2e: a carga deixa testes instáveis.
-5. e2e e `test:perf`: portas 3000 e 3999 livres (`ss -ltnp`). Servidor que você subiu: parar pelo PID. O `pnpm dev` do dono: só com o OK dele.
+5. e2e, `test:sandbox` e `test:perf`: portas 3000 e 3999 livres (`ss -ltnp`). Servidor que você subiu: parar pelo PID. O `pnpm dev` do dono: só com o OK dele.
 
 ## Revisões
 
@@ -41,9 +41,9 @@ A CI do GitHub roda uma parte do nível 3 em pull request e push na `main` ([tes
 | Toda mudança | Revisor independente (agente `revisor`, sem o contexto da sessão), só no que mudou e no que isso afeta | Nível 3 |
 | Dinheiro ou segurança (pagamento, rota pública, acesso, segredo) | 2 revisores: o `revisor` e o especialista do risco (falha engolida, regra do Mercado Pago); `/code-review` e `/security-review` | Antes de cada commit |
 | Pagamento | Também `/mp-review`, onde o plugin do Mercado Pago estiver instalado | Antes de cada commit |
-| Fim do ramo | Revisão final do ramo inteiro, com o modelo Fable | Antes do merge |
+| Fim do ramo | Revisão final do ramo inteiro, com o modelo Fable | Antes da `main` |
 
-Achado grave ou de segurança vai ao dono antes de corrigir. Critical e Important são corrigidos na hora; os Minor entram no lote do fim da etapa, triado e corrigido antes do merge.
+Achado grave ou de segurança vai ao dono antes de corrigir. Critical e Important são corrigidos na hora; os Minor entram no lote do fim da etapa, triado e corrigido antes da `main`.
 
 ### Correção grande (método do dono, 17/12/2026)
 
@@ -52,7 +52,7 @@ Para não cair em ciclos de achar, corrigir e testar de novo:
 1. Uma auditoria só, completa, só leitura: revisores por área em paralelo e a documentação oficial; cada achado conferido no código, com prova.
 2. Uma lista única ao dono, que a aprova uma vez.
 3. Tudo corrigido junto, cada item com um teste que falha antes.
-4. Um `/pronto` no PC e uma revisão final; o achado da revisão final também é corrigido antes do merge.
+4. Um `/pronto` no PC e uma revisão final; o achado da revisão final também é corrigido antes da `main`.
 
 Nada do checkout e do pagamento fica para depois do lançamento. Todo plano ou entrega que vai ao dono passa antes por um revisor independente.
 

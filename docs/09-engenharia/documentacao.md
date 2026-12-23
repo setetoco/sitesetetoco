@@ -1,7 +1,7 @@
 # Como escrever a documentação
 
 > Objetivo: regras e modelos para todo doc do repositório. · Ler antes de: criar ou mudar um doc. · Fonte de verdade de: forma da documentação.
-> Conferido contra o repositório em: 2026-12-09, commit fa12fbb.
+> Conferido contra o repositório em: 2026-12-23, commit 03f5385.
 
 ## Regras
 
@@ -33,7 +33,7 @@ O teste `tests/int/docs-index.int.spec.ts` cobra a regra 7 e, nos docs da estrut
 > Conferido contra o código em: AAAA-MM-DD, commit abc1234.
 ```
 
-O commit é o do código conferido, e precisa estar num ramo publicado: commit só local pode mudar de hash (rebase, troca de autor) e a citação morre.
+O commit é o do código conferido, e precisa estar publicado e a caminho da `main` (o melhor é o topo dela): commit só local pode mudar de hash (rebase, troca de autor), ramo apagado some, e a citação morre.
 
 ### Decisão (linha do registro)
 
@@ -69,7 +69,7 @@ O que fica mais fácil, o que fica mais difícil, o que precisa ser vigiado.
 
 ### Pendência (linha do registro)
 
-O registro fica em `02-planejamento/pendencias.md`, uma tabela por etapa (a etapa é a seção). `**L**` ao lado do ID = bloqueia o lançamento.
+O registro fica em `02-planejamento/pendencias.md`, uma tabela por etapa (a seção é a etapa que resolve). `**L**` ao lado do ID = bloqueia o lançamento.
 
 ```markdown
 | ID | O que falta | Onde | Origem |
@@ -77,11 +77,11 @@ O registro fica em `02-planejamento/pendencias.md`, uma tabela por etapa (a etap
 | P-1701 **L** | O que falta, numa frase | `arquivo` + símbolo | D-0000, revisão ou etapa |
 ```
 
-Status: sem marca = aberta. Os outros vêm em negrito no começo de "O que falta": `**em parte**` (o que falta), `**feita no código**` (falta conferir fora do código, ex.: a 1ª execução da CI), `**feita**` (com o commit), `**descartada**` (com o motivo). O texto de antes fica depois de "Antes:".
+O registro só tem o que falta. Sem marca = aberta; `**em parte**` = o texto diz o que falta; `**feita no código**` = falta conferir fora do código. Ao fechar, a linha sai do registro e entra em `historico/pendencias-fechadas.md`, com `**feita**` (e o commit) ou `**descartada**` (e o motivo), no mesmo commit do trabalho; a contagem do resumo muda junto.
 
 ### Etapa
 
-Modelo para quando uma etapa de construção abrir: um arquivo em `02-planejamento/etapas/NN-nome.md` (a pasta nasce com o primeiro). Hoje não há nenhum: a etapa 11 é de antes desta estrutura e o plano dela está no histórico.
+Modelo para quando uma etapa de construção abrir: um arquivo em `02-planejamento/etapas/NN-nome.md` (a pasta nasce com o primeiro). Hoje não há nenhum: as etapas 1 a 11 são de antes deste modelo, e os planos delas estão no histórico.
 
 ```markdown
 # Etapa NN — Nome

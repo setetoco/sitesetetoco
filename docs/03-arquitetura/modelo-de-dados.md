@@ -1,7 +1,7 @@
 # Modelo de dados
 
 > Objetivo: mostrar as coleções e globais do Payload, o que cada uma guarda e como se ligam. · Ler antes de: mudar campo, coleção ou global, ou escrever consulta. · Fonte de verdade de: o mapa do modelo; o detalhe de cada campo é o código e o `src/payload-types.ts` gerado.
-> Conferido contra o código em: 2026-12-09, commit fa12fbb.
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 Mudou coleção ou global: rodar `pnpm generate:types` e atualizar esta página no mesmo commit.
 
@@ -13,9 +13,9 @@ Mudou coleção ou global: rodar `pnpm generate:types` e atualizar esta página 
 | Plugin de e-commerce, com mudanças da loja | `products`, `variants`, `variantTypes`, `variantOptions`, `carts`, `orders`, `transactions`, `addresses` | O plugin cria; as mudanças estão em `ecommercePlugin` em `src/plugins/index.ts` e em `src/collections/Products/index.ts` |
 | Plugin de busca | `search` (o índice) | `productSearchPlugin` em `src/plugins/search.ts` |
 | Plugin de formulários | `forms`, `form-submissions` | `formBuilderPlugin` em `src/plugins/index.ts` |
-| Do Payload | `payload-kv`, `payload-locked-documents`, `payload-preferences`, `payload-migrations` | Internas. As travas de edição (`payload-locked-documents`) são só do admin (`src/access/adminOnlyDocumentLocks.ts`) |
+| Do Payload | `payload-jobs`, `payload-kv`, `payload-locked-documents`, `payload-preferences`, `payload-migrations` | Internas. `payload-jobs` é a fila do pagamento (`src/payments/jobs/`). As travas de edição (`payload-locked-documents`) são só do admin (`src/access/adminOnlyDocumentLocks.ts`) |
 
-Globais: `header`, `footer`, `catalog` e `shipping`, em `src/globals/`.
+Globais: `header`, `footer`, `catalog` e `shipping`, em `src/globals/`; e `payload-jobs-stats` (a agenda da fila), do Payload.
 
 ## Como se ligam
 
@@ -46,8 +46,8 @@ Carrinho, tentativa e pedido guardam itens (produto, variação e quantidade). N
 
 | Coleção | O que guarda | Pontos que importam |
 | --- | --- | --- |
-| `products` | Produto: nome, descrição, galeria, preço, estoque, peso e medidas, SKU, origem, cuidados de uso e segurança, listas, SEO | Tem rascunho e lixeira (`_status`, `deletedAt`). O estoque vale o da tabela principal: salvar não o muda (`keepRealStock`); muda só pela venda e pelo "Ajustar estoque" (`src/lib/stock/stockWrite.ts`), que levam o número também à última versão. Preço em centavos (`priceInBRL`). Peso e medidas são exigidos ao publicar (`src/fields/shippingData.ts`). SKU único só dentro da coleção: produtos e variações têm índices separados (aceito: produto com variações não é vendido direto) |
-| `variants` | Variação: opções, preço, estoque, SKU, peso e medidas | Rascunho e lixeira. Estoque como o do produto. Exatamente uma opção para cada tipo de variação do produto, e nenhuma de outro tipo (`withVariantOptionsValidation` em `src/fields/variantOptions.ts`) |
+| `products` | Produto: nome, descrição, galeria, preço, estoque, peso e medidas, SKU, origem, cuidados de uso e segurança, listas, SEO | Tem rascunho e lixeira (`_status`, `deletedAt`). O estoque vale o da tabela principal: salvar não o muda (`keepRealStock`); muda só pela venda e pelo "Ajustar estoque" (`src/lib/stock/stockWrite.ts`), que levam o número também à última versão. Preço em centavos (`priceInBRL`). Para publicar: SKU, peso e medidas (`src/fields/shippingData.ts`; produto com variações não precisa dos seus) e ao menos uma foto. SKU único só dentro da coleção: produtos e variações têm índices separados (aceito: produto com variações não é vendido direto) |
+| `variants` | Variação: opções, preço, estoque, SKU, peso e medidas | Rascunho e lixeira. Estoque como o do produto. SKU, peso e medidas exigidos ao publicar. Exatamente uma opção para cada tipo de variação do produto, e nenhuma de outro tipo (`withVariantOptionsValidation` em `src/fields/variantOptions.ts`) |
 | `variantTypes`, `variantOptions` | Tipo (ex.: cor) e opção (ex.: branca) | O valor da opção vira o `?variacao=` da página de produto: único por tipo (`withUniqueOptionValue`) |
 | `categories` | Categoria: nome, slug, descrição, ícone | Leitura pública. Nome e slug únicos |
 | `orixas`, `purposes`, `materials` | Listas do catálogo | Montadas por `catalogList` em `src/collections/catalogList.ts`; nome e slug únicos; `orixas` tem ainda `sense` e `throne`. A coluna `slug` aceita nulo de propósito: o `required` do Payload tornaria o slug obrigatório nos tipos de toda chamada da API local, e o hook do `slugPt` já o gera do nome; o `validate` o exige ao salvar |
@@ -59,12 +59,12 @@ Carrinho, tentativa e pedido guardam itens (produto, variação e quantidade). N
 | Coleção | O que guarda | Pontos que importam |
 | --- | --- | --- |
 | `carts` | Carrinho: itens, dono (conta) ou segredo (convidado), subtotal, `purchasedAt` | Pago, vira comprado; a sobra vai para um carrinho novo da conta (D-0049). Ver [carrinho](fluxos/carrinho.md) |
-| `transactions` | Tentativa de pagamento: valor, itens com retrato, entrega, frete, contato com CPF, grupo `mercadopago` (`paymentId` único, `reference`, `paymentMethodId`, `statusDetail`, `installments`, `paidAmount`, `approvedAt`) | Status: `pending`, `processing`, `succeeded`, `failed`, `cancelled`, `expired`, `refunded`. `paymentIssue`: aprovado no MP sem pedido (`aprovado sem pedido`, `valor diferente`; P-1129) ou cartão em análise há mais de 48 h que o MP não deixou cancelar, ou Pix em análise há mais de 24 h (`análise longa`, D-0043, item 2.9 da auditoria). Campos internos: `checkoutFingerprint`, `checkoutClick` |
-| `orders` | Pedido: código que a cliente vê (`code`, sorteado ao nascer, único: `src/lib/orderCode.ts`), itens com retrato, entrega, frete, contato, valor, `stockIssue`, `paymentIssue` (estorno ou contestação no MP, D-0038) | Status: `processing`, `completed`, `cancelled`, `refunded`. Só o servidor cria (ver [pedido e pagamento](fluxos/pedido-e-pagamento.md)) |
+| `transactions` | Tentativa de pagamento: valor, itens com retrato, entrega, frete, contato com CPF, grupo `mercadopago` (`paymentId` único, `reference`, `paymentMethodId`, `statusDetail`, `installments`, `paidAmount`, `approvedAt`) | Status: `pending`, `processing`, `succeeded`, `failed`, `cancelled`, `expired`, `refunded`. `paymentIssue` (`ATTEMPT_ISSUES` em `src/lib/orderIssue.ts`): `aprovado sem pedido` ou `valor diferente`; `análise longa` = cartão em análise há mais de 48 h que o MP não deixou cancelar (D-0043) ou Pix há mais de 24 h. `history`: a junção com `paymentEvents`. Campos internos: `checkoutFingerprint`, `checkoutClick` |
+| `orders` | Pedido: código que a cliente vê (`code`, sorteado ao nascer, único: `src/lib/orderCode.ts`), itens com retrato, entrega, frete, contato, valor, as marcas `stockIssue` (sem estoque ou pagamento em dobro) e `paymentIssue` (estornado, estorno parcial ou contestado no MP, D-0038) e a desistência (`withdrawalRequestedAt`, `withdrawalReason`) | Status: `processing`, `completed`, `cancelled`, `refunded`. Só o servidor cria (ver [pedido e pagamento](fluxos/pedido-e-pagamento.md)) |
 | `paymentEvents` | Histórico do pagamento: um evento por mudança da tentativa (origem, status, status e detalhe do MP, id do pagamento, nome dos campos gravados) | Só de acréscimo, nada pessoal; guardado por 5 anos (D-0046). Ver [pedido e pagamento](fluxos/pedido-e-pagamento.md), "Histórico" |
 | `stockMovements` | Histórico do estoque: um registro por "Ajustar estoque" (produto ou variação, quanto, antes, depois, motivo, quem; a data é o `createdAt`) | Só de acréscimo. A venda não entra: está no pedido. A conta com histórico não pode ser apagada |
-| `addresses` | Endereços salvos da conta | Do plugin; o checkout não usa (grava a entrega na tentativa). Cada campo de texto tem no máximo 200 caracteres (vale para todos, também o servidor e o painel); a cliente grava no máximo 20 por conta pela API (o servidor e o admin sem esse teto) (`withAddressLimits` em `src/collections/Addresses.ts`, P-1731) |
-| `users` | Conta: nome, e-mail, papéis (`admin`, `customer`); `emailUnconfirmed` (a conta do cadastro da loja antes do código; vazio vale como confirmada) o grupo oculto `emailCode` (resumo do código, validade, tentativas e a contagem dos e-mails da conta) o grupo oculto `emailChange` (o e-mail novo pedido, o resumo do código mandado a ele e a contagem dos e-mails da troca) e o grupo oculto `passwordReset` (a contagem dos e-mails do "esqueci a senha"); pedidos, carrinho e endereços da conta aparecem por `join` | O primeiro usuário vira admin (`ensureFirstUserIsAdmin`); um só admin, a conta do dono (D-0035, ver [controle de acesso](controle-de-acesso.md)) |
+| `addresses` | Endereços salvos da conta | Do plugin. Nenhuma tela da loja usa hoje (a de endereços saiu, P-1321), e o checkout grava a entrega na tentativa; só a API e o painel. Cada campo de texto tem no máximo 200 caracteres (vale para todos, também o servidor e o painel); a cliente grava no máximo 20 por conta pela API (o servidor e o admin sem esse teto) (`withAddressLimits` em `src/collections/Addresses.ts`, P-1731) |
+| `users` | Conta: nome, e-mail, papéis (`admin`, `customer`); `emailUnconfirmed` (a conta do cadastro da loja antes do código; vazio vale como confirmada); e 3 grupos ocultos: `emailCode` (resumo do código, validade, tentativas e contagem dos e-mails da conta), `emailChange` (e-mail novo pedido, resumo do código mandado a ele e contagem) e `passwordReset` (contagem dos e-mails do "esqueci a senha"). Pedidos, carrinho aberto e endereços aparecem por `join` | O primeiro usuário vira admin (`ensureFirstUserIsAdmin`); um só admin, a conta do dono (D-0035, ver [controle de acesso](controle-de-acesso.md)) |
 
 Os campos de entrega, frete e contato são os mesmos na tentativa e no pedido: `deliveryFields`, `shippingChargeFields` e `contactFields` em `src/fields/checkoutData.ts`. O `billingAddress` da tentativa e o `shippingAddress` do pedido (do plugin) ficam escondidos e vazios (`hidePluginField`).
 
@@ -89,5 +89,5 @@ O seed (`src/endpoints/seed/index.ts`: a rota `/next/seed` do dev e o `test:net`
 | --- | --- |
 | Adaptador Postgres e a extensão `pg_trgm` | `db` em `src/payload.config.ts` |
 | Índice de trigramas do texto da busca | `searchTextIndex` em `src/plugins/search.ts` |
-| Tabela `rate_limits` (contadores do limite por IP e do aviso ao dono uma vez por pagamento, `paymentAlert`; fora das coleções) | `rateLimitTable` em `src/lib/rateLimit/table.ts`, ligada no `beforeSchemaInit` do `db` |
+| Tabela `rate_limits` (contadores dos limites por IP, conta e e-mail, e marcas de "uma vez só", como `paymentAlert`; fora das coleções) | `rateLimitTable` em `src/lib/rateLimit/table.ts`, ligada no `beforeSchemaInit` do `db` |
 | Migrações | Ainda não há: o esquema é empurrado no desenvolvimento. Etapa 16 ([pendências](../02-planejamento/pendencias.md)) |

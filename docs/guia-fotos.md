@@ -1,7 +1,7 @@
 # Guia de fotos dos produtos
 
 > Objetivo: ensinar a fotografar e enviar as fotos dos produtos. · Ler antes de: fotografar um produto ou subir foto no painel. · Fonte de verdade de: como fotografar e os tamanhos mínimos das fotos.
-> Conferido contra o código em: 2026-12-09, commit fa12fbb.
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 Para quem vai fotografar os produtos da loja. Dá para fazer com o celular.
 
@@ -46,7 +46,7 @@ A foto mostra o que o produto **é**: forma, cor, tamanho e acabamento. O client
 
 Foto do celular atual já passa disso. Mande o arquivo original (sem passar por WhatsApp, que diminui a foto). A loja ajusta peso e formato sozinha.
 
-O site **recusa** foto menor que 1200 × 900 px e aceita só JPEG, PNG e WebP. iPhone salva em HEIC por padrão: em Ajustes → Câmera → Formatos, escolha "Mais Compatível" (JPEG), ou exporte a foto como JPEG antes de enviar. Dois arquivos com o mesmo nome e extensões diferentes (`vela.jpg` e `vela.png`) não podem coexistir: renomeie antes de enviar.
+O site **recusa** foto menor que 1200 × 900 px ou arquivo maior que 10 MB, e aceita só JPEG, PNG e WebP. iPhone salva em HEIC por padrão: em Ajustes → Câmera → Formatos, escolha "Mais Compatível" (JPEG), ou exporte a foto como JPEG antes de enviar. Dois arquivos com o mesmo nome e extensões diferentes (`vela.jpg` e `vela.png`) não podem coexistir: renomeie antes de enviar.
 
 ## Texto alternativo
 

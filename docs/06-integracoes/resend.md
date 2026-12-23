@@ -1,11 +1,22 @@
 # Resend (e-mail)
 
 > Objetivo: dizer como a loja envia e-mail. · Ler antes de: mexer em `src/lib/email.ts`, nas variáveis do Resend ou num e-mail novo. · Fonte de verdade de: a integração.
-> Conferido contra o código em: 2026-12-11, passo 1.8 do checkout.
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 ## Onde entra
 
-Todo e-mail do Payload sai pelo adaptador da loja (`email: emailAdapter()` em `src/payload.config.ts`): o "esqueci a senha" e o código da conta (cadastro e troca de e-mail). Os e-mails do pedido (confirmação, Pix pendente) são da etapa 12. O pacote é o oficial do Payload, `@payloadcms/email-resend`, na versão do Payload ([dependências](../09-engenharia/dependencias.md)); ele fala com a API do Resend só por `fetch`.
+Todo e-mail do Payload sai pelo adaptador da loja (`email: emailAdapter()` em `src/payload.config.ts`). O pacote é o oficial do Payload, `@payloadcms/email-resend`, na versão do Payload ([dependências](../09-engenharia/dependencias.md)); ele fala com a API do Resend só por `fetch`.
+
+| E-mail | Para quem | Onde |
+| --- | --- | --- |
+| Código da conta (cadastro e reenvio); "você já tem conta" | Cliente | `src/lib/auth/account.ts` |
+| Código para trocar o e-mail; aviso de que ele foi trocado | Endereço novo; endereço antigo | `src/lib/auth/emailChange.ts` |
+| "Esqueci a senha" | Cliente e dono | `src/lib/auth/passwordReset.ts` |
+| Confirmação da desistência da compra | Cliente | `src/payments/jobs/customerWithdrawal.ts`, pela fila |
+| Alertas de dinheiro e de segurança | Todas as contas de admin | `src/payments/jobs/ownerAlert.ts`, pela fila |
+| E-mails cadastrados no formulário de contato | Só endereço fixo, nunca o digitado pelo visitante | `src/lib/forms/contactGuard.ts` |
+
+Os e-mails do pedido (confirmação, Pix pendente) são da etapa 12.
 
 ## Qual adaptador cada ambiente usa
 
@@ -20,7 +31,7 @@ O nome do remetente é o da marca (`brand.name` em `src/lib/brand.ts`). O `test:
 
 ## Falha e log
 
-- O adaptador que nunca envia loga só "E-mail não enviado: este ambiente não envia e-mail", sem destinatário, assunto nem corpo. O do console do Payload, que logava o destinatário (P-1201), não é mais usado.
+- O adaptador que nunca envia loga só "E-mail não enviado: este ambiente não envia e-mail", sem destinatário, assunto nem corpo.
 - Falha do Resend sobe como `cleanError` (`src/lib/safeErrorFields.ts`): sem a mensagem dele (pode citar endereço) e sem `status`. O oficial sobe um `APIError` com o status do Resend, e um 4xx viraria erro público: a resposta do "esqueci a senha" mostraria a mensagem. Com o erro limpo, o Payload responde 500 sem a mensagem. O status do Resend fica no código (`http_403`); falha de rede, no código da causa (`ECONNRESET`).
 - Testes: `tests/int/email-adapter.int.spec.ts`.
 

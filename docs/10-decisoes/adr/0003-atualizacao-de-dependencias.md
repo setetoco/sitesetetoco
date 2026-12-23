@@ -4,7 +4,7 @@
 
 ## Contexto
 
-Hoje as dependências são atualizadas à mão, quando alguém lembra. Correção de segurança pode passar semanas sem entrar. A loja exige 7 dias de idade para toda versão (`minimumReleaseAge: 10080`), inclusive as dependências das dependências. Na data não havia CI. Hoje há uma CI básica (`.github/workflows/ci.yml`: lint, tipos, formato, knip, contraste e `test:int`); o e2e, o perf, o `test:net` e o build entram na etapa 20 (P-2001). O robô só faz sentido com a CI de pé, para cada atualização passar pelos testes.
+Hoje as dependências são atualizadas à mão, quando alguém lembra. Correção de segurança pode passar semanas sem entrar. A loja exige 7 dias de idade para toda versão (`minimumReleaseAge: 10080`), inclusive as dependências das dependências. O robô só faz sentido com a CI de pé, para cada atualização passar pelos testes. Na data não havia CI; desde 21/12/2026 ela roda a bateria inteira e é exigida pela `main` (P-2001), mas não dispara em `pull_request` nem em ramo `dependabot/**` e exige segredos que o robô não recebe: ligar o robô pede esse ajuste ([testes](../../07-qualidade/testes.md), "CI").
 
 ## Opções consideradas
 
@@ -14,11 +14,11 @@ Hoje as dependências são atualizadas à mão, quando alguém lembra. Correçã
 
 ## Decisão
 
-Proposta: opção 2, Dependabot, com `cooldown` de 7 dias para bater com a regra do pnpm e atualizações de segurança ligadas. Motivo: já vem com o GitHub, sem app novo, e cobre o essencial. Ligar só junto com a CI da etapa 20. Se o problema das transitivas aparecer, resolver com exceção pontual (`minimumReleaseAgeExclude` com versão exata, motivo e validade) ou esperar a versão ter 7 dias; nunca baixar a regra.
+Proposta: opção 2, Dependabot, com `cooldown` de 7 dias para bater com a regra do pnpm e atualizações de segurança ligadas. Motivo: já vem com o GitHub, sem app novo, e cobre o essencial. Ligar só depois do ajuste da CI (acima). Se o problema das transitivas aparecer, resolver com exceção pontual (`minimumReleaseAgeExclude` com versão exata, motivo e validade) ou esperar a versão ter 7 dias; nunca baixar a regra.
 
 ## Consequências
 
 - Mais fácil: atualização chega sozinha, com teste.
 - Vigiar: PR de segurança chega antes dos 7 dias e pode bater na regra do pnpm; o dono decide caso a caso.
 - Fontes (lidas em 08/12/2026): GitHub Blog, "The case for a cooldown: Why Dependabot now waits before issuing version updates" (23/07/2026); docs do Renovate, "Minimum Release Age"; discussão 38115 do Renovate; dev.classmethod.jp, "pnpm v11 minimumReleaseAge Causes Dependabot CI Failures" (11/07/2026).
-- Quando: etapa 20, com a CI.
+- Quando: espera o OK do dono.

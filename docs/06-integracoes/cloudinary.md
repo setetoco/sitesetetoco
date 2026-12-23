@@ -1,7 +1,7 @@
 # Cloudinary
 
 > Objetivo: dizer como as fotos sobem, ficam guardadas e chegam ao cliente. · Ler antes de: mexer em `src/collections/Media.ts`, no plugin de armazenamento, em `StoreImage` ou nas chaves do Cloudinary. · Fonte de verdade de: a integração; as regras de foto para o dono estão no [guia de fotos](../guia-fotos.md).
-> Conferido contra o código em: 2026-12-09, commit fa12fbb.
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 ## Caminho de uma foto
 
@@ -16,13 +16,15 @@ flowchart LR
 
 | Etapa | Onde |
 | --- | --- |
-| Envio e regras (JPEG, PNG ou WebP; mínimo 1200 × 900 px; nome sem colisão; não apagar foto em uso) | `src/collections/Media.ts` |
+| Envio e regras (JPEG, PNG ou WebP; mínimo 1200 × 900 px; nome sem colisão; não apagar foto em uso num produto) | `src/collections/Media.ts` |
+| Teto do envio: 10 MB, só para o admin | `MAX_UPLOAD_BYTES` em `src/lib/http/apiGuard.ts` |
 | Armazenamento | `payloadCloudinaryPlugin` (`@jhb.software/payload-cloudinary-plugin`) em `src/plugins/index.ts` |
 | Pasta por ambiente: `dev`, `test` ou `prod` | `cloudinaryEnv` em `src/lib/cloudinaryEnv.ts` |
 | Arquivo servido direto do CDN, sem passar pelo Payload | `disablePayloadAccessControl: true` no plugin |
 | Id público = nome do arquivo sem extensão: `vela.jpg` e `vela.png` seriam o mesmo arquivo, por isso nome repetido com outra extensão é recusado | `baseName` em `src/collections/Media.ts` |
 | Apagar foto só pelo `payload.delete`, cujo hook apaga o arquivo no Cloudinary; `payload.db.deleteMany` pula o hook e deixa o arquivo órfão | Plugin; usado assim no seed e nos testes |
 | Foto na loja | `StoreImage` em `src/components/store/StoreImage.tsx`, com `CldImage` do `next-cloudinary` |
+| Otimizador do Next (`/_next/image`): lista fechada do que ele busca; as fotos da loja não passam por ele, vão do CDN pelo `CldImage` (P-1718) | `imagesConfig.ts` |
 | Proporção, `sizes`, cortar ou caber, por uso | `IMAGE_USAGES` em `src/lib/imageUsages.ts` |
 
 ## Recorte
@@ -50,13 +52,15 @@ As quatro são exigidas na subida.
 | --- | --- |
 | `tests/int/media-rules.int.spec.ts` | Regras de envio e exclusão |
 | `tests/int/store-image.int.spec.tsx` | `StoreImage` |
-| `tests/int/media-image.int.spec.tsx` | `components/Media` do template |
+| `tests/int/media-image.int.spec.tsx` | `components/Media` do template (só os heros o usam) |
 | `tests/net/media-cloudinary.net.spec.ts`, `tests/net/store-image-cloudinary.net.spec.tsx` | Envio e URL reais na pasta de teste |
+| `tests/int/images-config.int.spec.ts` | O que o otimizador do Next aceita |
+| `pnpm test:e2e` | `admin`, `frontend` e `shop-images` enviam fotos reais à pasta de teste |
 | `pnpm test:perf` | A página de produto envia uma foto real à pasta de teste por rodada |
 
 ## Pontos abertos
 
 | Ponto | Pendência |
 | --- | --- |
-| `components/Media` do template ainda usa `CldImage` e, fora de produção, o `localPattern` `/api/media/file/**` | P-1309 em [pendências](../02-planejamento/pendencias.md) |
+| `components/Media` do template, usado só pelos heros; por ele, fora de produção, o otimizador aceita `/api/media/file/**` | P-1309 em [pendências](../02-planejamento/pendencias.md) |
 | Mapeamento mídia → foto repetido em vários lugares | P-1311 |

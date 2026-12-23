@@ -1,7 +1,7 @@
 # Testes
 
-> Objetivo: as quatro suítes, o que cada uma prova e como rodar sem estragar nada. · Ler antes de: escrever ou rodar teste. · Fonte de verdade de: suítes, configs, banco de teste, ajudantes.
-> Conferido contra o código em: 2026-12-20, commit 70517b9 (os specs do carrinho comprado no `test:perf`, P-1214).
+> Objetivo: as cinco suítes, o que cada uma prova e como rodar sem estragar nada. · Ler antes de: escrever ou rodar teste. · Fonte de verdade de: suítes, configs, banco de teste, ajudantes.
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 O que precisa passar em cada momento (mudança, commit, push) está no [Pronto](pronto.md). Este doc diz como as suítes funcionam.
 
@@ -10,7 +10,7 @@ O que precisa passar em cada momento (mudança, commit, push) está no [Pronto](
 | Comando | Ferramenta e config | O que roda | Fala com | Ritmo |
 | --- | --- | --- | --- | --- |
 | `pnpm test:int` | Vitest 5.1, `vitest.config.mts`, ambiente jsdom | Os `*.int.spec.ts(x)` de `tests/int/`, mais os `*.test.ts` de `scripts/check/`, `scripts/contrast/` e `scripts/launch/` | Banco de teste. Nunca serviço de fora | Um arquivo por vez (`fileParallelism: false`); 60 s por gancho |
-| `pnpm test:net` | Vitest 5.1, `vitest.net.config.mts` (cópia da base, `include` próprio) | Os `*.net.spec.ts(x)` de `tests/net/` | Internet: sandbox do Mercado Pago, Cloudinary (pasta `test`), sandbox do Melhor Envio, ViaCEP | 60 s por teste, 120 s por gancho |
+| `pnpm test:net` | Vitest 5.1, `vitest.net.config.mts` (cópia da base, `include` próprio) | Os `*.net.spec.ts(x)` de `tests/net/` | Internet: sandbox do Mercado Pago, Cloudinary (pasta `test`), sandbox do Melhor Envio, ViaCEP e o `siteverify` da Cloudflare (`REAL_SITEVERIFY=1`) | 60 s por teste, 120 s por gancho |
 | `pnpm test:e2e` | Playwright 1.66, `playwright.config.ts`, Chromium de computador | Os `*.e2e.spec.ts` de `tests/e2e/` | `pnpm dev` na porta 3000 e o frete falso na 3999; o servidor chama o `siteverify` da Cloudflare (chaves de teste) no cadastro e no pagamento, e sobe fotos ao Cloudinary de teste (`admin`, `frontend` e `shop-images`) | 1 worker; 1 nova tentativa e instável reprova |
 | `pnpm test:sandbox` | Playwright, `playwright.sandbox.config.ts` (o do e2e, com outra pasta de testes, o segredo do aviso e a conta do Mercado Pago conferida antes, `tests/helpers/sandboxSetup.ts`) | Os `*.sandbox.spec.ts` de `tests/sandbox/`: a compra inteira de verdade (abaixo) | O mesmo servidor do e2e (portas 3000 e 3999) e a internet: sandbox do Mercado Pago (SDK, Brick e API de Orders) e a Cloudflare (o `siteverify`) | 1 worker; 1 nova tentativa e instável reprova |
 | `pnpm test:perf` | Playwright, `playwright.perf.config.ts`, celular Moto G4 (os specs do carrinho comprado e do F5, no computador) | Os `*.spec.ts` de `tests/perf/` (abaixo) | `pnpm build` + `pnpm start` na porta 3000; Cloudinary (uma foto real por rodada) | 1 worker; 1 nova tentativa e instável reprova |
@@ -28,9 +28,9 @@ O que precisa passar em cada momento (mudança, commit, push) está no [Pronto](
 | Config | Antes de subir | Servidor | Ao acabar |
 | --- | --- | --- | --- |
 | `playwright.config.ts` | Apaga `.next-e2e/dev/cache/fetch-cache`; grava no banco de teste a home do protótipo, o global "Frete" e o catálogo do e2e (`tests/helpers/seedHomeCli.ts --catalog-fixtures`) | Frete falso (`tests/helpers/fakeShipping.ts`, 3999) e `pnpm dev` (3000) na pasta de build própria `.next-e2e` (`E2E_DIST_DIR`), com `MELHOR_ENVIO_BASE_URL` e `VIACEP_BASE_URL` apontados para o falso. `globalSetup` (`tests/helpers/globalSetup.ts`) abre uma vez cada rota da lista dele, para nenhum teste pagar a compilação do dev | `globalTeardown` apaga o catálogo do e2e e a foto real |
-| `playwright.perf.config.ts` | Apaga `.next/cache/fetch-cache`; grava home, um aviso real e o catálogo do e2e | `pnpm build` + `pnpm start`, com as chaves de teste do Turnstile e uma chave pública fictícia do Mercado Pago (o build para sem elas) | O mesmo `globalTeardown` |
+| `playwright.perf.config.ts` | Apaga `.next/cache/fetch-cache`; grava home, um aviso real e o catálogo do e2e | `pnpm build` + `pnpm start`, com as chaves de teste do Turnstile e uma chave pública fictícia do Mercado Pago (o build para sem elas), uma chave falsa do Resend e `LOCAL_PRODUCTION_TEST=1`, que com o endereço em `http://localhost` dispensa a trava da subida da loja no ar (D-0057) | O mesmo `globalTeardown` |
 
-Os dois recusam servidor já de pé (`reuseExistingServer: false`): ele pode estar ligado ao banco de dev.
+Os dois sobem a loja sem a fila do pagamento (`PAYMENT_QUEUE_AUTORUN_OFF=1`) e nunca enviam e-mail. Também recusam servidor já de pé (`reuseExistingServer: false`): ele pode estar ligado ao banco de dev.
 
 O endereço da loja nos dois configs é um só: `STORE_URL` em `tests/helpers/storeUrl.ts` (`http://localhost:3000`), usado como `baseURL` e pelos testes.
 
@@ -51,7 +51,7 @@ Celular lento (`tests/helpers/slowPhone.ts`): Moto G4, CPU 4× mais lenta e rede
 | `tests/perf/checkout-cache.prod.spec.ts` | Páginas do checkout (e o RSC delas) com `Cache-Control: no-store`; o `/carrinho` fora da regra |
 | `tests/perf/purchased-cart.prod.spec.ts` | O carrinho comprado na produção (P-1214), sem a espera do StrictMode que o e2e tem no dev: a Confirmação paga com o carrinho comprado ainda chegando (a leitura dele presa até o `pago`) recarrega uma vez e tira as chaves; reaberta com um carrinho novo, e o `pago` de outro carrinho, deixam as chaves; o carrinho já comprado no banco leva a Entrega ao `/carrinho` vazio com o aviso, e no produto deixa o cliente nele, com o "Adicionar" criando um carrinho novo. Uma cliente e um login só no arquivo; o carrinho novo vai até a Entrega (sem frete falso no perf) |
 | `tests/perf/cart-reload.prod.spec.ts` | O F5 no `/carrinho` na produção (P-1214), com a leitura do carrinho presa até o login responder: o esqueleto, nunca "vazio", para o convidado (a chave salva segura a tela) e para a cliente logada (o carrinho da conta), e o carrinho chega. Um login |
-| `tests/perf/security-headers.prod.spec.ts` | Cabeçalhos de segurança (com HSTS) e sem `X-Powered-By` na loja, no painel, na API, no 404, no redirecionamento do checkout e no JS do Next. O redirecionamento do `redirects.ts` sai sem os cabeçalhos (o Next não aplica o `headers()` a ele): ali o teste confere só o destino e a falta do `X-Powered-By` |
+| `tests/perf/security-headers.prod.spec.ts` | A CSP (rígida, com nonce em todo script, no checkout, na conta e no 404 de lá; básica na vitrine). Cabeçalhos de segurança (com HSTS) e sem `X-Powered-By` na loja, no painel, na API, no 404, no redirecionamento do checkout e no JS do Next. O redirecionamento do `redirects.ts` sai sem os cabeçalhos (o Next não aplica o `headers()` a ele): ali o teste confere só o destino e a falta do `X-Powered-By` |
 
 A folga do LCP é pequena (P-2004, P-1101).
 
@@ -70,21 +70,22 @@ Provado por `tests/int/test-env.int.spec.ts` (só URLs de mentira; não lê os a
 | Simula | Onde | Usado por |
 | --- | --- | --- |
 | `next/cache`: `revalidateTag` e `revalidatePath` viram `vi.fn()`, `unstable_cache` vira passagem direta | `vitest.setup.ts` (provado por `tests/int/next-cache-mock.int.spec.ts`) | Todo o `test:int` e o `test:net` |
+| O `siteverify` da Cloudflare (só o token de teste passa) | `installFakeSiteverify` em `tests/helpers/fakeSiteverify.ts`, ligado pelo `vitest.setup.ts` | Todo o `test:int`; o `test:net` usa o de verdade |
 | Melhor Envio e ViaCEP | `tests/helpers/fakeShipping.ts`, `tests/helpers/fakeShippingRoutes.ts` | E2e |
 | A rota da cotação da loja (`POST /carrinho/frete`) no `fetch` da página, com o `signal` abortado rejeitando como o de verdade | `fakeQuoteRoute` em `tests/helpers/fakeQuoteRoute.ts` | Int da Entrega e do frete |
 | SDK JS do Mercado Pago e o Card Payment Brick | `tests/helpers/fakeMercadoPagoSdk.ts`, `tests/helpers/brickMarkup.ts` | E2e do checkout |
-| Turnstile | `tests/helpers/fakeTurnstile.ts` | E2e do checkout |
+| Turnstile na tela | `tests/helpers/fakeTurnstile.ts` | E2e do checkout e `test:sandbox` |
 | Provider React do plugin de e-commerce | `tests/helpers/fakeEcommerce.tsx` | Int dos componentes do carrinho e do checkout |
 | O painel do Cartão no Pagamento: a guarda, o carrinho do plugin, o roteador, o Turnstile, a identificação do aparelho e o cliente do pagamento falsos (ligados pelo `vi.mock` de cada arquivo), o SDK do Mercado Pago falso em `window.MercadoPago` e o preparo de cada teste (`setupCardPanel`) | `tests/helpers/cardPanelFakes.ts`, `tests/helpers/cardPanel.tsx`; o comum aos dois painéis em `tests/helpers/paymentStep.tsx` | Int do Cartão (`checkout-card-*`) |
 | O painel do Pix no Pagamento: a guarda, o carrinho do plugin, o roteador, a conta, o Turnstile e a identificação do aparelho falsos (ligados pelo `vi.mock` de cada arquivo), o `fetch` falso (o `initiate`, o Pix aberto, o estado da compra e o pagamento anterior), o relógio falso e o preparo de cada teste (`setupPixPanel`) | `tests/helpers/pixPanelFakes.ts`, `tests/helpers/pixPanel.tsx`; o comum aos dois painéis em `tests/helpers/paymentStep.tsx` | Int do painel do Pix (`checkout-pix-generate`, `-errors`, `-wait` e `-turnstile`) |
 | Foto sem arquivo nem Cloudinary | `fakeMedia` em `tests/helpers/media.ts` | Int que precisa de produto com foto |
-| Aviso de webhook assinado | `tests/helpers/mercadopagoWebhook.ts` | Int e net do pagamento |
+| Aviso de webhook assinado | `tests/helpers/mercadopagoWebhook.ts` | Int e net do pagamento, `test:sandbox` |
 | Mercado Pago (a API: criar, ler, cancelar, buscar e a conta), Turnstile, ViaCEP e Melhor Envio do `initiate`, sem rede | `setupInitiateTests` em `tests/helpers/mercadopagoInitiate.ts` | Int do `initiate` (`mercadopago-initiate-create`, `-retry`, `-old-pix`, `-inputs`, `-attempt` e `-card`) |
 | Limites por IP desligados (`RATE_LIMITS_OFF=1`) | `vitest.setup.ts` e o `webServer` do `playwright.config.ts`; os testes do limite os ligam de novo | `test:int`, `test:net`, e2e e `test:sandbox` (o config do `test:perf` não a define) |
 
 Os e2e do checkout não pagam de verdade: usam o SDK falso e respondem o `initiate`, o estado da compra e o Pix aberto pelo `page.route`; o carrinho comprado é marcado direto no banco (`markCartPurchased` em `tests/helpers/checkoutE2e.ts`). Pagamento real no sandbox só no `test:net` (`tests/net/mercadopago.net.spec.ts`, `tests/net/card-brick.net.spec.ts`, sem a loja no navegador) e no `test:sandbox`.
 
-O `test:sandbox` (`tests/sandbox/compra.sandbox.spec.ts`, parte 7 do checkout) é a compra inteira com tudo de verdade menos o frete e o Turnstile na tela: cliente nova, carrinho, Entrega digitada, Pagamento com o Brick real (cartão `APRO` aprovado, `OTHE` recusado) ou o Pix do comprador "APRO" (o sandbox o aprova sozinho; quando o deixa `pending` por mais de 60 s, o teste cancela esse Pix no Mercado Pago, anota no registro e compra de novo com uma cliente nova, uma vez só; o "Pix aprovado no sandbox" do `test:net` faz o mesmo: P-2036, escolha do dono em 21/12/2026, `tests/helpers/stuckPix.ts`), a order criada pelo servidor na conta de teste e o aviso entregue pelo próprio teste ao webhook, por HTTP, assinado (`signedNotification` em `tests/helpers/mercadopagoWebhook.ts`), só depois que a API diz que aprovou. Para provar que o pedido nasceu do aviso, o teste segura no navegador as consultas do estado da compra até o aviso (`holdStatus`; sozinha, a tela leria o Mercado Pago depois de 10 s e criaria o pedido antes) e confere a origem no histórico (`paymentEvents.source`: `webhook`, ou `conferencia` no aviso perdido). Confere 1 pedido só (o aviso vai 2 vezes, como o Mercado Pago reenvia), o valor exato (cartão R$ 57,80; Pix R$ 56,16, com o desconto só no produto) na tentativa, no pago do Mercado Pago e no pedido, o estoque com 1 unidade a menos (volta a 5 no começo de cada projeto), a Confirmação com o código, "Meus pedidos" e nenhuma violação da CSP (pelo evento `securitypolicyviolation` da página, nos 3 navegadores, e pelo console do Chromium); no recusado, nada de pedido nem de baixa, e o axe do Pagamento com o Brick real (1440 e 320 px). O aviso perdido: cartão aprovado sem aviso, e a conferência periódica (`runPaymentCheck`, a mesma função da fila) lê a order no Mercado Pago e cria o pedido. As duas abas: o Pix gerado numa, reaberto na outra (o mesmo código), trocado pelo cartão e pago; o Pix sai no Mercado Pago, a 1ª aba avisa "Este código Pix foi cancelado…" e sai 1 pedido só. Roda no computador, no Chromium e no Firefox (escolha do dono, 17/12/2026; o Firefox se instala uma vez com `pnpm exec playwright install firefox`), e no celular (Moto G4, o perfil do `test:perf`, só Chromium); o axe só no computador; o aviso perdido e as duas abas, que são regra do servidor, só no Chromium do computador. Limites: o servidor é o `pnpm dev`, com a CSP do desenvolvimento (`'unsafe-eval'` a mais), então a CSP de produção com o Brick real não é provada aqui; e cada rodada deixa na conta de teste do Mercado Pago 12 orders (mais as das repetições) (numa rodada que falha no meio, pode sobrar um Pix pendente, que vence sozinho em até 60 min). Sem túnel: o túnel (aviso real do Mercado Pago) é teste de mão ([desenvolvimento local](../08-operacao/desenvolvimento-local.md)).
+O `test:sandbox` (`tests/sandbox/compra.sandbox.spec.ts`, D-0059) é a compra inteira com tudo de verdade menos o frete e o Turnstile na tela: cliente nova, carrinho, Entrega digitada, Pagamento com o Brick real (cartão `APRO` aprovado, `OTHE` recusado) ou o Pix do comprador "APRO" (o sandbox o aprova sozinho; quando o deixa `pending` por mais de 60 s, o teste cancela esse Pix no Mercado Pago, anota no registro e compra de novo com uma cliente nova, uma vez só; o "Pix aprovado no sandbox" do `test:net` faz o mesmo: P-2036, `tests/helpers/stuckPix.ts`), a order criada pelo servidor na conta de teste e o aviso entregue pelo próprio teste ao webhook, por HTTP, assinado (`signedNotification` em `tests/helpers/mercadopagoWebhook.ts`), só depois que a API diz que aprovou. Para provar que o pedido nasceu do aviso, o teste segura no navegador as consultas do estado da compra até o aviso (`holdStatus`; sozinha, a tela leria o Mercado Pago depois de 10 s e criaria o pedido antes) e confere a origem no histórico (`paymentEvents.source`: `webhook`, ou `conferencia` no aviso perdido). Confere 1 pedido só (o aviso vai 2 vezes, como o Mercado Pago reenvia), o valor exato (cartão R$ 57,80; Pix R$ 56,16, com o desconto só no produto) na tentativa, no pago do Mercado Pago e no pedido, o estoque com 1 unidade a menos (volta a 5 no começo de cada projeto), a Confirmação com o código, "Meus pedidos" e nenhuma violação da CSP (pelo evento `securitypolicyviolation` da página, nos 3 navegadores, e pelo console do Chromium); no recusado, nada de pedido nem de baixa, e o axe do Pagamento com o Brick real (1440 e 320 px). O aviso perdido: cartão aprovado sem aviso, e a conferência periódica (`runPaymentCheck`, a mesma função da fila) lê a order no Mercado Pago e cria o pedido. As duas abas: o Pix gerado numa, reaberto na outra (o mesmo código), trocado pelo cartão e pago; o Pix sai no Mercado Pago, a 1ª aba avisa "Este código Pix foi cancelado…" e sai 1 pedido só. Roda no computador, no Chromium e no Firefox (o Firefox se instala uma vez com `pnpm exec playwright install firefox`), e no celular (Moto G4, o perfil do `test:perf`, só Chromium); o axe só no computador; o aviso perdido e as duas abas, que são regra do servidor, só no Chromium do computador. Limites: o servidor é o `pnpm dev`, com a CSP do desenvolvimento (`'unsafe-eval'` a mais), então a CSP de produção com o Brick real não é provada aqui; e cada rodada deixa na conta de teste do Mercado Pago 12 orders, mais as das repetições (numa rodada que falha no meio, pode sobrar um Pix pendente, que vence sozinho em até 60 min). Sem túnel: o túnel (aviso real do Mercado Pago) é teste de mão ([desenvolvimento local](../08-operacao/desenvolvimento-local.md)).
 
 ## Ajudantes
 
@@ -95,7 +96,7 @@ Tudo em `tests/helpers/`. Os principais:
 | `testEnv.ts` | Banco e pasta de teste (acima) |
 | `seedHomeCli.ts`, `catalogFixtures.ts`, `realAnnouncement.ts`, `shippingData.ts` | Dados gravados antes do e2e e do perf |
 | `cleanup.ts`, `globalTeardown.ts` | Apagam o que os testes gravaram, dependentes primeiro |
-| `seedUser.ts`, `login.ts` | Usuário de teste e login |
+| `seedUser.ts`, `login.ts`, `emailCode.ts` | Usuário de teste, login e o código do e-mail |
 | `devCache.ts` | Relê o cache do dev depois de mudar dados (contorno a revisar, P-2023) |
 | `axe.ts` | axe-core no jsdom, para testes de acessibilidade no `test:int` (sem contraste: o jsdom não calcula cor) |
 | `slowPhone.ts` | Celular lento e medidas do `test:perf` |
@@ -103,6 +104,8 @@ Tudo em `tests/helpers/`. Os principais:
 | `tokens.ts` | Cor de um token como o navegador a calcula (e2e do design system) |
 | `productPhoto.ts` | Foto real no Cloudinary de teste e a limpeza dela (`test:perf`) |
 | `touch.ts`, `browserFocus.ts`, `scriptless.ts` | Alvo de toque, foco e página sem JavaScript |
+| `paymentQueue.ts` | Roda e esvazia a fila do pagamento, que não anda sozinha nos testes |
+| `mercadopagoTestAccount.ts` | Confere que a conta do Mercado Pago é de teste antes de criar order (`test:net`, `test:sandbox`, `pnpm mp:test-account`) |
 | `settle.ts` | Int de tela: deixa as promessas e os timers curtos rodarem dentro do `act` (relógio real) |
 | `hydration.ts` | E2e: espera a hidratação (`expectHydrated`) e as fotos e fontes (`expectImagesAndFonts`), no lugar do `networkidle` (P-2010) |
 | `storeUrl.ts` | Endereço da loja nos testes de navegador (acima) |
@@ -124,15 +127,15 @@ Tudo em `tests/helpers/`. Os principais:
 
 ## CI
 
-Dois workflows em `.github/workflows/`, em todo push na `main` e nos ramos `claude/**` e à mão (Actions > o workflow > "Run workflow"). Sem `pull_request`: o trabalho é todo em ramos deste repositório, e a proteção da `main` confere os checks do commit, que o `push` já dá (com os dois, cada push rodaria tudo duas vezes e passaria do limite de 20 máquinas ao mesmo tempo do plano grátis); pull request de fork não roda nada. Pull request de um ramo com outro nome (`dependabot/**`, `patch-N` da edição pela web) também não ganha o check: rodar "Run workflow" naquele ramo (o check fica no commit) ou levar o trabalho a um ramo `claude/…`. O merge com a `main` só fica testado com a proteção em modo estrito ("Require branches to be up to date before merging": o topo do ramo já contém a `main`) e sem fila de merge (P-2001). Máquinas do GitHub (Ubuntu 24.04; repositório público: 4 CPU e 16 GB cada, sem custo), Node 26 (o do PC) e o pnpm do `packageManager`, `pnpm install --frozen-lockfile`. Cada job que usa banco tem o seu Postgres 16.15 de serviço, com o banco `sitesetetoco_test`.
+Dois workflows em `.github/workflows/`, em todo push na `main` e nos ramos `claude/**` e à mão (Actions > o workflow > "Run workflow"). Sem `pull_request`: o trabalho é todo em ramos deste repositório, e a proteção da `main` confere os checks do commit, que o `push` já dá (com os dois, cada push rodaria tudo duas vezes e passaria do limite de 20 máquinas ao mesmo tempo do plano grátis); pull request de fork não roda nada. Pull request de um ramo com outro nome (`dependabot/**`, `patch-N` da edição pela web) também não ganha o check: rodar "Run workflow" naquele ramo (o check fica no commit) ou levar o trabalho a um ramo `claude/…`. A `main` tem a regra "Proteger main": só aceita um commit com o check "CI completa" verde, em modo estrito (o topo do ramo já contém a `main`) e sem fila de merge (P-2001). O caminho até ela: [git](../09-engenharia/git.md). Máquinas do GitHub (Ubuntu 24.04; repositório público: 4 CPU e 16 GB cada, sem custo), Node 26 (o do PC) e o pnpm do `packageManager`, `pnpm install --frozen-lockfile`. Cada job que usa banco tem o seu Postgres 16.15 de serviço, com o banco `sitesetetoco_test`.
 
 `ci.yml` (o que não depende de serviço de fora instável):
 
 | Job | Máquinas | Roda | Segredos |
 | --- | --- | --- | --- |
 | `verificar` | 1 | `pnpm lint`, `tsc`, `format:check`, `knip`, `contrast` e a conferência dos grupos do e2e | Nenhum |
-| `test-int` | 4 | `pnpm test:int --shard=N/4` (o Vitest ordena os arquivos pelo hash do caminho e dá a mesma quantidade a cada parte, não o mesmo tempo; um arquivo por vez em cada máquina, como no PC). O log inteiro de cada parte vira artefato (`test-int-log-N`, 14 dias, P-2003) | Nenhum |
-| `e2e` | 6 | `pnpm test:e2e` com os arquivos de um grupo de `.github/ci/e2e-grupos.txt` (abaixo), 1 worker, o próprio `pnpm dev` e o frete falso. Um push novo no mesmo ramo cancela a rodada anterior do `ci.yml` | Cloudinary de teste só no grupo 6 (o único que sobe fotos; os grupos 1 a 5 passaram sem ele na nuvem) |
+| `test-int` | 4 | `pnpm test:int --shard=N/4` (o Vitest ordena os arquivos pelo hash do caminho e dá a mesma quantidade a cada parte, não o mesmo tempo; um arquivo por vez em cada máquina, como no PC). O log inteiro de cada parte vira artefato (`test-int-log-N`, 14 dias) | Nenhum |
+| `e2e` | 6 | `pnpm test:e2e` com os arquivos de um grupo de `.github/ci/e2e-grupos.txt` (abaixo), 1 worker, o próprio `pnpm dev` e o frete falso. Um push novo no mesmo ramo cancela a rodada anterior do `ci.yml` | Cloudinary de teste só no grupo 6 (o único que sobe fotos) |
 | `perf` | 1 | `pnpm test:perf`: o `next build` dele é a prova do build | Cloudinary de teste |
 | `resultado` ("CI completa") | 1 | Verde só com todos os de cima verdes; falha, cancelado ou pulado reprova: o nome único para a proteção da `main` (P-2001) | Nenhum |
 
@@ -143,11 +146,9 @@ Dois workflows em `.github/workflows/`, em todo push na `main` e nos ramos `clau
 | `test-net` | `pnpm test:net` (com o Chromium: o `card-brick.net` abre o formulário do cartão) | Mercado Pago, Cloudinary e Melhor Envio de teste |
 | `sandbox` | `pnpm test:sandbox` (Chromium, Firefox e celular) | Mercado Pago de teste |
 
-Uma rodada do `internet.yml` por vez, de qualquer ramo (`concurrency: testes-com-internet`): as compras de dois ramos nunca se misturam na conta de teste do Mercado Pago. A que já começou nunca é cancelada (uma compra cortada deixa um Pix pendente); das que esperam, o GitHub mantém só a mais nova. Dentro da rodada, os dois jobs rodam juntos (cada um só lê o que criou, pela própria referência). O tempo do `test:sandbox` na máquina do GitHub ainda não foi medido.
+Uma rodada do `internet.yml` por vez, de qualquer ramo (`concurrency: testes-com-internet`): as compras de dois ramos nunca se misturam na conta de teste do Mercado Pago. A que já começou nunca é cancelada (uma compra cortada deixa um Pix pendente); das que esperam, o GitHub mantém só a mais nova. Dentro da rodada, os dois jobs rodam juntos (cada um só lê o que criou, pela própria referência). O "Testes com internet" não entra na "CI completa" nem na proteção da `main`: um vermelho ali se lê à mão (o Pix do sandbox às vezes fica pendente, P-2036).
 
-Tempos medidos na nuvem (Ubuntu 24.04, 4 CPU, a mesma máquina do GitHub; 17/12/2026, em `bf339cd`), numa máquina só: `test:int` 12,7 min (246 arquivos, 7341 testes), `test:e2e` 26,6 min (soma dos testes 22,5 min; o maior arquivo, a Entrega, 4,5 min), lint + `tsc` + formato + knip + contraste 82 s, `pnpm build` 53 s, `test:perf` sem o produto 1,7 min (LCP da home 1588 ms, da categoria 1544 ms). Divididos: ~3–4 min de teste por máquina no `test:int` e no máximo 4,5 min no e2e. Cada máquina paga também o preparo: instalação e navegador (~2–3 min) e, no e2e, o seed, a subida do `pnpm dev` e o aquecimento das rotas (~1–4 min). Estimativa do `ci.yml` inteiro: ~10–12 min, o grupo 1 do e2e (a Entrega) por último.
-
-1ª rodada no GitHub (17/12/2026, `1357a0d`), tempo de cada job do começo ao fim: `verificar` 1,6 min; `test-int` 2,4 a 4,8 min; `e2e` 4,8 a 6,5 min; `perf` 3,4 min; `sandbox` 6,9 min. Os jobs começaram espalhados em até 7 min (espera por máquina do GitHub), e a rodada inteira levou 11,6 min.
+Tempos no GitHub (1ª rodada, 17/12/2026), cada job do começo ao fim: `verificar` 1,6 min; `test-int` 2,4 a 4,8 min; `e2e` 4,8 a 6,5 min; `perf` 3,4 min; `sandbox` 6,9 min. Os jobs esperam máquina livre, e a rodada inteira leva cerca de 11 min. Numa máquina só (medido na nuvem no mesmo dia): `test:int` 12,7 min, `test:e2e` 26,6 min; o maior arquivo do e2e, a Entrega, 4,5 min.
 
 ### Grupos do e2e
 
@@ -155,7 +156,7 @@ O e2e roda com 1 worker (P-2006): a divisão é por arquivo. `--shard` do Playwr
 
 ### Foto de referência da CI
 
-O Ubuntu da CI desenha a borda das letras diferente do Arch do PC (medido: 1% dos pixels do `/design-system`). Na CI (`GITHUB_ACTIONS`), o `playwright.config.ts` compara com uma referência própria, com `-ci` no nome (`design-system-1440-chromium-linux-ci.png`); no PC, com a de sempre. A referência da CI veio da 1ª rodada (17/12/2026, artefato `e2e-5`), conferida contra a do PC: mesmo tamanho e mesmo desenho, 0,4% (1440) e 1% (320) dos pixels diferentes, só na borda das letras. Sem a referência, o teste de foto falha na CI (sem nova tentativa: não conta como instável) e o artefato `e2e-5` traz a imagem tirada lá: conferir a olho contra a do PC e fazer o commit. Mudança visual de propósito regera as duas.
+O Ubuntu da CI desenha a borda das letras diferente do Arch do PC (medido: 1% dos pixels do `/design-system`). Na CI (`GITHUB_ACTIONS`), o `playwright.config.ts` compara com uma referência própria, com `-ci` no nome (`design-system-1440-chromium-linux-ci.png`); no PC, com a de sempre. Sem a referência da CI no repositório, o teste de foto falha na CI (sem nova tentativa: não conta como instável) e o artefato `e2e-5` traz a imagem tirada lá: conferir a olho contra a do PC e fazer o commit. Mudança visual de propósito regera as duas.
 
 ### Ambiente e segredos
 
@@ -174,16 +175,16 @@ Fixos, sem segredo: o segredo do aviso do Mercado Pago (os testes assinam o avis
 - Permissão só de leitura (`contents: read`), `persist-credentials: false`, nenhum `pull_request_target`.
 - Ações só oficiais (`actions/checkout`, `actions/setup-node`, `actions/upload-artifact`) e a do pnpm, fixadas por SHA; o comentário diz a versão.
 - Sem `pull_request`: código de fora (fork) não roda na CI nem chega perto dos segredos. Os segredos ficam fora do `$GITHUB_ENV`: só no `env:` do passo que escreve o arquivo de ambiente de teste e nos processos de teste que o leem.
-- Dependabot (ADR 0003), quando entrar: hoje os ramos dele nem disparam a CI; ao ligar, os runs dele recebem só os segredos do Dependabot (cadastrar lá os `TESTE_*` ou pular os jobs com segredo para `dependabot[bot]`).
+- Dependabot ([ADR 0003](../10-decisoes/adr/0003-atualizacao-de-dependencias.md)), se entrar: hoje os ramos dele nem disparam a CI; ao ligar, os runs dele recebem só os segredos do Dependabot (cadastrar lá os `TESTE_*` ou pular os jobs com segredo para `dependabot[bot]`).
 - O repositório é público: o log de cada job e os artefatos ficam visíveis. O GitHub mascara os segredos no log; por isso nenhum log do `test:net` nem do `test:sandbox` vira artefato, e os artefatos dos outros (log do `test:int`, relatório e gravações do Playwright, só na falha) só têm valores falsos ou o que o navegador vê (chave pública, cartões de teste).
 
 ### O que fica fora da CI
 
 - O túnel com o aviso real do Mercado Pago: teste de mão ([desenvolvimento local](../08-operacao/desenvolvimento-local.md)).
 - `pnpm check:launch`: fora do `check:full` também (roda antes do lançamento).
-- Fotos de 1440 e 320 px das telas tocadas (Pronto 9) e o olho do dono.
+- As revisões e os screenshots de 1440 e 320 px das telas tocadas ([Pronto](pronto.md)) e o olho do dono.
 - O e2e não fica 100% sem internet: o cadastro e o pagamento chamam o `siteverify` da Cloudflare de verdade no servidor (chaves de teste públicas), no PC e na CI.
 
 ## O que falta
 
-As pendências de teste e CI estão na etapa 20 das [pendências](../02-planejamento/pendencias.md): a CI e a proteção da `main` (P-2001, feita), a 1ª execução da CI (P-2003, feita), instáveis (P-2002 no e2e do carrinho, P-2038 no `tests/int/shipping-calculator.int.spec.tsx` com a CPU ocupada), contornos de cache do e2e (P-2023), paralelo (P-2006) e as esperas do pagamento (P-2010).
+As pendências de teste e CI estão na etapa 20 das [pendências](../02-planejamento/pendencias.md). As que mais aparecem numa rodada: instáveis no e2e (P-2002 e P-2047 no carrinho, P-2046 no checkout, P-2052 na home) e no `tests/int/shipping-calculator.int.spec.tsx` com a CPU ocupada (P-2038); cliente do e2e que nasce admin em banco vazio (P-2051); contornos de cache do e2e (P-2023); paralelo (P-2006).

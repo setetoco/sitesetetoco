@@ -1,7 +1,7 @@
 # Desenvolvimento local
 
 > Objetivo: subir a loja na máquina e trabalhar sem estragar o banco nem o cache. · Ler antes de: rodar a loja ou os testes pela primeira vez numa máquina. · Fonte de verdade de: requisitos, comandos do dia a dia, portas, a nuvem e o túnel do webhook.
-> Conferido contra o código em: 2026-12-09, commit fa12fbb.
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 ## Requisitos
 
@@ -32,6 +32,7 @@
 | `pnpm brand` | Regera logo e favicon a partir de `src/lib/brand.ts` e dos tokens ([logo](../04-frontend/logo.md)) |
 | `pnpm payload` | CLI do Payload (migrações na etapa 16) |
 | `pnpm mp:test-account` | Confere que o Access Token do Mercado Pago do arquivo de ambiente é de uma conta de TESTE (só "ok" ou o motivo; nunca a chave). Antes da compra de teste pelo túnel |
+| `pnpm check:launch` | Procura o que não pode ir ao ar: restos do template, valor de exemplo ou de teste (`scripts/launch/`; [lançamento](../02-planejamento/lancamento.md)) |
 | `node --import=tsx/esm scripts/backfill-search-index.ts` | Põe no índice de busca os produtos publicados que faltam (uso único; pode repetir; `--test` usa o banco de teste) |
 
 Verificação (`pnpm check`, `pnpm check:full`): [Pronto](../07-qualidade/pronto.md). Testes e travas: [testes](../07-qualidade/testes.md) e [guardas](../07-qualidade/guardas.md).
@@ -56,17 +57,17 @@ Trocou de banco (dev × teste × produção)? Apagar `.next/cache/fetch-cache` a
 
 ## Nuvem (threads do projeto)
 
-A nuvem só tem o `.env.example`: nenhum arquivo de ambiente, nenhuma chave. Roda `pnpm install`, ESLint, Prettier, `tsc` e o `pnpm check` (que pula o resto e avisa; ver [Pronto](../07-qualidade/pronto.md)). `test:net`, e2e, `test:perf` e o `/pronto` ficam para o PC do dono.
+A nuvem só tem o `.env.example`: nenhum arquivo de ambiente, nenhuma chave. Roda `pnpm install`, ESLint, Prettier, `tsc` e o `pnpm check` (que pula o resto e avisa; ver [Pronto](../07-qualidade/pronto.md)). `test:net`, e2e, `test:sandbox`, `test:perf` e o `/pronto` ficam para o PC do dono; depois do push, a CI do GitHub roda as suítes também ([testes](../07-qualidade/testes.md#ci)).
 
 Para rodar `test:int` e `knip` lá, como a CI faz:
 
 1. Subir o Postgres 16 que vem instalado e parado (`/usr/lib/postgresql/16/bin`): como o usuário `postgres` (o `initdb` não roda como root), `initdb` numa pasta temporária, `pg_ctl start` numa porta livre e `createdb sitesetetoco_test`.
-2. Escrever um arquivo de ambiente de teste só com valores falsos, como o do passo "Ambiente de teste" de `.github/workflows/ci.yml`, com `DATABASE_URL` no banco do passo 1 e `CLOUDINARY_FOLDER=test`. Ele fica fora do git. Nunca uma chave de verdade.
+2. Escrever um arquivo de ambiente de teste só com valores falsos, como o que a CI escreve (`.github/ci/ambiente-de-teste.sh`), com `DATABASE_URL` no banco do passo 1 e `CLOUDINARY_FOLDER=test`. Ele fica fora do git. Nunca uma chave de verdade.
 3. `pnpm test:int` lê esse arquivo sozinho. O `knip` precisa das mesmas variáveis no shell, porque o `payload.config` para sem elas: exportar as do arquivo (`set -a`, ler o arquivo com `.`, `set +a`) antes de `pnpm exec knip`. Só este arquivo de valores falsos, escrito pela própria sessão, pode ser lido assim; arquivo de ambiente com chave de verdade, nunca (`CLAUDE.md`, "Segredo").
 
 ## Worktrees do Claude Code
 
-`.claude/worktrees/` guarda cópias do repositório que o Claude Code cria; elas partem da `main`, sem as camadas da reorganização. Trabalhar sempre na pasta principal, no ramo da camada ([git](../09-engenharia/git.md)). Por que nunca em worktree e como o Remote Control abre: [Claude Code](../09-engenharia/claude-code.md).
+`.claude/worktrees/` guarda cópias do repositório que o Claude Code cria; elas partem da `main`, não do ramo em curso, e não têm os arquivos de ambiente. Trabalhar sempre na pasta principal, no ramo do trabalho ([git](../09-engenharia/git.md)). Por que nunca em worktree e como o Remote Control abre: [Claude Code](../09-engenharia/claude-code.md).
 
 ## Webhook do Mercado Pago no dev
 

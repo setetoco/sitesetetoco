@@ -1,6 +1,6 @@
 # Organização do checkout (etapa 11.1) — pendências da etapa 11
 
-> Plano **ativo** da etapa 11.1 (D-0014), o único desta pasta. Fica aqui até a etapa começar; então vira o plano da etapa em `docs/02-planejamento/`, com os itens conferidos no código. Em conflito com a documentação de regra ([índice](../../../README.md)), vale a regra. Movido para `docs/historico/` em 08/12/2026; os caminhos e números de linha citados são os da época.
+> Plano **executado** da etapa 11.1 (D-0014), fechada em 21/12/2026 dentro da auditoria do checkout (D-0063): cada item está nas [pendências fechadas](../../pendencias-fechadas.md), P-1111 a P-1117. Em conflito com a documentação de regra ([índice](../../../README.md)), vale a regra. Os caminhos e as linhas são os da época.
 
 A etapa 11 fechou enxuta por decisão do dono (07/12/2026). O que não é dinheiro nem dado do cliente passou para cá, item por item. A triagem de origem (`batch-triage.md`, 03/12/2026) fica só na pasta local de registro (`.superpowers/`, fora do git); as linhas abaixo foram copiadas dela. **Os números de linha são de 03/12/2026: reler cada item no código antes de mexer** (vários já mudaram de lugar).
 

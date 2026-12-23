@@ -1,14 +1,27 @@
-# Tela: Meus pedidos e o pedido
+# Telas da conta: entrar, Minha conta, Meus pedidos e o pedido
 
-> Objetivo: regras de Meus pedidos, do resumo na Minha conta e da tela do pedido, com a desistência. · Ler antes de: mexer em `/orders`, `/orders/<código>`, nos últimos pedidos da `/account` ou em `src/components/Orders/`. · Fonte de verdade de: as telas de pedido da cliente.
-> Conferido contra o código em: 2026-12-15, commit cd431fe (parte 5 do checkout). Textos em `src/components/Orders/copy.ts`, aprovados no lote da parte 5 (D-0056).
+> Objetivo: regras das telas da conta: entrar, criar conta, senha, Minha conta, Meus pedidos e o pedido, com a desistência. · Ler antes de: mexer em `/login`, `/create-account`, `/forgot-password`, `/reset-password`, `/logout`, `/account`, `/orders`, `src/components/Account/` ou `src/components/Orders/`. · Fonte de verdade de: as telas da conta e de pedido da cliente.
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
 
-Os pedidos são só da conta: sem convidado, sem link com chave (D-0036; P-1178). As telas leem pelo servidor, por `listMyOrders` e `getMyOrder` (`src/lib/order/read.ts`), sempre com o filtro pela conta e só o dado pronto; nunca as marcas internas, o CPF, o telefone nem o e-mail (o fluxo e o acesso: [pedido e pagamento](../../03-arquitetura/fluxos/pedido-e-pagamento.md) e [controle de acesso](../../03-arquitetura/controle-de-acesso.md)). Todas ficam fora do Google (`noindex`, no layout da conta) e na zona rígida da CSP (`src/lib/csp.ts`): quem chega de fora dela usa link comum (`<a>`), não o do roteador.
+Textos em `src/components/Orders/copy.ts` (D-0056) e, nas telas de entrar e da conta, no topo de cada formulário (D-0052).
+
+Os pedidos são só da conta: sem convidado, sem link com chave (D-0036; P-1178). As telas leem pelo servidor, por `listMyOrders` e `getMyOrder` (`src/lib/order/read.ts`), sempre com o filtro pela conta e só o dado pronto; nunca as marcas internas, o CPF, o telefone nem o e-mail (o fluxo e o acesso: [pedido e pagamento](../../03-arquitetura/fluxos/pedido-e-pagamento.md) e [controle de acesso](../../03-arquitetura/controle-de-acesso.md)). Todas as telas da conta ficam fora do Google (`noindex`) e na zona rígida da CSP (`src/lib/csp.ts`): quem chega de fora dela usa link comum (`<a>`), não o do roteador.
 
 ## Moldura da conta
 
-1. Layout da conta (`src/app/(app)/(account)/layout.tsx`): o menu da conta (`AccountNav`: Minha conta, Meus pedidos, Sair; "Endereços" saiu em 21/12/2026, P-1321; textos aprovados na parte 3) ao lado do conteúdo a partir de `md`; no celular, numa fileira acima dele. Some na impressão.
+1. Layout da conta (`src/app/(app)/(account)/layout.tsx`): o menu da conta (`AccountNav`: Minha conta, Meus pedidos, Sair) ao lado do conteúdo a partir de `md`; no celular, numa fileira acima dele. Some na impressão.
 2. Sem login, as telas levam a "Entrar" e voltam ao mesmo endereço (`signedInOrLogin`).
+
+## Entrar, criar conta e senha
+
+Código: `src/components/Account/`. Quem pode o quê, limites e prazos no servidor: [controle de acesso](../../03-arquitetura/controle-de-acesso.md). "Entrar", "Criar conta" e "Esqueci minha senha" são os mesmos formulários no bloco da conta da Entrega ([checkout](checkout.md), 7).
+
+1. As respostas são neutras: nenhuma tela diz se um e-mail tem conta.
+2. Entrar (`/login`, `SignInForm`): uma recusa só para e-mail sem conta, senha errada e conta por confirmar; abaixo, "Criou a conta e não confirmou o e-mail? Faça o cadastro de novo com o mesmo e-mail e enviaremos um novo código."
+3. Criar conta (`/create-account`, `SignUpForm`): nome, e-mail e senha (8 caracteres ou mais) → "Confirme o seu e-mail", com o código de 6 números que vale 15 minutos, "Confirmar e entrar", "Reenviar código" (1 minuto entre dois envios) e "Corrigir o e-mail" (o formulário volta preenchido). Outra senha para o mesmo e-mail dentro desse minuto é recusada na tela com o porquê: o código recebido só vale com a senha anterior (P-1166).
+4. Esqueci minha senha (`/forgot-password`, `ForgotPasswordForm`): o link do e-mail vale 1 hora, e só o último vale. Nova senha (`/reset-password`, `ResetPasswordForm`): o token vem depois do `#` e sai do endereço ao abrir; link vencido, usado ou incompleto diz isso e oferece "Pedir novo link"; salvou, já entra.
+5. Depois de entrar (`useFinishSignIn`), a página abre numa carga nova no destino, com os itens do carrinho de convidado na conta (Carrinho 3). O `?redirect=` só vale para caminho da própria loja, nunca `/admin` nem `/logout` (`redirectOf`); quem já entrou não vê "Entrar" nem "Criar conta".
+6. Sair (`/logout`, D-0052): pelo "Sair" do menu, sai ao abrir; aberta por um link ou favorito, pergunta "Quer sair da sua conta neste aparelho?". Diz o que houve (saiu, já tinha saído ou não conseguiu, com "Tentar de novo").
 
 ## Meus pedidos (`/orders`)
 
@@ -18,9 +31,10 @@ Os pedidos são só da conta: sem convidado, sem link com chave (D-0036; P-1178)
 4. Sem pedidos: "Você ainda não fez nenhum pedido", "Quando você comprar, seus pedidos aparecem aqui." e "Ver produtos" (`/shop`).
 5. Falha do banco: a tela de erro, nunca "sem pedidos" (P-1303).
 
-## Últimos pedidos na Minha conta (`/account`)
+## Minha conta (`/account`)
 
-Seção "Últimos pedidos" com os 3 mais novos (o mesmo cartão, com `h3`) e "Ver todos os pedidos" (`/orders`); sem pedidos, o mesmo vazio de Meus pedidos.
+1. Seção "Últimos pedidos" com os 3 mais novos (o mesmo cartão, com `h3`) e, com mais de 3, "Ver todos os pedidos" (`/orders`); sem pedidos, o mesmo vazio de Meus pedidos.
+2. `AccountSettings`, cada parte com o próprio botão: "Seu nome"; "E-mail" (pede a senha atual e só muda com o código enviado ao endereço novo, que vale 15 minutos); "Senha" (pede a senha atual).
 
 ## Situação do pedido
 
@@ -30,13 +44,13 @@ Uma regra só, no servidor (`orderSituation`, `src/lib/order/situation.ts`), lid
 | --- | --- | --- |
 | "Pagamento aprovado", "Concluído" | verde | sim |
 | "Desistência recebida" | amarelo | não (a confirmação fica) |
-| "Em análise pela loja" (pago sem estoque ou em dobro, decisão 6) | amarelo | não |
+| "Em análise pela loja" (pago sem estoque ou em dobro, D-0055) | amarelo | não |
 | "Parte do pagamento devolvida", "Pagamento contestado" | amarelo | não: o contato da loja |
 | "Pagamento devolvido", "Cancelado" | neutro | não |
 
 ## Tela do pedido (`/orders/<código>`)
 
-1. O endereço é o código do pedido (decisão 7; `parseOrderRef`); só o pedido anterior ao código, nos bancos de dev, abre pelo número. Endereço torto, pedido que não existe ou de outra conta: o mesmo 404. Falha do banco: a tela de erro (P-1315). Título da aba: "Pedido <código>" (endereço torto: "Meus pedidos").
+1. O endereço é o código do pedido (D-0055; `parseOrderRef`); só o pedido anterior ao código, nos bancos de dev, abre pelo número. Endereço torto, pedido que não existe ou de outra conta: o mesmo 404. Falha do banco: a tela de erro (P-1315). Título da aba: "Pedido <código>" (endereço torto: "Meus pedidos").
 2. Topo: "Meus pedidos" (voltar, 44 px), `h1` "Pedido <código>", "Feito em <data por extenso>" e a situação.
 3. Só o que a compra gravou (o retrato), nunca o produto de agora:
    - "Itens": foto da loja (`cartThumb`; P-1309), o nome gravado (link para o produto com `?variacao`, P-1310, enquanto ele existir; apagado, só o nome; sem nome, "Item do pedido"), a variação gravada, "Quantidade: N" e o valor da linha;
@@ -48,9 +62,9 @@ Uma regra só, no servidor (`orderSituation`, `src/lib/order/situation.ts`), lid
 
 Na coluna da direita, depois da Entrega (seção "Desistir da compra"). O fluxo no servidor: [pedido e pagamento](../../03-arquitetura/fluxos/pedido-e-pagamento.md), "Desistência da compra pela loja".
 
-1. Com o botão (decisão 1): o texto do direito ("Você pode desistir da compra em até 7 dias depois de receber o pedido, sem custo de devolução. Devolvemos todo o valor pago, com o frete.") e "Desistir da compra" (secundário). Some na impressão.
-2. O botão abre a pergunta no lugar (`WithdrawPanel`), com o foco nela: "Quer mesmo desistir deste pedido?", o que acontece (pedido inteiro, respondemos por e-mail, a devolução do valor dentro dos 7 dias), o motivo opcional (decisão 3: "Prefiro não dizer", o padrão, e a lista de `src/lib/order/withdrawalReasons.ts`; rádios com a linha de 44 px), "Confirmar desistência" e "Voltar" (o foco volta ao botão, nada é enviado).
-3. Confirmar: um envio só (o botão fica ocupado). Deu certo: "Desistência recebida em <data> às <hora>." com a hora gravada pelo servidor (nunca a do aparelho) e "Vamos enviar a confirmação para o seu e-mail.", com o foco nela; a página é lida de novo e a situação muda. Recusa: a mensagem no formulário (409: a situação mudou, e a página é lida de novo; 429, 503, sem internet: as mensagens da conta).
+1. Com o botão (D-0055): o texto do direito ("Você pode desistir da compra em até 7 dias depois de receber o pedido, sem custo de devolução. Devolvemos todo o valor pago, com o frete.") e "Desistir da compra" (secundário). Some na impressão.
+2. O botão abre a pergunta no lugar (`WithdrawPanel`), com o foco nela: "Quer mesmo desistir deste pedido?", o que acontece (pedido inteiro, respondemos por e-mail, a devolução do valor dentro dos 7 dias), o motivo opcional ("Prefiro não dizer", o padrão, e a lista de `src/lib/order/withdrawalReasons.ts`; rádios com a linha de 44 px), "Confirmar desistência" e "Voltar" (o foco volta ao botão, nada é enviado).
+3. Confirmar: um envio só (o botão fica ocupado). Deu certo: "Desistência recebida em <data> às <hora>." com a hora gravada pelo servidor (nunca a do aparelho) e "Vamos enviar a confirmação para o seu e-mail.", com o foco nela; a página é lida de novo e a situação muda. Recusa: a mensagem no formulário (409: "Não é possível desistir deste pedido por aqui. Fale com a gente pelos contatos no fim da página.", e a página é lida de novo com a situação de agora; 429, 503, sem internet: as mensagens da conta).
 4. Já pedida: só a confirmação, em qualquer situação, também depois de um estorno (é a prova da cliente), e ela fica na impressão.
 5. Com estorno parcial ou contestação: o contato da loja no lugar do botão (`OrderContact`: o e-mail, link `mailto:` de 44 px, e o telefone da linha legal do rodapé, com a regra do exemplo; sem eles, aponta os contatos do fim da página).
 

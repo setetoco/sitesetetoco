@@ -1,7 +1,7 @@
 # Convenções de código
 
 > Objetivo: como o código da loja é escrito e organizado. · Ler antes de: escrever ou revisar código. · Fonte de verdade de: formatação, nomes, pastas, imports e formato de dinheiro e data.
-> Conferido contra o código em: 2026-12-09, commit fa12fbb.
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 ## Formatação e tipos
 
@@ -22,8 +22,8 @@ As três regras de nome (tokens em português, código em inglês, texto para o 
 | Coleções e globais do Payload | Slug em inglês; rótulo do painel em português | `products` "Produtos", `shipping` "Frete" |
 | Arquivo de componente React | `PascalCase.tsx` ou pasta `PascalCase/index.tsx` (dois padrões convivem; D-0009 pede um só, P-2405) | `src/components/store/StoreImage.tsx`, `src/components/Header/` |
 | Arquivo de regra | `camelCase.ts` | `src/lib/cacheTags.ts` |
-| Teste | `nome.int.spec.ts(x)`, `nome.net.spec.ts(x)`, `nome.e2e.spec.ts`, `nome.perf.spec.ts` ou `nome.prod.spec.ts`; nos `scripts/`, `nome.test.ts` ao lado do script | [testes](../07-qualidade/testes.md) |
-| Comentário | Os da loja em português; os do template ainda em inglês | A conferir na revisão de cada camada |
+| Teste | `nome.int.spec.ts(x)`, `nome.net.spec.ts(x)`, `nome.e2e.spec.ts`, `nome.sandbox.spec.ts`, `nome.perf.spec.ts` ou `nome.prod.spec.ts`; nos `scripts/`, `nome.test.ts` ao lado do script | [testes](../07-qualidade/testes.md) |
+| Comentário | Os da loja em português; os do template ainda em inglês | — |
 
 ## Pastas
 
@@ -32,14 +32,14 @@ Onde cada tipo de código mora e o que está fora da regra: [camadas](../03-arqu
 | Pasta | Guarda |
 | --- | --- |
 | `src/app/(app)/` | Páginas e rotas da loja; `tokens.css` |
-| `src/app/(payload)/` | Painel e API do Payload (gerado pelo template) |
+| `src/app/(payload)/` | Painel e API do Payload, gerados pelo Payload. A rota `/api` tem mudança da loja (`withApiGuard`): se o Payload a regerar, refazer |
 | `src/collections/`, `src/globals/`, `src/fields/`, `src/access/` | Modelo de dados e acesso |
 | `src/payments/mercadopago/` | Adaptador do Mercado Pago |
 | `src/lib/` | Regras de negócio sem tela |
 | `src/components/` | Telas; peças comuns em `store/` e `ui/` |
 | `src/plugins/` | Configuração dos plugins e plugins próprios |
-| `tests/` | `int`, `net`, `e2e`, `perf` e `helpers` |
-| `scripts/` | `brand`, `check`, `contrast`, `launch` e `backfill-search-index.ts` |
+| `tests/` | `int`, `net`, `e2e`, `sandbox`, `perf`, `helpers` e `fixtures` |
+| `scripts/` | `brand`, `check`, `contrast`, `launch`, `backfill-search-index.ts` e `mp-test-account.ts` |
 
 ## Imports obrigatórios
 

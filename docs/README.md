@@ -1,9 +1,9 @@
 # Documentação da loja
 
 > Objetivo: mapa de toda a documentação. · Ler antes de: qualquer tarefa. · Fonte de verdade de: onde cada assunto está escrito.
-> Conferido contra o repositório em: 2026-12-09, commit deb2312.
+> Conferido contra o repositório em: 2026-12-23, commit 03f5385.
 
-A documentação segue a estrutura abaixo (plano aprovado pelo dono em 07/12/2026; migração feita de 07 a 08/12/2026). Todo doc do repositório aparece neste índice; o teste `tests/int/docs-index.int.spec.ts` reprova doc fora dele e caminho citado que não existe.
+A documentação segue a estrutura abaixo (D-0023). Todo doc do repositório aparece neste índice; o teste `tests/int/docs-index.int.spec.ts` reprova doc fora dele e caminho citado que não existe.
 
 ## Como usar
 
@@ -13,6 +13,7 @@ A documentação segue a estrutura abaixo (plano aprovado pelo dono em 07/12/202
 | Mexer em preço, pagamento, estoque ou frete | [regras de negócio](01-produto/regras-de-negocio.md) |
 | Mexer num fluxo que atravessa telas | [jornadas](01-produto/jornadas.md) |
 | Saber o que falta numa etapa | [pendências](02-planejamento/pendencias.md) |
+| Achar um `P-xxxx` citado no código que já fechou | [pendências fechadas](historico/pendencias-fechadas.md) |
 | Mexer em conta, chave ou hospedagem de produção | [lançamento](02-planejamento/lancamento.md) |
 | Mudar algo que já foi decidido | [decisões](10-decisoes/README.md) |
 | Entender como as partes se ligam | [visão geral da arquitetura](03-arquitetura/visao-geral.md) e [camadas](03-arquitetura/camadas.md) |
@@ -52,7 +53,7 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 
 ## Docs
 
-### Regra (estrutura nova)
+### Regra
 
 | Doc | Para quê |
 | --- | --- |
@@ -63,7 +64,7 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [01-produto/regras-de-negocio.md](01-produto/regras-de-negocio.md) | Números e regras comerciais |
 | [01-produto/jornadas.md](01-produto/jornadas.md) | Caminho do cliente e do dono, tela a tela |
 | [02-planejamento/roadmap.md](02-planejamento/roadmap.md) | Etapas e estado de cada uma |
-| [02-planejamento/pendencias.md](02-planejamento/pendencias.md) | Tudo que falta, com ID |
+| [02-planejamento/pendencias.md](02-planejamento/pendencias.md) | O que falta, por etapa, com ID (só as abertas) |
 | [02-planejamento/lancamento.md](02-planejamento/lancamento.md) | Checklist e bloqueios do lançamento |
 | [03-arquitetura/visao-geral.md](03-arquitetura/visao-geral.md) | As peças do sistema e como se ligam |
 | [03-arquitetura/camadas.md](03-arquitetura/camadas.md) | Onde cada tipo de código mora; o que está fora da regra |
@@ -87,7 +88,7 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [04-frontend/telas/carrinho.md](04-frontend/telas/carrinho.md) | Carrinho e mini-carrinho |
 | [04-frontend/telas/checkout.md](04-frontend/telas/checkout.md) | Entrega, Pagamento e Confirmação |
 | [04-frontend/telas/cabecalho-e-rodape.md](04-frontend/telas/cabecalho-e-rodape.md) | Cabeçalho, menu e rodapé |
-| [04-frontend/telas/pedidos.md](04-frontend/telas/pedidos.md) | Meus pedidos, o pedido e a desistência |
+| [04-frontend/telas/pedidos.md](04-frontend/telas/pedidos.md) | Entrar, criar conta, Minha conta, Meus pedidos, o pedido e a desistência |
 | [04-frontend/acessibilidade.md](04-frontend/acessibilidade.md) | WCAG 2.2 AA |
 | [04-frontend/formularios.md](04-frontend/formularios.md) | Campos, erros, envio, sem JavaScript |
 | [04-frontend/imagens.md](04-frontend/imagens.md) | Estados e fotos |
@@ -99,9 +100,9 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [06-integracoes/melhor-envio-e-viacep.md](06-integracoes/melhor-envio-e-viacep.md) | Cotação do frete e endereço do CEP |
 | [06-integracoes/cloudinary.md](06-integracoes/cloudinary.md) | Fotos: envio, guarda e entrega |
 | [06-integracoes/resend.md](06-integracoes/resend.md) | E-mail: qual adaptador cada ambiente usa, falha limpa |
-| [06-integracoes/turnstile.md](06-integracoes/turnstile.md) | Anti-robô no pagamento |
+| [06-integracoes/turnstile.md](06-integracoes/turnstile.md) | Anti-robô: pagamento, cadastro, reenvio do código, esqueci a senha e contato |
 | [07-qualidade/pronto.md](07-qualidade/pronto.md) | Os 3 níveis de verificação, as revisões e o que fecha uma etapa |
-| [07-qualidade/testes.md](07-qualidade/testes.md) | As quatro suítes, banco de teste, simulações, ajudantes e a CI |
+| [07-qualidade/testes.md](07-qualidade/testes.md) | As cinco suítes, banco de teste, simulações, ajudantes e a CI |
 | [07-qualidade/guardas.md](07-qualidade/guardas.md) | Travas automáticas: tokens, imports, segredos, ambiente |
 | [08-operacao/ambiente.md](08-operacao/ambiente.md) | Toda variável de ambiente e quem a lê |
 | [08-operacao/desenvolvimento-local.md](08-operacao/desenvolvimento-local.md) | Requisitos, comandos, portas, cache, nuvem e webhook no dev |
@@ -109,7 +110,7 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [09-engenharia/stack.md](09-engenharia/stack.md) | Ferramentas, versões e o que não usar |
 | [09-engenharia/dependencias.md](09-engenharia/dependencias.md) | Pacotes, regra dos 7 dias, override e patch |
 | [09-engenharia/convencoes.md](09-engenharia/convencoes.md) | Formatação, nomes, pastas, dinheiro e datas |
-| [09-engenharia/git.md](09-engenharia/git.md) | Ramos (a cadeia das camadas), commits, CI e o que pede OK do dono |
+| [09-engenharia/git.md](09-engenharia/git.md) | Ramos, caminho até a `main` protegida, commits e o que pede OK do dono |
 | [09-engenharia/documentacao.md](09-engenharia/documentacao.md) | Como escrever um doc; os modelos |
 | [09-engenharia/claude-code.md](09-engenharia/claude-code.md) | `CLAUDE.md`, regras por pasta, skills, agente revisor, `settings.json` e onde roda (Remote Control, nunca worktree) |
 | [10-decisoes/README.md](10-decisoes/README.md) | Registro de decisões do dono e propostas em ADR |
@@ -129,8 +130,8 @@ Registro do que já aconteceu. Não é regra: em conflito, vale o doc de regra.
 
 | Doc | Para quê |
 | --- | --- |
-| [historico/](historico/) | Pasta do histórico; o [índice dela](historico/README.md) lista: roadmap das etapas fechadas, diários das etapas 5 a 11, auditoria dos protótipos, desenhos e planos de cada etapa |
-| [historico/superpowers/](historico/superpowers/) | Desenhos e planos; o único ativo é [o plano da etapa 11.1](historico/superpowers/plans/2026-12-07-organizacao-checkout.md) |
+| [historico/](historico/) | Pasta do histórico; o [índice dela](historico/README.md) lista: o que cada etapa fechada construiu (1 a 11), as pendências fechadas, diários das etapas 5 a 11, auditoria dos protótipos, desenhos e planos de cada etapa |
+| [historico/superpowers/](historico/superpowers/) | Desenhos, planos e diários das etapas 4 a 11.1, todos já executados |
 
 ## Fora desta pasta
 

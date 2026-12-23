@@ -4,7 +4,7 @@
 
 O que cada etapa concluída construiu, com as decisões, as correções e as provas. Texto movido do `docs/roadmap.md` em 01/12/2026, sem alteração.
 
-Este arquivo não é lista de trabalho: as pendências que estas etapas deixaram estão no `docs/roadmap.md`, na etapa que vai resolvê-las. Ao fechar uma etapa, o texto dela vem para cá.
+Este arquivo não é lista de trabalho: as pendências que estas etapas deixaram estão em [pendências](../02-planejamento/pendencias.md), na etapa que vai resolvê-las. Ao fechar uma etapa, o texto dela vem para cá.
 
 ## Fase A — Fundação
 1. ✅ Brasil: R$, pt-BR, fuso (escopo 16) — fuso (04/11/2026): o painel mostra toda data no horário de São Paulo, não no do navegador: "Publicado em" com fuso fixo (`timezone` do campo, campo de fuso virtual, sem coluna no banco) e o plugin `src/plugins/adminDates.ts` formata as células de data das listas e os "Criado em / Atualizado em" de todas as coleções (inclusive pedidos e transações do e-commerce), vigiado por `tests/int/admin-dates.int.spec.tsx`, `published-on.int.spec.ts` e o e2e `admin-locale` (depende de classes internas do Payload: `doc-controls__meta`; conferir ao atualizar o Payload); painel em pt-BR vigiado por `tests/int/admin-pt-br.int.spec.ts` (rótulos, grupos, abas e opções das coleções e globais do projeto); texto de plugin que a configuração não alcança está em `PLUGIN_TEXT` do teste e é traduzido na etapa 14
@@ -49,6 +49,38 @@ Este arquivo não é lista de trabalho: as pendências que estas etapas deixaram
    - Carrinho: módulo "Calcular entrega" no resumo da `/carrinho` (`src/components/Cart/ShippingCalculator.tsx` + `useShippingQuote.ts`): CEP pelo `BrField` (vazio só é erro no "Calcular" ou Enter), "calculando" que reserva a altura, opções num `radiogroup` sem nenhuma marcada, CEP calculado como rótulo "Entrega para" + caixa de 44 px com "Alterar" (decisão do dono, 16/11/2026, no lugar da faixa do protótipo), CEP e serviço (nunca o preço) no `localStorage['frete']` e recotação 400 ms depois da última mudança dos itens. Linha "Entrega" do `CartSummary` ("Calcule pelo CEP" → "Escolha uma opção" → a escolhida) e Total pela mesma regra na barra do celular. O mini-carrinho mostra só o subtotal. Saíram a barra de frete grátis de exemplo (`EXAMPLE_FREE_SHIPPING_CENTS`, `MiniCart.tsx`), o "Entrega: calculada na próxima etapa" e o "Frete grátis acima de R$ 199" do exemplo, que virou "Envio pelos Correios para todo o Brasil" (`src/endpoints/seed/homeExamples.ts`). Ícones novos `mapPin` e `bolt`. No caminho: as reticências da barra de avisos ficam dentro da caixa em 320 px; o anel de foco dos controles do resumo preso não é mais cortado pela rolagem da página (`lg:**:scroll-my-2`, `CartSummary.tsx`).
    - Provas: `test:int` (`shipping-data`, `shipping-settings`, `melhor-envio`, `viacep`, `delivery-date`, `shipping-quote`, `shipping-route`, `shipping-secrets`, `shipping-calculator`); `test:e2e` `tests/e2e/shipping.e2e.spec.ts` (8 testes: CEP → opções → escolher → total, só SEDEX, "Alterar", CEP inexistente, teclado, campo vazio, axe em 1440/320 com toque ≥ 44 px e sem rolagem lateral, volta ao carrinho) contra o servidor falso `tests/helpers/fakeShipping.ts` (porta 3999, no `webServer` do `playwright.config.ts`; sem rede); `test:net` `tests/net/melhor-envio.net.spec.ts` no sandbox (Santo André → Rio com PAC e SEDEX; → São Paulo sem PAC; item mínimo de 25 g; ViaCEP real).
 
+11. ✅ Checkout e pagamento, com a 11.1 (escopo 24 e parte do 25) — fechada em 21/12/2026, na `main` (`1acaf3e` por avanço direto; a de antes na tag `v0-antes-da-reorganizacao`). Escrito em 23/12/2026, com os caminhos desse dia. A 1ª versão do checkout (16/11 a 07/12/2026, ramo `etapa-11-checkout`, [diário](progress.md)) não foi para a `main` sozinha: por decisão do dono (D-0022) ela esperou a organização do repositório, foi auditada e refeita (D-0041).
+   - Preparação (09 e 10/12/2026): 30 requisitos, auditoria do código antigo e 36 riscos; decisões D-0036 a D-0048.
+   - Parte 0 (11/12): teste no sandbox, P-1147. Parte 1 (11/12): foto da compra (D-0049), compra só com conta, histórico do pagamento, total pago, logs limpos, Resend. Parte 2 (11/12): webhook, fila do pagamento, estorno e contestação marcados, conferência periódica. Parte 3 (15/12): conta da cliente dentro do checkout (D-0052). Parte 4 (15/12): telas, frete recotado, teto de recusas (D-0044), 3DS, lei no checkout, CSP (D-0053, D-0054). Parte 5 (15/12): Meus pedidos, desistência pela loja e painel (D-0055, D-0056). Parte 6 (16/12): limites por IP e por conta, anti-robô, trava da subida, mapa dos dados pessoais (D-0057, D-0058). Parte 7 (17/12): a compra inteira no sandbox (`pnpm test:sandbox`), uma compra com aviso real do Mercado Pago pelo túnel, revisões finais (D-0059 a D-0061).
+   - Atualização de todos os pacotes (17/12): Next 16.5.3, Payload 3.97, Mercado Pago 3.7, Vitest 5, Playwright 1.66, TypeScript 6, ESLint 10 (D-0062).
+   - Auditoria do checkout (17 a 21/12): 39 itens aprovados pelo dono de uma vez (D-0063), em 5 blocos, com o Pix criado sem código (P-1106); revisão de 20/12 (5 achados importantes, corrigidos); varredura de segurança das partes não lidas (P-1728 a P-1731); revisão final do ramo (P-1217, P-1321).
+   - Provas: `/pronto` inteiro no PC em `4ee3790` (21/12): `test:int` 7678, `test:net` 38, `test:e2e` 307, `test:sandbox` 11 (1 passou na repetição, Pix do sandbox, P-2036), `test:perf` 25; aceito pelo dono.
+   - Depois da junção (21/12): CI completa no GitHub e proteção da `main` (P-2001, P-2003); correção do carrinho criado sem dono pela cliente logada (P-2050, `03f5385`).
+   - Só fecha com a conta real do Mercado Pago (etapa 24): desafio do 3DS, parcelamento, limites de valor, Visa parcelado.
+
+## Organização do repositório (D-0022) — 07 a 21/12/2026
+
+Entre a etapa 11 antiga e a nova, o repositório inteiro foi organizado, uma camada por ramo, cada uma a partir da anterior. Os ramos foram apagados do GitHub em 21/12/2026; todos os commits estão na `main`.
+
+| Camada | Ramo `claude/project-thread-…` | Fechada em |
+| --- | --- | --- |
+| Documentação (D-0023, D-0024) | `klrsjf` | 08/12/2026 |
+| Configuração | `xtaugl` | 08/12/2026 |
+| Dados | `dswzcu` | 08/12/2026 |
+| Backend | `7agjol` | 08/12/2026 |
+| Frontend | `5lst9s` | 09/12/2026 |
+| Revisão visual | `pavlsm` | 09/12/2026 |
+| Arquivos do Claude Code (D-0031) | `gibdl6` | 09/12/2026 |
+| Testes e segurança | `ga2v51` | 09/12/2026 |
+| Revisão da documentação | `zt6fcr` | 09/12/2026 |
+| Checkout, partes 0 a 4 | `8rlkyi` | 15/12/2026 |
+| Checkout, parte 5 | `ysn23c` | 15/12/2026 |
+| Checkout, parte 6 | `33zaaa` | 16/12/2026 |
+| Checkout, parte 7 | `umr1hz` | 17/12/2026 |
+| Pacotes e auditoria do checkout | `lav8zg` | 21/12/2026 |
+| CI completa | `ncbe06` | 21/12/2026 |
+| Carrinho da cliente logada (P-2050) | `m4po4u` | 21/12/2026 |
+
 ## Contagem do `check:launch` por data
 
-Sobras do exemplo do Payload acusadas pelo `pnpm check:launch`: 194 em 01/12/2026, com o checkout da etapa 11 em construção; 193 sobras em 12/11/2026, depois do carrinho (etapa 9; o mesmo número da etapa 8); eram 193 em 11/11/2026, depois da página de produto (etapa 8); eram 203 em 09/11/2026, depois do catálogo e da busca (etapa 7); eram 216 em 05/11/2026, depois do cabeçalho, rodapé e home novos; eram 263 em 04/11/2026, já sem o Stripe, e 411 em 03/11/2026, antes de o Stripe sair e de o painel ser traduzido.
+Sobras do exemplo do Payload acusadas pelo `pnpm check:launch`: 23 em 23/12/2026 (sem o arquivo de ambiente, na nuvem), depois do checkout e da faxina das camadas; 194 em 01/12/2026, com o checkout da etapa 11 em construção; 193 sobras em 12/11/2026, depois do carrinho (etapa 9; o mesmo número da etapa 8); eram 193 em 11/11/2026, depois da página de produto (etapa 8); eram 203 em 09/11/2026, depois do catálogo e da busca (etapa 7); eram 216 em 05/11/2026, depois do cabeçalho, rodapé e home novos; eram 263 em 04/11/2026, já sem o Stripe, e 411 em 03/11/2026, antes de o Stripe sair e de o painel ser traduzido.

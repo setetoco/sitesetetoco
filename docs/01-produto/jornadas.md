@@ -1,7 +1,7 @@
 # Jornadas
 
 > Objetivo: mostrar o caminho do cliente e do dono pela loja, tela a tela. · Ler antes de: mexer numa tela ou num fluxo que atravessa telas. · Fonte de verdade de: a ordem das telas e as rotas de cada passo.
-> Conferido contra o código em: 2026-12-09, commit fa12fbb.
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 As regras de cada tela estão em [04-frontend/telas/](../04-frontend/README.md); as de dinheiro, em [regras de negócio](regras-de-negocio.md).
 
@@ -25,22 +25,28 @@ flowchart LR
 | Catálogo | `/shop`, `/categoria/<slug>` | `src/app/(app)/shop/page.tsx`, `src/app/(app)/categoria/[slug]/page.tsx` | Filtros, ordenação e busca (`/shop?q=`); sugestões em `/busca/sugestoes` |
 | Produto | `/produto/<slug>` | `src/app/(app)/produto/[slug]/page.tsx` | Variações, fotos, preço, adicionar ao carrinho (o frete é cotado no carrinho e na entrega) |
 | Carrinho | `/carrinho` (e o mini-carrinho) | `src/app/(app)/carrinho/page.tsx` | Quantidades, estoque ao vivo, cálculo do frete |
-| Entrega | `/checkout/entrega` (`/checkout` redireciona) | `src/app/(app)/checkout/entrega/page.tsx` | Sem login, o bloco da conta (entrar ou criar conta, passo 3.6.3); com login, contato, CPF, endereço e escolha do frete |
+| Entrega | `/checkout/entrega` (`/checkout` redireciona) | `src/app/(app)/checkout/entrega/page.tsx` | Sem login, o bloco da conta (entrar ou criar conta, `AccountGate`); com login, contato, CPF, endereço e escolha do frete |
 | Pagamento | `/checkout/pagamento` | `src/app/(app)/checkout/pagamento/page.tsx` | Pix (QR e copia e cola) ou cartão (Brick do Mercado Pago), anti-robô |
 | Confirmação | `/checkout/confirmacao/<ref>` | `src/app/(app)/checkout/confirmacao/[ref]/page.tsx` | Estado do pagamento lido no servidor; número do pedido quando pago |
 
 ## Cliente: depois da compra
 
-| Passo | Rota | Arquivo | Estado |
+| Passo | Rota | Arquivo | O que acontece |
 | --- | --- | --- | --- |
-| Conta | `/login`, `/create-account`, `/forgot-password`, `/reset-password`, `/account`, `/orders`, `/logout` | `src/app/(app)/(account)/` e pastas de mesmo nome; formulários em `src/components/Account/` | Entrar, criar conta (com o código do e-mail), esqueci a senha e nova senha refeitas no passo 3.6.1 do checkout; os dados de Minha conta (nome, e-mail pelo código, senha com a atual) no 3.6.2; sair (`/logout`) tira do aparelho o carrinho, os dados do checkout da aba e o CEP do frete no 3.6.4; textos aprovados pelo dono, menu da conta em português e sair só por clique (o "Sair" do menu, ou o botão da /logout aberta por link) no 3.6.5 (D-0052); anti-robô invisível no criar conta, no "Reenviar código" e no esqueci a senha (parte 6, decisão 7); o resto (pedidos, endereços) é do template, refeito na etapa 13 |
+| Entrar e criar conta | `/login`, `/create-account` | Páginas de mesmo nome em `src/app/(app)/`; formulários em `src/components/Account/` | O cadastro confirma o e-mail por código; o carrinho de visitante vai para a conta no login ([carrinho](../03-arquitetura/fluxos/carrinho.md)) |
+| Senha esquecida | `/forgot-password`, `/reset-password` | Idem | Link por e-mail e senha nova |
+| Minha conta | `/account` | `src/app/(app)/(account)/account/page.tsx` | Nome, e-mail (com código) e senha (com a atual); os 3 últimos pedidos. A tela de endereços não existe até o checkout usar endereço salvo (P-1301) |
+| Meus pedidos | `/orders`, `/orders/<código>` | `src/app/(app)/(account)/orders/page.tsx`, `src/app/(app)/(account)/orders/[id]/page.tsx` | Lista e tela do pedido, com a situação e o "Desistir da compra" ([pedidos](../04-frontend/telas/pedidos.md)) |
+| Sair | `/logout` | `src/app/(app)/logout/page.tsx` | Sai só por clique e tira do aparelho o carrinho, os dados do checkout e o CEP do frete |
 
 ## Dono: painel
 
 | Tarefa | Onde | Estado |
 | --- | --- | --- |
-| Cadastrar produtos, variações, fotos | `/admin`, coleções `products`, `variants`, `media` | Pronto (etapas 2, 3, 8) |
-| Montar a home, cabeçalho, rodapé | Página `home`, globais `header` e `footer` | Pronto (etapa 6) |
-| Configurar frete e busca | Globais "Frete" (`shipping`) e "Catálogo" (`catalog`) | Pronto (etapas 7, 10) |
-| Ver pedidos e comprar etiqueta | Coleção `orders`; etiqueta no painel do Melhor Envio | Tela de pedidos na etapa 14 |
+| Cadastrar produtos, variações, fotos | `/admin`, coleções `products`, `variants`, `media` | Pronto |
+| Ajustar o estoque | "Ajustar estoque" no produto e na variação; cada ajuste fica na coleção `stockMovements` | Pronto |
+| Montar a home, cabeçalho, rodapé | Página `home`, globais `header` e `footer` | Pronto |
+| Configurar frete e busca | Globais "Frete" (`shipping`) e "Catálogo" (`catalog`) | Pronto |
+| Ver pedidos e comprar etiqueta | Coleção `orders` (entrega, frete, contato, alertas de pagamento e desistência no pedido); etiqueta no painel do Melhor Envio | A tela é a do Payload; a própria é a etapa 14 |
+| Resolver alerta de dinheiro e desistência | E-mail da loja com o que houve e o link do painel ([avisos](../03-arquitetura/fluxos/pedido-e-pagamento.md#aviso-ao-dono-por-e-mail)) | Pronto |
 | Reembolsar | Painel do Mercado Pago, à mão | Automação na etapa 15 |

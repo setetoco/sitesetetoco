@@ -1,7 +1,7 @@
 # Escopo
 
 > Objetivo: dizer o que se constrói agora e o que fica para depois. · Ler antes de: qualquer tarefa nova. · Fonte de verdade de: o escopo da 1ª venda.
-> Conferido contra o roadmap em: 2026-12-09, commit fa12fbb.
+> Conferido contra o roadmap em: 2026-12-23, commit 03f5385.
 
 ## Regras
 
@@ -33,7 +33,7 @@ A coluna "Etapas" diz quais etapas do [roadmap](../02-planejamento/roadmap.md) c
 | 22 | V Loja e experiência | Página de produto, variações, imagens e informações comerciais | 8 |
 | 23 ⏳ | V Loja e experiência | Conteúdo de produto, fotos, descrições e cadastro | 22 |
 | 24 | V Loja e experiência | Carrinho, frete, checkout, pagamento e criação de pedido | 9, 11, 12 |
-| 25 | V Loja e experiência | Conta do cliente, login, endereços e histórico | 13 |
+| 25 | V Loja e experiência | Conta do cliente, login, endereços e histórico | 11, 13 |
 | 26 | VI Backoffice e integrações | Painel admin: produtos, pedidos, clientes e estoque | 14 |
 | 27 🔒 | VI Backoffice e integrações | Pagamentos, webhooks, conciliação, estorno e reembolso | 5, 15 |
 | 30 | VII Qualidade, segurança e resiliência | Segurança, secrets, permissões e controle de acesso | 17 |

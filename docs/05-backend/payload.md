@@ -1,7 +1,7 @@
 # Payload: como está montado
 
 > Objetivo: mostrar a configuração do Payload, os plugins e o que a loja mudou neles. · Ler antes de: mexer em `src/payload.config.ts`, em `src/plugins/`, ou atualizar o Payload. · Fonte de verdade de: o mapa da configuração; o detalhe é o código citado.
-> Conferido contra o código em: 2026-12-09, commit fa12fbb.
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 Versão: Payload 3.97.0 com Next.js 16.5.3 (`package.json`). Todos os pacotes `@payloadcms/*` andam juntos na mesma versão.
 
@@ -17,13 +17,13 @@ Versão: Payload 3.97.0 com Next.js 16.5.3 (`package.json`). Todos os pacotes `@
 | Editor | Lexical, com tabela e links internos só para páginas |
 | Idioma do painel | Só português (`pt`), com a tradução do e-commerce (`ecommercePt`) |
 | Datas no painel | `dd/MM/yyyy HH:mm`, fuso de São Paulo (`TIME_ZONE` em `src/lib/locale.ts`) |
-| Fila (Jobs) | `paymentJobs` em `src/payments/jobs/index.ts`: fila `pagamentos`, tarefas `outrosPix` (cancelar os outros Pix do carrinho comprado, 5 tentativas com espera crescente, uma de cada vez por carrinho: `enableConcurrencyControl`; na última falha, o aviso ao dono) `avisoAoDono` (o e-mail de alerta de dinheiro a todas as contas de admin, 5 tentativas a partir de 1 min) `confirmarDesistencia` (o e-mail que confirma à cliente a desistência da compra, 5 tentativas a partir de 1 min, `src/payments/jobs/customerWithdrawal.ts`) `conferirPagamentos` (a conferência periódica, agendada a cada 10 min pelo `schedule` da tarefa, que cria o global `payload-jobs-stats`, só do admin) e `limparLimites` (apaga as linhas vencidas da tabela dos limites, a cada hora, `src/payments/jobs/limitsCleanup.ts`): [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md); `autoRun` a cada minuto, nunca nos testes nem no servidor do e2e e do perf ([ambiente](../08-operacao/ambiente.md)); quem roda fora de um servidor de pé: P-1156. Quem roda pela rota, enfileira e cancela: [controle de acesso](../03-arquitetura/controle-de-acesso.md) |
+| Fila (Jobs) | `paymentJobs` em `src/payments/jobs/index.ts`: fila `pagamentos`, tarefas `outrosPix` (cancelar os outros Pix do carrinho comprado, 5 tentativas com espera crescente, uma de cada vez por carrinho: `enableConcurrencyControl`; na última falha, o aviso ao dono), `avisoAoDono` (o e-mail de alerta de dinheiro a todas as contas de admin, 5 tentativas a partir de 1 min), `confirmarDesistencia` (o e-mail que confirma à cliente a desistência da compra, 5 tentativas a partir de 1 min, `src/payments/jobs/customerWithdrawal.ts`), `conferirPagamentos` (a conferência periódica, agendada a cada 10 min pelo `schedule` da tarefa, que cria o global `payload-jobs-stats`, só do admin) e `limparLimites` (apaga as linhas vencidas da tabela dos limites, a cada hora, `src/payments/jobs/limitsCleanup.ts`): [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md); `autoRun` a cada minuto, nunca nos testes nem no servidor do e2e e do perf ([ambiente](../08-operacao/ambiente.md)); quem roda fora de um servidor de pé: P-1156. Quem roda pela rota, enfileira e cancela: [controle de acesso](../03-arquitetura/controle-de-acesso.md) |
 | E-mail | `emailAdapter` em `src/lib/email.ts`: Resend em produção; nos testes e sem a chave, nunca envia ([Resend](../06-integracoes/resend.md)) |
 | `sharp` | Não é passado ao Payload: as fotos ficam no Cloudinary, sem redimensionar aqui. O pacote serve ao `pnpm brand` e a testes ([dependências](../09-engenharia/dependencias.md)) |
 | GraphQL | Desligada (`graphQL.disable`); a loja usa só a REST ([rotas e API](rotas-e-api.md)) |
-| Componentes do painel | `beforeLogin` e `beforeDashboard` ([painel](painel-admin.md)) |
+| Componentes do painel | `beforeLogin`, `beforeDashboard` e a tela do "esqueci a senha" (`views.forgot`) ([painel](painel-admin.md)) |
 | `serverURL` | O endereço público (`getServerSideURL`): link do "esqueci a senha" e lista `csrf` |
-| Depois do `buildConfig` | `adminOnlyDocumentLocks` (`src/access/adminOnlyDocumentLocks.ts`): as travas de edição do painel só para o admin; `adminOnlyJobStats` (`src/access/adminOnlyJobStats.ts`): a agenda da fila só para o admin |
+| Depois do `buildConfig` | `adminOnlyDocumentLocks` (`src/access/adminOnlyDocumentLocks.ts`): as travas de edição do painel só para o admin; `adminOnlyJobStats` (`src/access/adminOnlyJobStats.ts`): a agenda da fila só para o admin; `capRestReads` (`src/lib/http/readCaps.ts`), por último, em todas as coleções e globais: os tetos da leitura pela API ([rotas e API](rotas-e-api.md)) |
 | Tipos gerados | `src/payload-types.ts` (`pnpm generate:types`) |
 
 ## Plugins, em ordem
@@ -34,9 +34,9 @@ A ordem importa: os três últimos precisam do que o e-commerce cria. Lista em `
 | --- | --- | --- | --- |
 | 1 | Cloudinary (`@jhb.software/payload-cloudinary-plugin`) | Fotos da coleção `media` no Cloudinary | Pasta por ambiente; arquivo servido direto do CDN. Ver [Cloudinary](../06-integracoes/cloudinary.md) |
 | 2 | SEO | Título e URL do Google em produtos e páginas | `generateTitle` (nome + marca), `generateURL` |
-| 3 | Formulários | Formulário de contato | Sem campo de pagamento, país e estado; textos em pt-BR; só o admin lê os envios; limite `contact` por IP no envio |
+| 3 | Formulários | Formulário de contato | Sem campo de pagamento, país e estado; textos em pt-BR; só o admin lê os envios; no envio, o limite `contact` por IP e depois o anti-robô (`requireHumanSubmission`); nenhum e-mail a endereço digitado pelo visitante (`src/lib/forms/contactGuard.ts`) |
 | 4 | E-commerce | Produtos, variações, carrinho, pagamento, pedidos | Muitas: tabela abaixo |
-| 5 | `guardInitiate` (da loja) | Limite `payment` por IP, login (401 `login`) e teto de 16 KB no corpo do `initiate`, nessa ordem | `src/payments/mercadopago/initiateGuard.ts` |
+| 5 | `guardInitiate` (da loja) | Limite `payment` por IP, conta logada com o e-mail confirmado (401 `login`) e teto de 16 KB no corpo do `initiate`, nessa ordem | `src/payments/mercadopago/initiateGuard.ts` |
 | 6 | Busca (`productSearchPlugin`) | Índice dos produtos publicados | `src/plugins/search.ts`; ver [busca](../03-arquitetura/fluxos/busca.md) |
 | 7 | `adminDatesPlugin` (da loja) | Datas de criação e mudança no padrão brasileiro em toda coleção | `src/plugins/adminDates.ts`, `src/components/admin/AdminDates.tsx` |
 
@@ -46,12 +46,13 @@ Tudo em `ecommercePlugin` (`src/plugins/index.ts`), salvo indicação.
 
 | Coleção | Mudança |
 | --- | --- |
-| `products` | Coleção própria (`src/collections/Products/index.ts`): campos da loja, listas, peso e medidas, revalidação da vitrine (também depois da venda e do ajuste), estoque real em todo salvar (`keepRealStock`), `GET`/`POST /:id/estoque` (`stockEndpoints`) e o campo do estoque do painel (`withStockField`). A validação de preço e estoque do plugin é desligada (`validation: () => {}`): a de verdade é `cartCharge` |
+| `products` | Coleção própria (`src/collections/Products/index.ts`): campos da loja, listas, peso e medidas, revalidação da vitrine (também depois da venda e do ajuste), versões só para o admin (`readVersions`), estoque real em todo salvar (`keepRealStock`), `GET`/`POST /:id/estoque` (`stockEndpoints`) e o campo do estoque do painel (`withStockField`). A validação de preço e estoque do plugin é desligada (`validation: () => {}`): a de verdade é `cartCharge` |
 | `variants` | Preço, SKU, peso e medidas validados ao publicar; o mesmo estoque real, os mesmos endpoints e o mesmo campo dos produtos; opções coerentes com os tipos do produto; revalidação da vitrine; versões só para o admin (`readVersions`) |
-| `variantTypes`, `variantOptions` | Revalidação do catálogo; valor da opção único por tipo |
-| `carts` | Endpoints envelopados (`lockCartEdits`) e o `/:id/merge` do plugin tirado (`withoutPluginMerge`; a junção do login é a rota `/conta/carrinho`); sem cópia (`disableDuplicate`); limite por IP e teto de 16 KB do corpo na porta da `/api` (`cart`, `src/lib/http/apiGuard.ts`, P-1134); hooks `cartSecretFromHeader`, `accountCartOnCreate` (a cliente logada que cria sem dono fica com o carrinho da conta, P-2050), `lockCartUpdate` e `guardCartItems` (escrita pela API: trava, comprado não muda, itens só pelas rotas travadas), `normalizeCartItems` (linhas juntadas e, vindas de fora, no máximo 50, antes de consultar produto), `guardCartStock`, `cartSubtotal` (troca o `beforeChange` do plugin: lê o preço com o `req`), `refuseDeleteWithTransactions`; `purchasedAt` só pelo servidor e pelo admin, `customer` também pela conta logada pondo a si mesma (`src/fields/cartServerFields.ts`). Ver [carrinho](../03-arquitetura/fluxos/carrinho.md) |
-| `transactions` | Retrato dos itens, entrega, frete, contato, `checkoutFingerprint`, `checkoutClick`; `billingAddress` escondido; hooks do histórico (`recordTransactionChange`, `refuseDeleteWithHistory`) |
+| `variantTypes`, `variantOptions` | Revalidação do catálogo; valor da opção único por tipo; fora do admin, leitura só do que não está na lixeira (`adminOrOutsideTrash`, P-1719) |
+| `carts` | Endpoints envelopados (`lockCartEdits`) e o `/:id/merge` do plugin tirado (`withoutPluginMerge`; a junção do login é a rota `/conta/carrinho`); sem cópia (`disableDuplicate`) nem exclusão de vários de uma vez (`disableBulkDelete`, P-1728); limite por IP e teto de 16 KB do corpo na porta da `/api` (`cart`, `src/lib/http/apiGuard.ts`, P-1134); hooks `cartSecretFromHeader`, `accountCartOnCreate` (a cliente logada que cria sem dono fica com o carrinho da conta, P-2050), `lockCartUpdate` e `guardCartItems` (escrita pela API: trava, comprado não muda, itens só pelas rotas travadas), `normalizeCartItems` (linhas juntadas e, vindas de fora, no máximo 50, antes de consultar produto), `guardCartStock`, `cartSubtotal` (troca o `beforeChange` do plugin: lê o preço com o `req`), `refuseDeleteWithTransactions`; `purchasedAt` só pelo servidor e pelo admin, `customer` também pela conta logada pondo a si mesma (`src/fields/cartServerFields.ts`). Ver [carrinho](../03-arquitetura/fluxos/carrinho.md) |
+| `transactions` | Retrato dos itens, entrega, frete, contato, `checkoutFingerprint`, `checkoutClick`; `paymentIssue` com alerta (`ATTEMPT_ISSUES` em `src/lib/orderIssue.ts`) e o histórico (`history`); `billingAddress` escondido; hooks do histórico (`recordTransactionChange`, `refuseDeleteWithHistory`) |
 | `orders` | `code` (o código curto, sorteado quando o pedido nasce), `stockIssue`, `paymentIssue` e a desistência (`withdrawalRequestedAt`, `withdrawalReason`) com alerta, só o servidor grava (`keepServerMarks` relê as marcas ao salvar); retrato dos itens com `variantTitle`, entrega, frete, contato; `shippingAddress` escondido; coluna da cliente (`customer`) |
+| `addresses` | Até 200 caracteres por campo e, pela API, até 20 endereços por conta (`withAddressLimits` em `src/collections/Addresses.ts`, P-1731) |
 | Pagamento | Só o adaptador do Mercado Pago (`mercadoPagoAdapter`); ver [Mercado Pago](../06-integracoes/mercado-pago.md) |
 | Moeda | Só BRL (`currenciesConfig` em `src/lib/locale.ts`) |
 
@@ -68,4 +69,4 @@ O plugin não valida preço (aceita vazio, 0 ou decimal) nem a coerência das op
 3. Conferir as pendências P-9001 a P-9003 em [pendências](../02-planejamento/pendencias.md).
 4. `pnpm generate:types` e `pnpm generate:importmap`; depois o nível 2 do [Pronto](../07-qualidade/pronto.md).
 
-As conferências na subida param o app se o plugin mudar o que a loja envelopa: os endpoints (`guardInitiate`, `lockCartEdits`, `withoutPluginMerge`), os campos e hooks (`withCartServerFields`, `withCartSubtotal`, `hidePluginField`, `withItemSnapshot`) e a coleção das travas de edição (`adminOnlyDocumentLocks`).
+As conferências na subida param o app se o plugin mudar o que a loja envelopa: os endpoints (`guardInitiate`, `lockCartEdits`, `withoutPluginMerge`), os campos e hooks (`withCartServerFields`, `withCartSubtotal`, `hidePluginField`, `withItemSnapshot`), a coleção das travas de edição (`adminOnlyDocumentLocks`) e o global da agenda da fila (`adminOnlyJobStats`).

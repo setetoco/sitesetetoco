@@ -1,14 +1,14 @@
 # Fluxo: busca
 
 > Objetivo: mostrar como a busca da loja acha produtos. · Ler antes de: mexer em `src/lib/search/`, em `src/plugins/search.ts`, nos sinônimos do global "Catálogo" ou na paleta de busca do cabeçalho. · Fonte de verdade de: o desenho do fluxo; a regra de verdade é o código citado.
-> Conferido contra o código em: 2026-12-09, commit fa12fbb.
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 ## Onde a busca aparece
 
 | Lugar | Rota | Onde |
 | --- | --- | --- |
 | Página de resultados | `/shop?q=` | `src/app/(app)/shop/page.tsx` |
-| Paleta do cabeçalho (até 5 produtos e o total) | `GET /busca/sugestoes?q=` | `src/app/(app)/busca/sugestoes/route.ts`, `searchSuggestions` em `src/lib/search/suggestions.ts` |
+| Paleta do cabeçalho (até 5 produtos e o total de achados) | `GET /busca/sugestoes?q=` | `src/app/(app)/busca/sugestoes/route.ts`, `searchSuggestions` em `src/lib/search/suggestions.ts` |
 
 As duas usam o mesmo caminho (`searchRelevance` em `src/lib/search/relevance.ts`), então o total e os primeiros resultados batem. `/busca` não tem página: só a rota das sugestões.
 

@@ -1,11 +1,11 @@
 # Turnstile (Cloudflare)
 
 > Objetivo: dizer como a loja barra robô no pagamento e nos formulários que mandam e-mail. · Ler antes de: mexer em `src/lib/turnstile.ts`, `src/lib/humanCheck.ts`, `src/components/Checkout/useTurnstile.ts`, `src/components/Turnstile/useHumanToken.ts` ou nas chaves do Turnstile. · Fonte de verdade de: a integração.
-> Conferido contra o código em: 2026-12-16, commit 31e4b1b.
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 ## Onde entra
 
-No pagamento e nos 4 formulários que fazem a loja mandar e-mail (decisão 7 da parte 6). A tela pede um token novo a cada envio (o da Cloudflare vale uma vez só, por 5 min) e o manda junto; o servidor confere antes de qualquer trabalho. No pagamento, antes de ler o carrinho e de falar com o Mercado Pago (ver [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md)). Nos formulários, depois do limite por IP e antes de gravar ou mandar qualquer e-mail: sem o token aceito, 403 com o texto do anti-robô (`ROBOT`, `src/lib/turnstileMessages.ts`).
+No pagamento e nos 4 formulários que fazem a loja mandar e-mail (D-0057, decisão 7). A tela pede um token novo a cada envio (o da Cloudflare vale uma vez só, por 5 min) e o manda junto; o servidor confere antes de qualquer trabalho. No pagamento, antes de ler o carrinho e de falar com o Mercado Pago (ver [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md)). Nos formulários, depois do limite por IP e antes de gravar ou mandar qualquer e-mail: sem o token aceito, 403 com o texto do anti-robô (`ROBOT`, `src/lib/turnstileMessages.ts`).
 
 | Formulário | Tela | Servidor |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ Token e segredo nunca vão para log; dos códigos, só os que têm o formato da 
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Navegador | Ausente = chave de teste da Cloudflare | Obrigatória, e igual no build e na subida (os formulários a recebem no build) |
 | `TURNSTILE_SECRET_KEY` | Só servidor | Ausente = segredo de teste | Obrigatório |
 
-As chaves de teste da Cloudflare (`TURNSTILE_TEST_SITE_KEY`, `TURNSTILE_TEST_SECRET_KEY`) sempre passam. Produção com chave de teste sobe com um aviso, porque o build local e o `test:perf` rodam em modo de produção com elas (`checkTurnstileAtStartup`). As chaves reais entram no lançamento ([lançamento](../02-planejamento/lancamento.md)).
+As chaves de teste da Cloudflare (`TURNSTILE_TEST_SITE_KEY`, `TURNSTILE_TEST_SECRET_KEY`) sempre passam. A loja no ar não sobe com elas (`startupProblems` em `src/lib/startup/readyToServe.ts`); no teste de produção do PC e da CI (o build e o `test:perf`), só um aviso no log (`checkTurnstileAtStartup`). As chaves reais entram no lançamento ([lançamento](../02-planejamento/lancamento.md)).
 
 ## Testes
 
@@ -52,7 +52,7 @@ As chaves de teste da Cloudflare (`TURNSTILE_TEST_SITE_KEY`, `TURNSTILE_TEST_SEC
 | `tests/int/account-screens.int.spec.tsx`, `contact-form` | As telas: o token em cada envio; sem ele, o texto e nada enviado |
 | `tests/int/checkout-secrets.int.spec.ts` | Segredo fora do navegador e dos logs |
 
-O `test:int` confere num `siteverify` falso (`tests/helpers/fakeSiteverify.ts`, ligado em `vitest.setup.ts`): só o token de teste da Cloudflare (`HUMAN_TOKEN`) passa, e nada sai para a internet. O e2e troca o script da Cloudflare pelo falso (`tests/helpers/fakeTurnstile.ts`).
+O `test:int` confere num `siteverify` falso (`tests/helpers/fakeSiteverify.ts`, ligado em `vitest.setup.ts`): só o token de teste da Cloudflare (`HUMAN_TOKEN`) passa, e nada sai para a internet. O e2e e o `test:sandbox` trocam o script da Cloudflare pelo falso (`tests/helpers/fakeTurnstile.ts`).
 
 Quando a Cloudflare pede interação, a tela mostra acima do desafio "Para continuar, confirme que você não é um robô." numa região viva que o leitor de tela anuncia (`TurnstileSlot` em `src/components/Turnstile/TurnstileSlot.tsx`, com o `interactive` do `useTurnstile`; D-0058, P-1723). Sem interação, nada ocupa espaço.
 
@@ -60,4 +60,4 @@ Quando a Cloudflare pede interação, a tela mostra acima do desafio "Para conti
 
 | Ponto | Pendência |
 | --- | --- |
-| CSP da vitrine (onde fica o contato) com o script real da Cloudflare: só `script-src` e `frame-src` liberados, como a documentação dela pede; conferir no navegador, e se o widget pula o botão no modo `interaction-only` | passo 16 da parte 6 (PC); P-1704 |
+| CSP da vitrine (onde fica o contato) com o script real da Cloudflare: só `script-src` e `frame-src` liberados, como a documentação dela pede; conferir no navegador, e se o widget pula o botão no modo `interaction-only` | P-2427 |

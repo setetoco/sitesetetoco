@@ -1,6 +1,6 @@
 # 0002 — Fixar a versão do pnpm no projeto
 
-> Status: aceita. · Data: 2026-12-08. · Decisão no registro: D-0027.
+> Status: aceita. · Data: 2026-12-08. · Decisão no registro: D-0027. A versão fixa subiu depois para a 12.29.0 (D-0062).
 
 ## Contexto
 

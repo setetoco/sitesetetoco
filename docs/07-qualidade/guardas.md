@@ -1,7 +1,7 @@
 # Guardas
 
 > Objetivo: as travas automáticas que reprovam código fora das regras. · Ler antes de: mudar uma regra, um token, uma pasta vigiada ou um segredo. · Fonte de verdade de: o que cada trava cobra e onde ela mora.
-> Conferido contra o código em: 2026-12-09, commit fa12fbb.
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 Guarda é um teste ou comando que não prova comportamento: prova que o código segue uma regra. Quando uma regra muda, o guarda muda no mesmo commit.
 
@@ -15,13 +15,14 @@ A regra de ícone e foto do ESLint (`BASE_FILES` em `eslint.config.mjs`) usa a m
 
 | Regra | Guarda | Reprova |
 | --- | --- | --- |
-| Cor só por token | `tests/int/no-hardcoded-color.int.spec.ts` | Cor literal (hex, `rgb`, nome de cor, paleta do Tailwind) fora de `src/app/(app)/tokens.css` |
+| Cor só por token | `tests/int/no-hardcoded-color.int.spec.ts` | Cor literal (hex, `rgb`, nome de cor, paleta do Tailwind) fora de `src/app/(app)/tokens.css`; valor de token repetido à mão num e2e (usar `tests/helpers/tokens.ts`) |
 | Raio, sombra e tipografia só por token | `tests/int/no-loose-scale.int.spec.ts` | Valor literal fora de `tokens.css`. Exceção: `token-ok: <motivo>` na própria linha |
 | Camadas (z-index) só por token | `tests/int/z-index-tokens.int.spec.ts` | Número solto de `z-index` em componente |
 | Breakpoints só os do Tailwind | `tests/int/breakpoints.int.spec.ts` | `min-width`/`width` em px fora da escala |
 | Tokens enxutos, papéis de cor, espaços e larguras | `tests/int/design-tokens.int.spec.ts` | Token a mais ou com valor fora da regra |
+| Token novo conhecido pelo `cn` | `tests/int/cn.int.spec.ts` | Token de `tokens.css` fora da lista `TOKEN_SCALES`: o `cn` não saberia qual classe vence |
 | Movimento reduzido | `tests/int/motion-tokens.int.spec.ts` | Token de duração ou atraso que não zera em `prefers-reduced-motion` |
-| Forma do ícone | `tests/int/icon.int.spec.tsx` | Ícone fora dos tamanhos 16, 20 e 24 px ou do traço de 1,5 px; ilustração que não fica oculta do leitor de tela. O "só pelo `Icon`" é do ESLint (abaixo) |
+| Forma do ícone | `tests/int/icon.int.spec.tsx` | Ícone fora dos tamanhos 16, 20, 24 e 32 px ou do traço de 1,5 px; ilustração que não fica oculta do leitor de tela. O "só pelo `Icon`" é do ESLint (abaixo) |
 | Ponte shadcn → tokens | `tests/int/shadcn-bridge.int.spec.ts` | Par de cor da ponte sem contraste |
 | Fontes recortadas | `tests/int/fonts-subset.int.spec.ts` | Recorte que perde caractere do pt-BR, eixo ou `tnum`, ou que volta a ter grego e cirílico |
 | Contraste WCAG | `pnpm contrast` (`scripts/contrast/`) | Par de uso de `scripts/contrast/pairs.ts` abaixo do limite, ou componente que enfraquece o anel de foco. Rodar depois de mudar qualquer cor |
@@ -63,14 +64,19 @@ O grafo de imports é `tests/helpers/imports.ts`. A trava de log lê cada chamad
 | Regras que rodam no navegador (`src/lib/product/selection.ts`, `src/lib/cart/lines.ts`) não alcançam o `payload` de servidor: só `import type` | `tests/int/client-imports.int.spec.ts` |
 | `fetch` do navegador vai à API pelo mesmo endereço da página, nunca por `${process.env…}` | `tests/int/same-origin-api.int.spec.ts` |
 | Nenhuma tela da loja tem link para `/admin` | `tests/int/no-admin-links.int.spec.ts` |
+| Link de produto só por `productHref` e de categoria só por `categoryHref` | `tests/int/product-href.int.spec.ts`, `tests/int/category-href.int.spec.ts` |
+| Rota do checkout ou da conta com `maxDuration` de 120 s ou mais; a `/api`, 300 s (P-1140) | `tests/int/max-duration.int.spec.ts` |
+| GraphQL do Payload desligada (P-1712) | `tests/int/api-surface.int.spec.ts` |
 
 ## Ambiente e ferramentas
 
 | Regra | Guarda |
 | --- | --- |
+| Loja no ar não sobe com variável faltando, vazia ou de teste | `tests/int/startup-guard.int.spec.ts`, sobre `src/lib/startup/readyToServe.ts` ([variáveis](../08-operacao/ambiente.md)) |
+| Todo arquivo do e2e em exatamente um grupo da CI | `.github/ci/conferir-grupos-e2e.sh` (ver [testes](testes.md), "Grupos do e2e") |
 | Testes nunca no banco de dev | `loadTestEnv` em `tests/helpers/testEnv.ts`, provado por `tests/int/test-env.int.spec.ts` (ver [testes](testes.md)) |
 | Simulação do `next/cache` cobre os usos da loja | `tests/int/next-cache-mock.int.spec.ts` |
-| pnpm só instala versão com 7+ dias, sem exceção | `tests/int/pnpm-release-age.int.spec.ts` (ver [dependências](../09-engenharia/dependencias.md)) |
+| pnpm só instala versão com 7+ dias; exceção só com versão exata e data de validade, e o teste reprova a partir dela | `tests/int/pnpm-release-age.int.spec.ts` (ver [dependências](../09-engenharia/dependencias.md)) |
 | Patch do plugin de e-commerce aplicado | `tests/int/plugin-refresh-cart.int.spec.tsx` falha se o patch deixar de valer (ex.: troca de versão do plugin): o `refreshCart()` do convidado volta a falhar ou o segredo volta à URL |
 | Painel todo em pt-BR | `tests/int/admin-pt-br.int.spec.ts` |
 | `/design-system` só no desenvolvimento | `tests/int/design-system-enabled.int.spec.ts` |
@@ -84,8 +90,8 @@ O grafo de imports é `tests/helpers/imports.ts`. A trava de log lê cada chamad
 | --- | --- | --- |
 | `pnpm exec tsc --noEmit` | Erro de tipo (`strict` ligado no `tsconfig.json`) | Níveis 1, 2 e 3 do [Pronto](pronto.md) |
 | `pnpm lint` | Erro de ESLint | Níveis 1, 2 e 3 (nos 1 e 2, só nos arquivos mudados) |
-| `pnpm exec knip` | Arquivo, export ou dependência sem uso. Ignora `tests/e2e/screenshot.css` (carregado por caminho, `knip.json`) e o que o `.gitignore` tira | Níveis 1 e 2 quando mudou código e os dois arquivos de ambiente existem; nível 3 sempre. Carrega os configs, e o `payload.config` para sem as variáveis de ambiente |
-| `pnpm format:check` | Arquivo fora do formato do Prettier (`.prettierrc.json`; o `.prettierignore` tira as 3 skills de terceiros de `.claude/skills/`, os docs e o código gerado; o `.gitignore` tira o resto, como `.claude/worktrees/`) | Níveis 1 e 2 (só nos arquivos mudados) e 3 |
+| `pnpm exec knip` | Arquivo, export ou dependência sem uso. Ignora `tests/e2e/screenshot.css` (carregado por caminho) e `.claude/workflows/` (`knip.json`), e o que o `.gitignore` tira | Níveis 1 e 2 quando mudou código e os dois arquivos de ambiente existem; nível 3 sempre. Carrega os configs, e o `payload.config` para sem as variáveis de ambiente |
+| `pnpm format:check` | Arquivo fora do formato do Prettier (`.prettierrc.json`; o `.prettierignore` tira o que é de terceiros em `.claude/` (5 skills, o agente e o workflow do spec-compliance, os guias de formulário), os docs e o código gerado; o `.gitignore` tira o resto, como `.claude/worktrees/`) | Níveis 1 e 2 (só nos arquivos mudados) e 3 |
 | `pnpm contrast` | Contraste (acima) | Depois de mudar cor, e no nível 3 |
 | `pnpm check:launch` | Sobra do exemplo do Payload em `src`, `tests`, `public`, configs e no ambiente: marca, links, dados de fora do Brasil e frases em inglês (`scripts/launch/`) | Antes do lançamento. Fica fora do `test:int` de propósito: hoje ainda reprova |
 

@@ -1,7 +1,7 @@
 # Logo e favicon
 
 > Objetivo: dizer como o logo e o favicon são gerados e onde ficam. · Ler antes de: mudar nome, slogan ou cor da marca, ou qualquer arquivo de `public/brand/`. · Fonte de verdade de: os arquivos da marca.
-> Conferido contra o código em: 2026-12-09, commit fa12fbb (veio do antigo README da pasta de logo, em docs/design/logo).
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 Gerados por `pnpm brand` (`scripts/brand/generate.ts`) a partir de `src/lib/brand.ts` (nome curto,
 destaque, slogan) e das cores de `src/app/(app)/tokens.css`. Trocou o nome ou uma cor da marca →
@@ -10,7 +10,7 @@ trás. Não editar os gerados à mão.
 
 | Arquivo | Uso |
 | --- | --- |
-| `public/brand/logo-claro.svg` | logo em fundo claro (documento, OG). E-mail não mostra SVG: a etapa 12 gera PNG |
+| `public/brand/logo-claro.svg` | logo em fundo claro (documento, OG). E-mail não mostra SVG, e o PNG para ele ainda não existe (etapa 12) |
 | `public/brand/logo-escuro.svg` | logo em fundo escuro (como o cabeçalho do protótipo) |
 | `public/brand/simbolo.svg` | só o heptagrama, cor por `currentColor` (inline ou máscara CSS; como `<img>` sai preto) |
 | `public/icon.svg`, `public/favicon.ico` (16/32/48) | favicon: quadrado marrom + heptagrama dourado |

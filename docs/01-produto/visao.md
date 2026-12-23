@@ -1,7 +1,7 @@
 # Visão da loja
 
 > Objetivo: dizer o que a loja é, para quem, e o que ela nunca faz. · Ler antes de: qualquer tarefa nova. · Fonte de verdade de: o propósito e os limites da loja.
-> Conferido contra o código em: 2026-12-09, commit fa12fbb.
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 ## O que é
 

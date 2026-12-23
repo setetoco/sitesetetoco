@@ -1,7 +1,7 @@
 # Marca e identidade
 
 > Objetivo: dizer o que a identidade da loja é e o que é proibido no visual. · Ler antes de: mudar cor, logo, fonte, tom visual ou conteúdo de exemplo. · Fonte de verdade de: a identidade visual (decisão do dono).
-> Conferido contra o código em: 2026-12-09, commit fa12fbb. Veio do antigo doc de design (fase 4); onde a migração corrigiu algo, a seção "Correções da migração" no fim diz o quê.
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 ## Identidade (decisão do dono)
 

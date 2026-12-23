@@ -1,7 +1,7 @@
 # Regras de negócio
 
 > Objetivo: reunir num lugar os números e as regras comerciais da loja. · Ler antes de: mexer em preço, pagamento, estoque, frete ou pedido. · Fonte de verdade de: as regras; os números vivem no código citado em cada linha.
-> Conferido contra o código em: 2026-12-09, commit fa12fbb.
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 O código é a fonte dos números. Esta página diz o que cada um significa e onde ele mora; mudou o número, muda o código e esta página no mesmo commit.
 
@@ -14,24 +14,26 @@ O código é a fonte dos números. Esta página diz o que cada um significa e on
 | Publicar produto ou variação | Preço ativo, inteiro e maior que zero; rascunho pode ficar sem preço | `withPriceValidation` |
 | Produto com variações | Também tem preço: é o "a partir de" quando nenhuma variação está à venda; com alguma à venda, vale a menor | `withPriceValidation`; `lowestPriceCents` em `src/lib/productPrice.ts` |
 | Desconto no Pix | 5%, só nos produtos; o frete entra cheio; meio centavo arredonda para cima | `PAYMENT.pixDiscountPercent`, `pixPrice`, `orderTotals` em `src/lib/payment.ts` |
-| Parcelas | Até 3x sem juros, parcela mínima R$ 5,00; a parcela mostrada é a do Mercado Pago, no centavo mais próximo (R$ 32,90 em 3x: R$ 10,97; decisão do dono, 15/12/2026), com o total exato ao lado | `PAYMENT.maxInstallments`, `PAYMENT.minInstallmentCents`, `installmentPlan` |
+| Parcelas | Até 3x sem juros, parcela mínima R$ 5,00; a parcela mostrada é a do Mercado Pago, no centavo mais próximo (R$ 32,90 em 3x: R$ 10,97), com o total exato ao lado | `PAYMENT.maxInstallments`, `PAYMENT.minInstallmentCents`, `installmentPlan` |
 | Total do pedido | Produtos + frete; total no Pix = produtos com desconto + frete | `orderTotals` |
 | Validade do Pix | 60 minutos | `PAYMENT.pixExpirationMinutes` |
 | Boleto | Não há (depois da 1ª venda) | [escopo](escopo.md) |
 
-Desconto do Pix e parcelas são **provisórios**: a decisão final é antes do lançamento, com as taxas do painel do Mercado Pago (etapa 24). No lançamento, o parcelamento sem juros precisa estar ligado na conta real do Mercado Pago (bloqueio de lançamento).
+Desconto do Pix e parcelas são **provisórios**: a decisão final é antes do lançamento, com as taxas do painel do Mercado Pago (P-2406). No lançamento, o parcelamento sem juros precisa estar ligado na conta real do Mercado Pago (P-2409, bloqueio; [lançamento](../02-planejamento/lancamento.md)).
 
 ## Pagamento e pedido
 
-1. Só Mercado Pago: Pix e cartão de crédito.
+1. Só Mercado Pago: Pix e cartão de crédito. Compra só quem tem conta com o e-mail confirmado (D-0036, D-0047); o visitante monta o carrinho.
 2. O valor é sempre recalculado no servidor, a partir do banco. O que a tela manda nunca define o preço.
-3. O pedido nasce só no servidor, ao liquidar um pagamento lido no Mercado Pago (`settlePayment` em `src/payments/mercadopago/settle.ts`). O navegador nunca confirma pagamento. Quem liquida: o webhook, a conciliação de `/checkout/estado`, um novo pagamento do mesmo carrinho e o cancelamento de Pix (no `initiate` e no `/checkout/pix-aberto`); a lista completa, com a busca pela referência, está em [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md), "Quem liquida".
+3. O pedido nasce só no servidor, ao liquidar um pagamento lido no Mercado Pago (`settlePayment` em `src/payments/mercadopago/settle.ts`). O navegador nunca confirma pagamento. A lista de quem liquida está em [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md#quem-liquida).
 4. O pedido leva a foto da compra, o que a cliente viu ao pagar. Pago, o carrinho vira comprado; o que ela pôs nele depois vai para um carrinho novo da conta, para outra compra (D-0049).
 5. Estoque: a baixa é item a item e nunca fica negativa. Faltou estoque num pagamento aprovado: o pedido nasce marcado "sem estoque — reembolsar" (`STOCK_ISSUE` em `src/lib/orderIssue.ts`).
 6. Carrinho pago duas vezes: o segundo pedido nasce marcado "pagamento em dobro — reembolsar" (`DOUBLE_PAYMENT`), sem mexer no carrinho nem no estoque.
-7. Reembolso, hoje, é feito à mão no painel do Mercado Pago (etapa 15 automatiza). Estorno ou contestação no Mercado Pago depois do pedido marca o pedido ("estornado", "estorno parcial", "contestado") e avisa o dono; o estoque não volta sozinho (D-0038). Pagamento aprovado numa tentativa já encerrada, ou com valor diferente, não vira pedido sozinho: a tentativa é marcada, a cliente vê "confirmando" e o dono decide (D-0045). Todo alerta de dinheiro chega ao dono por e-mail.
+7. Reembolso, hoje, é feito à mão no painel do Mercado Pago (etapa 15 automatiza). Estorno ou contestação no Mercado Pago depois do pedido marca o pedido ("estornado", "estorno parcial", "contestado") e avisa o dono; o estoque não volta sozinho (D-0038). Pagamento aprovado numa tentativa já encerrada, ou com valor diferente, não vira pedido sozinho: a tentativa é marcada, a cliente vê "Estamos conferindo seu pagamento" e o dono decide (D-0045). Todo alerta de dinheiro chega ao dono por e-mail.
 8. O pedido guarda o nome e o preço do item na hora da compra; telas e e-mails mostram esses dados, não o produto atual.
 9. O CPF do comprador é guardado na tentativa e no pedido; só o admin lê.
+10. Cartão recusado muitas vezes pausa só o cartão, por 1 h: 3 recusas numa hora na conta, ou 10 no mesmo IP; o Pix segue (D-0057; `LIMITS` em `src/lib/rateLimit/index.ts`).
+11. A cliente desiste da compra pela própria loja, na tela do pedido, do pedido inteiro. O dono confere o prazo da lei (7 dias do recebimento) e, dentro dele, devolve o valor com o frete (P-1185; [desistência](../03-arquitetura/fluxos/pedido-e-pagamento.md#desistência-da-compra-pela-loja)).
 
 ## Estoque e catálogo
 
@@ -43,7 +45,7 @@ Desconto do Pix e parcelas são **provisórios**: a decisão final é antes do l
 | SKU único dentro de produtos e dentro de variações (não entre os dois) | `tests/int/product-model.int.spec.ts` |
 | 8 categorias iniciais; a lista do painel é a fonte de verdade | `CATEGORIES` em `src/lib/categories.ts` (só o seed e a vitrine do design system) |
 | Foto: JPEG, PNG ou WebP, mínimo 1200 × 900 px | `src/collections/Media.ts` |
-| Carrinho com até 50 produtos diferentes (variação conta como produto); o 51º é recusado com "Seu carrinho já tem 50 produtos diferentes, o máximo permitido." (texto do dono, 09/12/2026). A junção do login não passa do teto; o carrinho que já passou (gravado antes) só tira e muda quantidade | `MAX_STOCK_IDS` e `CART_FULL` em `src/lib/cart/rules.ts`, `src/collections/Carts/guardCartStock.ts`, `tests/int/cart-stock-guard.int.spec.ts` |
+| Carrinho com até 50 produtos diferentes (variação conta como produto); o 51º é recusado com "Seu carrinho já tem 50 produtos diferentes, o máximo permitido." A junção do login não passa do teto; o carrinho que já passou só tira e muda quantidade | `MAX_STOCK_IDS` e `CART_FULL` em `src/lib/cart/rules.ts`, `src/collections/Carts/guardCartStock.ts`, `tests/int/cart-stock-guard.int.spec.ts` |
 
 ## Frete
 

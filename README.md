@@ -4,7 +4,7 @@ Loja online de artigos de Umbanda e Candomblé. Só Brasil, preços em reais, es
 
 ## Onde está
 
-A loja é construída em etapas. As etapas 1 a 10 estão prontas (Brasil, dados, fotos, design system, adaptador do Mercado Pago, home, catálogo e busca, página de produto, carrinho e frete). Depois veio a reorganização do repositório inteiro, camada por camada, terminando no checkout com Pix e cartão refeito e auditado; ela foi para a `main` em 21/12/2026. A próxima etapa de construção é a 12 (e-mails de pedido). O estado de cada etapa e de cada camada está no [roadmap](docs/02-planejamento/roadmap.md).
+A loja é construída em etapas. As etapas 1 a 10 estão prontas (Brasil, dados, fotos, design system, adaptador do Mercado Pago, home, catálogo e busca, página de produto, carrinho e frete). Depois veio a reorganização do repositório inteiro, camada por camada, terminando na etapa 11, o checkout com Pix e cartão, refeito e auditado; tudo foi para a `main` em 21/12/2026. A próxima etapa de construção é a 12 (e-mails de pedido). O estado de cada etapa está no [roadmap](docs/02-planejamento/roadmap.md).
 
 ## Stack
 

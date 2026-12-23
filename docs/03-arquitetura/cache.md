@@ -1,7 +1,7 @@
 # Cache
 
 > Objetivo: dizer o que a loja guarda em cache, por quanto tempo e quem limpa. · Ler antes de: criar leitura cacheada, mudar hook de coleção ou global, ou mexer em cabeçalho `Cache-Control`. · Fonte de verdade de: o mapa do cache; a regra de verdade é o código citado.
-> Conferido contra o código em: 2026-12-09, commit fa12fbb.
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 ## Regra
 
@@ -31,13 +31,14 @@ Sem cache, de propósito: o global "Frete" (lido a cada cotação, `getShippingS
 
 ## Quem limpa
 
-| Mudança no painel | Limpa | Onde |
+| Mudança | Limpa | Onde |
 | --- | --- | --- |
 | Produto | `home-showcase`, `catalog` e o caminho `/` | `revalidateShowcaseOnChange` e `revalidateShowcaseOnDelete` (`src/collections/Products/revalidateShowcase.ts`), ligados em `src/collections/Products/index.ts` |
 | Variação | `home-showcase`, `catalog` e `/` | `variantsCollectionOverride` em `src/plugins/index.ts` |
+| Estoque: venda e "Ajustar estoque" | `home-showcase`, `catalog` e `/`, depois do commit. Fora de um pedido do Next (a fila pelo `autoRun`, script), fica pendente e sai na próxima chamada da fila pela rota (P-1193) | `revalidateStock` e `revalidatePendingStock` em `src/lib/stock/stockWrite.ts` |
 | Tipo ou opção de variação | `catalog` | `withCatalogRevalidation` em `src/plugins/index.ts` |
 | Categoria | `catalog`, `categories`, `home-showcase` (o card da vitrine mostra a categoria) | `src/collections/Categories.ts` |
-| Orixá, finalidade, material | `catalog`; Orixá também o caminho `/` | `src/collections/catalogList.ts`, `src/collections/Orixas.ts` |
+| Orixá, finalidade, material | `catalog`; Orixá também `home-showcase` (o card mostra o nome dele) e `/` | `src/collections/catalogList.ts`, `src/collections/Orixas.ts` |
 | Foto (troca ou exclusão) | `catalog`, `home-showcase` | `src/collections/Media.ts` |
 | Página (inclusive a home) | O caminho da página; `global_header` e `global_footer` quando publica, despublica, troca de slug ou apaga a publicada (o menu guarda o slug) | `revalidatePage` e `revalidateDelete` em `src/collections/Pages/hooks/revalidatePage.ts` |
 | Cabeçalho, rodapé, catálogo | `global_header`, `global_footer`, `catalog` | `src/globals/Header.ts`, `src/globals/Footer.ts`, `src/globals/Catalog.ts` |
@@ -51,8 +52,9 @@ Tipos e opções de variação, categoria, listas, exclusão de foto e os globai
 | --- | --- |
 | Home (`/`) | Estática, limpa por `revalidatePage` e pelos hooks acima |
 | Outras páginas de conteúdo (`/[slug]`) | Sempre por requisição (`dynamic = 'force-dynamic'`), para uma página inexistente não ficar em cache com 404 |
-| Pedido (`/orders/[id]`) | Sempre por requisição |
-| Checkout (`/checkout` e abaixo) | `Cache-Control: no-store`, pelo `headers` de `next.config.ts` (prova: `tests/perf/checkout-cache.prod.spec.ts`) |
+| Conta e pedidos (`/account`, `/orders` e abaixo), entrar e criar conta | Sempre por requisição (leem o login) |
+| `/forgot-password`, `/reset-password` e `/logout` | Sempre por requisição (`force-dynamic`), para levarem o nonce da CSP ([segurança](seguranca.md)) |
+| Checkout (`/checkout` e abaixo) | Sempre por requisição (`force-dynamic` no `layout.tsx`) e `Cache-Control: no-store`, pelo `headers` de `next.config.ts` (prova: `tests/perf/checkout-cache.prod.spec.ts`) |
 
 ## Cabeçalhos das rotas próprias
 
@@ -60,9 +62,9 @@ Tipos e opções de variação, categoria, listas, exclusão de foto e os globai
 | --- | --- |
 | `GET /busca/sugestoes` | `public, max-age=30` (erro e limite por IP, 429: `no-store`) |
 | `GET /carrinho/estoque` | `public, max-age=10` (erro e limite por IP, 429: `no-store`) |
-| `POST /carrinho/frete` e as rotas de `/checkout` | `no-store` |
+| `POST /carrinho/frete` e as rotas de `/checkout` e de `/conta` | `no-store` |
 
 ## Armadilhas
 
 - O e2e sobe o seu `pnpm dev` na pasta `.next-e2e` (`E2E_DIST_DIR` em `distDir.ts`, P-2005): o cache do teste não se mistura com o do `pnpm dev`, que fica em `.next/dev`. Loja de dev velha depois de mudar dados fora do painel: ver [desenvolvimento local](../08-operacao/desenvolvimento-local.md).
-- Um build não pode reaproveitar o `.next/cache` feito com outro banco (prévia × produção, dev × teste): cabeçalho, rodapé e categorias ficam no cache de dados sem prazo e só saem pelos hooks do banco que os gravou. Trocou de banco: apagar `.next/cache/fetch-cache` antes do `pnpm build`. O `test:perf` já faz isso, e o e2e sobe o seu `pnpm dev` na pasta própria `.next-e2e` e apaga o `fetch-cache` dela antes.
+- Um build não pode reaproveitar o `.next/cache` feito com outro banco (prévia × produção, dev × teste): cabeçalho, rodapé e categorias ficam no cache de dados sem prazo e só saem pelos hooks do banco que os gravou. Trocou de banco: apagar `.next/cache/fetch-cache` antes do `pnpm build`. O `test:perf` já faz isso, e o e2e apaga o `fetch-cache` da pasta dele antes de subir.

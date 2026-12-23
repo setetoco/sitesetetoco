@@ -1,7 +1,7 @@
 # Texto para o cliente
 
 > Objetivo: tom, palavras e o que bloqueia publicação. · Ler antes de: escrever qualquer texto que o cliente lê. · Fonte de verdade de: o texto para o cliente.
-> Conferido contra o código em: 2026-12-09, commit fa12fbb. Veio do antigo doc de design (fase 4); onde a migração corrigiu algo, a seção "Correções da migração" no fim diz o quê.
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 ## Texto para o cliente
 

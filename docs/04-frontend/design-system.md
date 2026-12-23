@@ -1,7 +1,7 @@
 # Design system
 
 > Objetivo: regras de token, camada, ícone e nome. · Ler antes de: criar ou mudar token, cor, raio, tamanho, camada, ícone ou nome no CSS. · Fonte de verdade de: tokens, camadas, ícones e nomes.
-> Conferido contra o código em: 2026-12-09, commit fa12fbb. Veio do antigo doc de design (fase 4); onde a migração corrigiu algo, a seção "Correções da migração" no fim diz o quê.
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 ## Tokens
 
@@ -9,11 +9,11 @@
 2. Token tem nome pelo papel (`acao-primaria`), nunca pela cor (`marrom-500`).
 3. Onde o CSS não chega, a cor sai do token por gerador: `themeColor` vem de `src/app/(app)/themeColor.generated.ts` (`pnpm brand`); a imagem OG segue a mesma regra quando for feita (etapa 18).
 4. Tema único (sem dark mode no MVP). O modo escuro do sistema nunca muda a loja; `dark:` só vale dentro de um bloco escuro (`.superficie-escura`).
-5. Quatro raios, só os dos protótipos: `miudo` (6 px, selo e amostra), `controle` (10 px, todo controle), `cartao` (16 px, cartão e painel) e `pill` (chip, busca). A ponte shadcn em `globals.css` ainda deriva `rounded-sm…xl` para as páginas do template; sai com os namespaces padrão (etapa 13).
+5. Quatro raios, só os dos protótipos: `miudo` (6 px, selo e amostra), `controle` (10 px, todo controle), `cartao` (16 px, cartão e painel) e `pill` (chip, busca). A ponte shadcn em `globals.css` ainda deriva `rounded-sm…xl` para as páginas do template; sai com os namespaces padrão (P-1304).
 6. Texto corrido 16 px. Uma escala de tamanho para a loja toda, checkout incluído: xs…4xl + `mini` (`4xl`, 40 px, só no título do hero, o teto do `clamp` de `home.html`). Título com `text-balance` e texto corrido com `text-pretty` (a última linha não fica com uma palavra só; nada é cortado): regra para tela nova (as mais antigas ainda não seguem todas).
-7. Larguras: loja `container-loja` (1240 px); tarefa focada (checkout, conta) `container-estreito` (1080 px); texto corrido `container-leitura` (42rem = 672 px, a `.desc` de `produto.html`); resumo do pedido `coluna-resumo` (340 px). Espaço entre seções da página: `secao` (48 px, `gap-secao`/`mt-secao`); na home, cada bloco carrega a margem do protótipo (categorias 8 px, hero 20 px, cartões 40 px) em vez do vão uniforme. Breakpoints: ver Layout.
+7. Larguras: loja `container-loja` (1240 px); checkout `container-estreito` (1080 px); conta na largura da loja, com os formulários de entrar, criar conta e senha em `max-w-lg`; texto corrido `container-leitura` (42rem = 672 px, a `.desc` de `produto.html`); resumo do pedido `coluna-resumo` (340 px). Espaço entre seções da página: `secao` (48 px, `gap-secao`/`mt-secao`); na home, cada bloco carrega a margem do protótipo (categorias 8 px, hero 20 px, cartões 40 px) em vez do vão uniforme. Breakpoints: ver Layout.
 8. Cor de erro nunca como fundo de promoção ou desconto.
-9. Auditoria histórica dos protótipos (etapa 4): `docs/historico/design-audit.md`. Em conflito, valem as regras de `04-frontend/`.
+9. Auditoria histórica dos protótipos: `docs/historico/design-audit.md`. Em conflito, valem as regras de `04-frontend/`.
 10. Um token só existe se algum protótipo de `docs/prototypes/` usa o papel. O valor segue o protótipo, salvo ajuste com motivo escrito no `tokens.css`: WCAG (ex.: `borda-enfase`, `texto-desabilitado`) ou valores unidos (ex.: hero com `radius-cartao`). Novo namespace de token → cadastrar em `src/utilities/tokenScales.ts`.
 11. Tokens enxutos (`tests/int/design-tokens.int.spec.ts` confere):
     - Cores quase iguais (ΔE < 3) viram uma só. Mesmo valor com papéis diferentes pode (ex.: `acao-primaria` e `superficie-inversa-elevada`).
@@ -45,7 +45,7 @@
    - A `compass` (bússola) do cartão "Para iniciantes" de "Compre por finalidade".
    - O `filter` (três linhas que encolhem) do botão "Filtrar" da categoria, de `docs/prototypes/categoria.html`.
    - Os do módulo de entrega do carrinho, de `docs/prototypes/carrinho.html`: `mapPin` (alfinete do CEP) e `bolt` (raio, SEDEX; o PAC usa o `truck`).
-   - A `arrowLeft` (seta de voltar) do checkout, de `docs/prototypes/checkout-entrega.html`: "Voltar ao carrinho" do cabeçalho (na Confirmação, "Continuar comprando") e da Entrega.
+   - A `arrowLeft` (seta de voltar) do checkout, de `docs/prototypes/checkout-entrega.html`: "Voltar ao carrinho" do cabeçalho (na Confirmação, "Continuar comprando") e da Entrega; e o "Meus pedidos" (voltar) da tela do pedido.
    - O `trash` (lixeira do "Remover" da linha do carrinho), de `docs/prototypes/carrinho.html`.
    - O `copy` (do Lucide) está no catálogo sem uso: o "Copiar código" do Pix ficou sem ícone.
 5. Decorativo por padrão (`aria-hidden`); com `label`, vira imagem com nome em PT-BR.
@@ -61,9 +61,3 @@
 1. Tokens (variáveis e utilitários do CSS, como `--color-acao-primaria` e `transicao-suave`) em português.
 2. Código em inglês: arquivos, componentes, props, funções, variáveis e tipos.
 3. Texto para o cliente e mensagens (inclusive títulos de teste e saída de scripts) em português.
-
-## Correções da migração
-
-Conferidas no repositório em 08/12/2026.
-
-- Tokens 9: a auditoria foi para `docs/historico/design-audit.md`, e "em conflito, vale este arquivo" (que era o antigo doc de design inteiro) virou "valem as regras de `04-frontend/`".

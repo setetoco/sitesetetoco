@@ -1,7 +1,7 @@
 # Git
 
 > Objetivo: ramos, commits e o que precisa do OK do dono. · Ler antes de: criar ramo, fazer commit, push, merge ou PR. · Fonte de verdade de: o fluxo de git da loja.
-> Conferido contra o repositório em: 2026-12-09, commit fa12fbb.
+> Conferido contra o repositório em: 2026-12-23, commit 03f5385.
 
 ## O que precisa do OK do dono
 
@@ -15,35 +15,23 @@
 
 | Ramo | Para quê |
 | --- | --- |
-| `main` | Etapas fechadas e a reorganização inteira (juntada em 21/12/2026, avanço direto; a `main` de antes está na tag `v0-antes-da-reorganizacao`, `b56c80e`) |
-| `etapa-NN-nome` | Uma etapa em andamento (ex.: `etapa-11-checkout`) |
-| `claude/<assunto>` | Trabalho feito pelo Claude, a partir do ramo da etapa |
-| `claude/project-thread-<id>` | Uma camada da reorganização (D-0022), feita numa thread do projeto (cadeia abaixo) |
+| `main` | A loja de hoje: tudo que está pronto e conferido. Protegida (abaixo) |
+| `claude/<assunto>` ou `claude/project-thread-<id>` | Um trabalho em curso. Parte sempre da `main` |
 
-### Cadeia das camadas
+- Ao criar: `git config branch.<ramo>.base origin/main`. O `pnpm check` compara o ramo com essa base (sem ela, também com `origin/main`; `CHECK_BASE` passa por cima).
+- Trabalho que depende de outro ainda fora da `main`: partir do ramo dele e gravar esse nome como base.
+- O nome precisa começar por `claude/`: a CI só roda em `claude/**` e na `main`.
+- Depois de o trabalho entrar na `main`, o ramo é apagado, com OK do dono.
 
-A reorganização (D-0022) anda numa cadeia de ramos. A primeira camada partiu de `etapa-11-checkout`; cada camada seguinte parte do ramo da anterior e o contém inteiro. A cadeia toda foi para a `main` de uma vez em 21/12/2026, com OK do dono, a partir do último ramo (`claude/project-thread-lav8zg`).
+A `main` de antes da reorganização (16/11/2026) está na tag `v0-antes-da-reorganizacao` (`b56c80e`). A lista dos ramos antigos, todos já na `main`, está no [histórico](../historico/roadmap-historico.md).
 
-| Ramo | Camada |
-| --- | --- |
-| `claude/project-thread-klrsjf` | Documentação |
-| `claude/project-thread-xtaugl` | Configuração |
-| `claude/project-thread-dswzcu` | Dados |
-| `claude/project-thread-7agjol` | Backend |
-| `claude/project-thread-5lst9s` | Frontend |
-| `claude/project-thread-pavlsm` | Visual |
-| `claude/project-thread-gibdl6` | Arquivos do Claude Code |
-| `claude/project-thread-ga2v51` | Testes e segurança |
-| `claude/project-thread-zt6fcr` | Revisão da documentação |
-| `claude/project-thread-8rlkyi` | Checkout, partes 0 a 4 |
-| `claude/project-thread-ysn23c` | Checkout, parte 5 |
-| `claude/project-thread-33zaaa` | Checkout, parte 6 |
-| `claude/project-thread-umr1hz` | Checkout, parte 7 |
-| `claude/project-thread-lav8zg` | Atualização dos pacotes e auditoria do checkout |
+## O caminho até a `main`
 
-O estado de cada camada está no [roadmap](../02-planejamento/roadmap.md). Ramo novo de camada: partir do topo da última e gravar a origem com `git config branch.<ramo>.base <ramo de origem>`. O `pnpm check` compara o ramo com essa base (sem ela, com `origin/main`; `CHECK_BASE` passa por cima). A base precisa ser um nome que o git acha no clone: onde o ramo anterior só existe no GitHub, usar `origin/<ramo>`.
+1. Publicar o ramo, com OK do dono. O trabalho feito na nuvem só chega ao PC dele assim.
+2. A CI roda sozinha no push (`.github/workflows/ci.yml` e `internet.yml`; o que cada uma confere: [testes](../07-qualidade/testes.md)). Não há `pull_request`: pull request de fork ou de ramo com outro nome não roda nada.
+3. Com o check "CI completa" verde no commit, e com outro OK do dono, avançar a `main` para **aquele mesmo commit** (avanço direto, sem commit de junção). Quem avança é o PC do dono: a sessão da nuvem só publica no ramo da própria thread.
 
-A CI (`.github/workflows/ci.yml` e `internet.yml`) roda em todo push na `main` e nos ramos `claude/**` e à mão (sem `pull_request`: pull request de fork ou de ramo com outro nome não roda nada); o que ela confere está em `docs/07-qualidade/testes.md`. A CI básica rodou pela 1ª vez na junção da cadeia na `main` (21/12/2026); a completa, no ramo `claude/project-thread-ncbe06` desde 17/12/2026 (P-2003). A completa chegou à `main` em 21/12/2026 (`cfb6aa9`). Desde 21/12/2026 a `main` tem a regra "Proteger main" (Settings > Rules > Rulesets, sem exceções, nem o dono): não pode ser apagada nem receber force push, e só aceita um commit que já tem o check "CI completa" verde, vindo do GitHub Actions, em modo estrito (P-2001). Por isso o caminho é sempre: publicar o ramo `claude/…`, esperar a rodada verde e só então avançar a `main` para aquele mesmo commit. Deploy pela CI fica para a etapa 20.
+A regra "Proteger main" (Settings > Rules > Rulesets, desde 21/12/2026, P-2001) vale para todos, até o dono: a `main` não pode ser apagada nem receber force push, e só aceita um commit que já tem o "CI completa" verde, vindo do GitHub Actions, em modo estrito. O "Testes com internet" fica fora dela, porque depende de serviço de fora (P-2036). O deploy pela CI fica para a etapa 20.
 
 ## Commits
 
