@@ -44,8 +44,9 @@ sequenceDiagram
 | Estoque somado por item de estoque (variação, senão produto); só confere o item cujo total subiu | `guardCartStock` em `src/collections/Carts/guardCartStock.ts`, `totalsByStockKey` |
 | Preço vendável: produto à venda; com variações, a variação escolhida, à venda e deste produto | `forSaleUnitCents` em `src/lib/cart/rules.ts` |
 | Edição trava a linha do carrinho até o commit, para não desfazer um pagamento que tirou itens no meio | `lockCartEdits` em `src/collections/Carts/lockCartEdits.ts` |
-| A espera pela trava tem prazo nas escritas do cliente (P-1728). As edições de item do mesmo carrinho fazem fila no processo, sem conexão do banco (no máximo 20 esperando, até 8 s cada), depois de conferir quem pode editar; só a 1ª da fila espera a linha, por até 2 s (`lock_timeout`): uma edição de outro processo, a liquidação ou a junção do login. O `PATCH /api/carts/:id` e o `DELETE /api/carts/:id` (o painel; a loja não os usa para editar) já têm a conexão quando o hook roda, então quase não esperam (50 ms). Fila cheia ou prazo passado: 409 "Carrinho: altere um de cada vez.", nada muda, e a tela mostra o aviso de falha e relê o carrinho. A fila vale por processo: com mais de um servidor (etapa 23), dois cliques em servidores diferentes se encontram só na trava (os 2 s). Sem o prazo, uns poucos pedidos no mesmo carrinho segurariam todas as conexões do banco e a loja inteira pararia. A liquidação e a tentativa de pagamento (o servidor) esperam a trava sem esse prazo; a junção do login tem o dela, abaixo | `takeCartTurn` em `src/collections/Carts/cartQueue.ts`, `lockCartForClient` e `CART_LOCK_WAIT_MS` em `src/collections/Carts/lockCart.ts` |
-| O id do carrinho na URL só como o banco o grava (P-1729). Nas rotas de item, "+12", "012", "1.5" ou "1e20" dão 404 antes da trava (o plugin sozinho acharia o carrinho 12 pelo "+12", sem a trava). No `PATCH`, o Payload converte o id antes do hook ("+12" vira 12 e passa pela trava normal); "1.5" e "1e20" dão 404. O `DELETE` com "1e20" dá 500 do próprio Payload, antes dos hooks (só erro, nada muda). Apagar vários de uma vez pela API (`DELETE /api/carts?where=`, o botão da lista no painel) não existe (`disableBulkDelete`, 403): cada um esperaria a trava sem prazo; apagar a conta segue apagando os carrinhos dela pelo servidor | `parseDbId` em `lockCartEdits` e `lockCartUpdate`; `refuseDeleteWithTransactions` |
+| A espera pela trava tem prazo nas escritas do cliente; passou, 409 e nada muda (P-1728): [quem espera, e quanto](#espera-pela-trava) | `takeCartTurn` em `src/collections/Carts/cartQueue.ts`, `lockCartForClient` e `CART_LOCK_WAIT_MS` em `src/collections/Carts/lockCart.ts` |
+| O id do carrinho na URL só como o banco o grava: [id fora do formato](#id-do-carrinho-na-url) não acha carrinho (P-1729) | `parseDbId` em `lockCartEdits` e `lockCartUpdate` |
+| Apagar vários de uma vez pela API (`DELETE /api/carts?where=`, o botão da lista no painel) não existe (403): cada um esperaria a trava sem prazo. Apagar a conta segue apagando os carrinhos dela pelo servidor | `disableBulkDelete` em `src/plugins/index.ts`; `refuseDeleteWithTransactions` |
 | Linha nova sem produto (só a variação) recusada com "Este produto não está disponível." (P-1730); a que já está gravada (produto apagado de vez: o banco põe `null`) não prende as outras. O subtotal soma só preço de produto e variação publicados | `guardCartStock`, `cartSubtotal` em `src/collections/Carts/cartSubtotal.ts` |
 | Na porta da `/api` (`/api/carts` e tudo abaixo): limite de escritas por IP próprio (`cart`) e corpo de no máximo 16 KB (`MAX_CART_BODY_BYTES`); a leitura de outro carrinho pela lista tem teto de `limit` (P-1134) | `src/lib/http/apiGuard.ts`, `src/lib/http/readCaps.ts` |
 | Linhas juntadas (mesmo produto e variação) e, vindas de fora, no máximo 50, antes de consultar produto; o produto é lido uma vez por escrita | `normalizeCartItems` em `src/collections/Carts/normalizeCartItems.ts`, `guardCartStock` |
@@ -53,6 +54,27 @@ sequenceDiagram
 | Itens só pelas 4 rotas acima (marca `cartItemsLocked` no `req.context`): o `PATCH /api/carts/:id` que muda `items` recebe 403, também o admin (o painel salva com os mesmos itens); várias de uma vez pela API, 403. O `PATCH` trava a linha antes de o Payload ler o carrinho, só para quem pode editá-lo. A Local API do servidor (junção do login, seed) não passa por isso | `lockCartUpdate` e `guardCartItems` em `src/collections/Carts/guardCartUpdate.ts` |
 
 O `guardCartStock` não roda no seed, nos scripts nem no admin (a junção do login confere o estoque ela mesma, abaixo). Dois pedidos ao mesmo tempo podem passar os dois: o pagamento confere de novo (`cartCharge`).
+
+### Espera pela trava
+
+Sem prazo, uns poucos pedidos no mesmo carrinho segurariam todas as conexões do banco e a loja inteira pararia (P-1728).
+
+| Quem | Quanto espera |
+| --- | --- |
+| Edição de item (as 4 rotas), depois de conferir quem pode editar | Fila no processo, sem conexão do banco: no máximo 20 esperando, até 8 s cada |
+| A 1ª dessa fila | A linha do carrinho, por até 2 s (`lock_timeout`): uma edição de outro processo, a liquidação ou a junção do login |
+| `PATCH` e `DELETE /api/carts/:id` (o painel; a loja não os usa para editar) | 50 ms: já têm a conexão quando o hook roda |
+| A liquidação e a tentativa de pagamento (o servidor) | Sem esse prazo |
+| A junção do login | O prazo dela, [abaixo](#prazos-da-junção) |
+
+- Fila cheia ou prazo passado: 409 "Carrinho: altere um de cada vez.", nada muda, e a tela mostra o aviso de falha e relê o carrinho.
+- A fila vale por processo: com mais de um servidor (etapa 23), dois cliques em servidores diferentes se encontram só na trava (os 2 s).
+
+### Id do carrinho na URL
+
+- **Rotas de item:** "+12", "012", "1.5" ou "1e20" dão 404 antes da trava (o plugin sozinho acharia o carrinho 12 pelo "+12", sem a trava).
+- **`PATCH`:** o Payload converte o id antes do hook ("+12" vira 12 e passa pela trava normal); "1.5" e "1e20" dão 404.
+- **`DELETE` com "1e20":** 500 do próprio Payload, antes dos hooks (só erro, nada muda).
 
 ## Login com carrinho de convidado
 
@@ -65,7 +87,29 @@ Logo depois do login, o navegador manda o carrinho de convidado do aparelho (id 
 | Conta sem carrinho aberto (o comprado não conta) | O de convidado passa para a conta, com as mesmas regras do estoque e da venda abaixo, e o segredo sai (P-1145) |
 | Conta com carrinho aberto (o mais novo) | As linhas somam (mesmo produto e variação). O que a conta já tinha nunca diminui (só sai a linha que não vale, sem produto ou com quantidade inválida); o que vem do convidado para no estoque, fica de fora se não está à venda e não abre produto além de 50 (o que não entra não ocupa lugar). A resposta diz `adjusted` quando algo não entrou inteiro ou uma linha saiu. O de convidado é apagado, ou só esvaziado se tem tentativas encerradas (histórico) |
 
-Depois da junção, o navegador esquece o carrinho do aparelho e recarrega a página: o provider monta de novo e lê só o carrinho da conta. O `onLogin` do plugin não é usado (ele faria as junções dele, que não recusam nada). Cada junção tem 10 s (`JOIN_TIMEOUT_MS`): a rota pode esperar as travas de um pagamento em andamento, e o login não fica preso. No banco, as travas somadas esperam no máximo 7 s (`JOIN_LOCK_TIMEOUT_MS`; o `lock_timeout` é refeito antes de cada trava com o que sobra do prazo), e a junção inteira tem 8 s (`JOIN_SERVER_TIMEOUT_MS`, também o `statement_timeout`): passada, desfaz tudo e responde 503, nunca grava depois de a tela desistir (P-1176). Sem resposta em 10 s, o navegador pergunta de novo pela mesma junção antes de avisar: juntada no meio, o convidado já não existe (404) e a tela fica quieta. A entrada inteira tem 22 s (`JOIN_TOTAL_TIMEOUT_MS`, P-1169: 2 prazos e 2 s de folga, porque no navegador o relógio anda alguns ms entre um prazo e outro e, sem a folga, a pergunta de novo nunca sairia): com vários convidados guardados, uma junção só começa com os 10 s dela sobrando, e as outras ficam guardadas sem ir à rede. Falha da rota, sem rede ou fora do prazo: o navegador guarda cada carrinho de convidado que falhou, numa lista (`cart_join_pending`), com a conta e a data da 1ª falha; a próxima entrada da mesma conta, em 24 horas, tenta de novo, e os guardados de outra conta no mesmo aparelho ficam como estão. A loja aberta já logada também tenta de novo (`CartJoinWatch`, P-1163): uma vez por carga, fora do checkout e das páginas com formulário, e o aviso sai na carga nova. Sair da conta apaga a lista inteira do aparelho (`useSignOut`): cada guardado leva o segredo de um carrinho de convidado.
+Depois da junção, o navegador esquece o carrinho do aparelho e recarrega a página: o provider monta de novo e lê só o carrinho da conta. O `onLogin` do plugin não é usado (ele faria as junções dele, que não recusam nada).
+
+### Prazos da junção
+
+A rota pode esperar as travas de um pagamento em andamento, e o login não fica preso.
+
+| Prazo | Valor | O que acontece ao passar |
+| --- | --- | --- |
+| Uma junção, no navegador (`JOIN_TIMEOUT_MS`) | 10 s | O navegador pergunta de novo pela mesma junção antes de avisar: juntada no meio, o convidado já não existe (404) e a tela fica quieta |
+| As travas somadas, no banco (`JOIN_LOCK_TIMEOUT_MS`; o `lock_timeout` é refeito antes de cada trava com o que sobra) | 7 s | Desfaz tudo e responde 503 |
+| A junção inteira, no servidor (`JOIN_SERVER_TIMEOUT_MS`, também o `statement_timeout`) | 8 s | Desfaz tudo e responde 503: nunca grava depois de a tela desistir (P-1176) |
+| A entrada inteira (`JOIN_TOTAL_TIMEOUT_MS`, P-1169) | 22 s: 2 prazos e 2 s de folga | Com vários convidados guardados, uma junção só começa com os 10 s dela sobrando; as outras ficam guardadas sem ir à rede |
+| O carrinho guardado depois de falhar (`PENDING_JOIN_TTL_MS`) | 24 horas da 1ª falha | Não tenta mais |
+
+A folga de 2 s existe porque no navegador o relógio anda alguns ms entre um prazo e outro: sem ela, a pergunta de novo nunca sairia.
+
+### Quando tenta de novo
+
+Falha da rota, sem rede ou fora do prazo: o navegador guarda cada carrinho de convidado que falhou, numa lista (`cart_join_pending`), com a conta e a data da 1ª falha.
+
+- **Na próxima entrada da mesma conta**, em 24 horas. Os guardados de outra conta no mesmo aparelho ficam como estão.
+- **Com a loja aberta já logada** (`CartJoinWatch`, P-1163): uma vez por carga, fora do checkout e das páginas com formulário, e o aviso sai na carga nova.
+- **Sair da conta** apaga a lista inteira do aparelho (`useSignOut`): cada guardado leva o segredo de um carrinho de convidado.
 
 ## Depois do pagamento
 

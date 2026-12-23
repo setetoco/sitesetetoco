@@ -16,7 +16,7 @@ As duas usam o mesmo caminho (`searchRelevance` em `src/lib/search/relevance.ts`
 
 A coleção `search` guarda uma linha por produto publicado e fora da lixeira (`productSearchPlugin` em `src/plugins/search.ts`). O plugin grava, muda e apaga a linha ao salvar o produto; ninguém escreve pela API ou pelo painel.
 
-O campo `searchText` junta nome, SKU e os nomes das categorias, Orixás, finalidades e materiais, já normalizados (minúsculas, sem acento, pontuação vira espaço: `buildSearchText`). Renomear ou apagar uma lista reindexa os produtos dela (`reindexProductsOnRename`, `reindexProductsOnDelete`).
+O campo `searchText` junta nome, SKU do produto (o da variação não entra) e os nomes das categorias, Orixás, finalidades e materiais, já normalizados (minúsculas, sem acento, pontuação vira espaço: `buildSearchText`). Renomear ou apagar uma lista reindexa os produtos dela (`reindexProductsOnRename`, `reindexProductsOnDelete`).
 
 ## Uma busca
 
