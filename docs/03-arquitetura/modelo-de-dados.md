@@ -51,7 +51,7 @@ Carrinho, tentativa e pedido guardam itens (produto, variação e quantidade). N
 | `variantTypes`, `variantOptions` | Tipo (ex.: cor) e opção (ex.: branca) | O valor da opção vira o `?variacao=` da página de produto: único por tipo (`withUniqueOptionValue`) |
 | `categories` | Categoria: nome, slug, descrição, ícone | Leitura pública. Nome e slug únicos |
 | `orixas`, `purposes`, `materials` | Listas do catálogo | Montadas por `catalogList` em `src/collections/catalogList.ts`; nome e slug únicos; `orixas` tem ainda `sense` e `throne`. A coluna `slug` aceita nulo de propósito: o `required` do Payload tornaria o slug obrigatório nos tipos de toda chamada da API local, e o hook do `slugPt` já o gera do nome; o `validate` o exige ao salvar |
-| `media` | Foto da loja, guardada no Cloudinary | Só JPEG, PNG ou WebP; mínimo 1200 × 900 px; nome de arquivo sem colisão; foto em uso num produto não pode ser apagada (`src/collections/Media.ts`). Ver [Cloudinary](../06-integracoes/cloudinary.md) |
+| `media` | Foto da loja, guardada no Cloudinary | Tipos e tamanho mínimo no [guia de fotos](../guia-fotos.md); nome de arquivo sem colisão; foto em uso num produto não pode ser apagada (`src/collections/Media.ts`). Ver [Cloudinary](../06-integracoes/cloudinary.md) |
 | `search` | Índice da busca: uma linha por produto publicado, com `searchText` | Só o plugin escreve; rascunho e apagado saem. Ver [busca](fluxos/busca.md) |
 
 ## Compra

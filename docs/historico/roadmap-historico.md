@@ -56,6 +56,14 @@ Este arquivo não é lista de trabalho: as pendências que estas etapas deixaram
    - Auditoria do checkout (17 a 21/12): 39 itens aprovados pelo dono de uma vez (D-0063), em 5 blocos, com o Pix criado sem código (P-1106); revisão de 20/12 (5 achados importantes, corrigidos); varredura de segurança das partes não lidas (P-1728 a P-1731); revisão final do ramo (P-1217, P-1321).
    - Provas: `/pronto` inteiro no PC em `4ee3790` (21/12): `test:int` 7678, `test:net` 38, `test:e2e` 307, `test:sandbox` 11 (1 passou na repetição, Pix do sandbox, P-2036), `test:perf` 25; aceito pelo dono.
    - Depois da junção (21/12): CI completa no GitHub e proteção da `main` (P-2001, P-2003); correção do carrinho criado sem dono pela cliente logada (P-2050, `03f5385`).
+   - Medidas da API de Orders no sandbox (saíram de `docs/06-integracoes/mercado-pago.md` em 23/12/2026; lá ficou a regra). P-1147, 11/12, no PC do dono, com avisos reais por túnel, contra a conta de teste e sem o código da loja no meio:
+     - Assinatura: 37 de 37 avisos conferem com o id em minúsculas, nenhum com o id cru.
+     - Reenvio: resposta 500, nova entrega em menos de 1 s, com o mesmo `ts`; depois, cerca de 17 min e 35 min, cada uma com `ts` novo (a hora do envio, em segundos). `X-Retry` nunca veio. Resposta 200: um aviso só.
+     - Pix cancelado durante a aprovação: ora 409 e a order paga; ora 200 com `in_review`, sem aviso por mais de 30 min. Pix pago depois de cancelado: a simulação de status recusa a aplicação.
+     - 3DS `on_fraud_risk`: `APRO-CHOK` aprovou direto, sem desafio; `OTHE-CHNO` recusou (402, `rejected_by_issuer`). De novo em 15/12, com `capture_mode: automatic_async`, Master e Visa: nenhum desafio (`transaction_security` volta sem `url`); outros cartões de teste deram 422 sem order.
+     - Valores: o sandbox aceitou cartão de R$ 0,50 e Pix de R$ 0,01. R$ 100,00 em 3x: parcela R$ 33,33, `total_paid_amount` da order 100,00, `paid_amount` do pagamento 99,99.
+     - Parcela (15/12, `GET /v1/payment_methods/installments` e o formulário do cartão): R$ 32,90 em 3x = R$ 10,97; R$ 57,80 em 3x = R$ 19,27; R$ 10,01 em 2x = R$ 5,01 (`total_amount` sempre o valor da compra). O meio centavo em 2x vai para cima em 8 de 9 valores; R$ 10,03 dá R$ 5,01; a conta em reais bate nos 44 medidos. O Visa de teste só recebeu 1x; o Mastercard, as 3.
+     - Pix criado sem código (17/12, P-1106): visto 1 vez numa compra do `test:sandbox`. No PC, com um script avulso, corpo mínimo e sem a sessão do aparelho: 0 em 80 Pix (50 do comprador `APRO`), todos `action_required`/`waiting_transfer` com o código, criação de 1,3 a 1,9 s; o `APRO` pago em até 15 s em 35 de 40.
    - Só fecha com a conta real do Mercado Pago (etapa 24): desafio do 3DS, parcelamento, limites de valor, Visa parcelado.
 
 ## Organização do repositório (D-0022) — 07 a 21/12/2026

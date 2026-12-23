@@ -5,7 +5,7 @@
 
 ## Uma regra, três lugares
 
-A cotação é sempre `quoteCart` (`src/lib/shipping/quote.ts`). Muda só quem chama e o modo.
+A cotação é sempre `quoteCart` (`src/lib/shipping/quote.ts`). Muda só quem chama e o modo. As medidas do produto sobem para o cm inteiro antes de ir ao Melhor Envio, senão o frete sai abaixo do custo ([o que a loja manda](../../06-integracoes/melhor-envio-e-viacep.md#melhor-envio)).
 
 | Onde | Quem chama | Modo |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ flowchart TD
 
 | Resposta da rota | Status | Quando |
 | --- | --- | --- |
-| Opções | 200 | Cotou; lista vazia = "não entregamos neste CEP" |
+| Opções | 200 | Cotou; lista vazia = "Não entregamos neste CEP pelos Correios." |
 | `cep` | 400 | CEP fora do formato |
 | `itens` | 400 | Corpo inválido ou nenhum item cotável. A tela relê o carrinho e o estoque e recota sozinha (P-1118; [tela do carrinho](../../04-frontend/telas/carrinho.md)) |
 | `naoEncontrado` | 404 | ViaCEP não tem o CEP e o Melhor Envio não deu opção |

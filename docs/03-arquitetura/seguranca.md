@@ -10,7 +10,7 @@
 | Segredos só no arquivo de ambiente local, nunca no repositório | `.gitignore`; `.env.example` traz só os nomes (`tests/int/checkout-secrets.int.spec.ts`) |
 | Nenhum segredo no navegador | Testes que seguem os imports: `tests/int/mercadopago-secrets.int.spec.ts`, `tests/int/shipping-secrets.int.spec.ts`, `tests/int/checkout-secrets.int.spec.ts` |
 | Só valores públicos levam `NEXT_PUBLIC_` | A chave pública do Mercado Pago, a chave do site do Turnstile, o nome da nuvem do Cloudinary e o endereço da loja (`NEXT_PUBLIC_SERVER_URL`); token e segredo nunca (`tests/int/mercadopago-secrets.int.spec.ts`) |
-| Nenhum segredo em log; erro só pelos campos seguros | `safeErrorFields` em `src/lib/safeErrorFields.ts`; mesmos testes |
+| Nenhum segredo em log; erro só pelos campos seguros. O erro do Cloudinary, só a mensagem: o objeto leva a chave e o segredo ([Cloudinary](../06-integracoes/cloudinary.md#erros-e-tempo)) | `safeErrorFields` em `src/lib/safeErrorFields.ts`; mesmos testes |
 | Variável faltando para a subida, com o nome e nunca o valor | Ver "Conferências na subida" em [visão geral](visao-geral.md) |
 | `PAYLOAD_SECRET` vazio | O Payload não sobe ("missing secret key") |
 | Loja no ar só com configuração de produção: tudo definido, nada de teste, os 3 segredos gerados pela loja com 32 caracteres ou mais; eles e a chave do webhook do Mercado Pago, todos diferentes | `stopUnlessReady` em `src/lib/startup/readyToServe.ts`: encerra o processo com a lista de nomes, nunca valores |

@@ -16,7 +16,7 @@ flowchart LR
 
 | Etapa | Onde |
 | --- | --- |
-| Envio e regras (JPEG, PNG ou WebP; mínimo 1200 × 900 px; nome sem colisão; não apagar foto em uso num produto) | `src/collections/Media.ts` |
+| Envio e regras (tipos e tamanho mínimo no [guia de fotos](../guia-fotos.md); nome sem colisão; não apagar foto em uso num produto) | `src/collections/Media.ts` |
 | Teto do envio: 10 MB, só para o admin | `MAX_UPLOAD_BYTES` em `src/lib/http/apiGuard.ts` |
 | Armazenamento | `payloadCloudinaryPlugin` (`@jhb.software/payload-cloudinary-plugin`) em `src/plugins/index.ts` |
 | Pasta por ambiente: `dev`, `test` ou `prod` | `cloudinaryEnv` em `src/lib/cloudinaryEnv.ts` |
@@ -29,12 +29,15 @@ flowchart LR
 
 ## Recorte
 
-| Uso | Transformação |
-| --- | --- |
-| Produto (card, catálogo, página, miniaturas, zoom, carrinho) | Nunca corta: completa até a proporção com a cor da borda (`b_auto,c_pad`) |
-| Categoria, blog, editorial, slide do hero | Preenche e corta no ponto de interesse (`c_fill`, `g_auto`) |
+Produto nunca é cortado (completa com a cor da borda); categoria, blog, editorial e hero preenchem a caixa. As transformações: [Fotos 5](../04-frontend/imagens.md#fotos).
 
 O ponto focal do Payload fica desligado (`focalPoint: false`): o recorte é do Cloudinary.
+
+## Erros e tempo
+
+- **Erro do Cloudinary: mostrar e registrar só a mensagem.** O objeto do erro da API de administração leva a chave e o segredo dentro. Vale no código, nos testes e nos scripts.
+- A 1ª visita a uma foto nova já levou quase 7 s: o Cloudinary gera cada tamanho na hora do 1º pedido, e depois serve do CDN. O `test:perf` visita antes de medir; no lançamento, visitar as fotos novas (P-2209).
+- O envio de foto ao Cloudinary de teste às vezes estoura o tempo: o `test:net`, o `test:e2e` e o `test:perf` enviam fotos reais (tabela Testes).
 
 ## Variáveis
 

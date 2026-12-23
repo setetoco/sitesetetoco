@@ -5,7 +5,7 @@
 
 ## Onde entra
 
-No pagamento e nos 4 formulários que fazem a loja mandar e-mail (D-0057, decisão 7). A tela pede um token novo a cada envio (o da Cloudflare vale uma vez só, por 5 min) e o manda junto; o servidor confere antes de qualquer trabalho. No pagamento, antes de ler o carrinho e de falar com o Mercado Pago (ver [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md)). Nos formulários, depois do limite por IP e antes de gravar ou mandar qualquer e-mail: sem o token aceito, 403 com o texto do anti-robô (`ROBOT`, `src/lib/turnstileMessages.ts`).
+No pagamento e nos 4 formulários que fazem a loja mandar e-mail (D-0057, decisão 7). A tela pede um token novo a cada envio (o da Cloudflare vale uma vez só, por 5 min) e o manda junto; o servidor confere antes de qualquer trabalho caro. No pagamento, depois de conferir o login e a dona do carrinho, e antes de calcular o valor, cotar o frete e falar com o Mercado Pago (a ordem inteira: [iniciar o pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md#iniciar-o-pagamento)). Nos formulários, depois do limite por IP e antes de gravar ou mandar qualquer e-mail: sem o token aceito, 403 com o texto do anti-robô (`ROBOT`, `src/lib/turnstileMessages.ts`).
 
 | Formulário | Tela | Servidor |
 | --- | --- | --- |
@@ -13,6 +13,8 @@ No pagamento e nos 4 formulários que fazem a loja mandar e-mail (D-0057, decis�
 | Reenviar código | `SignUpForm` (o passo do código) | `POST /conta/reenviar` |
 | Esqueci a senha | `ForgotPasswordForm` (página e checkout) | `POST /api/users/forgot-password` (`src/lib/auth/passwordReset.ts`). O do painel (`/admin/forgot`) leva à tela da loja (`src/components/admin/ForgotPasswordView.tsx`): o formulário do Payload não manda o token |
 | Contato | `FormBlock` (`src/blocks/Form/Component.tsx`) | `POST /api/form-submissions` (`requireHumanSubmission`, `src/lib/forms/contactGuard.ts`); a Local API e o admin não passam por ele |
+
+Quando a Cloudflare pede interação, a tela mostra acima do desafio "Para continuar, confirme que você não é um robô." numa região viva que o leitor de tela anuncia (`TurnstileSlot` em `src/components/Turnstile/TurnstileSlot.tsx`, com o `interactive` do `useTurnstile`; D-0058, P-1723). Sem interação, nada ocupa espaço.
 
 Sem token na tela: a verificação não carregou (`BLOCKED`: bloqueador, firewall, sem conexão) ou não passou (`ROBOT`); nada é enviado.
 
@@ -53,8 +55,6 @@ As chaves de teste da Cloudflare (`TURNSTILE_TEST_SITE_KEY`, `TURNSTILE_TEST_SEC
 | `tests/int/checkout-secrets.int.spec.ts` | Segredo fora do navegador e dos logs |
 
 O `test:int` confere num `siteverify` falso (`tests/helpers/fakeSiteverify.ts`, ligado em `vitest.setup.ts`): só o token de teste da Cloudflare (`HUMAN_TOKEN`) passa, e nada sai para a internet. O e2e e o `test:sandbox` trocam o script da Cloudflare pelo falso (`tests/helpers/fakeTurnstile.ts`).
-
-Quando a Cloudflare pede interação, a tela mostra acima do desafio "Para continuar, confirme que você não é um robô." numa região viva que o leitor de tela anuncia (`TurnstileSlot` em `src/components/Turnstile/TurnstileSlot.tsx`, com o `interactive` do `useTurnstile`; D-0058, P-1723). Sem interação, nada ocupa espaço.
 
 ## Pontos abertos
 

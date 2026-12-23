@@ -12,13 +12,14 @@
 | Cabeçalhos | `Authorization: Bearer <token>` e `User-Agent` com o nome da loja e o e-mail de contato (o Melhor Envio exige) | `quoteMelhorEnvio` |
 | Tempo máximo | 8 s; depois, "agora não" ao cliente | `TIMEOUT_MS` |
 | Serviços | PAC (id 1) e SEDEX (id 2), dos Correios | `SHIPPING_SERVICES` em `src/lib/shipping/services.ts` |
+| O que a loja manda | Por item: medidas em cm inteiros, arredondadas para cima (`Math.ceil`: a API encolhe a medida decimal, 16,5 vira 16, e o pacote menor cotaria abaixo do custo), peso em kg, quantidade e o seguro, o preço unitário em reais (`insurance_value`) | `quoteMelhorEnvio` |
 | O que a loja lê | Só `price` e `delivery_range`; nunca os `custom_` do painel do Melhor Envio | `quoteMelhorEnvio` |
 
 | Resposta | O que a loja faz |
 | --- | --- |
 | 401 ou 403 | Token recusado: frete indisponível e erro no log |
 | Outro erro HTTP, rede fora ou tempo esgotado | Frete indisponível |
-| Serviço com `error` (trecho não atendido) | Sai da lista; todos assim = "não entregamos neste CEP", e só então cada recusa vai ao log, com os dígitos trocados por `*` |
+| Serviço com `error` (trecho não atendido) | Sai da lista; todos assim = "Não entregamos neste CEP pelos Correios.", e só então cada recusa vai ao log, com os dígitos trocados por `*` |
 | Linha fora do formato | Sai com log; nada válido sobrando = indisponível |
 | Prazo acima de 60 dias úteis | Fora do formato (`MAX_DELIVERY_DAYS`) |
 | Preço | Texto (`"9.94"`) convertido em centavos sem passar por número decimal (`priceToCents`) |
@@ -33,6 +34,8 @@
 | `MELHOR_ENVIO_BASE_URL` | Só fora de produção: aponta para o servidor falso dos testes |
 
 As três primeiras são exigidas na subida (`melhorEnvioEnv`). Na loja no ar, a subida recusa `sandbox` (`src/lib/startup/readyToServe.ts`).
+
+O sandbox dá preço até para CEP que não existe: preço no teste não prova que o CEP é válido.
 
 ## ViaCEP
 

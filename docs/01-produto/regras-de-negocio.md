@@ -44,7 +44,7 @@ Desconto do Pix e parcelas são **provisórios**: a decisão final é antes do l
 | Variação tem exatamente uma opção para cada tipo de variação do produto, e nenhuma de outro tipo | `src/fields/variantOptions.ts` |
 | SKU único dentro de produtos e dentro de variações (não entre os dois) | `tests/int/product-model.int.spec.ts` |
 | 8 categorias iniciais; a lista do painel é a fonte de verdade | `CATEGORIES` em `src/lib/categories.ts` (só o seed e a vitrine do design system) |
-| Foto: JPEG, PNG ou WebP, mínimo 1200 × 900 px | `src/collections/Media.ts` |
+| Foto: tipos e tamanho mínimo do [guia de fotos](../guia-fotos.md) | `src/collections/Media.ts` |
 | Carrinho com até 50 produtos diferentes (variação conta como produto); o 51º é recusado com "Seu carrinho já tem 50 produtos diferentes, o máximo permitido." A junção do login não passa do teto; o carrinho que já passou só tira e muda quantidade | `MAX_STOCK_IDS` e `CART_FULL` em `src/lib/cart/rules.ts`, `src/collections/Carts/guardCartStock.ts`, `tests/int/cart-stock-guard.int.spec.ts` |
 
 ## Frete
