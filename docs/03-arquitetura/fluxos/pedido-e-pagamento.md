@@ -362,5 +362,6 @@ Os que a cliente sente na tela (resposta do pagamento, "Conferir", Pix sendo ger
 ## O que falta
 
 - Reembolso pela loja: etapa 15 em [pendências](../../02-planejamento/pendencias.md).
+- Avisos próprios do Mercado Pago de fraude, contestação e reclamação (P-2065, P-2066, P-2067): etapa 11.2. Hoje a contestação é lida só na order.
 - E-mail do pedido à cliente: etapa 12.
 - Conta real do Mercado Pago (3DS, parcelas, webhook): [lançamento](../../02-planejamento/lancamento.md).

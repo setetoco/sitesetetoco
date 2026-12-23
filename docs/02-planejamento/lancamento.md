@@ -37,10 +37,11 @@
 | --- | --- | --- |
 | P-2408 **L** | Ativar as credenciais de produção da aplicação da conta real (Suas integrações → Credenciais → Produção: setor, site e aceite dos termos; [guia oficial](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/go-to-production)). **Começa já** | 23 |
 | P-2410 **L** | Credenciais `APP_USR-` da conta real no ambiente de produção e no MCP do Mercado Pago (a mesma conta nos dois) | 23 |
-| P-2411 **L** | Webhook com a URL fixa de produção em HTTPS (`https://<domínio>/api/payments/mercadopago/webhooks`), no modo produção, evento "Order (Mercado Pago)", e a chave secreta nova no ambiente. Fecha na 23 com o endereço cadastrado e o aviso provado no PC, pelo roteiro do [desenvolvimento local](../08-operacao/desenvolvimento-local.md). Na compra real (P-2431), fechar a aba logo depois de pagar e conferir no pedido o evento com a origem "Aviso do Mercado Pago" | 23 |
+| P-2411 **L** | Webhook com a URL fixa de produção em HTTPS (`https://<domínio>/api/payments/mercadopago/webhooks`), no modo produção, evento "Order (Mercado Pago)" e os que a P-2065, a P-2066 e a P-2067 pedirem, e a chave secreta nova no ambiente. Fecha na 23 com o endereço cadastrado e o aviso provado no PC, pelo roteiro do [desenvolvimento local](../08-operacao/desenvolvimento-local.md). Na compra real (P-2431), fechar a aba logo depois de pagar e conferir no pedido o evento com a origem "Aviso do Mercado Pago" | 23 |
 | P-2413 **L** | Conferir a conta real antes de abrir: ler `GET /users/me` com a chave dela e ver `id`, `site_id` `MLB` e `tags` sem `test_user` (o prefixo da chave não serve: teste e produção são `APP_USR-`). A loja no ar confere o mesmo antes de cobrar (`src/payments/mercadopago/account.ts`): com conta de teste ou resposta diferente dessa, ela abre com o pagamento indisponível | 23 |
 | P-2415 **L** | Chave Pix cadastrada na conta de produção | 24 |
 | P-2409 **L** | Parcelamento vendedor (sem juros para o cliente) até 3x ligado na conta real (decisão do dono, D-0019). Sem ele, o cliente paga juros numa compra anunciada "sem juros" (no teste, provado em 05/12/2026) | 24 |
+| P-2065 **L** | Alerta de fraude do Mercado Pago tratado: o pedido fica marcado para não ser enviado, e o dono é avisado | [11.2](pendencias.md#112--acertos) |
 | P-2429 **L** | Medir quanto a busca do Mercado Pago demora a achar um pagamento | [24](pendencias.md#24--compra-real) |
 
 ### Produtos e envio
@@ -95,6 +96,7 @@
 | ID | O que precisa estar pronto | Etapa |
 | --- | --- | --- |
 | P-2431 **L** | Compra real, com a loja ainda fechada | [24](pendencias.md#24--compra-real) |
+| P-2434 **L** | Revisão completa de toda a parte de pagamento, por último | [24](pendencias.md#24--compra-real) |
 
 ## O que falta conferir (não bloqueia sozinho)
 

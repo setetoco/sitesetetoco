@@ -35,7 +35,7 @@ A coluna "Etapas" diz quais etapas do [roadmap](../02-planejamento/roadmap.md) c
 | 24 | V Loja e experiência | Carrinho, frete, checkout, pagamento e criação de pedido | 9, 11, 11.1, 11.2, 12 |
 | 25 | V Loja e experiência | Conta do cliente, login, endereços e histórico | 11, 13 |
 | 26 | VI Backoffice e integrações | Painel admin: produtos, pedidos, clientes e estoque | 14 |
-| 27   | VI Backoffice e integrações | Pagamentos, webhooks, conciliação, estorno e reembolso | 5, 15 |
+| 27   | VI Backoffice e integrações | Pagamentos, webhooks, conciliação, estorno e reembolso | 5, 11.2, 15 |
 | 30 | VII Qualidade, segurança e resiliência | Segurança, secrets, permissões e controle de acesso | 17 |
 | 31 | VII Qualidade, segurança e resiliência | Testes, QA, E2E, performance e Core Web Vitals | 20 |
 | 32 | VII Qualidade, segurança e resiliência | Monitoramento de erros, backups e rollback (mínimo) | 19, 23 |

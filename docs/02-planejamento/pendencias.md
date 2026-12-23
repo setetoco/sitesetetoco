@@ -17,7 +17,7 @@ Contado em 23/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 
 | Etapa | Abertas | Bloqueiam o lançamento |
 | --- | --- | --- |
-| 11.2 — Acertos | 13 | — |
+| 11.2 — Acertos | 16 | P-2065 |
 | 12 — E-mails de pedido | 6 | P-1204, P-1220 |
 | 13 — Conta do cliente | 14 | P-1302, P-1182 |
 | 14 — Admin: pedidos, estoque, clientes | 14 | P-1418, P-1419 |
@@ -30,15 +30,15 @@ Contado em 23/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 21 — Políticas, LGPD, trocas | 12 | P-2110, P-2111, P-2113, P-2101, P-2108, P-2109, P-2112, P-2426 |
 | 22 — Produtos reais (dono da loja) | 9 | P-2208, P-2210, P-2211 |
 | 23 — Domínio, hospedagem, nota fiscal (dono da loja) | 28 | P-2311, P-2319, P-1201, P-2312, P-2313, P-2305, P-2320, P-2407, P-1156, P-2303, P-2306, P-2315, P-2321, P-1706, P-2314, P-2316, P-2317 |
-| 24 — Compra real | 13 | P-2431, P-2429, P-2025, P-2427 |
+| 24 — Compra real | 14 | P-2431, P-2429, P-2025, P-2427, P-2434 |
 | 25 — Lançamento | 5 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **189** | **50 itens** |
+| **Total em aberto** | **193** | **52 itens** |
 
 ## 11.2 — Acertos
 
-Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI. Vem antes da 12 (escolha do dono, 23/12/2026).
+Defeitos pequenos que a cliente encontra, testes que enfraquecem ou travam a CI e os 3 avisos do Mercado Pago que faltam (P-2065 a P-2067, D-0080). Vem antes da 12 (escolha do dono, 23/12/2026).
 
 | ID | O que falta | Onde | Origem |
 | --- | --- | --- | --- |
@@ -55,6 +55,9 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 | P-2051 | As clientes dos e2e (`signedInCustomer` em `tests/helpers/cartE2e.ts` e `newCustomer` em `tests/helpers/checkoutE2e.ts`) nascem com `roles: ['customer']`, mas no banco de teste sem nenhuma conta a 1ª ganha `admin` também (`ensureFirstUserIsAdmin`): depende da ordem dos testes e do que sobrou no banco. Na CI não é acaso: cada máquina começa com o banco vazio. Com `admin`, a cliente pula conferências da loja (`guardCartStock` libera o admin; `lockCartEdits` o trata à parte), e um e2e de cliente pode passar sem a regra da cliente comum. Visto na P-2050 e reproduzido em 23/12/2026. Conferir que a cliente do e2e tem só `customer` (ou regravar os papéis depois de criar) | `tests/helpers/cartE2e.ts`, `tests/helpers/checkoutE2e.ts` | revisor da P-2050 (21/12/2026) |
 | P-2052 | Instável no `test:e2e` da home: "axe na página inteira › com um submenu aberto (1440 px)" reprovou por contraste dos links do submenu na CI (21/12/2026, num ramo que só mudava doc e `settings.json`) e passou na repetição, mas instável também reprova a CI. Causa provável: o axe mede no meio da abertura do `MegaMenu` (animação de entrada). Usar o `waitForFiniteAnimations` também na home; vale para a gaveta e a paleta | `tests/e2e/home.e2e.spec.ts`, `waitForFiniteAnimations` em `tests/helpers/checkoutE2e.ts` | CI do ramo `claude/project-thread-1dqzms` (9e30860, liga o Context7 no `.claude/settings.json`; fora da `main`, espera o dono decidir se entra) |
 | P-2002 | Instáveis do carrinho, em observação. "Produto despublicado" falhou em 09 e 17/12/2026; a causa de 17/12, a 1ª compilação de `/busca/sugestoes`, já é aquecida no `globalSetup`. No mini-carrinho, em 17/12/2026, o aviso "Item adicionado ao carrinho." não apareceu em 5 s depois do clique, com o `next dev` gravando o cache em disco perto dali (causa provável, não provada; antiga P-2047). Falta ligar `trace: 'retain-on-first-failure'` no `cart.e2e.spec.ts`, como no `checkout.e2e.spec.ts`: hoje só a repetição, que passa, é gravada. Se um deles voltar, ler o trace antes de mexer e pôr registro de tempo no servidor só na falha | `tests/e2e/cart.e2e.spec.ts`, `playwright.config.ts` (`failOnFlakyTests`) | etapa 9; atualização dos pacotes (17/12/2026) |
+| P-2065 **L** | Alerta de fraude do Mercado Pago (`stop_delivery_op_wh`, [avisos opcionais](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/optional-notifications)), que a loja ainda não trata: marcar o pedido para não ser enviado e avisar o dono por e-mail na hora, para cancelar e devolver o dinheiro (à mão no painel do Mercado Pago, até a etapa 15). Vale também quando o alerta chega antes do pedido. Sem a resposta 200 ou 201, o Mercado Pago não o reenvia: qualquer falha antes dela precisa chegar ao dono. No exemplo oficial ele traz `payment_id` e `merchant_order` numéricos, e a loja guarda o id da order (`ORD…`): descobrir primeiro como ligar um ao outro. O texto para a cliente, se houver, é do dono | `webhookEndpoint` em `src/payments/mercadopago/webhook.ts`, `src/lib/orderIssue.ts`, `OWNER_ALERTS` em `src/payments/jobs/ownerAlert.ts` | comparação com as skills do Mercado Pago (23/12/2026), D-0080 |
+| P-2066 | Aviso próprio de contestação (`topic_chargebacks_wh`). A contestação lida na order já marca o pedido e avisa o dono (D-0038), pelo aviso de order ou pela conferência periódica; falta tratar o aviso próprio. No exemplo dos [avisos opcionais](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/optional-notifications), o endereço traz `type=topic_chargebacks_wh` e um `data.id` numérico, e o corpo, `type: order` com o id da order (`ORD…`). A loja olha primeiro o tipo do endereço: ver `type: order` no corpo não fecha esta pendência. O caso real é a P-1122 | `webhookEndpoint` em `src/payments/mercadopago/webhook.ts`, `applyIssue` em `src/payments/mercadopago/settle.ts` | comparação com as skills do Mercado Pago (23/12/2026), D-0080 |
+| P-2067 | Aviso de reclamação aberta pela cliente no Mercado Pago (`topic_claims_integration_wh`, [avisos opcionais](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/optional-notifications)), que a loja ainda não trata. No exemplo oficial chega como `type=claim`, com o id da reclamação: descobrir primeiro como ligá-la ao pedido. Ler a reclamação na API e avisar o dono por e-mail, com o link do pedido no painel, quando ela abre e quando muda | `webhookEndpoint` em `src/payments/mercadopago/webhook.ts`, `OWNER_ALERTS` em `src/payments/jobs/ownerAlert.ts` | comparação com as skills do Mercado Pago (23/12/2026), D-0080 |
 
 ## 12 — E-mails de pedido
 
@@ -273,6 +276,7 @@ Com a loja no ar e fechada ao público (P-2320). O que só existe na conta real 
 | P-2430 | Um cartão de débito de verdade mostra "Aceitamos só cartão de crédito. Use um cartão de crédito ou pague com Pix." (só foi visto com cartão de teste) | `CREDIT_ONLY` em `src/components/Checkout/CardPanel.tsx` | revisão geral (23/12/2026) |
 | P-2432 | 5 ou 6 pessoas que não conhecem a loja compram sozinhas no próprio celular; anotar onde travam | — | revisão geral (23/12/2026) |
 | P-2433 | Carga curta com a loja fechada e sem pagamento: 50 visitas ao mesmo tempo na home, numa categoria e num produto; conferir os erros e as conexões do banco | — | revisão geral (23/12/2026) |
+| P-2434 **L** | Revisão e análise completas de toda a parte de pagamento (D-0080), com as etapas que faltam prontas e antes de abrir a loja: é a última pendência da etapa 24. Cobre todos os arquivos de pagamento, a fila, os avisos, o reembolso e os textos, contra a documentação atual do Mercado Pago, pelo método da [correção grande](../07-qualidade/pronto.md#correção-grande-método-do-dono-17122026). O que ela mudar no código é conferido de novo na compra real | [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md) (a lista dos arquivos) | pedido do dono (23/12/2026), D-0080 |
 
 ## 25 — Lançamento
 

@@ -60,7 +60,7 @@ A ordem é da decisão do dono de 23/12/2026; **os números das etapas não muda
 
 | Ordem | Nº | Etapa | Escopo | Estado | Pendências |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 11.2 | Acertos: defeitos pequenos e testes que enfraquecem ou travam a CI | 24 | ○ | [seção 11.2](pendencias.md#112--acertos) |
+| 1 | 11.2 | Acertos: defeitos pequenos, testes que enfraquecem ou travam a CI e 3 avisos do Mercado Pago (fraude, contestação, reclamação) | 24, 27 | ○ | [seção 11.2](pendencias.md#112--acertos) |
 | 2 | 12 | E-mails de pedido: Resend + React Email | 24 | ○ | [seção 12](pendencias.md#12--e-mails-de-pedido) |
 | 3 | 13 | Conta do cliente | 25 | ○ | [seção 13](pendencias.md#13--conta-do-cliente) |
 | 4 | 14 | Admin: pedidos, estoque, clientes | 14, 26 | ○ | [seção 14](pendencias.md#14--admin-pedidos-estoque-clientes) |
@@ -97,7 +97,7 @@ Cada etapa futura ganha, quando começar, um arquivo só, `docs/02-planejamento/
 
 | Nº | Objetivo | Sai quando |
 | --- | --- | --- |
-| 11.2 | Tirar o que já incomoda a cliente e o que deixa a CI instável | As pendências da seção resolvidas, cada defeito com um teste que falhava antes |
+| 11.2 | Tirar o que já incomoda a cliente e o que deixa a CI instável, e tratar os 3 avisos do Mercado Pago que faltam (D-0080) | As pendências da seção resolvidas, cada defeito com um teste que falhava antes |
 | 12 | A cliente e o dono ficam sabendo do pedido por e-mail | Saem o e-mail do pedido pago, o do Pix pendente e o aviso ao dono, com os dados gravados no pedido; pedido com marca (sem estoque, em dobro) não recebe o "confirmado" comum. O domínio e a chave de produção são a P-1201 |
 | 13 | Conta completa: endereço salvo no checkout e as sobras do template fora (entrar, criar conta, Minha conta e Meus pedidos já foram refeitos na 11) | Nenhuma tela do template na conta; endereço salvo e escolhido no checkout |
 | 14 | O dono opera pedidos e estoque pelo painel (entrega, frete e contato no pedido, "Ajustar estoque" e o alerta da desistência já existem, da 11) | O dono marca enviado e entregue com o código de rastreio, e a cliente o vê no e-mail e em Meus pedidos; painel todo em português, preço com vírgula, desistência com desfecho |
@@ -110,7 +110,7 @@ Cada etapa futura ganha, quando começar, um arquivo só, `docs/02-planejamento/
 | 20 | Qualidade automática (a CI completa e a proteção da `main` já existem) | Nenhum teste instável conhecido; metas de velocidade na página de produto e no carrinho com foto de referência, e o LCP do produto de volta a 2500 ms (D-0061). A medida se repete com as fotos reais na 22 |
 | 23 | Loja no ar em domínio próprio, fechada ao público | O roteiro abaixo feito inteiro, e a nota fiscal pronta para emitir (os dados fiscais de cada produto entram na 22) |
 | 22 | Catálogo real | Conteúdo, produtos e políticas publicados no banco de produção, no lugar dos provisórios |
-| 24 | Pronto para vender | Compra real feita com a loja fechada e nenhum **L** aberto no [lançamento](lancamento.md) |
+| 24 | Pronto para vender | Compra real feita com a loja fechada, a revisão completa do pagamento feita por último (P-2434) e nenhum **L** aberto no [lançamento](lancamento.md) |
 | 25 | Primeira venda | Começa por abrir a porta (tirar a senha da P-2320). Sai com o 1º pedido de uma cliente pago, entregue e com nota |
 
 ### Roteiro da etapa 23
