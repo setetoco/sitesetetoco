@@ -1,0 +1,68 @@
+# Tela: Confirmação do checkout
+
+> Objetivo: regras da Confirmação (`/checkout/confirmacao/<referência>`): os estados, a espera e a limpeza do carrinho pago. · Ler antes de: mexer na Confirmação, na espera pelo pagamento ou no que tira o carrinho pago do navegador. · Fonte de verdade de: a tela de Confirmação (Checkout 11 a 13).
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
+
+O que vale em todas as telas (moldura, foco): [checkout](checkout.md). Código: `ConfirmationView` em `src/components/Checkout/` e `src/components/Checkout/forgetPurchasedCart.ts`.
+
+## Confirmação
+
+### Checkout 11: estados
+
+`ConfirmationView`: o estado vem da `GET /checkout/estado` (a tela nunca confirma um pagamento). Esqueleto até o 1º estado; depois, um `h1` por estado, com o ícone num quadro redondo:
+
+- **"Confirmando seu pagamento…"**.
+- **"Aguardando o pagamento do Pix"** (texto do dono, 17/12/2026): com um Pix pendente (o servidor traz o `pix` no `aguardando`, sempre com o valor; sem valor gravado, nenhum QR). É para quem abriu a Confirmação no celular ou de novo, depois de fechar a página (D-0069).
+  - Traz o código para pagar dali: "Pix de R$ X" e "Entrega para <primeiro nome> — <cidade>/<UF>" (decisão do dono: nada mais do cliente, a página abre para quem tem o link) e o mesmo bloco do Pagamento (`PixResult`: copia e cola, "Copiar código", o QR "QR Code do Pix de R$ X" e só o "Vale até HH:MM (horário de Brasília)": a duração cheia enganaria numa página aberta depois), sem mexer no foco.
+  - Só antes da validade, pelo relógio do aparelho. Na validade, o QR sai com "Este código Pix venceu." anunciado (o foco que estava nele vai ao título), e o título volta a "Confirmando seu pagamento…".
+  - Vencido, cancelado (um Pix novo do mesmo carrinho cancela este), recusado ou pago, o estado muda e o QR sai. Uma resposta sem o `pix` (a leitura do Mercado Pago falhou) não tira o QR válido.
+- **"Pedido N confirmado"**, com "Anote o número do pedido para falar com a loja.". N é o código do pedido, como "7K4-P2Q9", nunca o número do banco; só um pedido anterior ao código, nos bancos de dev, mostra o número.
+  - O "Resumo do pedido" pago: itens, com a variação gravada na compra abaixo do nome, Subtotal, Entrega, "Desconto Pix" quando houve, "Juros do parcelamento" quando houve (o cartão parcelado com juros do Mercado Pago; o texto e a regra da tela do pedido, `paidTotalOf`), "Total pago" (o que a cliente pagou, com os juros), forma, "Entrega para <primeiro nome> — <cidade>/<UF>", "N a M dias úteis após a confirmação" e "chega até …".
+  - O resumo não aparece quando o pedido não traz entrega, frete ou contato, não tem itens ou tem item sem título ou preço gravado.
+  - "Ver meu pedido" (secundário, link comum para `/orders/<código>`: a conta é da zona rígida da CSP; só no pago e com o número do pedido: o código, ou o número do banco no pedido anterior ao código; D-0056) e "Voltar à loja".
+- **"Pagamento em análise"**.
+- **"Gerando seu código Pix…"**, com "Assim que ele ficar pronto, aparece aqui para você pagar." (`gerando`, o Pix criado sem código, P-1106; sem botão, a espera continua e o QR entra quando chega).
+- **"Estamos conferindo seu pagamento"**, com "Não pague de novo. Se precisar, fale com a gente pelos contatos no fim da página." (`conferindo`: o carrinho já comprado por outra tentativa ou o pagamento com problema; sem botão de pagar, a espera continua). No Pix e no desafio do Cartão, o `conferindo` leva à Confirmação, como o `pago`. Textos do dono (17/12/2026).
+- **"Pagamento não aprovado"**: o motivo do cartão, só para a tentativa de cartão, que o servidor indica em `forma`; no Pix, sem motivo ou nos dois motivos cujo texto é do painel do Cartão (parcelas e pagamento duplicado), "Você pode tentar de novo com Pix ou com outro cartão.". Com "Voltar ao pagamento".
+- **"Código Pix vencido"** e **"Pagamento cancelado"**, com "Voltar ao pagamento".
+- **"Pagamento não concluído"** (a tentativa fechada sem nada no Mercado Pago): "Não encontramos cobrança deste pagamento. Você pode tentar de novo com o cartão ou pagar com Pix.", cor de aviso, a espera continua, com "Voltar ao pagamento".
+- **"Pedido não encontrado"** (referência desconhecida) e "Voltar à loja".
+
+### Checkout 12: espera pelo estado
+
+`useStatusWatch`, no Pix e na Confirmação: a cada 5 s com a aba à vista (escondida, para; ao voltar, confere na hora).
+
+- A Confirmação para em estado final.
+- Com um Pix pendente à vista, confere até 5 min depois da validade dele (o cliente paga no app do banco e a tela passa sozinha ao pedido).
+- Sem ele, ~5 min sem mudança → "Esta página parou de se atualizar sozinha." com "Atualizar" (sem nenhuma resposta: "Não foi possível consultar o pedido agora.").
+- Cada parada é anunciada (o "Atualizar" limpa o aviso da anterior), e a página parada volta a conferir sozinha quando a aba volta à vista (os ~5 min correm também com ela escondida; se vencem logo depois da volta, a espera recomeça em vez de parar; o foco que estava no "Atualizar" vai ao título).
+
+### Checkout 13: a limpeza do carrinho pago
+
+**Quando sai.** O carrinho comprado sai do navegador **só em `pago`** (`forgetPurchasedCart`), nunca em `em_analise` (a análise pode terminar em recusa, e o cliente volta ao Pagamento com o carrinho), e **só se o carrinho do navegador é o comprado** (`purchasedAt`, lido de novo ao ver o `pago`): o link da Confirmação aberto noutro aparelho, ou reaberto com um carrinho novo, não mexe no carrinho de lá. O que acontece com ele nas outras telas: [carrinho já comprado](carrinho.md#carrinho-já-comprado).
+
+**O que acontece, em ordem:**
+
+1. A tela lê o carrinho de novo. A leitura que falha é tentada mais 2 vezes, a cada 5 s; enquanto nenhuma responde, o "Voltar à loja" abre a loja numa carga nova, que lê o carrinho do servidor, para a loja não mostrar os itens já pagos.
+2. Grava no `localStorage` uma marca curta da compra (das últimas 50; nunca a referência, que é a chave desta tela), antes da limpeza, para ela rodar uma vez por compra. Sem poder gravar a marca (`localStorage` bloqueado ou cheio), a página não recarrega: a Confirmação recarregada tiraria o carrinho de novo, sem fim.
+3. Saem as chaves `cart` e `cart_secret` (só se ainda são as do carrinho comprado: com as de um carrinho novo, montado noutra aba, elas ficam, e a recarga mostra o carrinho atual) e o estado do checkout, sem gravar nada no servidor (o carrinho do banco fica, marcado como comprado).
+4. A página recarrega, também com o carrinho da conta (P-1149): na carga nova o plugin abre o carrinho aberto mais novo da conta (o da sobra) ou nenhum, e o cabeçalho e o `/carrinho` não mostram mais o comprado.
+
+**O `pago` espera essa limpeza antes de entrar na tela** (decisão do dono: sem isso, a recarga engole o clique em "Ver meu pedido" e o pedido pisca): com o carrinho comprado no navegador, a página recarrega sem mostrar o pedido, e a carga nova o mostra. Na espera: o esqueleto, ou "Confirmando seu pagamento…" (a análise e o "não concluído" já não valem; o título novo leva o foco), sem o Pix já pago (o foco que estava nele vai ao título), sem botões e sem o "Atualizar".
+
+O pedido entra:
+
+- na hora, quando não há o que limpar: nenhum carrinho no navegador (nem a chave salva, conferida a cada 1 s, porque o plugin a apaga quando não consegue restaurar o carrinho), o carrinho lido não é o comprado, a leitura falhou ou a recarga não foi pedida (a compra já marcada, ou a marca não pôde ser gravada);
+- em 10 s, se nada disso acontecer (também quando outra aba gravou a chave depois de esta abrir: o plugin só a lê ao montar);
+- em até 30 s depois de pedida a recarga, se ela não sair (a página nova ainda a caminho, na rede lenta).
+
+No `next dev`, "nenhum carrinho no navegador" vale também para a chave do 1º desenho, que o StrictMode apaga: lá, o carrinho salvo que não existe mais faz o pedido esperar os 10 s.
+
+O comprado descoberto com o pedido já na tela (a leitura seguinte a uma falha, ou a que chega depois dos 10 s) sai sem recarga, que engoliria um clique: as chaves e o estado saem, a compra é marcada, e o "Voltar à loja" abre a loja numa carga nova.
+
+**A compra é do carrinho inteiro**, como foi pago (D-0049): cada tentativa guarda a foto da compra (itens, variações e quantidades), e a liquidação, com a linha do carrinho travada, marca o carrinho todo como comprado (`purchasedAt`), uma vez.
+
+- O que entrou depois da foto (ex.: item posto depois de gerar o Pix) vai para um carrinho novo da mesma conta, com o preço de agora; a conta abre sempre o carrinho aberto mais novo (o `cart` da conta só lista os não comprados).
+- Convidado não paga: o servidor recusa o pagamento sem login (`login`, 401) ou com carrinho que não é da conta (`conta`, 403), D-0036; a entrada na conta dentro do checkout é o bloco da conta da Entrega (Checkout 7); o tratamento dessas recusas na tela, P-1151. Assim a sobra sempre tem conta para onde ir.
+- Carrinho comprado recusa toda mudança: "Este carrinho já foi comprado." (409, `lockCartEdits`), e a tentativa nova recebe a mesma recusa.
+- Pagamento aprovado num carrinho já comprado é a cobrança dupla (`DOUBLE_PAYMENT`): não baixa estoque nem move sobra. Não há versão do carrinho nem marca à parte: a tentativa pendente é o "em andamento".

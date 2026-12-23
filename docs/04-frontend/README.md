@@ -5,7 +5,7 @@
 
 ## Mapa das regras
 
-Uma referência como "Carrinho 3" quer dizer "seção Carrinho, item 3"; a tabela diz em que arquivo está cada seção.
+Uma referência como "Formulários 4" quer dizer "seção Formulários, item 4"; a tabela diz em que arquivo está cada seção. No carrinho e no checkout, o número é um título: "Carrinho 3" é `### Carrinho 3: …`, e "Checkout 9" é `### Checkout 9: …`.
 
 | Seção | Arquivo |
 | --- | --- |
@@ -16,8 +16,11 @@ Uma referência como "Carrinho 3" quer dizer "seção Carrinho, item 3"; a tabel
 | Layout | [layout.md](layout.md) |
 | Catálogo e busca | [telas/catalogo-e-busca.md](telas/catalogo-e-busca.md) |
 | Página de produto | [telas/produto.md](telas/produto.md) |
-| Carrinho | [telas/carrinho.md](telas/carrinho.md) |
-| Checkout | [telas/checkout.md](telas/checkout.md) |
+| Carrinho 1 a 13 | [telas/carrinho.md](telas/carrinho.md) |
+| Checkout 1 a 6, 10 e 14 | [telas/checkout.md](telas/checkout.md) |
+| Checkout 7 e 8 (Entrega) | [telas/checkout-entrega.md](telas/checkout-entrega.md) |
+| Checkout 9 (Pagamento) | [telas/checkout-pagamento.md](telas/checkout-pagamento.md) |
+| Checkout 11 a 13 (Confirmação) | [telas/checkout-confirmacao.md](telas/checkout-confirmacao.md) |
 | Cabeçalho e rodapé | [telas/cabecalho-e-rodape.md](telas/cabecalho-e-rodape.md) |
 | Telas da conta, Meus pedidos e o pedido | [telas/pedidos.md](telas/pedidos.md) |
 | Acessibilidade (WCAG 2.2 AA) | [acessibilidade.md](acessibilidade.md) |

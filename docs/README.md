@@ -87,7 +87,10 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [04-frontend/telas/catalogo-e-busca.md](04-frontend/telas/catalogo-e-busca.md) | `/shop`, `/categoria` e a busca |
 | [04-frontend/telas/produto.md](04-frontend/telas/produto.md) | Página de produto |
 | [04-frontend/telas/carrinho.md](04-frontend/telas/carrinho.md) | Carrinho e mini-carrinho |
-| [04-frontend/telas/checkout.md](04-frontend/telas/checkout.md) | Entrega, Pagamento e Confirmação |
+| [04-frontend/telas/checkout.md](04-frontend/telas/checkout.md) | O que vale em todo o checkout: moldura, guarda, resumo, dados entre as telas, foco |
+| [04-frontend/telas/checkout-entrega.md](04-frontend/telas/checkout-entrega.md) | Entrega: conta, CEP, endereço e forma de envio |
+| [04-frontend/telas/checkout-pagamento.md](04-frontend/telas/checkout-pagamento.md) | Pagamento: Pix, Cartão, recusas, mensagens e prazos da tela |
+| [04-frontend/telas/checkout-confirmacao.md](04-frontend/telas/checkout-confirmacao.md) | Confirmação: estados, espera e limpeza do carrinho pago |
 | [04-frontend/telas/cabecalho-e-rodape.md](04-frontend/telas/cabecalho-e-rodape.md) | Cabeçalho, menu e rodapé |
 | [04-frontend/telas/pedidos.md](04-frontend/telas/pedidos.md) | Entrar, criar conta, Minha conta, Meus pedidos, o pedido e a desistência |
 | [04-frontend/acessibilidade.md](04-frontend/acessibilidade.md) | WCAG 2.2 AA |

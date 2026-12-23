@@ -14,7 +14,7 @@ Os pedidos são só da conta: sem convidado, sem link com chave (D-0036; P-1178)
 
 ## Entrar, criar conta e senha
 
-Código: `src/components/Account/`. Quem pode o quê, limites e prazos no servidor: [controle de acesso](../../03-arquitetura/controle-de-acesso.md). "Entrar", "Criar conta" e "Esqueci minha senha" são os mesmos formulários no bloco da conta da Entrega ([checkout](checkout.md), 7).
+Código: `src/components/Account/`. Quem pode o quê, limites e prazos no servidor: [controle de acesso](../../03-arquitetura/controle-de-acesso.md). "Entrar", "Criar conta" e "Esqueci minha senha" são os mesmos formulários no bloco da conta da Entrega ([Entrega](checkout-entrega.md), Checkout 7).
 
 1. As respostas são neutras: nenhuma tela diz se um e-mail tem conta.
 2. Entrar (`/login`, `SignInForm`): uma recusa só para e-mail sem conta, senha errada e conta por confirmar; abaixo, "Criou a conta e não confirmou o e-mail? Faça o cadastro de novo com o mesmo e-mail e enviaremos um novo código."
@@ -71,5 +71,5 @@ Na coluna da direita, depois da Entrega (seção "Desistir da compra"). O fluxo 
 ## Caminhos até o pedido
 
 - Rodapé da loja: a coluna "Sua conta" ([cabeçalho e rodapé](cabecalho-e-rodape.md)).
-- Confirmação do checkout: "Ver meu pedido" ([checkout](checkout.md), 11).
+- Confirmação do checkout: "Ver meu pedido" ([Confirmação](checkout-confirmacao.md), Checkout 11).
 - O e-mail da desistência leva o link do pedido.

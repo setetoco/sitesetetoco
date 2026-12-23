@@ -115,7 +115,7 @@ Falha da rota, sem rede ou fora do prazo: o navegador guarda cada carrinho de co
 
 - A liquidação compra o carrinho inteiro (`purchasedAt`); o que entrou depois da foto da tentativa vai para um carrinho novo da conta, que o carrinho da conta (o que o provider abre) mostra primeiro (D-0049, ver [pedido e pagamento](pedido-e-pagamento.md)). Carrinho comprado não aceita edição nem outra escrita pela API, mesmo sem `items` e do admin: 409 "Este carrinho já foi comprado." (`lockCartEdits` nas rotas de item, `guardCartUpdate.ts` no `PATCH`).
 - Carrinho com tentativa nunca é apagado (`refuseDeleteWithTransactions`).
-- O navegador que ainda guarda um carrinho comprado, de convidado ou da conta, o esquece numa carga nova e mostra "Este carrinho já foi comprado." uma vez (`PurchasedCartWatch` em `src/components/Cart/PurchasedCartWatch.tsx`; a Confirmação faz o mesmo ao ver o `pago`, sem o aviso). Na carga nova, o provider abre o carrinho aberto mais novo da conta ou nenhum (P-1149). Nas páginas com formulário da conta (`isFormPage`: entrar, criar conta, esqueci a senha, nova senha e Minha conta), ele espera a próxima página.
+- O navegador que ainda guarda um carrinho comprado o esquece numa carga nova, com aviso, e o provider abre o carrinho aberto mais novo da conta ou nenhum (P-1149). Quando e em que tela: [carrinho já comprado](../../04-frontend/telas/carrinho.md#carrinho-já-comprado).
 
 ## Rotas próprias do carrinho
 
