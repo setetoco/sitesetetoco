@@ -60,7 +60,7 @@ Por que copiadas e não instaladas como plugin: a Trail of Bits não marca vers�
 
 ## Mercado Pago e Neon
 
-- **Mercado Pago:** dúvida de API, primeiro o MCP `search_documentation`. Revisão de pagamento: `/mp-review` + `/code-review` antes do commit. O agente `mercadopago:mp-integration-expert` sempre com `model: opus` e "não usar mp-integrate" no prompt (a integração já existe pelo `PaymentAdapter`). O que pede login na conta (`/mp-connect`) espera o dono. No MCP, ler pode; o que mexe na conta (`save_webhook`, `create_application`), só com OK do dono, a cada vez (regra de 05/12/2026): o `save_webhook` troca o endereço que avisa a loja dos pagamentos.
+- **Mercado Pago:** dúvida de API, primeiro o MCP `search_documentation`. Revisão de pagamento: as da tabela [Revisões](../07-qualidade/pronto.md#revisões), que incluem o `/security-review`. O agente `mercadopago:mp-integration-expert` sempre com `model: opus` e "não usar mp-integrate" no prompt (a integração já existe pelo `PaymentAdapter`). O que pede login na conta (`/mp-connect`) espera o dono. No MCP, ler pode; o que mexe na conta (`save_webhook`, `create_application`), só com OK do dono, a cada vez (regra de 05/12/2026): o `save_webhook` troca o endereço que avisa a loja dos pagamentos.
 - **Neon:** só produção; dev e testes usam o Postgres local, que o MCP não alcança. Ler pode. O que apaga, sobrescreve, reseta ou aplica na produção (`complete_database_migration`, `complete_query_tuning`, ferramentas com `destructiveHint`): só com OK do dono, a cada vez.
 - **Nunca:** ferramenta que devolve ou troca segredo (`get_credentials`, `get_connection_string`, `create_credential`, `reset_postgres_role_password`, `rotate_*`).
 

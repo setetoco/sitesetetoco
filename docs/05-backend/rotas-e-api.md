@@ -26,7 +26,7 @@
 | `POST /checkout/anterior` | `{ cartID }` | 200 `{ estado: 'comprado', reference }`, `{ estado: 'conferindo' }` ou `{ estado: 'livre' }` (só lê; no MP, no máximo 1 leitura a cada 10 s por carrinho: [o pagamento anterior](../03-arquitetura/fluxos/pedido-e-pagamento.md#o-pagamento-anterior-checkoutanterior), P-1112); 400; 404; 503 | Só a conta dona do carrinho, logada (P-1152) | `checkoutPrevious` | `src/app/(app)/checkout/anterior/route.ts` |
 | `GET /next/preview` | `path` (só deste site) e `previewSecret` | Liga o modo rascunho e redireciona; 403; 400 sem caminho ou com caminho de fora | Admin logado + `PREVIEW_SECRET` | — | `src/app/(app)/next/preview/route.ts` |
 | `GET /next/exit-preview` | — | Desliga o modo rascunho | — | — | `src/app/(app)/next/exit-preview/route.ts` |
-| `POST /next/seed` | — | Recria os dados de exemplo | Admin logado; 403 em produção | — | `src/app/(app)/next/seed/route.ts` |
+| `POST /next/seed` | — | 200 e recria os dados de exemplo; 500 se falhar no meio (o cache é limpo do mesmo jeito, P-2034) | Admin logado; 403 em produção | — | `src/app/(app)/next/seed/route.ts` |
 
 Os tipos de resposta do checkout ficam em `src/lib/checkout/contract.ts` (`CheckoutStatus`, `CheckoutAttempt`, `CheckoutPrevious`); os do frete em `src/lib/shipping/contract.ts`.
 
@@ -83,7 +83,13 @@ Base `/api`, servidos por `src/app/(payload)/api/[...slug]/route.ts`.
 | `POST /api/payments/mercadopago/confirm-order` | Ninguém | `api` | Nunca cria pedido: o adaptador lança `PaymentError` 409, mas o endpoint do plugin troca por 500 "Error confirming order." (antes disso, 400 ou 404 nas conferências do plugin) |
 | `POST /api/payments/mercadopago/webhooks` | Mercado Pago | Nenhum (assinatura e janela de tempo próprias) | Ver [Mercado Pago](../06-integracoes/mercado-pago.md) |
 | `GET /api/payload-jobs/run?queue=pagamentos` | O `autoRun` do servidor não passa por aqui; o agendador da hospedagem (etapa 23), com `Authorization: Bearer <CRON_SECRET>` | Nenhum com o segredo (também em `handle-schedules`); sem ele, `apiRead` | Agenda a conferência periódica (a cada 10 min) e roda a fila do pagamento (sem `?queue=`, a rota roda só a fila `default`, vazia). Sem o segredo e sem ser o admin: 401 ([controle de acesso](../03-arquitetura/controle-de-acesso.md)) |
-| `/api/users/*` (login, logout, `me`, mudar a conta, esqueci a senha, nova senha) | Telas de conta (`src/components/Account/`) | `login` e `loginEmail` (IP + e-mail) no login, e `wrongPasswords` (só o e-mail: só avisa o dono; D-0057, decisão 8); `forgotPassword` | Padrão do Payload, com a regra da senha ([segurança](../03-arquitetura/seguranca.md)). O login e a senha nova vindos de outro site: 403 antes de tudo (P-1720, `refuseForeignLogin`). O `POST /api/users/forgot-password` é da loja (`forgotPasswordHandler` em `src/lib/auth/passwordReset.ts`, no lugar do do Payload): sem e-mail, 400 "Informe o seu e-mail."; depois do limite, sem o token do anti-robô aceito (`turnstileToken`), 403 `{ error }` com o texto dele; senão sempre 200, e o trabalho roda depois da resposta. O "esqueci a senha" do painel (`/admin/forgot`) leva à tela da loja, que manda o token. Criar conta (`POST /api/users`) só o admin; a cliente usa `/conta/cadastro`. Login de e-mail sem conta ou por confirmar: o mesmo 401 da senha errada, no mesmo tempo (`guardLogin`). A cliente troca a senha só com `currentPassword` (400 "Senha atual incorreta."; a errada gasta o `loginEmail`, a certa devolve o que gastou, D-0052; `requireCurrentPassword`) e não troca o e-mail por aqui (403, `keepEmail`) |
+| `POST /api/users/login` | Telas de conta (`src/components/Account/`) e o painel | `login` e `loginEmail` (IP + e-mail), e `wrongPasswords` (só o e-mail: só avisa o dono; D-0057, decisão 8) | De outro site: 403 antes de tudo (P-1720, `refuseForeignLogin`). E-mail sem conta ou por confirmar: o mesmo 401 da senha errada, no mesmo tempo (`guardLogin`) |
+| `POST /api/users/forgot-password` | A tela "esqueci a senha" da loja; o do painel (`/admin/forgot`) leva a ela, que manda o token | `forgotPassword` | É da loja (`forgotPasswordHandler` em `src/lib/auth/passwordReset.ts`, no lugar do do Payload): sem e-mail, 400 "Informe o seu e-mail."; depois do limite, sem o token do anti-robô aceito (`turnstileToken`), 403 `{ error }` com o texto dele; senão sempre 200, e o trabalho roda depois da resposta |
+| `POST /api/users/reset-password` | A tela da senha nova | `api` | Padrão do Payload, com a regra da senha ([segurança](../03-arquitetura/seguranca.md)). De outro site: 403 antes de tudo (P-1720, `refuseForeignLogin`) |
+| `PATCH /api/users/:id` | Minha conta | `api`; a senha atual errada também gasta o `loginEmail` | A cliente troca a senha só com `currentPassword` (400 "Senha atual incorreta."; a certa devolve o que gastou, D-0052; `requireCurrentPassword`), com a regra da senha, e não troca o e-mail por aqui (403, `keepEmail`) |
+| `GET /api/users/me` | O provider da conta | `apiRead` | Padrão do Payload |
+| `POST /api/users/logout` | Só o painel: a loja sai por `/conta/sair` | `api` | Padrão do Payload |
+| `POST /api/users` | Só o admin; a cliente cria conta por `/conta/cadastro` | `api` | Regra de acesso em [controle de acesso](../03-arquitetura/controle-de-acesso.md) |
 | `/api/addresses` | Provider do plugin; nenhuma tela hoje (P-1301) | `api` nas escritas | Do plugin; regra de acesso em [controle de acesso](../03-arquitetura/controle-de-acesso.md) |
 | `POST /api/form-submissions` | Formulário de contato (`src/blocks/Form/Component.tsx`) | `contact` | Só o admin lê os envios. Com `turnstileToken` (não gravado); sem ele aceito, 403. Nenhum e-mail a endereço digitado pelo visitante (`src/lib/forms/contactGuard.ts`) |
 
@@ -93,9 +99,36 @@ Os limites dentro do Payload (`login`, `contact`, `payment`…) são hooks e env
 
 A API GraphQL está desligada (`graphQL.disable` em `src/payload.config.ts`) e as rotas dela saíram: a loja usa só a REST (P-1712).
 
-Todo pedido à `/api` passa antes pelo `withApiGuard` (`src/lib/http/apiGuard.ts`). Leitura (GET, HEAD, OPTIONS e o `POST` com `X-Payload-HTTP-Method-Override: GET` ou `X-HTTP-Method-Override: GET`): limite `apiRead` por IP. Escrita (POST, PATCH, PUT, DELETE): limite geral por IP (`api`, ou `cart` em `/api/carts`) e teto de corpo (1 MB em JSON, 10 MB no upload das fotos, só para o admin, conferido pelo Payload com `payload.auth` (token falso, cliente ou sem login: o teto geral); 16 KB no carrinho; acima dele, 413). Ficam fora do guarda geral só o `POST` de verdade do `initiate` (o guarda dele faz as duas coisas, com teto de 16 KB; outro método ou cabeçalho de troca de método passa pelo geral) e, só do limite, o `POST` de verdade do webhook, o agendador da fila com o segredo e a leitura de `/api/media/file/` sem IP (o otimizador de imagem do próprio servidor). Passou de qualquer limite: 429 com a frase aprovada, `Retry-After` e sem cache.
+### O guarda da `/api`
 
-Tetos da leitura para quem não é admin (P-1137, `src/lib/http/readCaps.ts`, em todas as coleções e globais, dentro do Payload): `depth` até 2; `limit` de 1 a 100 e `pagination=false` só com esse `limit` (livres só em `addresses`, em que a regra de leitura já mostra só as linhas da própria conta e o provider do plugin lê todas com `limit=0&pagination=false`; ali a leitura para em 200 linhas, `OWNER_READ_MAX`); junção com limite de 1 a 100; busca da URL até 4.096 caracteres. O teto confere os argumentos da 1ª operação do pedido na coleção ou global da rota, venham da URL (o formulário do `POST` com troca de método vai para ela) ou do corpo JSON que as rotas do id e do global leem (esse corpo ainda é lido, até 1 MB, antes da recusa). Vale também nas escritas (a resposta volta na profundidade pedida). Fora disso: 400 sem cache. O admin e a Local API não têm teto, também quando a Local API roda dentro do pedido da rota (o agendador da fila soltando tarefas presas).
+Todo pedido à `/api` passa antes pelo `withApiGuard` (`src/lib/http/apiGuard.ts`).
+
+1. **Leitura** (GET, HEAD, OPTIONS e o `POST` com `X-Payload-HTTP-Method-Override: GET` ou `X-HTTP-Method-Override: GET`): limite `apiRead` por IP.
+2. **Escrita** (POST, PATCH, PUT, DELETE): limite geral por IP (`api`, ou `cart` em `/api/carts`).
+3. **Teto de corpo**, depois do limite, em tudo que não é GET, HEAD ou OPTIONS (também no `POST` com troca de método): 1 MB em JSON; 16 KB no carrinho; 10 MB no upload das fotos, só para o admin, conferido pelo Payload com `payload.auth` (token falso, cliente ou sem login: o teto geral). Acima dele, 413.
+
+Ficam fora do guarda:
+
+- do limite e do teto geral, só o `POST` de verdade do `initiate` (o guarda dele faz as duas coisas, com teto de 16 KB; outro método ou cabeçalho de troca de método passa pelo geral);
+- só do limite, o `POST` de verdade do webhook, o agendador da fila com o segredo e a leitura de `/api/media/file/` sem IP (o otimizador de imagem do próprio servidor).
+
+Passou de qualquer limite: 429 com a frase aprovada, `Retry-After` e sem cache. Na loja no ar, sem o IP do cliente: 503 (`NO_CLIENT_IP`, P-1136).
+
+### Tetos da leitura
+
+Para quem não é admin (P-1137, `src/lib/http/readCaps.ts`, em todas as coleções e globais, dentro do Payload):
+
+| Parâmetro | Teto |
+| --- | --- |
+| `depth` | Até 2 |
+| `limit` | De 1 a 100, e `pagination=false` só com esse `limit`. Livres só em `addresses`, em que a regra de leitura já mostra só as linhas da própria conta e o provider do plugin lê todas com `limit=0&pagination=false`; ali a leitura para em 200 linhas (`OWNER_READ_MAX`) |
+| `page` | Só algarismos (inteiro de 0 para cima); malformado, recusa |
+| Junção | Com limite de 1 a 100 |
+| Busca da URL | Até 4.096 caracteres |
+
+- Fora disso: 400 sem cache.
+- O teto confere os argumentos da 1ª operação do pedido na coleção ou global da rota, venham da URL (o formulário do `POST` com troca de método vai para ela) ou do corpo JSON que as rotas do id e do global leem (esse corpo ainda é lido, até 1 MB, antes da recusa). Vale também nas escritas (a resposta volta na profundidade pedida).
+- O admin e a Local API não têm teto, também quando a Local API roda dentro do pedido da rota (o agendador da fila soltando tarefas presas).
 
 ### Cotas dos e-mails da conta
 

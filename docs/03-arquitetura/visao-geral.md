@@ -89,7 +89,7 @@ O app para na subida, com o nome da variável e nunca o valor, quando falta conf
 | Chave pública do Mercado Pago | `mercadoPagoPublicKey` em `src/lib/mercadoPagoPublicKey.ts` | Para | Fica vazia; o Pix segue |
 | Cabeçalho com o IP do cliente (`TRUSTED_IP_HEADER`) | `checkTrustedIpHeaderAtStartup` em `src/lib/rateLimit/clientIp.ts` | Para (o `next build` fica de fora) | Usa o último item do `x-forwarded-for` |
 | E-mail: a chave do Resend e o remetente | `emailAdapter` em `src/lib/email.ts` | Para | Sem a chave, nunca envia |
-| O que a loja envelopa do plugin e do Payload | `guardInitiate`, `lockCartEdits`, `withoutPluginMerge`, `withCartServerFields`, `withItemSnapshot`, `hidePluginField`, `adminOnlyDocumentLocks`, `adminOnlyJobStats` | Para se o endpoint, o campo ou a coleção mudar | Igual |
+| O que a loja envelopa do plugin e do Payload | A lista está em [Payload](../05-backend/payload.md#ao-atualizar-o-payload) | Para se o plugin mudar o que a loja envelopa | Igual |
 | Loja no ar: todas as variáveis juntas | `stopUnlessReady` em `src/lib/startup/readyToServe.ts` | Encerra o processo, com a lista do que falta | Não roda |
 
 A trava da loja no ar vale em produção, fora do `next build`; só o teste local de produção (`LOCAL_PRODUCTION_TEST=1` e endereço em `http://localhost`, juntos) a dispensa. Ela exige:
