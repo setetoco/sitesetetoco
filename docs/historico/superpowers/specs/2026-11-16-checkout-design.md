@@ -1,6 +1,8 @@
 # Etapa 11 — Checkout completo: desenho
 
 > Histórico, só leitura: registro do que aconteceu, não regra. Em conflito, vale a documentação de regra ([índice](../../../README.md)). Movido para `docs/historico/` em 08/12/2026; os caminhos citados aqui são os da época.
+>
+> **Mudou depois:** a compra pede conta e e-mail confirmado (D-0036, D-0047), não é mais sem conta; o pagamento usa a API de Orders (D-0013), não a de Payments; o cartão usa 3-D Secure (D-0039); o pedido nasce por qualquer caminho que lê o pagamento no Mercado Pago (`settlePayment`), não só pelo webhook. Vale o [fluxo do pedido e do pagamento](../../../03-arquitetura/fluxos/pedido-e-pagamento.md).
 
 Data: 16/11/2026. Escopo 24 (carrinho, frete, checkout, pagamento e criação de pedido). Protótipos: `docs/prototypes/checkout-entrega.html` e `docs/prototypes/checkout-pagamento.html` (visual **igual ou melhor**; WCAG 2.2 AA vale mais que o protótipo). Regras de tela e texto: `docs/design.md`. Base no servidor: `src/payments/mercadopago/` (etapa 5) e `src/lib/shipping/` (etapa 10).
 

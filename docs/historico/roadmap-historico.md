@@ -2,7 +2,7 @@
 
 > Histórico, só leitura: registro do que aconteceu, não regra. Em conflito, vale a documentação de regra ([índice](../README.md)). Movido para `docs/historico/` em 08/12/2026; os caminhos citados aqui são os da época.
 
-O que cada etapa concluída construiu, com as decisões, as correções e as provas. Texto movido do `docs/roadmap.md` em 01/12/2026, sem alteração.
+O que cada etapa concluída construiu, com as decisões, as correções e as provas. Etapas 1 a 10: texto movido do `docs/roadmap.md` em 01/12/2026. Da etapa 11 em diante: escrito em 23/12/2026.
 
 Este arquivo não é lista de trabalho: as pendências que estas etapas deixaram estão em [pendências](../02-planejamento/pendencias.md), na etapa que vai resolvê-las. Ao fechar uma etapa, o texto dela vem para cá.
 
@@ -52,7 +52,7 @@ Este arquivo não é lista de trabalho: as pendências que estas etapas deixaram
 11. ✅ Checkout e pagamento, com a 11.1 (escopo 24 e parte do 25) — fechada em 21/12/2026, na `main` (`1acaf3e` por avanço direto; a de antes na tag `v0-antes-da-reorganizacao`). Escrito em 23/12/2026, com os caminhos desse dia. A 1ª versão do checkout (16/11 a 07/12/2026, ramo `etapa-11-checkout`, diário em `git show 03f5385:docs/historico/progress.md`) não foi para a `main` sozinha: por decisão do dono (D-0022) ela esperou a organização do repositório, foi auditada e refeita (D-0041).
    - Preparação (09 e 10/12/2026): 30 requisitos, auditoria do código antigo e 36 riscos; decisões D-0036 a D-0048.
    - Parte 0 (11/12): teste no sandbox, P-1147. Parte 1 (11/12): foto da compra (D-0049), compra só com conta, histórico do pagamento, total pago, logs limpos, Resend. Parte 2 (11/12): webhook, fila do pagamento, estorno e contestação marcados, conferência periódica. Parte 3 (15/12): conta da cliente dentro do checkout (D-0052). Parte 4 (15/12): telas, frete recotado, teto de recusas (D-0044), 3DS, lei no checkout, CSP (D-0053, D-0054). Parte 5 (15/12): Meus pedidos, desistência pela loja e painel (D-0055, D-0056). Parte 6 (16/12): limites por IP e por conta, anti-robô, trava da subida, mapa dos dados pessoais (D-0057, D-0058). Parte 7 (17/12): a compra inteira no sandbox (`pnpm test:sandbox`), uma compra com aviso real do Mercado Pago pelo túnel, revisões finais (D-0059 a D-0061).
-   - Atualização de todos os pacotes (17/12): Next 16.5.3, Payload 3.97, Mercado Pago 3.7, Vitest 5, Playwright 1.66, TypeScript 6, ESLint 10 (D-0062).
+   - Atualização dos pacotes (17/12): Next 16.5.3, Payload 3.97, Mercado Pago 3.7, Vitest 5, Playwright 1.66, TypeScript 6, ESLint 10. Ficaram de fora o TypeScript 7 e o GraphQL 17, que outros pacotes ainda não aceitavam (D-0062).
    - Auditoria do checkout (17 a 21/12): 39 itens aprovados pelo dono de uma vez (D-0063), em 5 blocos, com o Pix criado sem código (P-1106); revisão de 20/12 (5 achados importantes, corrigidos); varredura de segurança das partes não lidas (P-1728 a P-1731); revisão final do ramo (P-1217, P-1321).
    - Provas: `/pronto` inteiro no PC em `4ee3790` (21/12): `test:int` 7678, `test:net` 38, `test:e2e` 307, `test:sandbox` 11 (1 passou na repetição, Pix do sandbox, P-2036), `test:perf` 25; aceito pelo dono.
    - Depois da junção (21/12): CI completa no GitHub e proteção da `main` (P-2001, P-2003); correção do carrinho criado sem dono pela cliente logada (P-2050, `03f5385`).

@@ -13,6 +13,10 @@ Nada aqui é regra. Só entra texto novo quando algo fecha: a etapa no `roadmap-
 | [superpowers/specs/](superpowers/specs/) | Desenho de cada etapa, escrito antes do código (home, catálogo, produto, carrinho, frete, checkout) |
 | [superpowers/plans/](superpowers/plans/) | Plano passo a passo de cada etapa, das correções do pagamento e da organização do checkout (11.1) |
 
+## Planos e desenhos: já executados
+
+Todos os planos e desenhos já foram executados. Caixa desmarcada (`- [ ]`) não é pendência: o que falta está nas [pendências](../02-planejamento/pendencias.md). A instrução a agentes no topo de alguns, e os comandos deles (a linha `Co-Authored-By` nos commits, por exemplo), não valem mais: valem o `CLAUDE.md` e o [git](../09-engenharia/git.md).
+
 ## Diários das etapas 5 a 11, só no git
 
 Os 7 diários de trabalho, em inglês curto, saíram da pasta em 23/12/2026 (D-0074), depois de salvar nos docs o que só estava neles e ainda vale. Para ler um: `git show 03f5385:<caminho>`.
@@ -29,4 +33,4 @@ Os 7 diários de trabalho, em inglês curto, saíram da pasta em 23/12/2026 (D-0
 
 ## Citados pelo código
 
-Testes e comentários do checkout e do frete citam o desenho da época como origem da regra (ex.: `docs/historico/superpowers/specs/2026-11-16-checkout-design.md`, "Telas" 11). A regra de hoje está em [frontend](../04-frontend/README.md) e em [arquitetura](../03-arquitetura/visao-geral.md).
+Testes e comentários do checkout e do frete citam o desenho da época como origem da regra (ex.: `docs/historico/superpowers/specs/2026-11-16-checkout-design.md`, "Telas" 11). O código cita também um plano: o da migração para a API de Orders (`docs/historico/superpowers/plans/2026-12-05-migracao-orders-api.md`, seção 7, os formatos medidos), em `src/payments/mercadopago/orderMapping.ts`. Arquivo citado não se apaga nem muda de nome. A regra de hoje está em [frontend](../04-frontend/README.md) e em [arquitetura](../03-arquitetura/visao-geral.md).
