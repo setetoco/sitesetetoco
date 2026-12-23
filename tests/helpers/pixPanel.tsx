@@ -11,10 +11,9 @@ import { checkout, CONTACT, CPF, EMAIL, Probe, VELA } from './paymentStep'
 import { device, guard, plugin, router, turnstile } from './pixPanelFakes'
 
 /**
- * Etapa 11, tarefa 14B: o painel do Pix gera o código (14B1) e espera o pagamento,
- * com o código reaberto ao abrir a tela (14B2) (spec "Telas" 14, 15 e 16, Servidor 2,
- * 3, 7 e 8). A guarda, o carrinho do plugin, o roteador e o Turnstile são falsos (em
- * `pixPanelFakes.ts`); o estado do checkout e o cliente do pagamento (`api.ts`) são os de
+ * O painel do Pix gera o código e espera o pagamento, com o código reaberto ao abrir a
+ * tela (spec "Telas" 14, 15 e 16, Servidor 2, 3, 7 e 8). A guarda, o carrinho do plugin, o
+ * roteador e o Turnstile são falsos (em `pixPanelFakes.ts`); o estado do checkout e o cliente do pagamento (`api.ts`) são os de
  * verdade, com o `fetch` falso respondendo como o `initiate` do plugin, a rota do Pix aberto e
  * a do estado da compra. Aqui fica o preparo comum dos arquivos
  * `tests/int/checkout-pix-*.int.spec.tsx`.

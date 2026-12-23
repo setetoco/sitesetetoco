@@ -8,7 +8,7 @@ import type { Locator, Page } from '@playwright/test'
 export function smallTouchTargets(page: Page, root = '#conteudo'): Promise<string[]> {
   return page.evaluate(async (root) => {
     const MIN = 44
-    // Inclui papéis que ainda não existem na vitrine (rádio da variação, etapa 8): a regra já vale.
+    // Inclui os papéis além de link e botão, como o rádio da variação na página do produto.
     const selector =
       'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="radio"], [role="checkbox"], [role="combobox"], [role="option"], [tabindex]:not([tabindex="-1"])'
     const els = [...document.querySelectorAll<HTMLElement>(`${root} :is(${selector})`)]

@@ -14,10 +14,9 @@ import { memoryStorage } from './memoryStorage'
 import { checkout, CONTACT, CPF, EMAIL, Probe, VELA } from './paymentStep'
 
 /**
- * Etapa 11, tarefas 16A e 16B1: o Card Payment Brick montado no painel do Cartão e o
- * "Pagar" dele (spec "Telas" 15 e 16; plano, Tarefa 16). O SDK JS v2 do Mercado Pago é o falso, por
- * `window.MercadoPago` (o hook só baixa o script oficial quando ele não está na página);
- * a guarda, o carrinho do plugin, o roteador, o Turnstile e a rota do Pix aberto são
+ * O Card Payment Brick montado no painel do Cartão e o "Pagar" dele (spec "Telas" 15 e 16).
+ * O SDK JS v2 do Mercado Pago é o falso, por `window.MercadoPago` (o hook só baixa o script
+ * oficial quando ele não está na página); a guarda, o carrinho do plugin, o roteador, o Turnstile e a rota do Pix aberto são
  * falsos como em checkout-payment-step.int.spec.tsx (o `initiate`, vigiado; os falsos em
  * `cardPanelFakes.ts`); o estado do checkout é o de verdade. Aqui fica o preparo comum dos
  * arquivos `tests/int/checkout-card-*.int.spec.tsx`.

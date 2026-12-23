@@ -31,8 +31,8 @@ import { expectHydrated } from '../helpers/hydration'
  * "A página `/carrinho`" e "Provas"), com o catálogo do e2e (tests/helpers/catalogFixtures.ts):
  * o 13 (Pequena R$ 32,90 com 5 em estoque, Grande esgotada) e as velas simples 02 e 03.
  *
- * No dev, o StrictMode faz o plugin apagar o carrinho de convidado ao montar a página
- * (Ruling 10): um `page.goto` ou recarregar perde o carrinho. Cada teste começa num
+ * No dev, o StrictMode faz o plugin apagar o carrinho de convidado ao montar a página:
+ * um `page.goto` ou recarregar perde o carrinho. Cada teste começa num
  * contexto novo (carrinho vazio), adiciona e só anda pela navegação do próprio site
  * (link do cartão, "Ver carrinho completo", link de categoria).
  *
@@ -474,7 +474,7 @@ async function expectOnlyToast(page: Page, text: string) {
   expect(shown[0]).toContain(text)
 }
 
-/** Botão de um aviso ("Desfazer", "Fechar"): alvo de toque de 44 × 44 px no mínimo (Ruling 31). */
+/** Botão de um aviso ("Desfazer", "Fechar"): alvo de toque de 44 × 44 px no mínimo. */
 async function expectToastButtonTarget(button: Locator) {
   await expect(async () => {
     const box = (await button.boundingBox())!
@@ -493,8 +493,8 @@ async function expectNoAxeViolations(page: Page) {
 
 /**
  * Em 320 px: toque mínimo de 44 px na página inteira e sem rolagem lateral. Mede com os
- * avisos já fechados: o `<li>` do toast (focável) não é alvo de toque, os botões dele são
- * (Ruling 31), e enquanto entra ele mede 1×1.
+ * avisos já fechados: o `<li>` do toast (focável) não é alvo de toque, os botões dele são,
+ * e enquanto entra ele mede 1×1.
  */
 async function expectMobileFit(page: Page) {
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0, { timeout: 15_000 })

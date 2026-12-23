@@ -26,7 +26,7 @@ import { fakeTurnstile, TURNSTILE_HOST } from '../helpers/fakeTurnstile'
 import { overflowingRight, smallTouchTargets } from '../helpers/touch'
 
 /**
- * Etapa 11, tarefa 14A: a tela do Pagamento, ainda sem cobrança (spec
+ * A tela do Pagamento num navegador de verdade, sem nenhuma cobrança no Mercado Pago (spec
  * docs/historico/superpowers/specs/2026-11-16-checkout-design.md, "Telas" 11, 12, 14 e 15).
  * O Melhor Envio e o ViaCEP são o servidor falso da porta 3999
  * (tests/helpers/fakeShipping.ts): 20040-020 (Rio de Janeiro/RJ) tem PAC R$ 24,90

@@ -13,9 +13,8 @@ import { fakeQuoteRoute, type QuoteReply } from './fakeQuoteRoute'
 import { memoryStorage } from './memoryStorage'
 
 /**
- * Etapa 11, tarefa 13C1: o formulário da Entrega, cartões Identificação e
- * Endereço (spec "Telas" 13 e 14). O estado do checkout é o de verdade; o
- * `Probe` o expõe ao teste (o que o Pagamento leria).
+ * O formulário da Entrega, cartões Identificação e Endereço (spec "Telas" 13 e
+ * 14). O estado do checkout é o de verdade; o `Probe` o expõe ao teste (o que o Pagamento leria).
  */
 
 export const EMAIL = 'maria@exemplo.com.br'

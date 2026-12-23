@@ -25,7 +25,7 @@ import { smallTouchTargets } from '../helpers/touch'
 import { fakeTurnstile } from '../helpers/fakeTurnstile'
 
 /**
- * Etapa 11, tarefa 13D2A: a tela da Entrega de ponta a ponta num navegador de
+ * A tela da Entrega de ponta a ponta num navegador de
  * verdade (spec docs/historico/superpowers/specs/2026-11-16-checkout-design.md, "Telas" 13 e
  * 14; a regra de cada comportamento no comentário do `DeliveryForm`). O Melhor
  * Envio e o ViaCEP são o servidor falso da porta 3999 (tests/helpers/fakeShipping.ts):
@@ -33,8 +33,8 @@ import { fakeTurnstile } from '../helpers/fakeTurnstile'
  * - 01310-100 (São Paulo/SP): só o SEDEX.
  * O ViaCEP falso devolve só a cidade e a UF: rua e bairro são digitados à mão.
  *
- * O Pagamento (`/checkout/pagamento`) é da tarefa 14: depois de "Continuar" só a
- * URL e o `sessionStorage` são conferidos. Cada teste põe o 13 na Pequena no
+ * A tela do Pagamento (`/checkout/pagamento`) é conferida em checkout-payment.e2e.spec.ts;
+ * aqui, depois de "Continuar", só a chegada a ela e o `sessionStorage`. Cada teste põe o 13 na Pequena no
  * carrinho da conta de uma cliente nova (só compra quem tem conta, D-0036), num contexto
  * novo; o caminho sem conta tem o describe dele. Dados fictícios.
  */

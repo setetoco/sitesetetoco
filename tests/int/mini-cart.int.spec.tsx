@@ -21,7 +21,7 @@ import { memoryStorage } from '../helpers/memoryStorage'
 
 /**
  * Etapa 9, tarefa 10: o mini-carrinho do cabeçalho com as peças e as regras da
- * página `/carrinho` (spec "Mini-carrinho do cabeçalho"; Ruling 24 do remover)
+ * página `/carrinho` (spec "Mini-carrinho do cabeçalho")
  * e o botão do carrinho (spec "A página `/carrinho`" 2 e 7; "Decisões do dono"
  * 1: sem JavaScript, um link para `/carrinho`). O carrinho vem do provider
  * falso do plugin; as ações são as de verdade (`useCartActions`).
@@ -317,7 +317,7 @@ describe('botão do carrinho', () => {
 })
 
 /**
- * Fix round 1: o HTML do servidor hidratado de verdade (os outros testes
+ * O HTML do servidor hidratado de verdade (os outros testes
  * desenham direto no navegador, sem passar pelo link).
  */
 describe('botão do carrinho: hidratação do HTML do servidor', () => {
@@ -470,7 +470,7 @@ describe('painel: as linhas da página', () => {
 })
 
 /**
- * Fix round 1, Ruling 26: o painel segue o estado do carrinho (`useCartState`,
+ * O painel segue o estado do carrinho (`useCartState`,
  * pelo `useCartActions`): aberto enquanto o salvo chega, nunca diz "vazio".
  */
 describe('painel: carregando e erro (spec "Carregando")', () => {
@@ -626,8 +626,8 @@ describe('painel: "Finalizar compra" e "Ver carrinho completo"', () => {
     expect(dialog.contains(described)).toBe(true)
   })
 
-  // O carrinho da conta já comprado volta pelo login e segue à vista (o vigia só tira o de
-  // convidado): o painel trava como o resumo do `/carrinho`.
+  // O carrinho já comprado que ainda está na tela (nas páginas com formulário o vigia não o
+  // tira): o painel trava como o resumo do `/carrinho`.
   test.each([
     ['com as linhas à venda', () => cartWith(vela())],
     ['com linha indisponível', () => cartWith(vela(), esgotada())],
@@ -835,7 +835,7 @@ describe('painel: remover e "Desfazer" (como na página)', () => {
 })
 
 /**
- * Fix round 1, Ruling 27: o "Desfazer" fica no aviso, fora do carrinho; clicar
+ * O "Desfazer" fica no aviso, fora do carrinho; clicar
  * ou focar nele fecha o painel. O nome da linha devolvida fica no painel
  * fechado (`hidden`) e não recebe foco: o foco vai ao botão do carrinho, sem
  * reabrir o painel. O jsdom não desenha (foca até o que está escondido): cada
@@ -955,7 +955,7 @@ describe('painel: o foco depois do "Desfazer"', () => {
 })
 
 /**
- * Fix round 1: o painel fechado é `hidden`; o foco que ficasse nele cairia no
+ * O painel fechado é `hidden`; o foco que ficasse nele cairia no
  * `<body>`. Fechar devolve o foco ao botão do carrinho, mas só o foco que
  * estava no painel (o de outro ponto da página fica onde o cliente o pôs).
  */

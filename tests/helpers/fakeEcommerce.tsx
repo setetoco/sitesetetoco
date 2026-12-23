@@ -101,7 +101,7 @@ export const product = (id: number, title: string) => ({
 })
 
 /**
- * Quantos `useCartActions` estão montados agora (Ruling 28: um por lista, nunca
+ * Quantos `useCartActions` estão montados agora (um por lista, nunca
  * um por cartão; cada um tem a própria espera do carrinho salvo e o próprio prazo).
  * Uso: `vi.mock('@/components/Cart/useCartActions', async (importOriginal) =>
  * (await import('../helpers/fakeEcommerce')).countedCartActions(await importOriginal()))`.

@@ -221,7 +221,7 @@ describe('CartLine — acima do estoque', () => {
     expect(actions.decrement).toHaveBeenCalledExactlyOnceWith('linha-1')
   })
 
-  // Ruling 18: duas linhas do mesmo item dividem o estoque. O texto diz o estoque do
+  // Duas linhas do mesmo item dividem o estoque. O texto diz o estoque do
   // item (`itemStock`), nunca o que sobra para a linha (`max`, que pode ser 0).
   describe('duas linhas do mesmo item, estoque 5', () => {
     test.each([

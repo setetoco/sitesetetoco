@@ -339,7 +339,7 @@ describe('toCartLines', () => {
       ])
     })
 
-    // Ruling 18: o texto da linha acima do estoque diz o estoque do item, não o `max` da linha.
+    // O texto da linha acima do estoque diz o estoque do item, não o `max` da linha.
     test.each([
       [5, 1, [4, 0]],
       [3, 3, [2, 2]],

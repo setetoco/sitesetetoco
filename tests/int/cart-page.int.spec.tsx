@@ -1025,7 +1025,7 @@ describe('CartPage — o carrinho de convidado já comprado sai do navegador', (
   })
 
   /**
-   * Ruling 97: o "Finalizar compra" do carrinho comprado levava à Entrega, que devolvia ao
+   * O "Finalizar compra" do carrinho comprado levava à Entrega, que devolvia ao
    * `/carrinho`, a cada clique e sem nenhuma mensagem. Onde o vigia não tira o carrinho
    * comprado (sem o vigia acima, como nas páginas com formulário), ele fica travado, com o
    * aviso no lugar do motivo da trava.
