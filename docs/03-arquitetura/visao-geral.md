@@ -92,7 +92,17 @@ O app para na subida, com o nome da variável e nunca o valor, quando falta conf
 | O que a loja envelopa do plugin e do Payload | `guardInitiate`, `lockCartEdits`, `withoutPluginMerge`, `withCartServerFields`, `withItemSnapshot`, `hidePluginField`, `adminOnlyDocumentLocks`, `adminOnlyJobStats` | Para se o endpoint, o campo ou a coleção mudar | Igual |
 | Loja no ar: todas as variáveis juntas | `stopUnlessReady` em `src/lib/startup/readyToServe.ts` | Encerra o processo, com a lista do que falta | Não roda |
 
-A trava da loja no ar vale em produção, fora do `next build`; só o teste local de produção (`LOCAL_PRODUCTION_TEST=1` e endereço em `http://localhost`, juntos) a dispensa. Ela exige todas as variáveis (também o token e a chave do webhook do Mercado Pago e o `CRON_SECRET`), endereço público em `https://`, credencial e chave que não sejam de teste, Melhor Envio em `production`, pasta `prod` no Cloudinary, segredos da loja com 32 caracteres ou mais e todos diferentes, e os valores públicos do build iguais aos da subida. Fora da loja no ar, sem o token ou a chave do webhook, o pagamento e o webhook respondem 503 na hora do uso. A conta do Mercado Pago é conferida no 1º pagamento ([segurança](seguranca.md)). A lista completa das variáveis está em [variáveis de ambiente](../08-operacao/ambiente.md).
+A trava da loja no ar vale em produção, fora do `next build`; só o teste local de produção (`LOCAL_PRODUCTION_TEST=1` e endereço em `http://localhost`, juntos) a dispensa. Ela exige:
+
+- todas as variáveis, também o token e a chave do webhook do Mercado Pago e o `CRON_SECRET`;
+- endereço público em `https://`;
+- credencial e chave que não sejam de teste, Melhor Envio em `production` e pasta `prod` no Cloudinary;
+- remetente num domínio próprio, e um cabeçalho de IP que o cliente não escreve;
+- os 3 segredos gerados pela loja com 32 caracteres ou mais, e todos diferentes entre si e da chave do webhook;
+- os valores públicos do build iguais aos da subida;
+- a fila do pagamento ligada (sem `PAYMENT_QUEUE_AUTORUN_OFF=1`).
+
+Fora da loja no ar, sem o token ou a chave do webhook, o pagamento e o webhook respondem 503 na hora do uso. A conta do Mercado Pago é conferida no 1º pagamento ([segurança](seguranca.md)). A lista completa das variáveis está em [variáveis de ambiente](../08-operacao/ambiente.md).
 
 ## Ambientes
 

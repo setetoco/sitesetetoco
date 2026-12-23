@@ -36,9 +36,17 @@ O 1º admin nasce no banco vazio: o primeiro usuário criado vira admin (`ensure
 | --- | --- |
 | Troca da própria senha | `PATCH /api/users/<id>`; só o admin ou a dona da conta. A cliente manda também `currentPassword` (a senha atual; o admin não). Um estranho leva 403 do acesso, sem saber nada da regra. O Payload encerra as outras sessões da conta; a troca do e-mail confirmada também (`confirmEmailChange`, D-0052) |
 | Troca em lote (`PATCH /api/users` sem id) | Vale a regra do painel (15) para quem for; a cliente só alcança a própria conta (`adminOrSelf`) |
-| "Esqueci a senha" | Tela `/forgot-password`, limite por IP (`forgotPassword`) e anti-robô (sem ele, 403), resposta igual para e-mail com ou sem conta, trabalho depois da resposta. Cota por endereço (`QUOTA_RULES` em `src/lib/auth/account.ts`), própria (o cadastro e o "reenviar" não a gastam): sem teto no dia (um teto deixaria qualquer pessoa tirar o link da dona por 24 horas) e a espera dobra a cada e-mail (1, 2, 4... minutos, até 1 hora). Cada pedido troca o token: só o link mais novo vale. O e-mail é em português e o link (1 hora) leva à tela de nova senha da loja, `/reset-password#token=<token>`, também para o admin (`src/lib/auth/passwordReset.ts`). O e-mail sai pelo Resend; sem domínio verificado, só chega ao e-mail da conta do Resend ([Resend](../06-integracoes/resend.md)). A senha nova pelo link confirma o e-mail da conta por confirmar (o link chegou ao e-mail; `refuseUnconfirmedEmail`) |
+| "Esqueci a senha" | Os passos estão [abaixo](#esqueci-a-senha) |
 
-As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta estão em [segurança](seguranca.md).
+As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta estão em [segurança](seguranca.md#senha-mínima).
+
+### Esqueci a senha
+
+1. A cliente, ou o admin, pede o link na tela `/forgot-password`: limite por IP (`forgotPassword`) e anti-robô (sem ele, 403).
+2. A resposta é igual para e-mail com ou sem conta, e o trabalho roda depois dela.
+3. O e-mail sai em português, pelo Resend (sem domínio verificado, só chega ao e-mail da conta do Resend: [Resend](../06-integracoes/resend.md)). Quantos por endereço: a cota é própria, e o cadastro e o "reenviar" não a gastam ([cotas dos e-mails da conta](../05-backend/rotas-e-api.md#cotas-dos-e-mails-da-conta)).
+4. O link vale 1 hora e leva à tela de nova senha da loja, `/reset-password#token=<token>`, também para o admin (`src/lib/auth/passwordReset.ts`). Cada pedido troca o token: só o link mais novo vale.
+5. A senha nova pelo link confirma também o e-mail da conta por confirmar: o link chegou a ele (`refuseUnconfirmedEmail`).
 
 ## Coleções
 
@@ -53,7 +61,7 @@ As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta e
 | `pages` | Admin; o resto só publicado | Admin | Admin | Admin | `src/collections/Pages/index.ts` |
 | `forms` | Admin | Admin | Admin | Admin | `formBuilderPlugin` em `src/plugins/index.ts` |
 | `form-submissions` | Admin | Todos, com limite por IP e anti-robô (`src/lib/forms/contactGuard.ts`) | Admin | Admin | `formBuilderPlugin` |
-| `users` | Admin ou o próprio | Admin (a cliente cria a conta pela loja, `POST /conta/cadastro`) | Admin ou o próprio | Admin, uma conta de cada vez (`disableBulkDelete`); apaga junto os endereços e os carrinhos abertos sem tentativa (`deleteAccountData`, P-2106) | `src/collections/Users/index.ts` |
+| `users` | Admin ou o próprio | Admin (a cliente cria a conta pela loja, `POST /conta/cadastro`) | Admin ou o próprio | Admin, uma conta de cada vez (`disableBulkDelete`); apaga junto os endereços e os carrinhos abertos sem tentativa (`deleteAccountData`, P-2106). A conta que ajustou estoque não pode ser apagada ([modelo de dados](modelo-de-dados.md)) | `src/collections/Users/index.ts` |
 | `carts` | Admin, dono ou convidado com o segredo | Admin, cliente ou convidado | Admin, dono ou convidado com o segredo; pela API, os itens só mudam pelas 4 rotas de item (403 fora delas, também o admin), o comprado não muda (409, também o admin), o que outra escrita está mexendo dá 409, e nada de vários de uma vez (403; `src/collections/Carts/guardCartUpdate.ts`) | Idem, um de cada vez (`disableBulkDelete`); nunca com tentativa (`refuseDeleteWithTransactions`) | Plugin, com os ajustes de [carrinho](fluxos/carrinho.md) |
 | `transactions` | Admin | Admin (a loja cria pelo servidor) | Admin | Admin, se não tiver histórico | Plugin; `refuseDeleteWithHistory` em `src/payments/mercadopago/history.ts` |
 | `paymentEvents` | Admin | Ninguém (o servidor grava) | Ninguém | Ninguém | `src/collections/PaymentEvents.ts` |
@@ -63,6 +71,8 @@ As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta e
 | `payload-jobs-stats` (a agenda da fila, global) | Só o admin | — | Só o admin | — | O padrão do Payload deixaria qualquer conta logada: uma cliente adiaria a conferência periódica (`adminOnlyJobStats`) |
 | `payload-jobs` (a fila) | Ninguém pela API | Ninguém pela API | Ninguém pela API | Ninguém pela API | Padrão do Payload; só o servidor grava. Rodar a fila pela rota (`/api/payload-jobs/run` e `handle-schedules`): o admin, ou o agendador com `Authorization: Bearer <CRON_SECRET>` (`canRunJobs` em `src/payments/jobs/access.ts`, comparação de tempo constante). O padrão do Payload deixaria qualquer conta logada, a cliente também. Enfileirar e cancelar pela API: só o admin |
 | `addresses` | Admin ou dono | Qualquer conta logada, até 20 por conta (o admin sem teto) | Admin ou dono | Admin ou dono | Plugin, com `withAddressLimits` em `src/collections/Addresses.ts` |
+
+As outras coleções internas do Payload seguem o padrão dele: `payload-preferences` (cada conta só as próprias preferências do painel), `payload-kv` e `payload-migrations` (nada pela API).
 
 ## Campos com acesso próprio
 
@@ -103,12 +113,9 @@ O servidor lê com `overrideAccess` (padrão da Local API) quando a regra já fo
 | Rotas `/conta/email` e `/conta/email/codigo` | Login, a senha atual e o código mandado ao e-mail novo (`src/lib/auth/emailChange.ts`) |
 | `settlePayment` e o webhook | O pagamento lido na API do Mercado Pago, nunca o corpo do aviso |
 | Rotas `/carrinho/estoque` e `/carrinho/frete` | Leem como o público (`asThePublicReads` em `src/lib/cart/publicRead.ts`): só publicado e fora da lixeira |
-| Cotação do frete (`getShippingSettings` em `src/lib/shipping/getShippingSettings.ts`) | O global "Frete" é só do admin; a cotação lê no servidor só o CEP de origem, os dias para postar e os serviços (`select`), e nada disso volta na resposta |
+| Cotação do frete (`getShippingSettings` em `src/lib/shipping/getShippingSettings.ts`) | O global "Frete" é só do admin; a cotação lê no servidor só o CEP de origem, os dias para postar e os serviços (`select`). O CEP de origem nunca volta na resposta; os dias para postar e os serviços ligados, sim |
 | Bloco Formulário (contato) | O formulário é lido só pelo admin (os e-mails de aviso moram nele); a página lê no servidor só os campos da tela (`publicForm` em `src/blocks/Form/publicForm.ts`) |
 
 ## Pontos abertos
 
-| Ponto | Pendência |
-| --- | --- |
-| Limite por IP pronto no código; falta o `TRUSTED_IP_HEADER` da hospedagem (sem ele, a produção nem sobe) e conferir os números com tráfego real ([segurança](seguranca.md)) | P-2306 e P-1701 em [pendências](../02-planejamento/pendencias.md) |
-| 2 etapas no admin; o dono trocar a senha do painel se ela tiver menos de 15 caracteres (a senha mínima já vale, D-0034) | P-1705 |
+O que falta no acesso (2 etapas no painel, 1º admin da produção, limites com tráfego real) está em [segurança](seguranca.md#o-que-falta), com as pendências.

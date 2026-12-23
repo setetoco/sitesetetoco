@@ -30,31 +30,70 @@
 | --- | --- |
 | Valor sempre do banco; o navegador não confirma | [Pedido e pagamento](fluxos/pedido-e-pagamento.md) |
 | Webhook: assinatura HMAC conferida pelo SDK, `ts` dentro de 5 min e um só, pagamento lido de novo na API | `webhookEndpoint` em `src/payments/mercadopago/webhook.ts` |
-| Anti-robô antes de ler o carrinho e de falar com o Mercado Pago | `verifyTurnstile` em `src/lib/turnstile.ts`, chamado no `initiate` |
-| Anti-robô nos formulários que mandam e-mail (decisão 7 da parte 6): cadastro, reenviar o código, "esqueci a senha" e contato só seguem com o token do Turnstile aceito (depois do limite por IP; sem token, 403 com o texto do anti-robô, nada gravado nem mandado). O "esqueci a senha" do painel leva à tela da loja. O contato nunca manda e-mail a endereço digitado: o e-mail do formulário com `{{...}}` no destino, na cópia, na cópia oculta ou no remetente não sai (o "responder a" pode) | `isHuman` em `src/lib/humanCheck.ts`; `src/lib/forms/contactGuard.ts`; `src/components/Turnstile/useHumanToken.ts`; `src/components/admin/ForgotPasswordView.tsx`; testes `account-signup`, `account-reset`, `contact-guard`, `account-screens`, `contact-form` |
+| Anti-robô depois de conferir a dona do carrinho, e antes de calcular o valor e de falar com o Mercado Pago | `verifyTurnstile` em `src/lib/turnstile.ts`, chamado no `initiate` |
 | Corpo do `initiate` com teto de 16 KB, limite por IP e login antes de ler o corpo | `guardInitiate` em `src/payments/mercadopago/initiateGuard.ts` |
 | Corpo validado com Zod e tetos de tamanho por campo | `inputSchema` em `src/payments/mercadopago/initiate/input.ts` |
 | `deviceId`, a identificação do aparelho (vira cabeçalho HTTP): só 1 a 200 caracteres visíveis de ASCII; fora disso, o pagamento segue sem ele | `DEVICE_ID` em `src/payments/mercadopago/initiate/input.ts` |
-| Muitas edições no mesmo carrinho não param a loja: cada processo põe as de item numa fila sem conexão do banco (até 20, 8 s), e a espera pela linha travada tem prazo (2 s nas rotas de item, 50 ms no `PATCH` e no `DELETE`); passou, 409 | `src/collections/Carts/cartQueue.ts`; `CART_LOCK_WAIT_MS` em `src/collections/Carts/lockCart.ts` |
-| Endereços salvos com teto: 20 por conta pela API, 200 caracteres por campo | `withAddressLimits` em `src/collections/Addresses.ts` |
-| Segredo do carrinho no cabeçalho, não na URL | `cartSecretFromHeader`; patch do plugin |
-| Teto de recusas do cartão (decisão 4 da parte 6, substitui os números da D-0044): a 3ª recusa numa hora na conta, ou a 10ª no IP, pausa o cartão por 1 h (o Pix segue; só recusas pausam); o cartão entra num contador de pagamentos em curso antes do Mercado Pago, com janela de 10 min (pagamentos ao mesmo tempo da mesma conta não passam do teto; no IP, contam os da conta naquele IP, P-1196, e contas diferentes ao mesmo tempo podem passar um pouco do teto do IP, segurado pelo limite de pagamentos por IP); a recusa no desafio do 3DS conta na conta; passada a 15ª recusa na loja inteira numa hora, aviso ao dono; contra robô testando cartão roubado. O pagamento também tem limite por conta (`paymentAccount`) | `src/lib/rateLimit/cardRefusals.ts`, em `initiatePayment.ts` e `settle.ts`; testes `rate-limit`, `mercadopago-initiate-card`, `checkout-card-errors` |
-| Conta do Mercado Pago na loja no ar: conferida em `GET /users/me` antes do 1º pagamento de cada servidor; conta de teste (`test_user`), resposta estranha ou o MP sem responder deixam só o pagamento indisponível, com aviso ao dono (decisão 2 da parte 6) | `src/payments/mercadopago/account.ts`; testes `mercadopago-initiate-inputs`, `mercadopago-client` |
-| Limite de pedidos por IP (Postgres, vale para vários servidores; conexões próprias, separadas das da loja; banco fora do ar: o contador em memória do servidor assume) em login (também por IP + e-mail), cadastro, "esqueci a senha", contato, carrinho, busca (sugestões e a página `/shop?q=`), estoque, frete, checkout, pagamento e todo pedido à `/api` (leitura com `apiRead`; os gerais barram na memória depois de gastos) | Os números em `LIMITS` (`src/lib/rateLimit/index.ts`), tabela `rate_limits` (só o nome do limite e um HMAC da chave, com segredo derivado do `PAYLOAD_SECRET`; as linhas vencidas saem pela fila a cada hora, [dados pessoais](dados-pessoais.md)); `src/lib/http/apiGuard.ts`; testes `rate-limit`, `auth-limits`, `route-limits`, `api-guard`, `cart-limits`, `catalog-page` |
-| Tetos da leitura na `/api` para quem não é admin (`depth`, `limit`, paginação, junção, tamanho da busca; 400 sem cache): os números em [rotas e API](../05-backend/rotas-e-api.md) | `src/lib/http/readCaps.ts`; teste `api-reads` |
-| Teto de corpo em toda escrita na `/api` (1 MB; 10 MB só no upload das fotos pelo admin, conferido pelo Payload (`payload.auth`); 16 KB no carrinho), antes de o Payload ler; só o `POST` de verdade do `initiate` segue para o guarda dele (outro método e o cabeçalho de troca de método, que o Payload transforma em `GET` e lê antes, passam pelo geral); quem fica fora do limite geral: [rotas e API](../05-backend/rotas-e-api.md) | `withApiGuard` em `src/lib/http/apiGuard.ts` |
-| IP do cliente do cabeçalho da hospedagem (`TRUSTED_IP_HEADER`, obrigatório em produção: sem ele o app nem sobe, porque o `x-forwarded-for` sem proxy vem do cliente); IPv4 escrito como IPv6 volta a IPv4; IPv6 contado por bloco /64. Na loja no ar, pedido sem o IP: 503 sem cache, sem contar (nunca a chave única de todos), com erro no log e aviso ao dono no máximo 1 vez por hora (P-1136); a foto que o otimizador de imagem lê no próprio servidor (sem cabeçalhos) segue | `clientIp` e `checkTrustedIpHeaderAtStartup` em `src/lib/rateLimit/clientIp.ts`; `consumeLimit` em `src/lib/rateLimit/index.ts`; teste `no-client-ip` |
-| Conta não trava por senha errada (qualquer um travaria a conta de outra); o limite por IP + e-mail faz esse papel. Contra quem troca de IP: as senhas erradas contam também só pelo e-mail (o resumo dele), de todos os IPs; passou de 30 numa hora, o dono é avisado (1 vez por hora), sem travar (decisão 8 da parte 6) | `maxLoginAttempts: 0` em `src/collections/Users/index.ts`; `src/lib/rateLimit/wrongPasswords.ts` (`wrongPasswords`); teste `auth-limits` |
+| Teto de recusas do cartão, contra robô testando cartão roubado: muitas recusas na conta ou no IP pausam só o cartão, e muitas na loja inteira avisam o dono (D-0057, decisão 4). Os números e os casos: [teto de recusas](fluxos/pedido-e-pagamento.md#teto-de-recusas-do-cartão) | `src/lib/rateLimit/cardRefusals.ts`, em `initiatePayment.ts` e `settle.ts`; testes `rate-limit`, `mercadopago-initiate-card`, `checkout-card-errors` |
+| Limite do pagamento também por conta (`paymentAccount`), além do IP | `consumeAccountLimit` em `src/lib/rateLimit/index.ts` |
+| Conta do Mercado Pago na loja no ar: conferida em `GET /users/me` antes do 1º pagamento de cada servidor; conta de teste (`test_user`), resposta estranha ou o MP sem responder deixam só o pagamento indisponível, com aviso ao dono (D-0057, decisão 2) | `src/payments/mercadopago/account.ts`; testes `mercadopago-initiate-inputs`, `mercadopago-client` |
+
+## Conta e senha
+
+| Proteção | Onde |
+| --- | --- |
+| Conta não trava por senha errada (qualquer um travaria a conta de outra); o limite por IP + e-mail faz esse papel. Contra quem troca de IP: as senhas erradas contam também só pelo e-mail (o resumo dele), de todos os IPs; passou de 30 numa hora, o dono é avisado (1 vez por hora), sem travar (D-0057, decisão 8) | `maxLoginAttempts: 0` em `src/collections/Users/index.ts`; `src/lib/rateLimit/wrongPasswords.ts` (`wrongPasswords`); teste `auth-limits` |
 | Login só da própria loja (P-1720): `POST /api/users/login` vindo de outro site (`Sec-Fetch-Site` diferente de `same-origin` e `none`; sem ele, `Origin` fora da lista `csrf`) dá 403 antes do trabalho e dos limites do login (o limite geral da `/api` já contou). Vale também para a nova senha do "esqueci a senha" (`reset-password`), que entra na conta. Um formulário comum de fora (`multipart` com `_payload`) faria o navegador da cliente entrar na conta de outra pessoa (a do atacante) | `refuseForeignLogin` em `src/collections/Users/hooks/`; `fromForeignSite` (D-0052); teste `auth-limits` |
 | Nem o login nem o cadastro dizem se um e-mail tem conta (P-1144, P-1208). Login de e-mail sem conta ou por confirmar: o mesmo 401 da senha errada, com as mesmas buscas e o mesmo PBKDF2. Cadastro: sempre 200, e o trabalho roda depois da resposta (`after`). O código de `/conta/codigo` pode, pelo tempo, dizer só que o e-mail tem cadastro por confirmar (aceito). O "esqueci a senha" também: sempre 200, e o trabalho roda depois da resposta (P-1320) | `guardLogin` e `refuseUnconfirmedEmail` em `src/collections/Users/hooks/`; `signUp` em `src/lib/auth/account.ts`; `forgotPasswordHandler` em `src/lib/auth/passwordReset.ts`; testes `account-signup` e `account-reset` |
-| Código do e-mail (D-0047): 6 dígitos, 15 min, 5 tentativas, só o resumo (HMAC com o segredo e o id da conta) no banco. Confirma só com a senha atual da conta, conferida antes de gastar tentativa: quem troca a senha de uma conta por confirmar não recebe o código, quem recebe o código não sabe a senha, e quem não sabe a senha não gasta as tentativas da dona. Um e-mail da conta por minuto e 5 por dia por endereço (reserva atômica; envio que falhou devolve só o minuto). A conta por confirmar troca nome e senha só depois de o código novo sair, numa troca atômica que nunca escreve em conta que confirmou no meio. O e-mail não leva nada do que a pessoa digitou | `src/lib/auth/emailCode.ts`, `src/lib/auth/account.ts`, `src/lib/auth/password.ts` |
-| Sessão roubada não toma a conta: a troca de senha da cliente pede a senha atual, e a troca de e-mail pede a senha atual (nas duas, a errada gasta o limite do login da conta; a certa devolve, D-0052) e um código mandado ao endereço novo; a conta por confirmar que ocupava o endereço (qualquer pessoa cadastra qualquer endereço) sai com a troca confirmada. O e-mail antigo recebe o aviso, e o link do "esqueci a senha" pendente perde o valor. O pedido de troca para um endereço com dona deixa o mesmo rastro que para um livre, só sem o envio | `requireCurrentPassword` e `keepEmail` em `src/collections/Users/hooks/`; `src/lib/auth/emailChange.ts`; teste `account-change` |
-| Senha mínima no servidor (D-0034): 15 caracteres no painel, 8 na conta da cliente, até 64, sem senha comum (lista de 2 mil) nem o próprio e-mail ou o nome antes do @; sem regra de composição. Vale no cadastro (também o 1º admin, pela tela de primeiro acesso do painel: 15), na troca e na nova senha do "esqueci a senha". Troca em lote (sem id): a regra do painel, para quem for. Token do "esqueci a senha" que não existe ou venceu: só a recusa do Payload, sem a regra, que contaria se o token vale e se é de admin. Senha recusada não gasta o limite de cadastros do IP (a regra vem antes dele). Só pedidos de fora (REST e painel): a Local API não passa pela regra. Senha antiga não é conferida (só a que é definida) | `passwordProblem` e os textos aprovados (`PASSWORD_MESSAGES`) em `src/lib/auth/passwordPolicy.ts`, lista em `src/lib/auth/commonPasswords.ts`; `enforcePasswordPolicy` em `src/collections/Users/hooks/enforcePasswordPolicy.ts`; testes `password-policy`, `password-policy-api` e `auth-limits` |
+| Anti-robô nos formulários que mandam e-mail (D-0057, decisão 7): cadastro, reenviar o código, "esqueci a senha" e contato só seguem com o token do Turnstile aceito (depois do limite por IP; sem token, 403 com o texto do anti-robô, nada gravado nem mandado). O "esqueci a senha" do painel leva à tela da loja. O contato nunca manda e-mail a endereço digitado: o e-mail do formulário com `{{...}}` no destino, na cópia, na cópia oculta ou no remetente não sai (o "responder a" pode) | `isHuman` em `src/lib/humanCheck.ts`; `src/lib/forms/contactGuard.ts`; `src/components/Turnstile/useHumanToken.ts`; `src/components/admin/ForgotPasswordView.tsx`; testes `account-signup`, `account-reset`, `contact-guard`, `account-screens`, `contact-form` |
+| [Código do e-mail](#código-do-e-mail) (D-0047): 6 dígitos, 15 min, 5 tentativas, só o resumo no banco (HMAC com o segredo e o id da conta) | `src/lib/auth/emailCode.ts`, `src/lib/auth/account.ts`, `src/lib/auth/password.ts` |
+| [Senha mínima](#senha-mínima) no servidor (D-0034): 15 caracteres no painel, 8 na conta da cliente, até 64, sem senha comum | `passwordProblem` e os textos aprovados (`PASSWORD_MESSAGES`) em `src/lib/auth/passwordPolicy.ts`, lista em `src/lib/auth/commonPasswords.ts`; `enforcePasswordPolicy` em `src/collections/Users/hooks/enforcePasswordPolicy.ts`; testes `password-policy`, `password-policy-api` e `auth-limits` |
+| [Sessão roubada](#sessão-roubada) não toma a conta: trocar a senha ou o e-mail pede a senha atual | `requireCurrentPassword` e `keepEmail` em `src/collections/Users/hooks/`; `src/lib/auth/emailChange.ts`; teste `account-change` |
+| A sessão dura 14 dias (`tokenExpiration`), a mesma da cliente e do admin; um prazo menor para o admin está em decisão (P-1705) | `auth` em `src/collections/Users/index.ts` |
 | Cookie de login com `Secure` em produção (o dev e o e2e rodam em `http://localhost`) e `SameSite=Lax` | `auth.cookies` em `src/collections/Users/index.ts` |
 | Cookie de login só vale vindo da própria loja (lista `csrf` com o `serverURL`); link do "esqueci a senha" absoluto, sempre no `serverURL` (nunca o `Host` do pedido: quem pede o e-mail não escolhe para onde o link leva), com o token depois do `#` (não chega a log de servidor) | `serverURL` em `src/payload.config.ts`; `resetLink` em `src/lib/auth/passwordReset.ts` |
+
+### Código do e-mail
+
+- Confirma só com a senha atual da conta, conferida antes de gastar tentativa: quem troca a senha de uma conta por confirmar não recebe o código, quem recebe o código não sabe a senha, e quem não sabe a senha não gasta as tentativas da dona.
+- Quantos e-mails saem por endereço: [cotas dos e-mails da conta](../05-backend/rotas-e-api.md#cotas-dos-e-mails-da-conta).
+- A conta por confirmar troca nome e senha só depois de o código novo sair, numa troca atômica que nunca escreve em conta que confirmou no meio.
+- O e-mail não leva nada do que a pessoa digitou.
+
+### Senha mínima
+
+- A lista de senhas comuns tem 2 mil. Também não vale o próprio e-mail nem o nome antes do @. Sem regra de composição.
+- Vale no cadastro (também o 1º admin, pela tela de primeiro acesso do painel: 15), na troca e na nova senha do "esqueci a senha". Troca em lote (sem id): a regra do painel, para quem for.
+- Só pedidos de fora (REST e painel): a Local API não passa pela regra. Senha antiga não é conferida (só a que é definida).
+- Token do "esqueci a senha" que não existe ou venceu: só a recusa do Payload, sem a regra, que contaria se o token vale e se é de admin.
+- Senha recusada não gasta o limite de cadastros do IP (a regra vem antes dele).
+
+### Sessão roubada
+
+- A troca de senha da cliente pede a senha atual; a de e-mail, a senha atual e um código mandado ao endereço novo. Nas duas, a senha errada gasta o limite do login da conta; a certa devolve (D-0052).
+- Com a troca de e-mail confirmada, o e-mail antigo recebe o aviso, e o link do "esqueci a senha" pendente perde o valor.
+- A conta por confirmar que ocupava o endereço (qualquer pessoa cadastra qualquer endereço) sai com a troca confirmada.
+- O pedido de troca para um endereço com dona deixa o mesmo rastro que para um livre, só sem o envio.
+
+## Limites e tetos
+
+| Proteção | Onde |
+| --- | --- |
+| Limite de pedidos por IP (Postgres, vale para vários servidores; conexões próprias, separadas das da loja; banco fora do ar: o contador em memória do servidor assume) em login (também por IP + e-mail), cadastro, "esqueci a senha", contato, carrinho, busca (sugestões e a página `/shop?q=`), estoque, frete, checkout, pagamento e todo pedido à `/api` (leitura com `apiRead`; os gerais barram na memória depois de gastos) | Os números em `LIMITS` (`src/lib/rateLimit/index.ts`), tabela `rate_limits` (só o nome do limite e um HMAC da chave, com segredo derivado do `PAYLOAD_SECRET`; as linhas vencidas saem pela fila a cada hora, [dados pessoais](dados-pessoais.md)); `src/lib/http/apiGuard.ts`; testes `rate-limit`, `auth-limits`, `route-limits`, `api-guard`, `cart-limits`, `catalog-page` |
+| IP do cliente do cabeçalho da hospedagem (`TRUSTED_IP_HEADER`, obrigatório em produção: sem ele o app nem sobe, porque o `x-forwarded-for` sem proxy vem do cliente); IPv4 escrito como IPv6 volta a IPv4; IPv6 contado por bloco /64. Na loja no ar, pedido sem o IP: 503 sem cache, sem contar (nunca a chave única de todos), com erro no log e aviso ao dono no máximo 1 vez por hora (P-1136); a foto que o otimizador de imagem lê no próprio servidor (sem cabeçalhos) segue | `clientIp` e `checkTrustedIpHeaderAtStartup` em `src/lib/rateLimit/clientIp.ts`; `consumeLimit` em `src/lib/rateLimit/index.ts`; teste `no-client-ip` |
+| Teto de corpo em toda escrita na `/api` (1 MB; 10 MB só no upload das fotos pelo admin, conferido pelo Payload (`payload.auth`); 16 KB no carrinho), antes de o Payload ler; só o `POST` de verdade do `initiate` segue para o guarda dele (outro método e o cabeçalho de troca de método, que o Payload transforma em `GET` e lê antes, passam pelo geral); quem fica fora do limite geral: [rotas e API](../05-backend/rotas-e-api.md) | `withApiGuard` em `src/lib/http/apiGuard.ts` |
+| Tetos da leitura na `/api` para quem não é admin (`depth`, `limit`, paginação, junção, tamanho da busca; 400 sem cache): os números em [rotas e API](../05-backend/rotas-e-api.md) | `src/lib/http/readCaps.ts`; teste `api-reads` |
+| Endereços salvos com teto, por conta e por campo: os números em [modelo de dados](modelo-de-dados.md) | `withAddressLimits` em `src/collections/Addresses.ts` |
+
+## Carrinho e API
+
+| Proteção | Onde |
+| --- | --- |
+| Muitas edições no mesmo carrinho não param a loja: fila sem conexão do banco e espera com prazo; passou, 409 ([espera pela trava](fluxos/carrinho.md#espera-pela-trava)) | `src/collections/Carts/cartQueue.ts`; `CART_LOCK_WAIT_MS` em `src/collections/Carts/lockCart.ts` |
+| Segredo do carrinho no cabeçalho, não na URL | `cartSecretFromHeader`; patch do plugin |
+| Dono do carrinho (`customer`) só pelo servidor, pelo admin ou pela própria conta logada pondo a si mesma ao criar o carrinho (a cliente logada que cria sem dono fica com o da conta: `accountCartOnCreate`, P-2050) (trocar o dono depois, só o admin; o de convidado passa para a conta só pela junção do login, com as recusas dela); outra conta ou convidado: o valor enviado é ignorado. Data da compra (`purchasedAt`) só pelo servidor e pelo admin | `ownCustomer` e `withCartServerFields` em `src/fields/cartServerFields.ts`; `accountCartOnCreate` em `src/collections/Carts/accountCartOnCreate.ts` |
 | GraphQL desligada | `graphQL.disable` em `src/payload.config.ts` |
 | Versões (rascunho e histórico) e travas de edição do painel só do admin | `readVersions` em páginas, produtos e variações; `src/access/adminOnlyDocumentLocks.ts` |
-| Dono do carrinho (`customer`) só pelo servidor, pelo admin ou pela própria conta logada pondo a si mesma ao criar o carrinho (a cliente logada que cria sem dono fica com o da conta: `accountCartOnCreate`, P-2050) (trocar o dono depois, só o admin; o de convidado passa para a conta só pela junção do login, com as recusas dela); outra conta ou convidado: o valor enviado é ignorado. Data da compra (`purchasedAt`) só pelo servidor e pelo admin | `ownCustomer` e `withCartServerFields` em `src/fields/cartServerFields.ts`; `accountCartOnCreate` em `src/collections/Carts/accountCartOnCreate.ts` |
 
 ## Acesso
 
@@ -76,7 +115,39 @@ Ver [controle de acesso](controle-de-acesso.md). Um só admin, a conta do dono; 
 | Exceção: os redirecionamentos do `redirects.ts` (`/home`, `/products/:slug`, o do Internet Explorer) saem sem esses cabeçalhos, porque o Next não aplica o `headers()` a eles. A resposta não tem corpo, e o HSTS chega pelas outras respostas | `redirects.ts`; teste `tests/perf/security-headers.prod.spec.ts` |
 | HSTS (2 anos) só no build de produção (`NODE_ENV=production`), sem `includeSubDomains` nem `preload` até o domínio estar decidido | `securityHeaders.ts` |
 | Sem `X-Powered-By` (o Payload mandaria `Next.js, Payload`) | `poweredByHeader` no `next.config.ts` |
-| CSP (D-0053), bloqueando (`Content-Security-Policy`). No checkout, na conta, nos pedidos e nas telas de entrar, cadastrar, recuperar a senha e sair, a rígida: nonce novo a cada pedido e `strict-dynamic` (os scripts do Mercado Pago e da Cloudflare entram pelos da loja), sem `unsafe-inline` nem `eval` nos scripts, molduras de qualquer `https:` (no desafio do 3DS, a página do banco abre dentro da moldura, em domínios que mudam sem aviso), `object-src 'none'`, `base-uri 'none'`. Essas páginas renderizam a cada pedido (`dynamic = 'force-dynamic'` onde seriam estáticas). Na vitrine, a básica: o inline segue (páginas estáticas), o resto fechado igual, com o script e a moldura do anti-robô da Cloudflare (o formulário de contato fica numa página da vitrine). Estilo inline nas duas (o formulário do cartão e o `inlineCss`). O painel fica sem ela. O documento guarda a política da página que o abriu: por isso "Finalizar compra" e "Entrar"/"Olá" do cabeçalho e da gaveta são links comuns (carga nova); o "Sair" da gaveta segue com o roteador (o pedido de saída fica na memória da aba), e a `/logout` aberta por ele fica com a política da página de antes. O caminho codificado (`/%63heckout`) também ganha a rígida (decodificação inválida: rígida); a `Content-Security-Policy` enviada pelo navegador no pedido é apagada antes do Next, que leria o nonce dela. O Zod valida sem `eval` (`jitless`, ligado em `src/instrumentation-client.ts`, antes dos componentes): a política proíbe o `eval` fora do dev. O 404 de endereço sem rota (`global-not-found.tsx`) também renderiza a cada pedido (`connection`): na zona rígida (`/checkout/xyz`) ele leva o nonce, e os scripts dele não são bloqueados. O proxy não passa por `/api`, `/admin`, `/_next/static`, `/_next/image` nem pelo prefetch do `Link` (`next-router-prefetch`; `/apito` passaria); o pré-carregamento do navegador (`Purpose: prefetch`) passa, porque o documento dele é o que a navegação usa e precisa da CSP | `src/lib/csp.ts`, `src/proxy.ts`, `src/instrumentation-client.ts`; testes `tests/int/csp.int.spec.ts`, `tests/int/proxy.int.spec.ts`, `tests/perf/security-headers.prod.spec.ts` |
+| CSP bloqueando, rígida no checkout e na conta e básica na vitrine: [CSP](#csp) | `src/lib/csp.ts`, `src/proxy.ts`, `src/instrumentation-client.ts`; testes `tests/int/csp.int.spec.ts`, `tests/int/proxy.int.spec.ts`, `tests/perf/security-headers.prod.spec.ts` |
+
+### CSP
+
+`Content-Security-Policy`, bloqueando (D-0053). São duas políticas, e o painel fica sem ela:
+
+| | Rígida | Básica |
+| --- | --- | --- |
+| Onde | Checkout, conta, pedidos e as telas de entrar, cadastrar, recuperar a senha e sair | A vitrine |
+| Páginas | Renderizam a cada pedido (`dynamic = 'force-dynamic'` onde seriam estáticas) | Podem ser estáticas |
+| Scripts | Nonce novo a cada pedido e `strict-dynamic`: os do Mercado Pago e da Cloudflare entram pelos da loja. Sem `unsafe-inline` nem `eval` | Os da loja, com o inline (página estática não tem nonce), e o do anti-robô da Cloudflare, porque o formulário de contato fica numa página da vitrine |
+| Molduras (`frame-src`) | Qualquer `https:`: no desafio do 3DS, a página do banco abre dentro da moldura, em domínios que mudam sem aviso | Da própria loja e do anti-robô |
+| `base-uri` | `'none'` | `'self'` |
+| Conexões, imagens e fontes | Também do Mercado Pago (e as conexões, da Cloudflare) | Só as da loja |
+
+Iguais nas duas: `object-src 'none'`, `form-action 'self'`, `frame-ancestors 'self'`, as fotos do Cloudinary e o estilo inline (o formulário do cartão e o `inlineCss` o usam). O `eval` só vale no dev.
+
+**Por que alguns links abrem a página de novo.** O documento guarda a política da página que o abriu:
+
+- "Finalizar compra" e "Entrar"/"Olá" do cabeçalho e da gaveta são links comuns (carga nova).
+- O "Sair" da gaveta segue com o roteador (o pedido de saída fica na memória da aba), e a `/logout` aberta por ele fica com a política da página de antes.
+
+**O que o proxy cobre.**
+
+- Não põe a política em `/api`, `/admin`, `/_next/static`, `/_next/image` nem pelo prefetch do `Link` (`next-router-prefetch`); `/apito` passaria. No `/admin`, ele só cuida da saída aberta por outro site (tabela de "Acesso").
+- O pré-carregamento do navegador (`Purpose: prefetch`) passa, porque o documento dele é o que a navegação usa e precisa da CSP.
+- O caminho codificado (`/%63heckout`) também ganha a rígida; decodificação inválida, rígida.
+- A `Content-Security-Policy` enviada pelo navegador no pedido é apagada antes do Next, que leria o nonce dela.
+
+**Outros dois cuidados.**
+
+- O Zod valida sem `eval` (`jitless`, ligado em `src/instrumentation-client.ts`, antes dos componentes): a política proíbe o `eval` fora do dev.
+- O 404 de endereço sem rota (`global-not-found.tsx`) também renderiza a cada pedido (`connection`): na zona rígida (`/checkout/xyz`) ele leva o nonce, e os scripts dele não são bloqueados.
 
 ## Dependências
 
@@ -87,14 +158,19 @@ Ver [controle de acesso](controle-de-acesso.md). Um só admin, a conta do dono; 
 
 ## O que falta
 
+O texto de cada uma, a etapa e o que bloqueia o lançamento estão em [pendências](../02-planejamento/pendencias.md).
+
 | Lacuna | Pendência |
 | --- | --- |
-| Cabeçalho do IP da hospedagem (`TRUSTED_IP_HEADER`) a definir no lançamento (sem ele, a produção nem sobe); os números do limite a conferir com tráfego real (muitos clientes atrás do mesmo IP da operadora) | P-2306, P-1701 |
+| Conta: garantir que nada desfaz uma troca de senha ou de e-mail, e que só a loja escreve avisos nela | P-1183, P-1302 |
+| Painel: 2 etapas e o prazo da sessão; o destino do login; o 1º acesso na produção | P-1705, P-1726, P-2407 |
+| Origem atrás do proxy, o cabeçalho do IP e os números dos limites com tráfego real | P-2306, P-1701 |
+| Hospedagem: loja fechada até abrir, um endereço só, limites na borda, logs de acesso | P-2320, P-2321, P-2307, P-2301 |
+| Alarme de erro e de subida recusada, com volta à versão anterior | P-2310 |
+| Backup do banco e recuperação testada | P-1706 |
+| Chave com espaço no meio recusada na subida | P-1727 |
+| Defesa extra no Turnstile | P-1721 |
+| Catálogo grande: a busca e a home leem tudo | P-1702 |
+| E-mails da conta na fila, no lugar do `after` do Next | P-1162 |
+| CSP: fechar o `frame-src` depois do desafio do 3DS real (P-2425) | P-1192 |
 | HSTS com `includeSubDomains` e `preload`, depois de decidir o domínio | P-1704 |
-| CSP: ver o desafio do 3DS real com ela bloqueando (P-2425) e então fechar o `frame-src` | P-1192 |
-| 2 etapas no admin; o dono trocar a senha do painel se ela tiver menos de 15 caracteres (a regra só vale para senha nova) | P-1705 |
-| E-mails da conta no `after` do Next (melhor esforço) | P-1162 |
-| Alarme de erro e de subida recusada, com volta à versão anterior (hospedagem) | P-2310 |
-| Backup do banco e `/security-review` antes do lançamento | P-1706 |
-
-Todas em [pendências](../02-planejamento/pendencias.md).
