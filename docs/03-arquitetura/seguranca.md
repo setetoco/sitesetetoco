@@ -89,7 +89,7 @@ Ver [controle de acesso](controle-de-acesso.md). Um só admin, a conta do dono; 
 
 | Lacuna | Pendência |
 | --- | --- |
-| Cabeçalho do IP da hospedagem (`TRUSTED_IP_HEADER`) a definir no lançamento (sem ele, a produção nem sobe); os números do limite a conferir com tráfego real (muitos clientes atrás do mesmo IP da operadora) | P-1701 |
+| Cabeçalho do IP da hospedagem (`TRUSTED_IP_HEADER`) a definir no lançamento (sem ele, a produção nem sobe); os números do limite a conferir com tráfego real (muitos clientes atrás do mesmo IP da operadora) | P-2306, P-1701 |
 | HSTS com `includeSubDomains` e `preload`, depois de decidir o domínio | P-1704 |
 | CSP: ver o desafio do 3DS real com ela bloqueando (P-2425) e então fechar o `frame-src` | P-1192 |
 | 2 etapas no admin; o dono trocar a senha do painel se ela tiver menos de 15 caracteres (a regra só vale para senha nova) | P-1705 |

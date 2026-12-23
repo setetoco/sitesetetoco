@@ -74,7 +74,7 @@ O registro fica em `02-planejamento/pendencias.md`, uma tabela por etapa (a seç
 ```markdown
 | ID | O que falta | Onde | Origem |
 | --- | --- | --- | --- |
-| P-1701 **L** | O que falta, numa frase | `arquivo` + símbolo | D-0000, revisão ou etapa |
+| P-2306 **L** | O que falta, numa frase | `arquivo` + símbolo | D-0000, revisão ou etapa |
 ```
 
 O registro só tem o que falta. Sem marca = aberta; `**em parte**` = o texto diz o que falta; `**feita no código**` = falta conferir fora do código. Ao fechar, a linha sai do registro e entra em `historico/pendencias-fechadas.md`, com `**feita**` (e o commit) ou `**descartada**` (e o motivo), no mesmo commit do trabalho; a contagem do resumo muda junto.

@@ -38,4 +38,4 @@ O nome do remetente é o da marca (`brand.name` em `src/lib/brand.ts`). O `test:
 ## Conta e domínio
 
 - Conta criada pelo dono (11/12/2026); a chave fica só no arquivo de ambiente local do PC, nunca lida.
-- Sem domínio ainda: só entrega no e-mail da conta. No lançamento: verificar o domínio no Resend (SPF e DKIM no DNS) e pôr a chave e o `EMAIL_FROM` na produção (P-1201, [lançamento](../02-planejamento/lancamento.md)).
+- Sem domínio ainda: só entrega no e-mail da conta. No lançamento: verificar o domínio no Resend (SPF, DKIM e DMARC no DNS) e pôr a chave e o `EMAIL_FROM` na produção (P-1201 em [pendências](../02-planejamento/pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja)).

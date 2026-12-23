@@ -19,7 +19,7 @@ As regras ficam em `src/access/`: `isAdmin` é a única conferência de "é o do
 
 A loja tem um só admin, a conta do dono; ninguém é promovido de cliente a admin (D-0035). É decisão, não trava de código: o campo `roles` aceita `admin` quando quem grava é o admin. Por isso a promoção fica proibida: uma conta de cliente pode ter senha de 8 a 14 caracteres, e a regra da senha só confere a senha que é definida, não a que já existe ([segurança](seguranca.md)).
 
-O 1º admin nasce no banco vazio: o primeiro usuário criado vira admin (`ensureFirstUserIsAdmin` em `src/collections/Users/hooks/ensureFirstUserIsAdmin.ts`, que conta os usuários na transação do cadastro). O caminho é a tela de primeiro acesso do painel (`/admin/create-first-user`), e a senha segue a regra do painel (15 caracteres). O cadastro da loja (`/conta/cadastro`) nunca cria admin (o hook pula o cadastro público, `context.publicSignup`) e, no banco vazio, não cria conta nenhuma (`signUp` em `src/lib/auth/account.ts`). Mesmo assim a produção ganha o admin antes de o cadastro abrir ([P-2407](../02-planejamento/lancamento.md)).
+O 1º admin nasce no banco vazio: o primeiro usuário criado vira admin (`ensureFirstUserIsAdmin` em `src/collections/Users/hooks/ensureFirstUserIsAdmin.ts`, que conta os usuários na transação do cadastro). O caminho é a tela de primeiro acesso do painel (`/admin/create-first-user`), e a senha segue a regra do painel (15 caracteres). O cadastro da loja (`/conta/cadastro`) nunca cria admin (o hook pula o cadastro público, `context.publicSignup`) e, no banco vazio, não cria conta nenhuma (`signUp` em `src/lib/auth/account.ts`). Mesmo assim a produção ganha o admin com a loja ainda fechada ([P-2407](../02-planejamento/pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja)).
 
 ## O que a cliente pode e não pode
 
@@ -110,5 +110,5 @@ O servidor lê com `overrideAccess` (padrão da Local API) quando a regra já fo
 
 | Ponto | Pendência |
 | --- | --- |
-| Limite por IP pronto no código; falta o `TRUSTED_IP_HEADER` da hospedagem (sem ele, a produção nem sobe) e conferir os números com tráfego real ([segurança](seguranca.md)) | P-1701 em [pendências](../02-planejamento/pendencias.md) |
+| Limite por IP pronto no código; falta o `TRUSTED_IP_HEADER` da hospedagem (sem ele, a produção nem sobe) e conferir os números com tráfego real ([segurança](seguranca.md)) | P-2306 e P-1701 em [pendências](../02-planejamento/pendencias.md) |
 | 2 etapas no admin; o dono trocar a senha do painel se ela tiver menos de 15 caracteres (a senha mínima já vale, D-0034) | P-1705 |
