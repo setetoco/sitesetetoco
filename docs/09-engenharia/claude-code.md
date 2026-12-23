@@ -20,6 +20,7 @@ Nada daqui chega ao cliente. As regras de trabalho estão no `CLAUDE.md` (D-0031
 | `.claude/rules/*.md` | Regra de uma pasta (pagamento, segurança, telas, Payload, testes, CI, docs) | Quando um arquivo que bate com o `paths:` é lido ou editado |
 | `.claude/skills/verificar/` e `.claude/skills/pronto/` | Os níveis 1 e 3 do "Pronto" | `/verificar`: pelo dono ou quando o Claude vê que se aplica. `/pronto`: só quando o dono digita (`disable-model-invocation`) |
 | `.claude/skills/payload/`, `fixing-accessibility/`, `property-based-testing/`, `spec-to-code-compliance/` | Skills de terceiros (abaixo) | Quando a tarefa pede |
+| As 14 pastas do ECC em `.claude/skills/` (abaixo) | Skills de terceiros reescritas para a loja | Quando a descrição bate com a situação, ou com `/nome` |
 | `.claude/agents/revisor.md` | Revisor independente, Opus, esforço alto, sem `Edit`/`Write`/`NotebookEdit`. Tem Bash para rodar git e testes: não mudar arquivo é regra do prompt, não trava | Quando chamado (nível 3; dinheiro ou segurança) |
 | `.claude/agents/spec-compliance-checker.md` e `.claude/workflows/spec-compliance.js` | Agente e workflow da skill `spec-to-code-compliance` (abaixo). O agente: Opus, só `Read`, `Grep`, `Glob`, `Write` | Quando a skill roda |
 | `.claude/referencias/formularios-web/` | 3 guias de formulário do Google (abaixo) | Pela regra das telas, ao mexer em formulário |
@@ -52,9 +53,34 @@ No PC do dono, o Claude Code roda por Remote Control, aberto na pasta principal 
 | `property-based-testing` | trailofbits/skills, CC BY-SA 4.0, commit `c8b8821`; só `SKILL.md` e `references/`, com uma mudança: sem `effort: low`, que baixava o esforço até o fim da resposta | Teste de propriedade com `fast-check` (regras de dinheiro, idempotência, estado). O `fast-check` 4.11.0 tem OK do dono (17/12/2026) e entra no `package.json` com o 1º teste que o usar |
 | `spec-to-code-compliance` | trailofbits/skills, CC BY-SA 4.0, commit `c8b8821`; adaptado (lista em `.claude/skills/spec-to-code-compliance/LEIA.md`): nomes do agente e do workflow sem o prefixo do plugin, as 2 frases de como chamar o workflow, caminhos do agente e `model: opus` | Conferir o código contra um doc (fluxo do pagamento, decisões, lista de correções): um agente por requisito, divergência refutada antes de relatar. Cerca de 10 requisitos por rodada, 30 no máximo. O relatório vai para `spec-compliance/` na raiz (no `.gitignore`). Os agentes do workflow herdam as ferramentas e o modelo da sessão: rodar só com a sessão no Opus; não liberar Bash; escrita só em `spec-compliance/` |
 
+### As 14 do ECC
+
+Origem: `affaan-m/ECC`, MIT, commit `6dbeeef5`. Escolhidas pelo dono entre 111 e reescritas para a loja em 23/12/2026: em português, com os caminhos e as travas daqui. O Claude identifica sozinho a hora de cada uma. Foram escritas para o PC, com o plugin superpowers ligado: na nuvem elas aparecem, mas o que pede navegador, chave ou superpowers não roda.
+
+| Skill | Uso | Etapa |
+| --- | --- | --- |
+| `git-workflow` | Conflito, `main` que andou, desfazer o que já entrou na `main`, CI vermelha | 11.2 em diante |
+| `click-path-audit` | Seguir um botão até o fim, quando uma ação desfaz a outra | 11.2 em diante |
+| `architecture-decision-records` | Registrar a decisão logo depois da escolha. Em teste por 2 conversas: se não abrir na hora certa, sai | 11.2 em diante |
+| `config-gc` | Faxina da memória e da configuração do Claude Code | Ao fechar cada etapa |
+| `plan-orchestrate` | Conferir o plano escrito, antes do OK do dono | Antes da 12 e das seguintes |
+| `browser-qa` | Usar as telas no navegador como uma cliente | 13, 14 e 21 a 25 |
+| `contract-first` | Tela e servidor com o mesmo formato de resposta | 15 |
+| `council` | Quatro opiniões antes de uma decisão difícil de desfazer. Gasta mais: espera o OK | Hospedagem e 15 |
+| `research-ops` | Lei, imposto, preço ou limite de serviço, em fonte oficial | Hospedagem e 21 |
+| `database-migrations` | Mudar o banco sem perder dado | 16 em diante |
+| `production-audit` | "A loja pode abrir?", com prova. Gasta mais: espera o OK | 23 a 25 |
+| `web-perimeter-owasp-2025-audit` | Segurança da loja vista de fora, só olhando | 23 a 25 |
+| `customer-billing-ops` | Caso de cliente ou de dinheiro: propõe e escreve o rascunho; quem age é o dono | 23 em diante |
+| `agent-eval` | Medir se um agente acha defeito. Gasta mais: espera o OK | Quando os agentes voltarem |
+
+Quando uma skill discordar do `CLAUDE.md` ou de um doc, vencem as regras da loja. As de etapa futura dizem, na última linha, o que reconferir quando a etapa chegar.
+
+### Como ficam guardadas
+
 Cada pasta tem um `LEIA.md` com a origem, a licença e o que mudou; o da MIT vem com o texto dela em `LICENSE`. Mudou a cópia: anotar no `LEIA.md`.
 
-Por que copiadas e não instaladas como plugin: a Trail of Bits não marca versões, e o plugin pelo `settings.json` só fixa ramo ou tag; copiada, fica no commit conferido e vale também na nuvem. O Prettier não formata essas pastas (`.prettierignore`): o texto é do autor. O knip ignora `.claude/workflows/` (o workflow não é importado por ninguém).
+Por que copiadas e não instaladas como plugin: a Trail of Bits não marca versões, e o plugin pelo `settings.json` só fixa ramo ou tag; copiada, fica no commit conferido e vale também na nuvem. O Prettier não formata as 4 primeiras (`.prettierignore`): o texto é do autor. As 14 do ECC ele formata, porque o texto já é nosso. O knip ignora `.claude/workflows/` (o workflow não é importado por ninguém).
 
 ## Referências de terceiros
 
