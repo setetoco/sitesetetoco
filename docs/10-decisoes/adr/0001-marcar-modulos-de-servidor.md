@@ -8,6 +8,8 @@ O segredo e o banco só podem rodar no servidor. Hoje a fronteira é vigiada por
 
 O Next tem a trava pronta (segue no 16.5.3): `import 'server-only'` no topo de um módulo faz o build falhar se um componente de navegador o importar. O Next trata esse import por conta própria; o pacote do npm serve para o editor, o TypeScript e as ferramentas de fora do Next (`node_modules/next/dist/docs/app/guides/data-security.md`, "Preventing client-side execution of server-only code").
 
+Em 04/11/2026 o dono decidiu não usar o pacote no pagamento: ele lança erro fora do Next, e os e2e carregam o `payload.config` direto no Node (`tsx`), o que os quebraria. Esta proposta só vale com o apelido da opção 2 também nos testes do Playwright.
+
 ## Opções consideradas
 
 1. **Só os testes de hoje.** Prós: nada muda. Contras: cobre três áreas; módulo novo fica fora sem ninguém perceber.

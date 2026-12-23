@@ -332,6 +332,8 @@ A rota `POST /conta/desistencia` ([rotas e API](../../05-backend/rotas-e-api.md)
 | Pix reaberto só com a mesma impressão do checkout e o frete que a tela mostra (`shippingHolds`); mudou, o Pix antigo é cancelado na hora (pela fila, se o código ainda está sendo gerado) | `checkoutFingerprint` em `src/lib/checkout/fingerprint.ts`, rota `/checkout/pix-aberto` |
 | "Conferir" da tela depois de um "Pagar" sem resposta | Rota `/checkout/tentativa` |
 
+**O frete do Pix reaberto.** Enquanto a tela mostra o mesmo frete, o Pix reaberto vale o frete gravado quando foi gerado, sem recotar: a loja absorve a diferença (D-0042). Se a cliente recota e o frete da tela muda (serviço, valor ou prazo máximo maior), o Pix é cancelado e nasce outro (`shippingHolds`).
+
 ## Prazos
 
 | Prazo | Valor | Onde |
