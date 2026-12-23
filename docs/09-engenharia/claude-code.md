@@ -9,7 +9,7 @@ Nada daqui chega ao cliente. As regras de trabalho estão no `CLAUDE.md` (D-0031
 
 1. Plugin, skill ou MCP novo, ou trocar um: só com OK do dono. De terceiros: conferir origem e conteúdo antes.
 2. Mudou algo em `.claude/` ou no `CLAUDE.md`: este doc no mesmo commit.
-3. O teste `tests/int/claude-files.int.spec.ts` cobra: `CLAUDE.md` com até 200 linhas e terminando em `@AGENTS.md`; o `AGENTS.md` só com o que o Next escreve e a linha que aponta o `CLAUDE.md`; toda regra por pasta com `paths:` que acha arquivo; todo caminho citado (no `CLAUDE.md`, nas regras, nas skills `verificar` e `pronto` e nos agentes) existe; essas skills e os agentes com nome e descrição; o `revisor` sem ferramentas de edição; todo agente com `model: opus`; o `settings.json` com o bloqueio, sem assinatura e com o `env` do security-guidance (abaixo).
+3. O teste `tests/int/claude-files.int.spec.ts` cobra: `CLAUDE.md` com até 200 linhas e terminando em `@AGENTS.md`; o `AGENTS.md` só com o que o Next escreve e a linha que aponta o `CLAUDE.md`; toda regra por pasta com `paths:` que acha arquivo; todo caminho citado (no `CLAUDE.md`, nas regras, nas skills `verificar` e `pronto` e nos agentes; também em `.github/`, menos os arquivos da raiz) existe; essas skills e os agentes com nome e descrição; o `revisor` sem ferramentas de edição; todo agente com `model: opus`; o `settings.json` com o bloqueio, sem assinatura e com o `env` do security-guidance (abaixo).
 
 ## Os arquivos
 

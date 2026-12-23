@@ -14,7 +14,8 @@ const ROOT = process.cwd()
 const read = (rel: string): string => readFileSync(path.join(ROOT, rel), 'utf8')
 
 const NEXT_BLOCK = /<!-- BEGIN:nextjs-[a-z-]+ -->[\s\S]*?<!-- END:nextjs-[a-z-]+ -->/g
-const REPO_PATH = /(?:^|[\s`(])((?:src|tests|scripts|docs|public|patches|\.claude)\/[^\s`,;:]*)/gm
+const REPO_PATH =
+  /(?:^|[\s`(])((?:src|tests|scripts|docs|public|patches|\.claude|\.github)\/[^\s`,;:]*)/gm
 const PLACEHOLDER = /[<>{}]|\bNN\b/
 
 /** Caminho que existe, ou glob (`tests/int/mercadopago-*.int.spec.ts`) que acha arquivo. */
@@ -152,7 +153,7 @@ describe('arquivos do Claude Code', () => {
   test('os detectores acham o que devem', () => {
     const sample =
       'Ver `src/lib/payment.ts`, docs/README.md. e src/<pasta>/x.ts (exemplo). ' +
-      'Rotas `src/app/(app)/checkout/` (e tests/e2e/a.ts), `.claude/x.md`, `tests/int/mp-*.ts`.'
+      'Rotas `src/app/(app)/checkout/` (e tests/e2e/a.ts), `.claude/x.md`, `tests/int/mp-*.ts`, `.github/ci/a.txt`.'
     expect(citedPaths(sample)).toEqual([
       'src/lib/payment.ts',
       'docs/README.md',
@@ -160,6 +161,7 @@ describe('arquivos do Claude Code', () => {
       'tests/e2e/a.ts',
       '.claude/x.md',
       'tests/int/mp-*.ts',
+      '.github/ci/a.txt',
     ])
     expect(exists('tests/int/mercadopago-*.int.spec.ts')).toBe(true)
     expect(exists('tests/int/nada-*.int.spec.ts')).toBe(false)
