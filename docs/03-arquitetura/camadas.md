@@ -14,7 +14,7 @@ De cima para baixo. Uma camada só usa as de baixo dela.
 | 3. Regras | `src/lib/`, `src/payments/` | Dados, serviços de fora | Importar componente, nem só o tipo |
 | 4. Dados | `src/collections/`, `src/globals/`, `src/fields/`, `src/access/`, `src/plugins/`, o `config.ts` de cada bloco em `src/blocks/` | Regras de `src/lib/` e `src/payments/` (hooks e endpoints) | Importar componente; o painel cita componente só pelo caminho em texto (`'@/components/admin/…'`) |
 
-Dentro de `src/lib/`, cada assunto tem a sua pasta (`auth/`, `cart/`, `catalog/`, `checkout/`, `forms/`, `http/`, `order/`, `preview/`, `product/`, `rateLimit/`, `search/`, `shipping/`, `startup/`, `stock/`). Um arquivo de contrato (`contract.ts`) guarda só tipos e esquemas que o navegador e o servidor compartilham, sem código de servidor. `src/utilities/` guarda só ajudante sem assunto e sem banco (`cn`, `toKebabCase`, datas, metadados da página); o que lê o banco ou o cache mora em `src/lib/`.
+Dentro de `src/lib/`, cada assunto tem a sua pasta (`auth/`, `cart/`, `catalog/`, `checkout/`, `forms/`, `http/`, `order/`, `preview/`, `product/`, `rateLimit/`, `search/`, `shipping/`, `startup/`, `stock/`). Um arquivo de contrato (`contract.ts`) guarda só tipos e esquemas que o navegador e o servidor compartilham, sem código de servidor. `src/utilities/` guarda só ajudante sem assunto e sem banco (`cn`, `toKebabCase`, datas, metadados da página, hooks de tela sem assunto; a pasta sai com a P-2405); o que lê o banco ou o cache mora em `src/lib/`.
 
 Fora das 4 camadas: `src/proxy.ts`, `src/instrumentation.ts` e `src/instrumentation-client.ts` são entradas do Next e só chamam regras de `src/lib/`; `src/endpoints/seed/` é o conteúdo de exemplo do dev.
 

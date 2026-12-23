@@ -11,10 +11,10 @@ Cada termo diz onde ele vive no código (arquivo + símbolo). Termo novo entra a
 | --- | --- |
 | 1ª venda | O escopo mínimo para a loja fazer a primeira venda real. Só ele é construído agora ([escopo](01-produto/escopo.md)). |
 | Etapa | Um bloco do [roadmap](02-planejamento/roadmap.md), numerado (ex.: etapa 11, checkout). A etapa atual é a primeira que não está fechada, salvo decisão do dono registrada no roadmap. |
-| Fase | Grupo de etapas do roadmap (A Fundação … F Lançamento). Não confundir com as fases da migração dos docs. |
+| Fase | Grupo de etapas do roadmap (A Fundação … F Lançamento). |
 | Pronto | As verificações em 3 níveis (mudança, commit, push) e o que fecha uma etapa ([Pronto](07-qualidade/pronto.md)). |
 | Nível 1, 2 e 3 | Os níveis do Pronto: 1 depois de cada mudança (`pnpm check --agora`, skill `/verificar`), 2 antes de cada commit (`pnpm check`), 3 antes do push, no PC do dono (`pnpm check:full`, skill `/pronto`). O que cada um roda: [Pronto](07-qualidade/pronto.md). |
-| Camada | Três sentidos, pelo contexto: (1) uma parte da reorganização do repositório (D-0022), cada uma no seu ramo; todas estão na `main` desde 21/12/2026 ([git](09-engenharia/git.md)); (2) a camada do código (rotas, componentes, regras, dados; [camadas](03-arquitetura/camadas.md)); (3) a camada de sobreposição da tela, o z-index por token (`z-<nome>`; [design system](04-frontend/design-system.md), "Camadas"). |
+| Camada | Dois sentidos, pelo contexto: (1) a camada do código (rotas, componentes, regras, dados; [camadas](03-arquitetura/camadas.md)); (2) a camada de sobreposição da tela, o z-index por token (`z-<nome>`; [design system](04-frontend/design-system.md), "Camadas"). |
 | Ramo base | O ramo de onde o ramo atual partiu, gravado em `git config branch.<ramo>.base` ao criar o ramo. O `pnpm check` confere só o que mudou desde ele (`baseRef`, `scripts/check/run.ts`; sem ele, `origin/main`). |
 | Nuvem | As threads do projeto no claude.ai: sem arquivo de ambiente (só o `.env.example`) e sem os ganchos do `.claude/settings.json` ([Claude Code](09-engenharia/claude-code.md)). |
 | PC do dono | O computador do dono, onde estão os arquivos de ambiente, o banco de teste e as chaves; é lá que roda o nível 3 do Pronto ([Pronto](07-qualidade/pronto.md)). |
@@ -44,7 +44,7 @@ Cada termo diz onde ele vive no código (arquivo + símbolo). Termo novo entra a
 | --- | --- |
 | Convidado | Cliente sem login. O carrinho dele é lido com um segredo. |
 | Conta por confirmar | Conta criada pelo cadastro da loja cujo e-mail ainda não foi confirmado (`emailUnconfirmed`). Não entra nem paga até o código (D-0047). |
-| Código do e-mail | 6 dígitos que vão ao e-mail no cadastro e confirmam a conta, digitados com a senha dela (`src/lib/auth/emailCode.ts`, `confirmCode` em `src/lib/auth/account.ts`). |
+| Código do e-mail | 6 dígitos que vão ao e-mail no cadastro (confirmam a conta, digitados com a senha dela: `confirmCode` em `src/lib/auth/account.ts`) e na troca de e-mail (`confirmEmailChange` em `src/lib/auth/emailChange.ts`). A regra é uma só: `src/lib/auth/emailCode.ts`. |
 | Segredo do carrinho | Senha do carrinho de convidado. Vai no cabeçalho `X-Cart-Secret`, nunca na URL; o servidor o lê em `cartSecretFromHeader` (`src/collections/Carts/cartSecretFromHeader.ts`). |
 | Carrinho comprado | Carrinho com `purchasedAt` gravado. Não aceita mudança nem novo pagamento (`src/collections/Carts/lockCart.ts`). |
 | Foto da compra | Itens, preços, frete e total gravados na tentativa de pagamento quando ela nasce. É o que o pedido leva; o que entrou no carrinho depois vai para um carrinho novo da conta (D-0049, `settleCart` em `src/payments/mercadopago/settle.ts`). |

@@ -22,6 +22,8 @@ flowchart LR
 
 ## As tarefas
 
+Os arquivos ficam em `src/payments/jobs/`.
+
 | Tarefa | Faz | Quando | Se falhar |
 | --- | --- | --- | --- |
 | `outrosPix` (`otherPixTask.ts`) | Cancela no MP os outros Pix do carrinho pago ([abaixo](#outros-pix-do-carrinho-pago)) | Ao liquidar um aprovado; ao descartar um Pix que ainda não dá para cancelar | Tenta mais 5 vezes, com espera crescente a partir de 30 s (cobre uns 15 min). Na última, o aviso `pix-aberto` ou `pix-antigo-aberto` |
