@@ -57,13 +57,19 @@ Trocou de banco (dev × teste × produção)? Apagar `.next/cache/fetch-cache` a
 
 ## Nuvem (threads do projeto)
 
-A nuvem só tem o `.env.example`: nenhum arquivo de ambiente, nenhuma chave. Roda `pnpm install`, ESLint, Prettier, `tsc` e o `pnpm check` (que pula o resto e avisa; ver [Pronto](../07-qualidade/pronto.md)). `test:net`, e2e, `test:sandbox`, `test:perf` e o `/pronto` ficam para o PC do dono; depois do push, a CI do GitHub roda as suítes também ([testes](../07-qualidade/testes.md#ci)).
+A nuvem só tem o `.env.example`: nenhum arquivo de ambiente, nenhuma chave. Roda `pnpm install`, ESLint, Prettier, `tsc` e o `pnpm check` (que pula o resto e avisa; ver [Pronto](../07-qualidade/pronto.md)). `test:int`, `knip` e o e2e rodam à mão (abaixo). `test:net`, `test:sandbox`, `test:perf` e o `/pronto` ficam para o PC do dono; depois do push, a CI do GitHub roda as suítes também ([testes](../07-qualidade/testes.md#ci)).
 
 Para rodar `test:int` e `knip` lá, como a CI faz:
 
 1. Subir o Postgres 16 que vem instalado e parado (`/usr/lib/postgresql/16/bin`): como o usuário `postgres` (o `initdb` não roda como root), `initdb` numa pasta temporária, `pg_ctl start` numa porta livre e `createdb sitesetetoco_test`.
 2. Escrever um arquivo de ambiente de teste só com valores falsos, como o que a CI escreve (`.github/ci/ambiente-de-teste.sh`), com `DATABASE_URL` no banco do passo 1 e `CLOUDINARY_FOLDER=test`. Ele fica fora do git. Nunca uma chave de verdade.
 3. `pnpm test:int` lê esse arquivo sozinho. O `knip` precisa das mesmas variáveis no shell, porque o `payload.config` para sem elas: exportar as do arquivo (`set -a`, ler o arquivo com `.`, `set +a`) antes de `pnpm exec knip`. Só este arquivo de valores falsos, escrito pela própria sessão, pode ser lido assim; arquivo de ambiente com chave de verdade, nunca (`CLAUDE.md`, "Segredo").
+
+E2e na nuvem, com o mesmo Postgres e o mesmo arquivo de valores falsos:
+
+- O Playwright do projeto pede um Chromium mais novo que o da nuvem. Rodar com uma configuração de fora do git, que copia a `playwright.config.ts` e troca, no projeto `chromium`, o `channel` por `launchOptions: { executablePath: '/opt/pw-browsers/chromium' }`: `NODE_OPTIONS="--no-deprecation --import=tsx/esm" pnpm exec playwright test --config=<cópia> <arquivos>`.
+- Ficam de fora o grupo 6 de `.github/ci/e2e-grupos.txt` (fotos: pede o Cloudinary de teste) e o cadastro com o Turnstile.
+- É conferência parcial: não vale como o `/pronto`.
 
 ## Worktrees do Claude Code
 

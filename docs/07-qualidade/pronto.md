@@ -45,9 +45,9 @@ O plano é `planCheck` em `scripts/check/plan.ts`; quem roda é `scripts/check/r
 | Toda mudança | Revisor independente (agente `revisor`, sem o contexto da sessão), só no que mudou e no que isso afeta | Nível 3 |
 | Dinheiro ou segurança (pagamento, rota pública, acesso, segredo) | 2 revisores: o `revisor` e o especialista do risco (falha engolida, regra do Mercado Pago); `/code-review` e `/security-review` | Antes de cada commit |
 | Pagamento | Também `/mp-review`, onde o plugin do Mercado Pago estiver instalado | Antes de cada commit |
-| Fim do ramo | Revisão final do ramo inteiro, com o modelo Fable | Antes da `main` |
+| Fim do ramo | Revisão final do ramo inteiro, com o modelo Fable: o agente `revisor`, com o modelo passado na chamada (vence o do arquivo) | Antes da `main` |
 
-Achado grave ou de segurança vai ao dono antes de corrigir. Critical e Important são corrigidos na hora; os Minor entram no lote do fim da etapa, triado e corrigido antes da `main`.
+Achado de segurança, ou que muda dinheiro ou texto para a cliente, vai ao dono antes de corrigir. Os outros Critical e Important são corrigidos na hora; os Minor entram no lote do fim da etapa, triado e corrigido antes da `main`.
 
 ### Correção grande (método do dono, 17/12/2026)
 

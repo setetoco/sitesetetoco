@@ -29,9 +29,10 @@ A `main` de antes da reorganização (16/11/2026) está na tag `v0-antes-da-reor
 
 1. Publicar o ramo, com OK do dono. O trabalho feito na nuvem só chega ao PC dele assim.
 2. A CI roda sozinha no push (`.github/workflows/ci.yml` e `internet.yml`; o que cada uma confere: [testes](../07-qualidade/testes.md)). Não há `pull_request`: pull request de fork ou de ramo com outro nome não roda nada.
-3. Com o check "CI completa" verde no commit, e com outro OK do dono, avançar a `main` para **aquele mesmo commit** (avanço direto, sem commit de junção). Quem avança é o PC do dono: a sessão da nuvem só publica no ramo da própria thread.
+3. Mudou código da loja, teste ou configuração de execução: `/pronto` e revisão final no PC do dono, neste mesmo commit. Só documento: basta a "CI completa" verde (D-0073; a lista exata está no [Pronto](../07-qualidade/pronto.md)).
+4. Com o check "CI completa" verde no commit, e com outro OK do dono, avançar a `main` para **aquele mesmo commit** (avanço direto, sem commit de junção). Quem avança é o PC do dono: a sessão da nuvem só publica no ramo da própria thread.
 
-A regra "Proteger main" (Settings > Rules > Rulesets, desde 21/12/2026, P-2001) vale para todos, até o dono: a `main` não pode ser apagada nem receber force push, e só aceita um commit que já tem o "CI completa" verde, vindo do GitHub Actions, em modo estrito. O "Testes com internet" fica fora dela, porque depende de serviço de fora (P-2036). O deploy pela CI fica para a etapa 20.
+A regra "Proteger main" (Settings > Rules > Rulesets, desde 21/12/2026, P-2001) vale para todos, até o dono: a `main` não pode ser apagada nem receber force push, e só aceita um commit que já tem o "CI completa" verde, vindo do GitHub Actions, em modo estrito. O "Testes com internet" fica fora dela, porque depende de serviço de fora (P-2036). O deploy é da [etapa 23](../02-planejamento/roadmap.md#roteiro-da-etapa-23).
 
 ## Commits
 
@@ -41,4 +42,4 @@ A regra "Proteger main" (Settings > Rules > Rulesets, desde 21/12/2026, P-2001) 
 - Autor: `setetoco`, o mesmo do histórico (D-0026). No ambiente na nuvem, o padrão é `Claude <noreply@anthropic.com>`: configurar `user.name` e `user.email` do repositório antes do primeiro commit.
 - Sem linhas de assinatura do Claude (`Co-Authored-By` e afins): decisão do dono de 01/12/2026, travada no `.claude/settings.json` ([Claude Code](claude-code.md)).
 - Segredo nunca entra em commit. Os arquivos de ambiente ficam no `.gitignore`.
-- Antes de cada commit: o nível 2 do [Pronto](../07-qualidade/pronto.md); em pagamento ou segurança, também as revisões de lá. Antes do push: o nível 3.
+- Antes de cada commit: o nível 2 do [Pronto](../07-qualidade/pronto.md); em pagamento ou segurança, também as revisões de lá. Antes da `main`: o nível 3, que no trabalho feito no PC roda já antes do push (D-0073).

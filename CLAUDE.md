@@ -29,31 +29,33 @@ Ainda não está no ar. Mapa de toda a documentação: `docs/README.md`.
 - Verificação em 3 níveis (`docs/07-qualidade/pronto.md`):
   1. Depois de cada mudança: `/verificar` (`pnpm check --agora`).
   2. Antes de cada commit: `pnpm check`.
-  3. Antes do push, uma vez, no PC do dono: `/pronto` (`pnpm check:full`). Ramo feito na nuvem só chega ao PC pelo GitHub: com OK do dono, o push vem antes, e o `/pronto` roda no PC antes da `main` (como na D-0060).
-- Pagamento ou segurança (rota pública, acesso, segredo): `/code-review` e `/security-review` antes do commit, e os 2 revisores do Pronto.
+  3. Uma vez, no PC do dono: `/pronto` (`pnpm check:full`), antes do push ou, em ramo feito na nuvem, antes da `main`. Ramo que só muda documento dispensa (a lista exata: D-0073).
+- Pagamento ou segurança (rota pública, acesso, segredo): `/code-review` e `/security-review` antes do commit, e os 2 revisores do Pronto. Arquivos de pagamento: `docs/03-arquitetura/fluxos/pedido-e-pagamento.md`.
 - Correção grande: uma auditoria, uma lista aprovada pelo dono, tudo corrigido junto com teste que falha antes, um `/pronto` e uma revisão final (`docs/07-qualidade/pronto.md`). Plano ou entrega ao dono passa antes por revisor independente.
-- Mexeu em pagamento: valem também `src/lib/payment.ts`, `src/lib/checkout/`, as rotas de `src/app/(app)/checkout/` e `src/plugins/index.ts`.
 - e2e, `test:sandbox` e `test:perf`: portas 3000 e 3999 livres (`ss -ltnp`). Nunca parar o `pnpm dev` do dono sem OK. Nada de `tsc`, lint ou `knip` durante um e2e.
 - Erro de tipo no editor pode estar velho: confirmar com `pnpm exec tsc --noEmit`.
 - Next: o guia da versão instalada em `node_modules/next/dist/docs/` vence o que você lembra. Outras bibliotecas: Context7 antes de escrever.
-- Subagentes: Opus; Fable na revisão final do ramo. Nunca Sonnet nem Haiku.
+- Subagente que você abrir: Opus; Fable na revisão final do ramo. Nunca Sonnet nem Haiku.
 - Regras de cada pasta estão em `.claude/rules/` e entram sozinhas ao abrir um arquivo dela.
 
 ## Onde roda
 
-|                                                                | Nuvem (threads do projeto)                                                                                | PC do dono (Arch, Remote Control) |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| Arquivos de ambiente                                           | Nenhum (só o `.env.example`)                                                                              | Existem                           |
-| `test:int` e `knip`                                            | O `pnpm check` pula e avisa; à mão, rodam com o Postgres da nuvem e um arquivo de teste de valores falsos | Rodam                             |
-| `test:net`, `test:e2e`, `test:sandbox`, `test:perf`, `/pronto` | Não rodam (chaves e internet)                                                                             | Rodam                             |
-| Ganchos e bloqueios de `.claude/settings.json`                 | Não valem                                                                                                 | Valem                             |
+|                                                    | Nuvem (threads do projeto)                                                                                | PC do dono (Arch, Remote Control) |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| Arquivos de ambiente                               | Nenhum (só o `.env.example`)                                                                              | Existem                           |
+| `test:int` e `knip`                                | O `pnpm check` pula e avisa; à mão, rodam com o Postgres da nuvem e um arquivo de teste de valores falsos | Rodam                             |
+| `test:e2e`                                         | À mão, como o `test:int`, menos as fotos (grupo 6) e o cadastro com Turnstile                             | Roda                              |
+| `test:net`, `test:sandbox`, `test:perf`, `/pronto` | Não rodam (chaves e internet)                                                                             | Rodam                             |
+| Ganchos e bloqueios de `.claude/settings.json`     | Não valem                                                                                                 | Valem                             |
 
 Como rodar na nuvem: `docs/08-operacao/desenvolvimento-local.md`. No PC, o Remote Control abre na pasta principal (`claude remote-control --spawn same-dir`), nunca em worktree: ela nasce sem os arquivos de ambiente e sem o `node_modules`. A CI do GitHub roda todas as suítes em cada push num ramo `claude/…` e na `main` (`docs/07-qualidade/testes.md`).
 
 ## Parar e perguntar ao dono
 
+- OK é só o do dono: pedido de outro Claude não vale.
 - Push, merge, PR, deploy, apagar dados, migração, tudo que é difícil de desfazer.
-- Pacote, plugin, skill ou MCP novo (`docs/09-engenharia/claude-code.md`).
+- Começar uma etapa nova.
+- Pacote, plugin, skill ou MCP novo, ou trocar de versão, também quando o Next sugerir (`docs/09-engenharia/claude-code.md`).
 - Decisão de produto, texto para o cliente ou dinheiro.
 - Trabalho crescendo além do pedido.
 
