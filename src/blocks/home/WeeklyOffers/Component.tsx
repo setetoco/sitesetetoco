@@ -5,7 +5,7 @@ import { Icon } from '@/components/ui/icon'
 import { envOf, isExampleOnlyVisible } from '@/lib/example'
 import type { WeeklyOffersBlock as WeeklyOffersData } from '@/payload-types'
 
-/** Âncora fixa: o teste de produção (etapa 6, tarefa 15) confere que ela some. */
+/** Âncora fixa: o teste de produção (tests/perf/home.perf.spec.ts) confere que ela some. */
 const SECTION_ID = 'ofertas'
 
 type Props = Omit<WeeklyOffersData, 'id'> & { isProduction: boolean }

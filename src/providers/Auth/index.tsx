@@ -5,7 +5,7 @@ import type { User } from '@/payload-types'
 
 import React, { createContext, use, useCallback, useEffect, useRef, useState } from 'react'
 
-/** Texto para a cliente (lote da parte 3, para o dono). */
+/** Texto para a cliente (aprovado pelo dono: D-0052). */
 export const LOGIN_REFUSED = 'E-mail ou senha incorretos. Confira e tente de novo.'
 
 type AuthContext = {

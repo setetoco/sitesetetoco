@@ -1,8 +1,8 @@
 /**
  * Arquivos base vigiados pelos guardas de token (cor, escala, camadas e
  * breakpoints) e pela regra de imports do ESLint (ícone e foto só pelos
- * componentes da loja, `eslint.config.mjs`). As páginas do template ficam de fora até serem refeitas
- * (etapa 6 em diante).
+ * componentes da loja, `eslint.config.mjs`). Ficam de fora as telas da conta e de Meus
+ * pedidos (já refeitas), o Turnstile, os componentes do painel e as sobras do template: P-1304.
  *
  * Arquivo `.mjs` para o `eslint.config.mjs` importar sem depender do Node tirar os
  * tipos do TypeScript (o ESLint do editor pode rodar num Node sem isso).

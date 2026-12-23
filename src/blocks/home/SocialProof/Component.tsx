@@ -3,7 +3,7 @@ import { Icon } from '@/components/ui/icon'
 import { envOf, isExampleOnlyVisible } from '@/lib/example'
 import type { SocialProofBlock as SocialProofData } from '@/payload-types'
 
-/** Âncora fixa: o teste de produção (etapa 6, tarefa 15) confere que ela some. */
+/** Âncora fixa: o teste de produção (tests/perf/home.perf.spec.ts) confere que ela some. */
 const SECTION_ID = 'prova-social'
 
 type Props = Omit<SocialProofData, 'id'> & { isProduction: boolean }

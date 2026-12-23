@@ -9,14 +9,6 @@ import { forgetStoredCheckout } from '@/components/Checkout/CheckoutState'
 import { useAuth } from '@/providers/Auth'
 
 /**
- * Sai da conta (P-1143). Saiu (`signedOut`), ou a tela ainda mostrava a conta (a sessão venceu
- * sozinha ou saiu noutra aba: `alreadyOut` com `user`): o que é da pessoa sai deste aparelho,
- * para quem usar o navegador depois: o carrinho e os endereços do provider do plugin
- * (`clearSession`, sem ir ao servidor: o carrinho da conta fica nela), os dados do checkout desta
- * aba, o CEP do frete e as junções do carrinho que falharam (o segredo do carrinho de convidado). O visitante que abriu /logout (`alreadyOut` sem conta na tela) não perde
- * o carrinho dele. Rede ou servidor fora: lança, e nada sai (a conta continua entrada).
- */
-/**
  * O pedido de sair feito pelo "Sair" do menu da conta (D-0052): na memória da aba, que outro site
  * não alcança. A tela /logout aberta com o pedido sai sozinha; sem ele (um link de fora, um
  * favorito), pergunta e sai só com o clique. Vale uma vez.
@@ -31,6 +23,15 @@ export function takeSignOutRequest(): boolean {
   return requested
 }
 
+/**
+ * Sai da conta (P-1143). Saiu (`signedOut`), ou a tela ainda mostrava a conta (a sessão venceu
+ * sozinha ou saiu noutra aba: `alreadyOut` com `user`): o que é da pessoa sai deste aparelho,
+ * para quem usar o navegador depois: o carrinho e os endereços do provider do plugin
+ * (`clearSession`, sem ir ao servidor: o carrinho da conta fica nela), os dados do checkout desta
+ * aba, o CEP do frete e as junções do carrinho que falharam (o segredo do carrinho de
+ * convidado). O visitante que abriu /logout (`alreadyOut` sem conta na tela) não perde o carrinho
+ * dele. Rede ou servidor fora: lança, e nada sai (a conta continua entrada).
+ */
 export function useSignOut(): () => Promise<'signedOut' | 'alreadyOut'> {
   const { logout, user } = useAuth()
   const { clearSession } = useEcommerce()

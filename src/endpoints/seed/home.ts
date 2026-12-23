@@ -94,7 +94,7 @@ export function homePageData({
         blockType: 'purposeCards',
         title: 'Compre por finalidade',
         subtitle: 'Do jeito que você precisa — não pelo nome do produto.',
-        // até os filtros da etapa 7, todos levam à loja
+        // no exemplo, todos levam à loja; o dono troca pelo filtro no painel
         cards: [
           {
             title: 'Por Orixá',

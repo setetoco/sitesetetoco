@@ -5,7 +5,7 @@ import { envOf, isExampleOnlyVisible } from '@/lib/example'
 import type { BlogTeaserBlock as BlogTeaserData } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 
-/** Âncora fixa: o teste de produção (etapa 6, tarefa 15) confere que ela some. */
+/** Âncora fixa: o teste de produção (tests/perf/home.perf.spec.ts) confere que ela some. */
 const SECTION_ID = 'blog'
 
 type Props = Omit<BlogTeaserData, 'id'> & { isProduction: boolean }

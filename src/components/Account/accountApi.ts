@@ -1,6 +1,6 @@
 import { NO_CLIENT_IP, TOO_MANY_REQUESTS } from '@/lib/rateLimit/messages'
 
-/** Textos para a cliente das telas da conta que vêm da rede (lote da parte 3, para o dono). */
+/** Textos para a cliente das telas da conta que vêm da rede (aprovados pelo dono: D-0052). */
 export const ACCOUNT_API_COPY = {
   unavailable: 'Não foi possível concluir agora. Tente de novo em instantes.',
   offline: 'Sem conexão. Confira a internet e tente de novo.',

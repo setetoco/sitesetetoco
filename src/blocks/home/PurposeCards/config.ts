@@ -2,7 +2,7 @@ import type { Block, Field } from 'payload'
 
 import { link } from '@/fields/link'
 
-/** Até os filtros da etapa 7, o cartão leva à loja (decisão do spec). */
+/** Link padrão do cartão: a loja inteira; no painel, o dono aponta para o filtro certo. */
 const DEFAULT_URL = '/shop'
 
 /** `link()` sem rótulo (o texto do link é campo próprio) e, por padrão, URL da loja. */

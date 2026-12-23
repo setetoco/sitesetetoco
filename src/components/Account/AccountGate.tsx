@@ -8,7 +8,7 @@ import { ForgotPasswordForm } from './ForgotPasswordForm'
 import { SignInForm } from './SignInForm'
 import { SignUpForm } from './SignUpForm'
 
-/** Texto para a cliente (lote da parte 3, para o dono). */
+/** Texto para a cliente (aprovado pelo dono: D-0052). */
 export const GATE_COPY = {
   intro: 'Para finalizar a compra, entre na sua conta ou crie uma. Seu carrinho continua o mesmo.',
 } as const

@@ -41,7 +41,8 @@ const LUCIDE_MESSAGE =
   "Use o ícone da loja: import { Icon } from '@/components/ui/icon' (cadastre o ícone novo lá)."
 
 // Código base: a mesma lista dos guardas de token (tests/helpers/guardedFiles.mjs), uma fonte só.
-// As páginas do template ficam de fora até serem refeitas. O CSS da lista não passa pelo ESLint.
+// Ficam de fora as telas da conta e de Meus pedidos (já refeitas), o Turnstile, os componentes do
+// painel e as sobras do template: P-1304. O CSS da lista não passa pelo ESLint.
 const BASE_FILES = GUARDED.filter((entry) => path.extname(entry) !== '.css').map((entry) =>
   path.extname(entry) ? entry : `${entry}/**`,
 )

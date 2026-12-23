@@ -17,7 +17,7 @@ import {
 } from './parts'
 import { useFinishSignIn } from './useFinishSignIn'
 
-/** Textos para a cliente (lote da parte 3, para o dono). */
+/** Textos para a cliente (aprovados pelo dono: D-0052). */
 export const SIGN_IN_COPY = {
   title: 'Entrar',
   email: 'E-mail',

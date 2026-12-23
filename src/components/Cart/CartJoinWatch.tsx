@@ -15,7 +15,7 @@ import {
   takeJoinNotice,
 } from './useJoinGuestCart'
 
-/** Textos para a cliente (lote da parte 3, para o dono). */
+/** Textos para a cliente (aprovados pelo dono: D-0052). */
 export const JOIN_NOTICES = {
   joined: 'Os itens que você escolheu antes de entrar foram para o carrinho da sua conta.',
   adjusted:

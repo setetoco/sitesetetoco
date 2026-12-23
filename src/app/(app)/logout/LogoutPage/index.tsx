@@ -6,7 +6,7 @@ import { AccountLinkTo, AccountStatus, AccountTitle } from '@/components/Account
 import { takeSignOutRequest, useSignOut } from '@/components/Account/useSignOut'
 import { Button } from '@/components/ui/button'
 
-/** Textos para a cliente (lote da parte 3, para o dono). */
+/** Textos para a cliente (aprovados pelo dono: D-0052). */
 export const LOGOUT_COPY = {
   title: 'Sair da conta',
   ask: 'Quer sair da sua conta neste aparelho?',

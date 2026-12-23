@@ -5,7 +5,7 @@ import type { NewsletterBlock as NewsletterData } from '@/payload-types'
 
 import { NewsletterForm } from './Form.client'
 
-/** Âncora fixa: o teste de produção (etapa 6, tarefa 15) confere que ela some. */
+/** Âncora fixa: o teste de produção (tests/perf/home.perf.spec.ts) confere que ela some. */
 const SECTION_ID = 'newsletter'
 
 type Props = Omit<NewsletterData, 'id'> & { isProduction: boolean }
