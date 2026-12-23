@@ -92,7 +92,7 @@ O grafo de imports é `tests/helpers/imports.ts`. A trava de log lê cada chamad
 | `pnpm exec tsc --noEmit` | Erro de tipo (`strict` ligado no `tsconfig.json`) | Níveis 1, 2 e 3 do [Pronto](pronto.md) |
 | `pnpm lint` | Erro de ESLint | Níveis 1, 2 e 3 (nos 1 e 2, só nos arquivos mudados) |
 | `pnpm exec knip` | Arquivo, export ou dependência sem uso. Ignora `tests/e2e/screenshot.css` (carregado por caminho) e `.claude/workflows/` (`knip.json`), e o que o `.gitignore` tira | Níveis 1 e 2 quando mudou código e os dois arquivos de ambiente existem; nível 3 sempre. Carrega os configs, e o `payload.config` para sem as variáveis de ambiente |
-| `pnpm format:check` | Arquivo fora do formato do Prettier (`.prettierrc.json`; o `.prettierignore` tira o que é de terceiros em `.claude/` (5 skills, o agente e o workflow do spec-compliance, os guias de formulário), os docs e o código gerado; o `.gitignore` tira o resto, como `.claude/worktrees/`) | Níveis 1 e 2 (só nos arquivos mudados) e 3 |
+| `pnpm format:check` | Arquivo fora do formato do Prettier (`.prettierrc.json`; o `.prettierignore` tira o que é de terceiros em `.claude/` (4 skills, o agente e o workflow do spec-compliance, os guias de formulário), os docs e o código gerado; o `.gitignore` tira o resto, como `.claude/worktrees/`) | Níveis 1 e 2 (só nos arquivos mudados) e 3 |
 | `pnpm contrast` | Contraste (acima) | Depois de mudar cor, e no nível 3 |
 | `pnpm check:launch` | Sobra do exemplo do Payload em `src`, `tests`, `public`, configs e no ambiente: marca, links, dados de fora do Brasil e frases em inglês (`scripts/launch/`) | Antes do lançamento. Fica fora do `test:int` de propósito: hoje ainda reprova |
 

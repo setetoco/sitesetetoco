@@ -18,7 +18,6 @@ pnpm-lock.yaml
 tsconfig.json
 
 .claude/skills/payload
-.claude/skills/baseline-ui
 .claude/skills/fixing-accessibility
 .claude/skills/property-based-testing
 .claude/skills/spec-to-code-compliance

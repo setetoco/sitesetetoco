@@ -9,7 +9,7 @@ Nada daqui chega ao cliente. As regras de trabalho estão no `CLAUDE.md` (D-0031
 
 1. Plugin, skill ou MCP novo, ou trocar um: só com OK do dono. De terceiros: conferir origem e conteúdo antes.
 2. Mudou algo em `.claude/` ou no `CLAUDE.md`: este doc no mesmo commit.
-3. O teste `tests/int/claude-files.int.spec.ts` cobra: `CLAUDE.md` com até 200 linhas e terminando em `@AGENTS.md`; o `AGENTS.md` só com o que o Next escreve e a linha que aponta o `CLAUDE.md`; toda regra por pasta com `paths:` que acha arquivo; todo caminho citado (no `CLAUDE.md`, nas regras, nas skills `verificar` e `pronto` e nos agentes; também em `.github/`, menos os arquivos da raiz) existe; essas skills e os agentes com nome e descrição; o `revisor` sem ferramentas de edição; todo agente com `model: opus`; o `settings.json` com o bloqueio, sem assinatura e com o `env` do security-guidance (abaixo).
+3. O teste `tests/int/claude-files.int.spec.ts` cobra: `CLAUDE.md` com até 200 linhas e terminando em `@AGENTS.md`; o `AGENTS.md` só com o que o Next escreve e a linha que aponta o `CLAUDE.md`; toda regra por pasta com `paths:` que acha arquivo; todo caminho citado (no `CLAUDE.md`, nas regras, nas skills `verificar` e `pronto` e nos agentes; também em `.github/`, menos os arquivos da raiz) existe; essas skills e os agentes com nome e descrição; toda skill de terceiro com o `LEIA.md` da origem e da licença; o `revisor` sem ferramentas de edição; todo agente com `model: opus`; o `settings.json` com o bloqueio, sem assinatura e com o `env` do security-guidance (abaixo).
 
 ## Os arquivos
 
@@ -19,8 +19,8 @@ Nada daqui chega ao cliente. As regras de trabalho estão no `CLAUDE.md` (D-0031
 | `AGENTS.md` | Uma linha nossa; o resto o `next dev` escreve e recria (blocos `BEGIN:nextjs`) | Toda sessão, importado pela última linha do `CLAUDE.md` |
 | `.claude/rules/*.md` | Regra de uma pasta (pagamento, telas, Payload, testes, docs) | Quando um arquivo que bate com o `paths:` é lido ou editado |
 | `.claude/skills/verificar/` e `.claude/skills/pronto/` | Os níveis 1 e 3 do "Pronto" | `/verificar`: pelo dono ou quando o Claude vê que se aplica. `/pronto`: só quando o dono digita (`disable-model-invocation`) |
-| `.claude/skills/payload/`, `baseline-ui/`, `fixing-accessibility/`, `property-based-testing/`, `spec-to-code-compliance/` | Skills de terceiros (abaixo) | Quando a tarefa pede |
-| `.claude/agents/revisor.md` | Revisor independente, Opus, sem `Edit`/`Write`/`NotebookEdit`. Tem Bash para rodar git e testes: não mudar arquivo é regra do prompt, não trava | Quando chamado (nível 3; dinheiro ou segurança) |
+| `.claude/skills/payload/`, `fixing-accessibility/`, `property-based-testing/`, `spec-to-code-compliance/` | Skills de terceiros (abaixo) | Quando a tarefa pede |
+| `.claude/agents/revisor.md` | Revisor independente, Opus, esforço alto, sem `Edit`/`Write`/`NotebookEdit`. Tem Bash para rodar git e testes: não mudar arquivo é regra do prompt, não trava | Quando chamado (nível 3; dinheiro ou segurança) |
 | `.claude/agents/spec-compliance-checker.md` e `.claude/workflows/spec-compliance.js` | Agente e workflow da skill `spec-to-code-compliance` (abaixo). O agente: Opus, só `Read`, `Grep`, `Glob`, `Write` | Quando a skill roda |
 | `.claude/referencias/formularios-web/` | 3 guias de formulário do Google (abaixo) | Pela regra das telas, ao mexer em formulário |
 | `.claude/settings.json` | Bloqueio dos arquivos de ambiente, `env` do security-guidance, commits sem assinatura, hook do Prettier, plugins | Toda sessão no PC do dono |
@@ -45,11 +45,12 @@ No PC do dono, o Claude Code roda por Remote Control, aberto na pasta principal 
 
 | Skill | Origem | Uso |
 | --- | --- | --- |
-| `payload` | Oficial do Payload | Coleção, campo, hook, acesso, API do Payload |
-| `baseline-ui` | ibelick/ui-skills, MIT, commit `97dea9e` | Acabamento ao terminar uma página. Vale mais o projeto: não cortar nome de produto; `motion/react` e `Base UI` fora da stack |
-| `fixing-accessibility` | ibelick/ui-skills, MIT, commit `97dea9e` | Acessibilidade ao adicionar controle, formulário ou diálogo, e ao terminar uma página |
-| `property-based-testing` | trailofbits/skills, CC BY-SA 4.0 (atribuição em `.claude/skills/property-based-testing/LEIA.md`), commit `c8b8821`, sem mudança (só `SKILL.md` e `references/`) | Teste de propriedade com `fast-check` (regras de dinheiro, idempotência, estado). O `fast-check` 4.11.0 tem OK do dono (17/12/2026) e entra no `package.json` com o 1º teste que o usar |
-| `spec-to-code-compliance` | trailofbits/skills, CC BY-SA 4.0, commit `c8b8821`; adaptado (lista em `.claude/skills/spec-to-code-compliance/LEIA.md`): nomes do agente e do workflow sem o prefixo do plugin, as 2 frases de como chamar o workflow, caminhos do agente e `model: opus` | Conferir o código contra um doc (fluxo do pagamento, decisões, lista de correções): um agente por requisito, divergência refutada antes de relatar. Cerca de 10 requisitos por rodada, 30 no máximo. O relatório vai para `spec-compliance/` na raiz (no `.gitignore`). Os agentes do workflow herdam as ferramentas e o modelo da sessão: não liberar Bash; escrita só em `spec-compliance/` |
+| `payload` | Oficial do Payload (`payloadcms/payload`), MIT, versão v3.92.1, sem mudança | Coleção, campo, hook, acesso, API do Payload |
+| `fixing-accessibility` | ibelick/ui-skills, MIT, commit `97dea9e`, sem mudança | Acessibilidade ao adicionar controle, formulário ou diálogo, e ao terminar uma página |
+| `property-based-testing` | trailofbits/skills, CC BY-SA 4.0, commit `c8b8821`; só `SKILL.md` e `references/`, com uma mudança: sem `effort: low`, que baixava o esforço até o fim da resposta | Teste de propriedade com `fast-check` (regras de dinheiro, idempotência, estado). O `fast-check` 4.11.0 tem OK do dono (17/12/2026) e entra no `package.json` com o 1º teste que o usar |
+| `spec-to-code-compliance` | trailofbits/skills, CC BY-SA 4.0, commit `c8b8821`; adaptado (lista em `.claude/skills/spec-to-code-compliance/LEIA.md`): nomes do agente e do workflow sem o prefixo do plugin, as 2 frases de como chamar o workflow, caminhos do agente e `model: opus` | Conferir o código contra um doc (fluxo do pagamento, decisões, lista de correções): um agente por requisito, divergência refutada antes de relatar. Cerca de 10 requisitos por rodada, 30 no máximo. O relatório vai para `spec-compliance/` na raiz (no `.gitignore`). Os agentes do workflow herdam as ferramentas e o modelo da sessão: rodar só com a sessão no Opus; não liberar Bash; escrita só em `spec-compliance/` |
+
+Cada pasta tem um `LEIA.md` com a origem, a licença e o que mudou; o da MIT vem com o texto dela em `LICENSE`. Mudou a cópia: anotar no `LEIA.md`.
 
 Por que copiadas e não instaladas como plugin: a Trail of Bits não marca versões, e o plugin pelo `settings.json` só fixa ramo ou tag; copiada, fica no commit conferido e vale também na nuvem. O Prettier não formata essas pastas (`.prettierignore`): o texto é do autor. O knip ignora `.claude/workflows/` (o workflow não é importado por ninguém).
 

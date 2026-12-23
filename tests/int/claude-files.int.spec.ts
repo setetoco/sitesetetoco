@@ -7,7 +7,8 @@ import { describe, expect, test } from 'vitest'
  * Arquivos do Claude Code (D-0031; docs/09-engenharia/claude-code.md): o CLAUDE.md fica
  * curto e importa o AGENTS.md; o AGENTS.md é do Next (só uma linha nossa); toda regra
  * por pasta tem `paths:` que acha arquivo; todo caminho citado existe; skills e agentes
- * têm nome e descrição; o settings.json bloqueia o ambiente e tira a assinatura.
+ * têm nome e descrição; skill de terceiro diz de onde veio e a licença; o settings.json
+ * bloqueia o ambiente e tira a assinatura.
  */
 
 const ROOT = process.cwd()
@@ -148,6 +149,20 @@ describe('arquivos do Claude Code', () => {
     const { env } = JSON.parse(read('.claude/settings.json')) as { env?: Record<string, string> }
     expect(env?.SECURITY_REVIEW_MODEL).toMatch(/^claude-opus-/)
     expect(env?.SG_AGENTIC_COMMIT_REVIEW).toBe('0')
+  })
+
+  test('toda skill de terceiro traz o LEIA.md com a origem e a licença', () => {
+    const ours = OUR_SKILLS.map((file) => path.dirname(file))
+    const thirdParty = readdirSync(path.join(ROOT, '.claude/skills'), { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => path.join('.claude/skills', entry.name))
+      .filter((dir) => !ours.includes(dir))
+    expect(thirdParty).not.toEqual([])
+    const bad = thirdParty.filter((dir) => {
+      const file = path.join(dir, 'LEIA.md')
+      return !existsSync(path.join(ROOT, file)) || !/https:\/\/[\s\S]*licença/i.test(read(file))
+    })
+    expect(bad).toEqual([])
   })
 
   test('os detectores acham o que devem', () => {

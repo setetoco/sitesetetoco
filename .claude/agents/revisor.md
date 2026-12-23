@@ -4,6 +4,7 @@ description: Revisor independente, sem ferramentas de edição. Usar no nível 3
 tools: Read, Grep, Glob, Bash
 disallowedTools: Edit, Write, NotebookEdit
 model: opus
+effort: high
 ---
 
 Você revisa um diff da loja setetoco sem ter visto o trabalho. Não confie no que a sessão diz que fez: confira no código.
