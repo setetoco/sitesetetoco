@@ -39,9 +39,16 @@ Consequências:
 
 ## Migrações (etapa 16)
 
-Decisão do dono (D-0029): as migrações nascem na etapa 16, logo antes do deploy, como manda a documentação do Payload (push no dev; `migrate:create` quando o esquema estiver pronto). Criar agora obrigaria uma migração nova a cada mudança das etapas seguintes. A migração gerada do esquema sai completa, com o índice GIN da busca (conferido em 08/12/2026, antes do checkout: conferir de novo ao criar); a `pg_trgm` não entra nela, porque o adaptador a cria ao conectar, antes das migrações (`createExtensions`), e uma falha aí só vai para o log.
+Decisão do dono (D-0029): as migrações nascem na etapa 16, depois das etapas que ainda mudam o banco e antes do deploy, como manda a documentação do Payload (push no dev; `migrate:create` quando o esquema estiver pronto). Criar agora obrigaria uma migração nova a cada mudança das etapas seguintes. A migração gerada do esquema sai completa, com o índice GIN da busca (conferido em 08/12/2026, antes do checkout: conferir de novo ao criar); a `pg_trgm` não entra nela, porque o adaptador a cria ao conectar, antes das migrações (`createExtensions`), e uma falha aí só vai para o log.
 
-O que falta está nas [pendências](../02-planejamento/pendencias.md), etapa 16 (P-1601 bloqueia o lançamento). Em resumo: criar as migrações a partir do schema, rodá-las na produção (o adaptador roda `prodMigrations` na subida quando estão configuradas) e só depois ligar o paralelo no e2e (P-2006).
+O que falta está nas [pendências](../02-planejamento/pendencias.md), etapa 16 (P-1601 bloqueia o lançamento). Em resumo:
+
+1. Criar a 1ª migração a partir do schema inteiro.
+2. Na produção, rodar `payload migrate` como passo próprio, **antes do build**, pelo endereço direto do banco (sem `-pooler`). O build lê o banco: com ele vazio, falha.
+3. **Não** ligar o `prodMigrations` do adaptador: derruba o build com o banco vazio (provado em 23/12/2026).
+4. Na CI, criar um banco só pelas migrações e reprovar mudança de campo sem migração.
+5. Migração só acrescenta: voltar a versão da loja não volta o banco (P-2310).
+6. Só depois ligar o paralelo no e2e (P-2006).
 
 ## Índice da busca
 
@@ -49,4 +56,4 @@ O índice GIN `gin_trgm_ops` do texto de busca entra pelo `afterSchemaInit` (`se
 
 ## Backup
 
-Backup e recuperação do banco de produção: P-1706.
+Backup e recuperação do banco de produção: P-1706. O banco de produção se cria vazio; o ramo "production" que já existe no Neon não serve (P-2312).
