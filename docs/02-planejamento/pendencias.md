@@ -26,7 +26,7 @@ Contado em 23/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 17 — Segurança | 6 | P-1183 |
 | 18 — SEO técnico | 3 | — |
 | 19 — Sentry e PostHog | 12 | — |
-| 20 — Testes E2E, CI e performance | 18 | — |
+| 20 — Testes E2E, CI e performance | 19 | — |
 | 21 — Políticas, LGPD, trocas | 12 | P-2110, P-2111, P-2113, P-2101, P-2108, P-2109, P-2112, P-2426 |
 | 22 — Produtos reais (dono da loja) | 9 | P-2208, P-2210, P-2211 |
 | 23 — Domínio, hospedagem, nota fiscal (dono da loja) | 28 | P-2311, P-2319, P-1201, P-2312, P-2313, P-2305, P-2320, P-2407, P-1156, P-2303, P-2306, P-2315, P-2321, P-1706, P-2314, P-2316, P-2317 |
@@ -34,7 +34,7 @@ Contado em 23/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 5 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **189** | **50 itens** |
+| **Total em aberto** | **190** | **50 itens** |
 
 ## 11.2 — Acertos
 
@@ -186,6 +186,7 @@ A 1ª migração nasce do schema inteiro (`migrate:create`, D-0029): não há co
 | P-2058 | Os avisos do lint nunca sobem, e código novo tem 0 (regra do dono): falta a trava. Os guardas de cor e de escala rodam também no `pnpm check`, não só no `test:int` inteiro | `package.json`, `scripts/check/plan.ts` | decisão do dono (09/11/2026) |
 | P-2062 | **Começa já.** Ligar no GitHub as proteções grátis: busca de segredos, bloqueio de segredo no push e alertas de pacotes (D-0078). Antes de abrir a loja, decidir de novo se o repositório continua público | GitHub, configurações do repositório | D-0078 |
 | P-2063 | Atualizações depois de a loja abrir: decidir o ADR 0003 e, para cada tipo de atualização (comum e falha grave, no Next ou no Payload), quem faz, que teste roda e em que prazo | [ADR 0003](../10-decisoes/adr/0003-atualizacao-de-dependencias.md), [dependências](../09-engenharia/dependencias.md) | revisão geral (23/12/2026) |
+| P-2064 | A revisão automática do plugin `security-guidance` não roda no PC do dono: do dia 17 ao dia 23/12/2026, 262 tentativas puladas por falta de credencial e nenhuma revisão feita. Achar por que a sessão não passa a credencial ao plugin (provar também numa sessão aberta direto no terminal). Só depois trocar o modelo de `SECURITY_REVIEW_MODEL` pelo Opus mais novo e provar pela linha `Review usage:` do registro do plugin | `.claude/settings.json`, [Claude Code](../09-engenharia/claude-code.md) | prova dos ajustes no PC (23/12/2026) |
 | P-2202 | Fixtures do e2e: opção desconhecida numa foto vira foto geral em silêncio (reprovar); as 4 mídias do produto 13 são gravadas antes de saber se o produto existe | `tests/helpers/catalogFixtures.ts` | revisão final da etapa 8 |
 
 ## 21 — Políticas, LGPD, trocas

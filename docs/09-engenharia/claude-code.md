@@ -9,7 +9,7 @@ Nada daqui chega ao cliente. As regras de trabalho estão no `CLAUDE.md` (D-0031
 
 1. Plugin, skill ou MCP novo, ou trocar um: só com OK do dono. De terceiros: conferir origem e conteúdo antes.
 2. Mudou algo em `.claude/` ou no `CLAUDE.md`: este doc no mesmo commit.
-3. O teste `tests/int/claude-files.int.spec.ts` cobra: `CLAUDE.md` com até 200 linhas e terminando em `@AGENTS.md`; o `AGENTS.md` só com o que o Next escreve e a linha que aponta o `CLAUDE.md`; toda regra por pasta com `paths:` que acha arquivo; todo caminho citado (no `CLAUDE.md`, nas regras, nas skills `verificar` e `pronto` e nos agentes; também em `.github/`, menos os arquivos da raiz) existe; essas skills e os agentes com nome e descrição; toda skill de terceiro com o `LEIA.md` da origem e da licença; o `revisor` sem ferramentas de edição; todo agente com `model: opus`; o `settings.json` com o bloqueio, sem assinatura e com o `env` do security-guidance (abaixo).
+3. O teste `tests/int/claude-files.int.spec.ts` cobra: `CLAUDE.md` com até 200 linhas e terminando em `@AGENTS.md`; o `AGENTS.md` só com o que o Next escreve e a linha que aponta o `CLAUDE.md`; toda regra por pasta com `paths:` que acha arquivo; todo caminho citado (no `CLAUDE.md`, nas regras, nas skills `verificar` e `pronto` e nos agentes; também em `.github/`, menos os arquivos da raiz) existe; essas skills e os agentes com nome e descrição; toda skill de terceiro com o `LEIA.md` da origem e da licença; o `revisor` sem ferramentas de edição; todo agente com `model: opus`; o `settings.json` com o bloqueio, com a confirmação antes do push, sem assinatura e com o `env` do security-guidance (abaixo).
 
 ## Os arquivos
 
@@ -23,23 +23,24 @@ Nada daqui chega ao cliente. As regras de trabalho estão no `CLAUDE.md` (D-0031
 | `.claude/agents/revisor.md` | Revisor independente, Opus, esforço alto, sem `Edit`/`Write`/`NotebookEdit`. Tem Bash para rodar git e testes: não mudar arquivo é regra do prompt, não trava | Quando chamado (nível 3; dinheiro ou segurança) |
 | `.claude/agents/spec-compliance-checker.md` e `.claude/workflows/spec-compliance.js` | Agente e workflow da skill `spec-to-code-compliance` (abaixo). O agente: Opus, só `Read`, `Grep`, `Glob`, `Write` | Quando a skill roda |
 | `.claude/referencias/formularios-web/` | 3 guias de formulário do Google (abaixo) | Pela regra das telas, ao mexer em formulário |
-| `.claude/settings.json` | Bloqueio dos arquivos de ambiente, `env` do security-guidance, commits sem assinatura, hook do Prettier, plugins | Toda sessão no PC do dono |
+| `.claude/settings.json` | Bloqueio dos arquivos de ambiente, confirmação antes de `git push`, `env` do security-guidance, commits sem assinatura, hook do Prettier, plugins | Toda sessão no PC do dono |
 
 Conferir o que carregou: `/context` (o que ocupa o contexto) e `/memory` (os arquivos de instrução).
 
 ## Onde vale
 
-Nas threads do projeto (nuvem) entram o `CLAUDE.md`, as regras por pasta, as skills e os agentes. O `.claude/settings.json` (bloqueio, assinatura, hook, plugins) só vale no PC do dono. Por isso as regras importantes estão escritas no `CLAUDE.md`, e não só travadas no `settings.json`. O que roda na nuvem (sem arquivo de ambiente; `test:int`, `knip` e parte do e2e à mão, com o Postgres de lá e valores falsos): [desenvolvimento local](../08-operacao/desenvolvimento-local.md), "Nuvem".
+Nas threads do projeto (nuvem) entram o `CLAUDE.md`, as regras por pasta, as skills e os agentes. O `.claude/settings.json` (bloqueio, confirmação do push, assinatura, hook, plugins) só vale no PC do dono. Por isso as regras importantes estão escritas no `CLAUDE.md`, e não só travadas no `settings.json`. O que roda na nuvem (sem arquivo de ambiente; `test:int`, `knip` e parte do e2e à mão, com o Postgres de lá e valores falsos): [desenvolvimento local](../08-operacao/desenvolvimento-local.md), "Nuvem".
 
 No PC do dono, o Claude Code roda por Remote Control, aberto na pasta principal do repositório com `claude remote-control --spawn same-dir`. Nunca no modo worktree (nem pela tecla `w`, que troca o modo com ele rodando): a worktree é uma cópia só do que está no git, sem os arquivos de ambiente nem o `node_modules`, então nela não rodam os testes que só o PC roda; e parte da `main`, não do ramo do trabalho. Worktree que sobrar dentro de `.claude/` fica fora do git (`.gitignore`), do ESLint (`eslint.config.mjs`) e, pelo `.gitignore`, do Prettier e do knip.
 
 ## O settings.json
 
 - **Bloqueio:** `Read(.env*)` com a exceção `Read(!.env.example)` (o `!` abre exceção só nas regras anteriores da mesma lista). Bloqueia ler e editar os arquivos de ambiente pelas ferramentas do Claude, mesmo sem pedir permissão. Não pega script nem `grep -r`: a regra escrita do `CLAUDE.md` continua valendo.
-- **`env` do security-guidance** (plugin da Anthropic que vem pela conta, v2.0.27; decisão do dono de 17/12/2026): `SECURITY_REVIEW_MODEL=claude-opus-5-5`, porque sem modelo fixo a revisão do diff tenta de novo com Sonnet quando o Opus falha (com o modelo fixo, uma chamada que falha não é refeita e aquela revisão se perde); `SG_AGENTIC_COMMIT_REVIEW=0`, porque o revisor "agêntico" de commit e push roda um Claude Code interno sem este `settings.json` e pode abrir os arquivos de ambiente. Com ele desligado, commit e push usam só a revisão do diff, que deixa os arquivos de ambiente de fora; a busca local de chaves no commit continua. Não usar `ENABLE_COMMIT_REVIEW=0`: desligaria também essa busca. A variável do revisor está no código do plugin, não no README: conferir de novo a cada atualização dele. Só vale no PC (na nuvem as revisões do plugin não têm credencial e não rodam).
+- **Confirmação antes do push** (D-0075): `permissions.ask` com `Bash(git push *)`, `Bash(git * push)` e `Bash(git * push *)`. Provado no PC em 23/12/2026, pelo Remote Control, com `--dry-run`: as 3 formas pediram confirmação. No modo sem pedir permissão ela também vale, segundo o guia oficial (não provado: o Remote Control não abre nesse modo). Também pergunta em comando de git que só tem a palavra "push" no meio (`git stash push`, uma mensagem de commit): é folga aceita. Não é barreira: script, `bash -c` e `gh pr merge` passam; quem protege a `main` é o GitHub.
+- **`env` do security-guidance** (plugin da Anthropic que vem pela conta, v2.0.27; decisão do dono de 17/12/2026): `SECURITY_REVIEW_MODEL=claude-opus-5-5`, porque sem modelo fixo a revisão do diff tenta de novo com Sonnet quando o Opus falha (com o modelo fixo, uma chamada que falha não é refeita e aquela revisão se perde); `SG_AGENTIC_COMMIT_REVIEW=0`, porque o revisor "agêntico" de commit e push roda um Claude Code interno sem este `settings.json` e pode abrir os arquivos de ambiente. Com ele desligado, commit e push usam só a revisão do diff, que deixa os arquivos de ambiente de fora; a busca local de chaves no commit continua. Não usar `ENABLE_COMMIT_REVIEW=0`: desligaria também essa busca. A variável do revisor está no código do plugin, não no README: conferir de novo a cada atualização dele. Só vale no PC. **Hoje nem lá roda:** falta credencial para a revisão do diff (P-2064); só os avisos simples, por padrão de texto, funcionam. Não contar com ela: quem revisa é a tabela [Revisões](../07-qualidade/pronto.md#revisões).
 - **Sem assinatura:** `attribution` vazio (`commit`, `pr`) e `sessionUrl: false`. Decisão do dono de 01/12/2026.
 - **Hook do Prettier:** depois de `Write` ou `Edit`, roda `prettier --write` no arquivo salvo, se for do projeto e de um tipo que o Prettier formata. Falha não trava a edição.
-- **Plugins do projeto:** `typescript-lsp`, `frontend-design`, `mercadopago`, `pr-review-toolkit`, `neon`.
+- **Plugins do projeto:** `typescript-lsp`, `frontend-design`, `mercadopago`, `pr-review-toolkit`, `neon`. O Context7 que o `CLAUDE.md` pede vem do conector da conta do dono, no PC e na nuvem; o plugin `context7` não entra aqui: no PC ele pede login e repetiria o conector (provado em 23/12/2026).
 
 ## Skills de terceiros
 
@@ -72,7 +73,5 @@ Por que copiadas e não instaladas como plugin: a Trail of Bits não marca vers�
 ## Planejadas
 
 Entram na etapa delas, com OK do dono: Web Quality Skills e Chrome DevTools MCP (performance e SEO), Cloudflare (DNS e Turnstile, etapa 23), `mutation-testing` da Trail of Bits com o `mewt` (adiado pelo dono em 17/12/2026). Antes de abrir a loja (etapa 24), avaliar 3 ferramentas de análise da Trail of Bits: `static-analysis`, `supply-chain-risk-auditor` e `sharp-edges`.
-
-À espera de prova no PC do dono, ainda não ligados no `.claude/settings.json`: a confirmação antes de todo `git push` (D-0075), o plugin `context7` e a troca do modelo em `SECURITY_REVIEW_MODEL`.
 
 Recusado: Graphify, não instalar (dono, 01/12 e 07/12/2026).

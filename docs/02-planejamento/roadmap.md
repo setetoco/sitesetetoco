@@ -9,7 +9,7 @@
 | --- | --- |
 | Etapas fechadas | 1 a 11 e 11.1, todas na `main` |
 | Última etapa fechada | 11 e 11.1, checkout e pagamento, em 21/12/2026. Com ela terminou a organização do repositório inteiro (D-0022). O que cada parte fez está no [histórico](../historico/roadmap-historico.md) |
-| Trabalho atual | A limpeza geral da documentação e das regras de trabalho, com a lista aprovada pelo dono em 23/12/2026 (D-0066 a D-0078), e a saída da regra dos 7 dias dos pacotes, pedida à parte (D-0079). Não é uma etapa da loja |
+| Trabalho atual | Nenhum em curso. A limpeza geral da documentação e das regras de trabalho terminou em 23/12/2026 (D-0066 a D-0078), junto com a saída da regra dos 7 dias dos pacotes (D-0079). Não era uma etapa da loja |
 | Próxima etapa | 11.2, acertos. Só começa com o OK do dono |
 | No ar | Não. O que bloqueia está no [lançamento](lancamento.md) |
 

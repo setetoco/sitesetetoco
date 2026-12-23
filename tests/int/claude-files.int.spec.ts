@@ -131,7 +131,7 @@ describe('arquivos do Claude Code', () => {
   test('settings.json bloqueia os arquivos de ambiente e tira a assinatura do Claude', () => {
     const settings = JSON.parse(read('.claude/settings.json')) as {
       $schema?: string
-      permissions?: { deny?: string[] }
+      permissions?: { ask?: string[]; deny?: string[] }
       attribution?: { commit?: string; pr?: string; sessionUrl?: boolean }
     }
     expect(settings.$schema).toMatch(/^https:\/\//)
@@ -139,6 +139,10 @@ describe('arquivos do Claude Code', () => {
     expect(deny).toEqual(expect.arrayContaining(['Read(.env*)', 'Read(!.env.example)']))
     // a exceção vem depois da regra que ela abre
     expect(deny.indexOf('Read(!.env.example)')).toBeGreaterThan(deny.indexOf('Read(.env*)'))
+    // D-0075: pergunta antes de publicar, também nas formas `git -C . push` e `git -c x push`
+    expect(settings.permissions?.ask ?? []).toEqual(
+      expect.arrayContaining(['Bash(git push *)', 'Bash(git * push)', 'Bash(git * push *)']),
+    )
     expect(settings.attribution).toEqual({ commit: '', pr: '', sessionUrl: false })
   })
 
