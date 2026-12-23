@@ -17,7 +17,7 @@ Contado em 23/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 
 | Etapa | Abertas | Bloqueiam o lançamento |
 | --- | --- | --- |
-| 11.2 — Acertos | 13 | — |
+| 11.2 — Acertos | 14 | — |
 | 12 — E-mails de pedido | 6 | P-1204, P-1220 |
 | 13 — Conta do cliente | 14 | P-1302, P-1182 |
 | 14 — Admin: pedidos, estoque, clientes | 14 | P-1418, P-1419 |
@@ -26,7 +26,7 @@ Contado em 23/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 17 — Segurança | 6 | P-1183 |
 | 18 — SEO técnico | 3 | — |
 | 19 — Sentry e PostHog | 12 | — |
-| 20 — Testes E2E, CI e performance | 18 | — |
+| 20 — Testes E2E, CI e performance | 19 | — |
 | 21 — Políticas, LGPD, trocas | 12 | P-2110, P-2111, P-2113, P-2101, P-2108, P-2109, P-2112, P-2426 |
 | 22 — Produtos reais (dono da loja) | 9 | P-2208, P-2210, P-2211 |
 | 23 — Domínio, hospedagem, nota fiscal (dono da loja) | 28 | P-2311, P-2319, P-1201, P-2312, P-2313, P-2305, P-2320, P-2407, P-1156, P-2303, P-2306, P-2315, P-2321, P-1706, P-2314, P-2316, P-2317 |
@@ -34,7 +34,7 @@ Contado em 23/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 5 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **189** | **50 itens** |
+| **Total em aberto** | **191** | **50 itens** |
 
 ## 11.2 — Acertos
 
@@ -54,6 +54,7 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 | P-2060 | Sobras: (a) o desvio do Internet Explorer leva a uma página que não existe (`/ie-incompatible.html`, 404): tirar, e acertar o [segurança](../03-arquitetura/seguranca.md) junto; (b) a entrada do painel ainda promete "endereços" à cliente, tela que saiu (D-0065); (c) o teste que falta da P-1411: linha A na lixeira, mudar a linha B | `redirects.ts`, `src/components/BeforeLogin/index.tsx`, `src/collections/Carts/cartSubtotal.ts` | revisão geral (23/12/2026) |
 | P-2051 | As clientes dos e2e (`signedInCustomer` em `tests/helpers/cartE2e.ts` e `newCustomer` em `tests/helpers/checkoutE2e.ts`) nascem com `roles: ['customer']`, mas no banco de teste sem nenhuma conta a 1ª ganha `admin` também (`ensureFirstUserIsAdmin`): depende da ordem dos testes e do que sobrou no banco. Na CI não é acaso: cada máquina começa com o banco vazio. Com `admin`, a cliente pula conferências da loja (`guardCartStock` libera o admin; `lockCartEdits` o trata à parte), e um e2e de cliente pode passar sem a regra da cliente comum. Visto na P-2050 e reproduzido em 23/12/2026. Conferir que a cliente do e2e tem só `customer` (ou regravar os papéis depois de criar) | `tests/helpers/cartE2e.ts`, `tests/helpers/checkoutE2e.ts` | revisor da P-2050 (21/12/2026) |
 | P-2052 | Instável no `test:e2e` da home: "axe na página inteira › com um submenu aberto (1440 px)" reprovou por contraste dos links do submenu na CI (21/12/2026, num ramo que só mudava doc e `settings.json`) e passou na repetição, mas instável também reprova a CI. Causa provável: o axe mede no meio da abertura do `MegaMenu` (animação de entrada). Usar o `waitForFiniteAnimations` também na home; vale para a gaveta e a paleta | `tests/e2e/home.e2e.spec.ts`, `waitForFiniteAnimations` em `tests/helpers/checkoutE2e.ts` | CI do ramo `claude/project-thread-1dqzms` (9e30860, liga o Context7 no `.claude/settings.json`; fora da `main`, espera o dono decidir se entra) |
+| P-2068 | Instável no `test:e2e` do catálogo: "ordenar "Menor preço" e ir à página 2 pelo teclado" reprovou na CI (23/12/2026, na `main`, num commit só de documento e skill) e passou na repetição. O teste conferiu o foco em "Menor preço", apertou Enter e a loja ordenou por "Maior preço", a opção seguinte. Causa não achada: pode ser o teste, que aperta a tecla com a lista ainda abrindo, ou o seletor da loja, que escolheria a opção errada para quem usa o teclado. Não descartar o defeito antes de reproduzir | `tests/e2e/catalog.e2e.spec.ts`, o seletor "Ordenar por" | CI da `main` (a8ddff6d) |
 | P-2002 | Instáveis do carrinho, em observação. "Produto despublicado" falhou em 09 e 17/12/2026; a causa de 17/12, a 1ª compilação de `/busca/sugestoes`, já é aquecida no `globalSetup`. No mini-carrinho, em 17/12/2026, o aviso "Item adicionado ao carrinho." não apareceu em 5 s depois do clique, com o `next dev` gravando o cache em disco perto dali (causa provável, não provada; antiga P-2047). Falta ligar `trace: 'retain-on-first-failure'` no `cart.e2e.spec.ts`, como no `checkout.e2e.spec.ts`: hoje só a repetição, que passa, é gravada. Se um deles voltar, ler o trace antes de mexer e pôr registro de tempo no servidor só na falha | `tests/e2e/cart.e2e.spec.ts`, `playwright.config.ts` (`failOnFlakyTests`) | etapa 9; atualização dos pacotes (17/12/2026) |
 
 ## 12 — E-mails de pedido
@@ -176,6 +177,7 @@ A 1ª migração nasce do schema inteiro (`migrate:create`, D-0029): não há co
 | P-2022 | `quoteCart` lê as configurações de frete e os itens em fila: paralelizar | `quoteCart` em `src/lib/shipping/quote.ts` | `/code-review` da etapa 10 |
 | P-2023 | Tirar o `toPass` da `/shop` no `frontend.e2e.spec.ts` (resto de antes de o cache expirar na hora, `{ expire: 0 }`) e confirmar nas rodadas da CI. O `refreshDevCache` fica: sem ele caem 13 e2e por dados velhos no cache (conferido no PC em 09/12/2026) | `tests/e2e/frontend.e2e.spec.ts`, `tests/helpers/devCache.ts` | etapa 9 |
 | P-2026 | O `sizes` das fotos conta 1176 px de conteúdo, mas toda página com foto da loja usa `max-w-loja px-5` (1200 px). Corrigir as contas e a regra Fotos 4 juntas, medindo antes e depois. O respiro do `container` (32 px a partir de `md`; conta e login) é decisão de desenho à parte | `src/lib/imageUsages.ts`, `docs/04-frontend/imagens.md` (Fotos 4) | auditoria do design (01/12/2026) |
+| P-2069 | Instável no `test:net`: "busca por referência acha o pagamento criado em menos de 2 min" reprovou na CI (23/12/2026) porque o sandbox do Mercado Pago respondeu à busca sem a lista de orders. A loja fez o certo: tratou como "não sei" (`UnconfirmedOrderError`), e não como "não achou". O teste para na 1ª resposta assim, em vez de tentar de novo dentro dos 2 min dele. Não trava a `main`. Se voltar, guardar os nomes dos campos da resposta, sem os valores, e só então decidir se o teste repete a busca | `tests/net/mercadopago.net.spec.ts`, `searchPayments` em `src/payments/mercadopago/client.ts` | CI da `main` (a8ddff6d) |
 | P-2038 | `tests/int/shipping-calculator.int.spec.tsx` instável com a máquina cheia, sempre no foco: "o cliente esperou no módulo → o foco vai à 1ª opção" (PC, 09/12/2026) e "404 → recotação sozinha… Alterar" (PC, 09/12/2026; nuvem, 20/12/2026, `waitFor` com o prazo padrão de 1 s). Sozinho passa sempre. Achar a causa (o pedido de foco `focusNext` cai num estado intermediário?) antes de mexer no prazo | `tests/int/shipping-calculator.int.spec.tsx`, `src/components/Cart/ShippingCalculator.tsx` | `/pronto` no PC (09/12/2026) |
 | P-2039 | O `pnpm check:launch` acusa texto em português como inglês: `ENGLISH_ONLY` tem "for", "order" e "from", e reprova o placeholder "Se for presente…" (`DeliveryForm`), 5 mensagens de `client.ts` ("Criação da order…"), 1 de `webhook.ts` ("Aviso sem o id da order.") e 1 de `src/lib/email.ts` (`EMAIL_FROM`). Ajustar a lista ou pôr exceção com motivo. Sem isso a P-2401 nunca sai 0. Ele também não vê texto rico (a página e a frase de sucesso do contato no seed): sair 0 não prova que o inglês acabou | `scripts/launch/english.ts` | conferência dos docs (09/12/2026) |
 | P-2040 | **em parte** (77c2369d: a lixeira já é limpa). Sobram no banco de teste o que nasce com data antiga (o carrinho e o formulário do seed, de 2023, e pedidos de teste) e as preferências do painel dos usuários apagados; a limpeza do `test:net` (`product-data.net.spec.ts`) só apaga o criado no dia. Limpar pelo dono do registro, não pela data | `tests/helpers/cleanup.ts`, `tests/net/product-data.net.spec.ts`, seed | `/pronto` do fim da parte 1 do checkout (11/12/2026) |

@@ -1,6 +1,6 @@
 # Claude Code
 
-> Objetivo: o que o Claude Code do projeto tem e como cada parte é usada. · Ler antes de: mudar o `CLAUDE.md`, algo em `.claude/`, ou instalar plugin, skill ou MCP. · Fonte de verdade de: a configuração do Claude Code que vai no git.
+> Objetivo: o que o Claude Code do projeto tem e como cada parte é usada. · Ler antes de: mudar o `CLAUDE.md`, o `AGENTS.md`, algo em `.claude/`, ou instalar plugin, skill ou MCP. · Fonte de verdade de: a configuração do Claude Code que vai no git.
 > Conferido contra o repositório em: 2026-12-23, commit dd901e3e.
 
 Nada daqui chega ao cliente. As regras de trabalho estão no `CLAUDE.md` (D-0031); o "Pronto" em [pronto.md](../07-qualidade/pronto.md) (D-0032). Aqui só o que vai no git: o que é da máquina de cada um fica fora ([documentação](documentacao.md), regra 11).
@@ -8,15 +8,15 @@ Nada daqui chega ao cliente. As regras de trabalho estão no `CLAUDE.md` (D-0031
 ## Regras
 
 1. Plugin, skill ou MCP novo, ou trocar um: só com OK do dono. De terceiros: conferir origem e conteúdo antes.
-2. Mudou algo em `.claude/` ou no `CLAUDE.md`: este doc no mesmo commit.
-3. O teste `tests/int/claude-files.int.spec.ts` cobra: `CLAUDE.md` com até 200 linhas e terminando em `@AGENTS.md`; o `AGENTS.md` só com o que o Next escreve e a linha que aponta o `CLAUDE.md`; toda regra por pasta com `paths:` que acha arquivo; todo caminho citado (no `CLAUDE.md`, nas regras, nas skills `verificar` e `pronto` e nos agentes; também em `.github/`, menos os arquivos da raiz) existe; essas skills e os agentes com nome e descrição; toda skill de terceiro com o `LEIA.md` da origem e da licença; o `revisor` sem ferramentas de edição; todo agente com `model: opus`; o `settings.json` com o bloqueio, com a confirmação antes do push, sem assinatura, com o `env` do security-guidance e com a cópia certa dele ligada (abaixo).
+2. Mudou algo em `.claude/`, no `CLAUDE.md` ou no `AGENTS.md`: este doc no mesmo commit.
+3. O teste `tests/int/claude-files.int.spec.ts` cobra: `CLAUDE.md` terminando em `@AGENTS.md`, e os dois juntos com até 200 linhas; no `AGENTS.md`, o nosso texto antes dos blocos do Next, todo agente da pasta na tabela, toda skill da pasta em "O caminho de um trabalho", os plugins do projeto que ele cita ligados, e nada entre crases que não exista (os nomes que vêm de plugin ou do Claude Code ficam numa lista no teste, conferida no PC); toda regra por pasta com `paths:` que acha arquivo; todo caminho citado (no `CLAUDE.md`, no `AGENTS.md`, nas regras, nas skills `verificar` e `pronto` e nos agentes; também em `.github/`, menos os arquivos da raiz) existe; essas skills e os agentes com nome e descrição; toda skill de terceiro com o `LEIA.md` da origem e da licença; o `revisor` sem ferramentas de edição; todo agente com `model: opus`; o `settings.json` com o bloqueio, com a confirmação antes do push, sem assinatura, com o `env` do security-guidance e com a cópia certa dele ligada (abaixo).
 
 ## Os arquivos
 
 | Arquivo | O que tem | Quando entra no contexto |
 | --- | --- | --- |
 | `CLAUDE.md` | Regras de ouro, git, como trabalhar, onde roda, quando parar, comandos | Toda sessão, inteiro |
-| `AGENTS.md` | Uma linha nossa; o resto o `next dev` escreve e recria (blocos `BEGIN:nextjs`) | Toda sessão, importado pela última linha do `CLAUDE.md` |
+| `AGENTS.md` | Quem faz o quê: agentes, skills por momento, ferramentas e o que fazer com a resposta (D-0081). No fim, os blocos `BEGIN:nextjs`, que o `next dev` escreve e recria ([abaixo](#o-agentsmd)) | Toda sessão, importado pela última linha do `CLAUDE.md` |
 | `.claude/rules/*.md` ([abaixo](#as-regras-por-pasta)) | Regra de uma pasta (código TypeScript, pagamento, segurança, telas, Payload, testes, CI, docs) | Quando um arquivo que bate com o `paths:` é lido ou editado |
 | `.claude/skills/verificar/` e `.claude/skills/pronto/` | Os níveis 1 e 3 do "Pronto" | `/verificar`: pelo dono ou quando o Claude vê que se aplica. `/pronto`: só quando o dono digita (`disable-model-invocation`) |
 | `.claude/skills/payload/`, `fixing-accessibility/`, `property-based-testing/`, `spec-to-code-compliance/` | Skills de terceiros (abaixo) | Quando a tarefa pede |
@@ -53,6 +53,16 @@ Em 23/12/2026 entrou a `codigo.md` e mudaram `telas.md`, `payload.md`, `seguranc
 
 O Claude Code não carrega regra de dentro da pasta temporária da sessão: testar numa cópia fora dela. O gancho `InstructionsLoaded` registra qual entrou e por causa de qual arquivo.
 
+## O AGENTS.md
+
+Diz quem chamar, quando, em que ordem e o que fazer com a resposta. Regra de código, teste, git ou segurança não entra nele: mora no `CLAUDE.md`, em `.claude/rules/` ou no doc do assunto. Ele entra inteiro em toda conversa e em todo agente, então cada linha precisa valer o gasto.
+
+- **De onde veio a forma:** do `AGENTS.md` do `affaan-m/ECC` (MIT): princípios, tabela de agentes, situação que leva ao agente, chamada em paralelo, caminho da falha de segurança, passos do trabalho e onde guardar o que se aprendeu. O texto é nosso. Ficaram de fora as regras de código, teste, git e arquitetura dele, que a loja já tem ou contraria, e os números que envelhecem.
+- **Agente ou skill novo, trocado ou removido:** a linha dele no `AGENTS.md` muda no mesmo commit; o teste cobra.
+- **O Next não apaga o nosso texto:** ele só troca o que está entre as marcas `BEGIN:nextjs` e `END:nextjs` e, se faltarem, põe os blocos no fim. Provado em 23/12/2026, rodando as funções do Next 16.5.3 em pasta descartável: arquivo igual, sem os blocos, com bloco velho e com um bloco só. Reconferir ao trocar de versão.
+- **Muda a escolha?** Testado em 23/12/2026 com as mesmas 12 situações, só respondendo, sem executar: 2 respostas sem o texto e 2 com a versão final. Só com ele entraram sempre os agentes do plugin no fim da etapa e no tipo novo, o `/mp-review`, a procura do mesmo erro no resto da loja depois de uma falha de segurança e a regra escrita como desempate. Em metade das situações quase nada mudou: a descrição de cada skill e agente já bastava. Uma versão anterior piorou duas coisas (pulava o plano e o OK do dono em tela e situação nova, e às vezes a revisão final com Fable); o texto foi corrigido e as duas voltaram. É amostra pequena, não medida de acerto. Custo: cerca de 4.800 tokens a mais em toda conversa e em todo agente.
+- **As tabelas dele** têm `<!-- prettier-ignore -->`: alinhadas pelo Prettier, teriam quase metade a mais de caracteres.
+
 ## Skills de terceiros
 
 | Skill | Origem | Uso |
@@ -64,24 +74,24 @@ O Claude Code não carrega regra de dentro da pasta temporária da sessão: test
 
 ### As 14 do ECC
 
-Origem: `affaan-m/ECC`, MIT, commit `6dbeeef5`. Escolhidas pelo dono entre 111 e reescritas para a loja em 23/12/2026: em português, com os caminhos e as travas daqui. O Claude identifica sozinho a hora de cada uma. Foram escritas para o PC, com o plugin superpowers ligado: na nuvem elas aparecem, mas o que pede navegador, chave ou superpowers não roda.
+Origem: `affaan-m/ECC`, MIT, commit `6dbeeef5`. Escolhidas pelo dono entre 111 e reescritas para a loja em 23/12/2026: em português, com os caminhos e as travas daqui. O Claude identifica sozinho a hora de cada uma; o momento de cada uma no trabalho está no `AGENTS.md`. Foram escritas para o PC, com o plugin superpowers ligado: na nuvem elas aparecem, mas o que pede navegador, chave ou superpowers não roda.
 
-| Skill | Uso | Etapa |
+| Skill | Etapa | Observação |
 | --- | --- | --- |
-| `git-workflow` | Conflito, `main` que andou, desfazer o que já entrou na `main`, CI vermelha | 11.2 em diante |
-| `click-path-audit` | Seguir um botão até o fim, quando uma ação desfaz a outra | 11.2 em diante |
-| `architecture-decision-records` | Registrar a decisão logo depois da escolha. Em teste por 2 conversas: se não abrir na hora certa, sai | 11.2 em diante |
-| `config-gc` | Faxina da memória e da configuração do Claude Code | Ao fechar cada etapa |
-| `plan-orchestrate` | Conferir o plano escrito, antes do OK do dono | Antes da 12 e das seguintes |
-| `browser-qa` | Usar as telas no navegador como uma cliente | 13, 14 e 21 a 25 |
-| `contract-first` | Tela e servidor com o mesmo formato de resposta | 15 |
-| `council` | Quatro opiniões antes de uma decisão difícil de desfazer. Gasta mais: espera o OK | Hospedagem e 15 |
-| `research-ops` | Lei, imposto, preço ou limite de serviço, em fonte oficial | Hospedagem e 21 |
-| `database-migrations` | Mudar o banco sem perder dado | 16 em diante |
-| `production-audit` | "A loja pode abrir?", com prova. Gasta mais: espera o OK | 23 a 25 |
-| `web-perimeter-owasp-2025-audit` | Segurança da loja vista de fora, só olhando | 23 a 25 |
-| `customer-billing-ops` | Caso de cliente ou de dinheiro: propõe e escreve o rascunho; quem age é o dono | 23 em diante |
-| `agent-eval` | Medir se um agente acha defeito. Gasta mais: espera o OK | Antes de adotar, trocar ou tirar um agente |
+| `git-workflow` | 11.2 em diante | — |
+| `click-path-audit` | 11.2 em diante | — |
+| `architecture-decision-records` | 11.2 em diante | Em teste por 2 conversas: se não abrir na hora certa, sai |
+| `config-gc` | Ao fechar cada etapa | — |
+| `plan-orchestrate` | Antes da 12 e das seguintes | — |
+| `browser-qa` | 13, 14 e 21 a 25 | — |
+| `contract-first` | 15 | — |
+| `council` | Hospedagem e 15 | Gasta mais: espera o OK |
+| `research-ops` | Hospedagem e 21 | Só fonte oficial |
+| `database-migrations` | 16 em diante | — |
+| `production-audit` | 23 a 25 | Gasta mais: espera o OK |
+| `web-perimeter-owasp-2025-audit` | 23 a 25 | Só olha |
+| `customer-billing-ops` | 23 em diante | Propõe e escreve o rascunho; quem age é o dono |
+| `agent-eval` | Antes de adotar, trocar ou tirar um agente | Gasta mais: espera o OK |
 
 Quando uma skill discordar do `CLAUDE.md` ou de um doc, vencem as regras da loja. As que dependem de algo que ainda vai mudar dizem, na última linha, o que reconferir.
 
@@ -104,37 +114,38 @@ Por que copiadas e não instaladas como plugin: a Trail of Bits não marca vers�
 ## Subagentes e revisões
 
 - Modelos: Opus para implementar e revisar; Fable na revisão final do ramo. Nunca Sonnet nem Haiku (decisão do dono, 16/11/2026). A regra é para o subagente que a sessão abre: o Claude Code usa sozinho um modelo menor em dois ajudantes embutidos (`claude-code-guide` e `web-fetch`).
+- O `/code-review`, o `/security-review` e o `/simplify` vêm com o Claude Code; o `/simplify` edita, e por isso não é revisão.
 - Quem revisa o quê: tabela "Revisões" em [pronto.md](../07-qualidade/pronto.md). O `revisor` do projeto é o revisor independente; o especialista do risco (abaixo) é, em pagamento, o `pr-review-toolkit:silent-failure-hunter`, do plugin; em rota pública, acesso ou segredo, o `security-reviewer`, da loja.
 
 ### Os 8 agentes do ECC
 
 Origem: https://github.com/affaan-m/ECC, © 2026 Affaan Mustafa, licença MIT (texto em `.claude/agents/LICENSE`), commit `6dbeeef5`. Escolhidos pelo dono e reescritos para a loja em 23/12/2026. O `database-reviewer` de origem traz também ideias do Supabase Agent Skills (MIT). O registro fica aqui, e não num `LEIA.md` na pasta: ali todo `.md` é lido como agente.
 
-O Claude escolhe pela descrição, em qualquer etapa, e chama só quem é do assunto, nunca todos de uma vez. Os 8 só leem (`Read`, `Grep`, `Glob`): quem chama entrega o pedido, o diff num arquivo e a saída do que rodou. O `seo-specialist` também pesquisa na internet.
+O Claude escolhe pela descrição, em qualquer etapa, e chama só quem é do assunto, nunca todos de uma vez. Para que serve cada um, quando chamar, quando não chamar e o que entregar: `AGENTS.md`. Os 8 só leem (`Read`, `Grep`, `Glob`); o `seo-specialist` também pesquisa na internet.
 
-| Agente | Uso | Não substitui | Etapa principal |
-| --- | --- | --- | --- |
-| `typescript-reviewer` | Tipo que mente, dado de fora sem conferência, promessa solta. Uma vez, no fim da etapa | `revisor`, `tsc`, lint | Fim de cada etapa e 15 |
-| `agent-evaluator` | A entrega é o que o dono pediu? Uma vez, antes de uma entrega grande | `revisor` | Qualquer uma |
-| `react-reviewer` | Hook, estado, efeito, servidor e navegador | `revisor`, `click-path-audit` | 11.2, 13 e 14 |
-| `a11y-architect` | Teclado e leitor de tela, antes de a tela existir e depois | `fixing-accessibility` | 11.2, 13, 14 e 21 |
-| `database-reviewer` | Dado perdido, corrida, SQL da migração, consulta pesada | `database-migrations` | 14 a 17 |
-| `security-reviewer` | As proteções da loja em rota, conta, acesso e segredo | `revisor`, `/security-review` | 13, 15, 17 e 19 |
-| `seo-specialist` | Página pública, título, descrição, dados estruturados | O OK do dono nos textos | 18 e 22 |
-| `performance-optimizer` | Página lenta, com medida na mão | `database-reviewer` | 20 |
+| Agente | Não substitui | Etapa principal |
+| --- | --- | --- |
+| `typescript-reviewer` | `revisor`, `tsc`, lint | Fim de cada etapa e 15 |
+| `agent-evaluator` | `revisor` | Qualquer uma |
+| `react-reviewer` | `revisor`, `click-path-audit` | 11.2, 13 e 14 |
+| `a11y-architect` | `fixing-accessibility` | 11.2, 13, 14 e 21 |
+| `database-reviewer` | `database-migrations` | 14 a 17 |
+| `security-reviewer` | `revisor`, `/security-review` | 13, 15, 17 e 19 |
+| `seo-specialist` | O OK do dono nos textos | 18 e 22 |
+| `performance-optimizer` | `database-reviewer` | 20 |
 
 Provado em 23/12/2026: os 8 aparecem na lista e são escolhidos pela descrição. Rodaram de verdade só três: `security-reviewer` e `database-reviewer`, em código antigo do carrinho, e o `agent-evaluator`, numa entrega. É prova de que rodam, não medida de acerto: medir é com a skill `agent-eval`.
 
 ### Os 4 do plugin pr-review-toolkit
 
-Decisão do dono de 23/12/2026: nestes quatro assuntos valem os agentes do plugin, da Anthropic, e não uma versão da loja. Só existem no PC: na nuvem o plugin não carrega. Lá, o commit de pagamento sai só com o `revisor`, a resposta avisa que falta o especialista, e ele roda no PC, no `/pronto`, antes da `main`.
+Decisão do dono de 23/12/2026: nestes quatro assuntos valem os agentes do plugin, da Anthropic, e não uma versão da loja. Só existem no PC: na nuvem o plugin não carrega. Quando chamar cada um: `AGENTS.md`. Na nuvem, o commit de pagamento sai só com o `revisor`, a resposta avisa que falta o especialista, e ele roda no PC, no `/pronto`, antes da `main`.
 
-| Agente, pelo nome completo | Uso | Etapa principal |
-| --- | --- | --- |
-| `pr-review-toolkit:silent-failure-hunter` | Erro que ninguém fica sabendo: serviço de fora, fila, aviso e todo pagamento | 11.2, 12, 13, 15 e 19 |
-| `pr-review-toolkit:pr-test-analyzer` | O teste reprovaria se alguém quebrasse a regra? Uma vez, no fim da etapa ou da correção | 11.2 em diante |
-| `pr-review-toolkit:comment-analyzer` | Comentário que promete o que o código não faz, no fim da etapa | Fim de cada etapa |
-| `pr-review-toolkit:type-design-analyzer` | Tipo de situação novo, como o do reembolso | 15 |
+| Agente, pelo nome completo | Etapa principal |
+| --- | --- |
+| `pr-review-toolkit:silent-failure-hunter` | 11.2, 12, 13, 15 e 19 |
+| `pr-review-toolkit:pr-test-analyzer` | 11.2 em diante |
+| `pr-review-toolkit:comment-analyzer` | Fim de cada etapa |
+| `pr-review-toolkit:type-design-analyzer` | 15 |
 
 São gerais, para qualquer projeto, e o arquivo deles não se edita. O que segue foi conferido na versão 1.0.1 (`c9308d8f85c0`): reconferir quando o plugin mudar.
 

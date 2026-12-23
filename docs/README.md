@@ -118,7 +118,7 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [09-engenharia/convencoes.md](09-engenharia/convencoes.md) | Formatação, nomes, pastas, dinheiro e datas |
 | [09-engenharia/git.md](09-engenharia/git.md) | Ramos, caminho até a `main` protegida, commits e o que pede OK do dono |
 | [09-engenharia/documentacao.md](09-engenharia/documentacao.md) | Como escrever um doc; os modelos |
-| [09-engenharia/claude-code.md](09-engenharia/claude-code.md) | `CLAUDE.md`, regras por pasta, skills, agentes, `settings.json` e onde roda (Remote Control, nunca worktree) |
+| [09-engenharia/claude-code.md](09-engenharia/claude-code.md) | `CLAUDE.md`, `AGENTS.md`, regras por pasta, skills, agentes, `settings.json` e onde roda (Remote Control, nunca worktree) |
 | [10-decisoes/README.md](10-decisoes/README.md) | Registro de decisões do dono e propostas em ADR |
 | [10-decisoes/adr/](10-decisoes/adr/) | Os ADRs, um por arquivo |
 
@@ -144,6 +144,6 @@ Registro do que já aconteceu. Não é regra: em conflito, vale o doc de regra.
 | Arquivo | Para quê |
 | --- | --- |
 | [../README.md](../README.md) | Apresentação do repositório: o que é a loja, como rodar, onde está a documentação |
-| [../CLAUDE.md](../CLAUDE.md) e [../AGENTS.md](../AGENTS.md) | Regras do Claude Code; o que cada arquivo tem: [claude-code.md](09-engenharia/claude-code.md) |
+| [../CLAUDE.md](../CLAUDE.md) e [../AGENTS.md](../AGENTS.md) | Regras do Claude Code e, no `AGENTS.md`, quem faz o quê (agentes, skills e ferramentas); o que cada arquivo tem: [claude-code.md](09-engenharia/claude-code.md) |
 | [../.env.example](../.env.example) | Modelo das variáveis de ambiente |
 | [../TERCEIROS.md](../TERCEIROS.md) | Aviso de licença do modelo do Payload e onde está o dos outros materiais de fora |

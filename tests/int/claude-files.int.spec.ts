@@ -4,11 +4,12 @@ import path from 'node:path'
 import { describe, expect, test } from 'vitest'
 
 /**
- * Arquivos do Claude Code (D-0031; docs/09-engenharia/claude-code.md): o CLAUDE.md fica
- * curto e importa o AGENTS.md; o AGENTS.md é do Next (só uma linha nossa); toda regra
- * por pasta tem `paths:` que acha arquivo; todo caminho citado existe; skills e agentes
- * têm nome e descrição; skill de terceiro diz de onde veio e a licença; o settings.json
- * bloqueia o ambiente, pergunta antes do push e tira a assinatura.
+ * Arquivos do Claude Code (D-0031 e D-0081; docs/09-engenharia/claude-code.md): o CLAUDE.md
+ * importa o AGENTS.md, e os dois juntos ficam curtos; o AGENTS.md diz quem faz o quê, antes
+ * dos blocos do Next, e só cita agente, skill e comando que existe; toda regra por pasta
+ * tem `paths:` que acha arquivo; todo caminho citado existe; skills e agentes têm nome e
+ * descrição; skill de terceiro diz de onde veio e a licença; o settings.json bloqueia o
+ * ambiente, pergunta antes do push e tira a assinatura.
  */
 
 const ROOT = process.cwd()
@@ -55,6 +56,24 @@ function frontmatter(markdown: string): {
   return { fields, paths, unquoted }
 }
 
+/** A parte nossa do AGENTS.md: o resto o `next dev` escreve e recria. */
+const withoutNextBlocks = (markdown: string): string => markdown.replace(NEXT_BLOCK, '').trim()
+
+/** Os agentes da tabela de agentes: a 1ª coluna só com o nome, `| \`nome\` | … |`. */
+const agentsInTable = (markdown: string): string[] =>
+  [...markdown.matchAll(/^\|\s*`([^`]+)`\s*\|/gm)]
+    .map((m) => m[1])
+    .filter((name) => !name.startsWith('/'))
+
+/** O texto de uma seção `## Título`, até a próxima. */
+const section = (markdown: string, title: string): string =>
+  markdown.split(/^## /m).find((part) => part.startsWith(`${title}\n`)) ?? ''
+
+/** Tudo que o texto cita entre crases, uma vez cada. */
+const inBackticks = (markdown: string): string[] => [
+  ...new Set([...markdown.matchAll(/`([^`\n]+)`/g)].map((m) => m[1])),
+]
+
 const mdIn = (dir: string): string[] =>
   existsSync(path.join(ROOT, dir))
     ? readdirSync(path.join(ROOT, dir), { recursive: true, encoding: 'utf8' })
@@ -65,21 +84,108 @@ const mdIn = (dir: string): string[] =>
 const RULES = mdIn('.claude/rules')
 const OUR_SKILLS = ['.claude/skills/verificar/SKILL.md', '.claude/skills/pronto/SKILL.md']
 const AGENTS = mdIn('.claude/agents')
+const SKILLS = readdirSync(path.join(ROOT, '.claude/skills'), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
+
+/** Os agentes de plugin que a loja usa (D-0080): não têm arquivo aqui. */
+const PLUGIN_AGENTS = [
+  'pr-review-toolkit:comment-analyzer',
+  'pr-review-toolkit:pr-test-analyzer',
+  'pr-review-toolkit:silent-failure-hunter',
+  'pr-review-toolkit:type-design-analyzer',
+]
+/** O que o AGENTS.md cita e não está no repositório: conferido no PC, com os plugins ligados. */
+const FROM_OUTSIDE = [
+  '/code-review',
+  '/security-review',
+  '/simplify',
+  '/mp-review',
+  '/pr-review-toolkit:review-pr',
+  'code-reviewer',
+  'code-simplifier',
+  'mercadopago:mp-integration-expert',
+  'superpowers:brainstorming',
+  'superpowers:executing-plans',
+  'superpowers:systematic-debugging',
+  'superpowers:test-driven-development',
+  'superpowers:writing-plans',
+]
+/** Palavras entre crases que não são nome de peça. */
+const PLAIN_WORDS = [
+  'CLAUDE.md',
+  'catch',
+  'main',
+  'max',
+  'model: opus',
+  'node_modules',
+  'pr-review-toolkit',
+  'pr-review-toolkit:',
+  'tsc',
+  'ultra',
+]
 
 describe('arquivos do Claude Code', () => {
-  test('CLAUDE.md tem até 200 linhas e termina importando o AGENTS.md', () => {
+  test('CLAUDE.md termina importando o AGENTS.md, e os dois juntos têm até 200 linhas', () => {
     const lines = read('CLAUDE.md').trimEnd().split('\n')
-    expect(lines.length).toBeLessThanOrEqual(200)
     expect(lines.at(-1)).toBe('@AGENTS.md')
+    // os dois entram inteiros em toda conversa
+    expect(lines.length + read('AGENTS.md').trimEnd().split('\n').length).toBeLessThanOrEqual(200)
   })
 
-  test('AGENTS.md é do Next: fora dos blocos dele, só a linha que aponta o CLAUDE.md', () => {
-    const ours = read('AGENTS.md')
-      .replace(NEXT_BLOCK, '')
-      .split('\n')
-      .filter((l) => l.trim() !== '')
-    expect(ours).toHaveLength(1)
-    expect(ours[0]).toContain('CLAUDE.md')
+  test('AGENTS.md: a nossa parte vem antes dos blocos do Next e aponta o CLAUDE.md', () => {
+    const file = read('AGENTS.md')
+    const ours = withoutNextBlocks(file)
+    expect(file.match(NEXT_BLOCK)).not.toBeNull()
+    expect(ours).not.toBe('')
+    expect(file.startsWith(ours)).toBe(true)
+    expect(ours).toContain('`CLAUDE.md`')
+  })
+
+  test('AGENTS.md: a tabela tem todo agente da pasta e os do plugin, uma vez cada, e nenhum outro', () => {
+    const inFolder = AGENTS.map((file) => frontmatter(read(file)).fields.get('name'))
+    const listed = agentsInTable(withoutNextBlocks(read('AGENTS.md')))
+    expect([...listed].sort()).toEqual([...inFolder, ...PLUGIN_AGENTS].sort())
+  })
+
+  test('AGENTS.md: toda skill da pasta tem o seu momento, e nada citado entre crases é inventado', () => {
+    const ours = withoutNextBlocks(read('AGENTS.md'))
+    const cited = inBackticks(ours)
+    const byMoment = inBackticks(section(ours, 'O caminho de um trabalho'))
+    // o /pronto é só do dono: fica em "Fim da etapa"
+    expect(SKILLS.filter((skill) => skill !== 'pronto' && !byMoment.includes(skill))).toEqual([])
+    expect(cited).toContain('pronto')
+    const { scripts } = JSON.parse(read('package.json')) as { scripts: Record<string, string> }
+    const known = new Set([
+      ...SKILLS,
+      ...AGENTS.map((file) => path.basename(file, '.md')),
+      ...PLUGIN_AGENTS,
+      ...FROM_OUTSIDE,
+      ...PLAIN_WORDS,
+      ...Object.keys(scripts).map((script) => `pnpm ${script}`),
+    ])
+    // caminho do repositório é conferido no teste dos caminhos
+    const unknown = cited.filter((name) => !known.has(name) && citedPaths(name).length === 0)
+    expect(unknown).toEqual([])
+  })
+
+  test('os plugins do projeto que o AGENTS.md cita estão ligados no settings.json', () => {
+    const { enabledPlugins } = JSON.parse(read('.claude/settings.json')) as {
+      enabledPlugins?: Record<string, boolean>
+    }
+    const on = Object.entries(enabledPlugins ?? {})
+      .filter(([, enabled]) => enabled)
+      .map(([id]) => id.split('@')[0])
+    expect(on).toEqual(
+      expect.arrayContaining([
+        'frontend-design',
+        'mercadopago',
+        'neon',
+        'pr-review-toolkit',
+        'security-guidance',
+        'typescript-lsp',
+      ]),
+    )
   })
 
   test('há regras por pasta, e cada uma tem `paths:` que acha ao menos um arquivo', () => {
@@ -119,8 +225,8 @@ describe('arquivos do Claude Code', () => {
     expect(fields.get('model')).toBe('opus')
   })
 
-  test('todo caminho citado no CLAUDE.md, nas regras, skills e agentes existe', () => {
-    const dead = ['CLAUDE.md', ...RULES, ...OUR_SKILLS, ...AGENTS].flatMap((file) =>
+  test('todo caminho citado no CLAUDE.md, no AGENTS.md, nas regras, skills e agentes existe', () => {
+    const dead = ['CLAUDE.md', 'AGENTS.md', ...RULES, ...OUR_SKILLS, ...AGENTS].flatMap((file) =>
       citedPaths(read(file))
         .filter((p) => !exists(p))
         .map((p) => `${file}: ${p}`),
@@ -197,5 +303,9 @@ describe('arquivos do Claude Code', () => {
     expect(fm.fields.get('name')).toBe('a')
     expect(fm.paths).toEqual(['src/**/*.ts', 'tests/**'])
     expect(fm.unquoted).toEqual(['tests/**'])
+    const table = 'O `x`.\n\n| `a` | com o `b` |\n| `p:c` | y |\n| `/d` | z |\n| 1. Ver | `e` |\n'
+    expect(agentsInTable(table)).toEqual(['a', 'p:c'])
+    expect(section('# T\n\n## A\num\n\n## B\ndois\n', 'A')).toBe('A\num\n\n')
+    expect(inBackticks('O `x`, o `y` e o `x`.')).toEqual(['x', 'y'])
   })
 })
