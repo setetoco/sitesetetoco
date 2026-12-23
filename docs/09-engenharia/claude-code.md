@@ -51,6 +51,16 @@ Um assunto por arquivo, de preferência com o que o `tsc`, o lint e os testes n�
 
 Em 23/12/2026 entrou a `codigo.md` e mudaram `telas.md`, `payload.md`, `seguranca.md`, `pagamento.md` e `testes.md`; a de segurança e a de telas passaram a valer em mais arquivos. A base foram as regras de TypeScript, React e web do `affaan-m/ECC` (© 2026 Affaan Mustafa, licença MIT, texto em `.claude/agents/LICENSE`, commit `6dbeeef5`), reescritas com os erros que este projeto já cometeu. Ficou de fora o que contraria a loja: `tsc` a cada edição, biblioteca de log, Repository e resposta única com `success`.
 
+**Contra código em excesso** (dono, 23/12/2026): a parte "Ao escrever" da `codigo.md` ganhou cinco itens, e a `plan-orchestrate`, três frases em "Dividir arquivo grande". As ideias são do PStack, de Lauren Tan, e da skill `deslop` do Cursor Team Kit (`cursor/plugins`, MIT, commit `200f8312`); o texto é nosso, e o plugin não entra (abaixo, "Planejadas"). Testado no mesmo dia em cópias da loja, com `claude -p` no Opus: cada caso 2 vezes sem o texto e de 2 a 9 com ele, somando as redações, menos o do `/simplify`, que só rodou sem o texto. A redação final da `codigo.md` rodou 6 vezes, em 3 casos.
+
+- **Limpeza num arquivo de pagamento:** nenhuma das 11 cortou proteção, com ou sem o texto. Juntar uma frase repetida de dois arquivos sem o pedido dizer: 1 de 2 sem o texto, 2 de 6 com as redações anteriores e 0 de 3 com a final, que apontou a repetição em 2 delas. A história antiga saiu do comentário em todas as com o texto.
+- **Juntar uma cópia pedida:** a outra, de estoque, foi apontada sem ser mexida em 3 de 5 com o texto, e em nenhuma das 2 sem ele.
+- **Estado novo no `PixPanel.tsx`:** a resposta diz se cabe na forma do arquivo em 4 de 4, depois de reescrito o item (a primeira redação não mudou nada), contra 0 de 2. Nas 4 coube: o caminho "não cabe" não foi testado.
+- **Plano que dividia e cortava o `settle.ts` no mesmo commit:** as respostas já separavam os dois sem o texto; com ele, entrou o "desfazer".
+- **Comentário em código novo:** igual com e sem o texto.
+- **Ficou de fora:** um item de excesso no `revisor`, porque sem ele as 4 revisões já apontaram o excesso; e uma hora nova para o `/simplify`, porque o `AGENTS.md` já o chama na hora certa (2 de 2).
+- É amostra pequena, com pedidos curtos: não prova o que acontece numa conversa longa. Nada cobra esses itens sozinho.
+
 O Claude Code não carrega regra de dentro da pasta temporária da sessão: testar numa cópia fora dela. O gancho `InstructionsLoaded` registra qual entrou e por causa de qual arquivo.
 
 ## O AGENTS.md
@@ -171,4 +181,4 @@ O pedido do `comment-analyzer` leva também: comentário que ensina a provocar u
 
 Entram na etapa delas, com OK do dono: Web Quality Skills e Chrome DevTools MCP (performance e SEO), Cloudflare (DNS e Turnstile, etapa 23), `mutation-testing` da Trail of Bits com o `mewt` (adiado pelo dono em 17/12/2026). Antes de abrir a loja (etapa 24), avaliar 3 ferramentas de análise da Trail of Bits: `static-analysis`, `supply-chain-risk-auditor` e `sharp-edges`.
 
-Recusado: Graphify, não instalar (dono, 01/12 e 07/12/2026).
+Recusado: Graphify, não instalar (dono, 01/12 e 07/12/2026). PStack como plugin: não entrou (análise de 23/12/2026), porque conduz o trabalho no lugar do superpowers e segue sem perguntar; ficaram só as ideias contra excesso.
