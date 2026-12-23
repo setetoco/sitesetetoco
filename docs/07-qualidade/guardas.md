@@ -7,7 +7,7 @@ Guarda é um teste ou comando que não prova comportamento: prova que o código 
 
 ## Pastas vigiadas
 
-Os guardas de token leem a lista `GUARDED` (escrita em `tests/helpers/guardedFiles.mjs`, exportada também por `tests/helpers/guarded.ts`): o código base da loja (`src/lib`, `src/components/store`, `ui`, `Cart`, `Checkout`, `Shipping`, as páginas da loja e outras). As páginas do template ficam fora até serem refeitas.
+Os guardas de token leem a lista `GUARDED` (escrita em `tests/helpers/guardedFiles.mjs`, exportada também por `tests/helpers/guarded.ts`): o código base da loja (`src/lib`, `src/components/store`, `ui`, `Cart`, `Checkout`, `Shipping`, as páginas da loja e outras). Ficam de fora as telas da conta e de Meus pedidos (já refeitas), o Turnstile, os componentes do painel e as sobras do template: P-1304.
 
 A regra de ícone e foto do ESLint (`BASE_FILES` em `eslint.config.mjs`) usa a mesma lista `GUARDED`, menos os arquivos CSS: uma fonte só.
 
@@ -55,7 +55,7 @@ O [Pronto](pronto.md) pede 0 erros; os avisos não reprovam.
 | Segredo do Turnstile e dados do comprador fora do navegador e do log | `tests/int/checkout-secrets.int.spec.ts` | Lê o fonte pelo TypeScript; CPF, e-mail, telefone e entrega fora de log; o link de acesso ao pedido (e-mail, token) fora de log |
 | Log de erro sem dado pessoal | `tests/int/checkout-secrets.int.spec.ts` (bloco do `safeErrorFields`), `tests/int/safe-error-fields.int.spec.ts` | Todo log do servidor (`src/payments`, `src/lib`, `src/app`, coleções, globais, campos, plugins, endpoints, utilidades; fora os módulos `'use client'`) só recebe o erro por `safeErrorFields`, que dá só o nome e o código, nunca os parâmetros da consulta, o e-mail ou o token |
 
-O grafo de imports é `tests/helpers/imports.ts`. A trava de log lê cada chamada `console.*` e `logger.*` inteira, mesmo em várias linhas: `logCalls` em `tests/helpers/logCalls.ts` (frete) e o parser do TypeScript no `checkout-secrets` (P-1703). O projeto não usa o pacote `server-only` (proposta em [ADR 0001](../10-decisoes/adr/0001-marcar-modulos-de-servidor.md)).
+O grafo de imports é `tests/helpers/imports.ts`. A trava de log lê cada chamada `console.*` e `logger.*` inteira, mesmo em várias linhas: `logCalls` em `tests/helpers/logCalls.ts` (frete) e o parser do TypeScript no `checkout-secrets` (P-1703). O projeto não usa o pacote `server-only` (recusado no pagamento em 04/11/2026; proposta nova em [ADR 0001](../10-decisoes/adr/0001-marcar-modulos-de-servidor.md)).
 
 ## Navegador e painel
 
@@ -81,8 +81,8 @@ O grafo de imports é `tests/helpers/imports.ts`. A trava de log lê cada chamad
 | Painel todo em pt-BR | `tests/int/admin-pt-br.int.spec.ts` |
 | `/design-system` só no desenvolvimento | `tests/int/design-system-enabled.int.spec.ts` |
 | Conteúdo de exemplo nunca em produção | `tests/int/example-content.int.spec.tsx` e o `test:perf` (`tests/perf/not-found.prod.spec.ts`) |
-| Docs no índice, com cabeçalho; caminho, link, âncora e seção citada que existem; sem `arquivo:linha` | `tests/int/docs-index.int.spec.ts` (ver [guia de escrita](../09-engenharia/documentacao.md)) |
-| Registros que não se contradizem: `P-` e `D-` citados, contas das pendências, bloqueios de lançamento, etapas, decisões, `.env.example` | `tests/int/docs-registros.int.spec.ts` (idem) |
+| Docs no índice, com cabeçalho; caminho, link, âncora e seção citada que existem; sem `arquivo:linha`; sem linha de mais de 1.500 caracteres | `tests/int/docs-index.int.spec.ts` (ver [guia de escrita](../09-engenharia/documentacao.md)) |
+| Registros que não se contradizem: `P-` e `D-` citados, contas das pendências, bloqueios de lançamento, etapas, decisões (também o "Vale em", que leva a algo que vale hoje), `.env.example` | `tests/int/docs-registros.int.spec.ts` (idem) |
 | Arquivos do Claude Code: `CLAUDE.md` curto, `AGENTS.md` do Next, regras com `paths:`, caminhos que existem, revisor só leitura, `settings.json` com bloqueio e sem assinatura | `tests/int/claude-files.int.spec.ts` (ver [Claude Code](../09-engenharia/claude-code.md)) |
 
 ## Comandos

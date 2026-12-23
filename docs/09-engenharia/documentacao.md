@@ -6,9 +6,9 @@
 ## Regras
 
 1. **Um fato, um lugar.** Cada assunto tem um doc dono, listado no [índice](../README.md). Os outros docs apontam para ele, nunca copiam.
-2. **Regra no presente.** O doc diz como é hoje. Como chegou aqui vai para `10-decisoes/` ou `historico/`.
+2. **Regra no presente.** O doc diz como é hoje. Como chegou aqui vai para `10-decisoes/` ou `historico/`. O histórico é só leitura: recebe a etapa e a pendência que fecham. Diário de trabalho não entra: fica no git (D-0074).
 3. **Cada pasta responde a uma pergunta.** Produto, planejamento, arquitetura, frontend, backend, integrações, qualidade, operação, engenharia e decisões ficam separados (tabela no [índice](../README.md)).
-4. **Cabeçalho padrão** em todo doc (modelo abaixo).
+4. **Cabeçalho padrão** em todo doc (modelo abaixo), menos ADR e histórico (só o aviso no topo).
 5. **Sem `arquivo:linha`.** Citar arquivo + símbolo: `settlePayment` em `src/payments/mercadopago/settle.ts`. Número de linha envelhece a cada mudança.
 6. **Todo caminho citado existe.** Vale para caminhos entre crases e para links.
 7. **Todo doc está no índice.**
@@ -17,15 +17,15 @@
 10. **Fluxo tem diagrama** em Mermaid (texto versionado que o GitHub desenha).
 11. **Nada da máquina de alguém.** Caminhos `~/`, sistema operacional, plugins de escopo usuário ficam fora.
 12. **Arquivo só com conteúdo real.** Nenhum arquivo vazio "para depois".
-13. **Português do Brasil**, frases curtas, listas e tabelas. Nomes de código ficam como estão no código.
+13. **Português do Brasil**, frases curtas, listas e tabelas; nenhuma linha, nem a de uma tabela, passa de 1.500 caracteres. Nomes de código ficam como estão no código.
 14. **Termo da casa** vem do [glossário](../glossario.md); termo novo entra lá no mesmo commit.
 
 Dois testes cobram isto, e a lista de arquivos deles vem do git. O `pnpm check` os roda quando muda um doc, o `README.md` da raiz, o `.env.example` ou algo em `.claude/` ou `.github/`.
 
 | Teste | Reprova |
 | --- | --- |
-| `tests/int/docs-index.int.spec.ts` (a forma) | Doc fora do índice; doc sem o cabeçalho do modelo (do histórico, só o aviso no topo); link de qualquer `.md` nosso, também do histórico, com arquivo ou âncora que não existe; seção citada que o doc não tem (o título entre aspas, ou depois da palavra "seção", logo após o link; no código, logo após o caminho do doc). Nos docs que valem hoje, no `README.md` da raiz e em `src/fonts/FONTES.md`: `arquivo:linha`, e caminho entre crases que não existe (os que começam por `src/`, `tests/`, `scripts/`, `docs/`, `public/`, `patches/` ou `.github/`) |
-| `tests/int/docs-registros.int.spec.ts` (os registros) | `P-` ou `D-` que não existe, citado em doc, código ou `.claude/`, também no meio de uma faixa ("D-0036 a D-0048"); ID repetido, ou em aberto e fechado; resumo das pendências ou total das fechadas com conta errada; bloqueio que não é o mesmo nas [pendências](../02-planejamento/pendencias.md) e no [lançamento](../02-planejamento/lancamento.md); bloqueio sem etapa a fazer, ou etapa futura do roadmap sem nenhum item; decisão fora de ordem ou trocada sem a marca de qual a trocou; variável que está só no `.env.example` ou só na tabela "Da loja" de [ambiente](../08-operacao/ambiente.md) |
+| `tests/int/docs-index.int.spec.ts` (a forma) | Doc fora do índice; doc sem o cabeçalho do modelo (do histórico, só o aviso no topo); link de qualquer `.md` nosso, também do histórico, com arquivo ou âncora que não existe; seção citada que o doc não tem (o título entre aspas, ou depois da palavra "seção", logo após o link; no código, logo após o caminho do doc). Nos docs que valem hoje, no `README.md` da raiz e em `src/fonts/FONTES.md`: `arquivo:linha`, linha com mais de 1.500 caracteres, e caminho entre crases que não existe (os que começam por `src/`, `tests/`, `scripts/`, `docs/`, `public/`, `patches/` ou `.github/`). |
+| `tests/int/docs-registros.int.spec.ts` (os registros) | `P-` ou `D-` que não existe, citado em doc, código ou `.claude/`, também no meio de uma faixa ("D-0036 a D-0048"); ID repetido, ou em aberto e fechado; resumo das pendências ou total das fechadas com conta errada; bloqueio que não é o mesmo nas [pendências](../02-planejamento/pendencias.md) e no [lançamento](../02-planejamento/lancamento.md); bloqueio sem etapa a fazer, ou etapa futura do roadmap sem nenhum item; decisão fora de ordem ou trocada sem a marca de qual a trocou, ou cujo "Vale em" não leva a nada que valha hoje (doc vivo, arquivo, pendência aberta ou outra decisão), menos a que diz "Cumprida em DD/MM/AAAA"; variável que está só no `.env.example` ou só na tabela "Da loja" de [ambiente](../08-operacao/ambiente.md) |
 
 Fica para quem revisa: se o texto é verdade, se o commit do cabeçalho está na `main` (o teste só vê o formato: a CI não tem o histórico) e caminho de arquivo da raiz (`package.json`, `next.config.ts`…).
 

@@ -1,4 +1,7 @@
 // @vitest-environment node
+import { existsSync } from 'node:fs'
+import path from 'node:path'
+
 import { describe, expect, test } from 'vitest'
 
 import { readRepo, REPO_FILES, sections, slugOf, tableRows } from '../helpers/docs'
@@ -6,8 +9,9 @@ import { readRepo, REPO_FILES, sections, slugOf, tableRows } from '../helpers/do
 /**
  * Os registros da documentação não se contradizem (docs/09-engenharia/documentacao.md, regras 8 e
  * 9): todo P- e D- citado existe e nenhum se repete; o resumo das pendências, o lançamento e o
- * roadmap batem entre si; o `.env.example` tem as variáveis de `ambiente.md`. Nenhum número fixo
- * aqui: um doc é comparado com o outro. A forma dos docs está em `docs-index.int.spec.ts`.
+ * roadmap batem entre si; o "Vale em" de cada decisão leva a algo que vale hoje; o `.env.example`
+ * tem as variáveis de `ambiente.md`. Nenhum número fixo aqui: um doc é comparado com o outro. A
+ * forma dos docs está em `docs-index.int.spec.ts`.
  */
 
 const PENDING = 'docs/02-planejamento/pendencias.md'
@@ -182,6 +186,31 @@ function decisionProblems(markdown: string): string[] {
   })
 }
 
+/**
+ * Decisões cujo "Vale em" não leva a nada vivo: um doc que vale hoje, um arquivo do código, uma
+ * pendência aberta ou outra decisão. Só o histórico, uma pendência fechada ou um endereço de fora
+ * não serve, menos para a decisão já "Cumprida em DD/MM/AAAA".
+ */
+function deadPlaces(
+  markdown: string,
+  openIds: ReadonlySet<string>,
+  exists: (file: string) => boolean,
+): string[] {
+  return items(markdown).flatMap(({ id, cells }) => {
+    const [, , decision = '', , place = ''] = cells
+    if (/Cumprida em \d{2}\/\d{2}\/\d{4}/i.test(decision)) return []
+    const docs = [...place.matchAll(/\]\(([^)#\s]+)/g)]
+      .filter(([, href]) => !/^[a-z]+:/i.test(href))
+      .map(([, href]) => path.normalize(path.join(path.dirname(DECISIONS), href)))
+    const code = [...place.matchAll(/`([^`\s]+)`/g)].map((m) => m[1])
+    const ids = [...place.matchAll(/\b[PD]-\d{4}\b/g)].map((m) => m[0])
+    const alive =
+      [...docs, ...code].some((f) => exists(f) && !f.startsWith('docs/historico/')) ||
+      ids.some((other) => openIds.has(other) || (other.startsWith('D-') && other !== id))
+    return alive ? [] : [`${id}: ${place}`]
+  })
+}
+
 /** Nomes do `.env.example` (também os comentados) contra as 2 tabelas de `ambiente.md`. */
 function envProblems(example: string, environmentDoc: string): string[] {
   const names = [...example.matchAll(/^(?:# ?)?([A-Z][A-Z0-9_]+)=/gm)].map((m) => m[1])
@@ -236,6 +265,11 @@ describe('registros da documentação', () => {
 
   test('decisões em ordem, sem buraco, e a trocada diz por qual', () => {
     expect(decisionProblems(readRepo(DECISIONS))).toEqual([])
+  })
+
+  test('o "Vale em" de toda decisão leva a algo que vale hoje', () => {
+    const open = new Set(idsOf([...pending, ...launch]))
+    expect(deadPlaces(readRepo(DECISIONS), open, existsSync)).toEqual([])
   })
 
   test('o .env.example tem as variáveis de ambiente.md', () => {
@@ -345,6 +379,34 @@ describe('os detectores acusam o errado e deixam passar o certo', () => {
     expect(decisionProblems(doc('B. Substitui D-0001', 'A'))).toHaveLength(1)
     expect(decisionProblems(good.replace('| D-0002 |', '| D-0003 |'))).toHaveLength(2)
     expect(decisionProblems(good.replace('| porquê | doc |', '| doc |'))).toHaveLength(1)
+  })
+
+  test('"Vale em": o que morreu e o que vale', () => {
+    const alive = ['docs/a.md', 'docs/historico/b.md', 'src/x.ts']
+    const check = (place: string, decision = 'A') =>
+      deadPlaces(
+        `## Registro\n| D-0001 | 2026-12-23 | ${decision} | b | ${place} |`,
+        new Set(['P-0001']),
+        (file) => alive.includes(file),
+      )
+    const good = [
+      '[a](../a.md#b)',
+      '`src/x.ts`',
+      'P-0001',
+      'D-0002',
+      '[b](../historico/b.md), P-0001',
+    ]
+    for (const place of good) expect(check(place), place).toEqual([])
+    expect(check('[b](../historico/b.md)', 'A. Cumprida em 21/12/2026')).toEqual([])
+    const dead = [
+      '[b](../historico/b.md)',
+      '[x](https://x.com)',
+      'P-0002',
+      'D-0001',
+      '`src/y.ts`',
+      '—',
+    ]
+    for (const place of dead) expect(check(place), place).toHaveLength(1)
   })
 
   test('variáveis: a que falta de cada lado e a repetida', () => {

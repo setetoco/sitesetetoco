@@ -7,10 +7,10 @@ import { describe, expect, test } from 'vitest'
 import { headings, proseOf, readRepo, REPO_FILES, slugOf } from '../helpers/docs'
 
 /**
- * Regras da documentação (docs/09-engenharia/documentacao.md, regras 4 a 7): todo doc está no
+ * Regras da documentação (docs/09-engenharia/documentacao.md, regras 4 a 7 e 13): todo doc está no
  * índice (docs/README.md) e tem o cabeçalho padrão; todo caminho, link, âncora e título de seção
- * citado existe; nada de `arquivo:linha`. Os registros (pendências, decisões, lançamento,
- * variáveis) estão em `docs-registros.int.spec.ts`.
+ * citado existe; nada de `arquivo:linha`; nenhuma linha acima do teto. Os registros (pendências,
+ * decisões, lançamento, variáveis) estão em `docs-registros.int.spec.ts`.
  */
 
 const INDEX = 'docs/README.md'
@@ -55,6 +55,17 @@ function codePaths(markdown: string): string[] {
 /** Citações `arquivo:linha` (proibidas). */
 function lineRefs(markdown: string): string[] {
   return [...proseOf(markdown).matchAll(/`([^`\s]+\.[a-z]{2,4}:\d+[^`]*)`/g)].map((m) => m[1])
+}
+
+/** O teto de uma linha de doc (ou de tabela): o texto que cresce sem teto deixa de ser lido. */
+const MAX_LINE = 1500
+
+/** Linhas acima do teto, com o tamanho; o alinhamento das tabelas (espaços) não conta. */
+function longLines(markdown: string): string[] {
+  return markdown.split('\n').flatMap((line, i) => {
+    const { length } = line.trim().replace(/ {2,}/g, ' ')
+    return length > MAX_LINE ? [`linha ${String(i + 1)}, ${String(length)} caracteres`] : []
+  })
 }
 
 /** Links relativos de Markdown, com a âncora. */
@@ -188,6 +199,10 @@ describe('documentação', () => {
   test('os docs que valem hoje não citam arquivo:linha', () => {
     expect(inFiles(LIVING_DOCS, (_, text) => lineRefs(text))).toEqual([])
   })
+
+  test('nenhuma linha dos docs que valem hoje passa de 1.500 caracteres', () => {
+    expect(inFiles(LIVING_DOCS, (_, text) => longLines(text))).toEqual([])
+  })
 })
 
 describe('os detectores acusam o errado e deixam passar o certo', () => {
@@ -208,6 +223,12 @@ describe('os detectores acusam o errado e deixam passar o certo', () => {
     expect(codePaths(sample)).toEqual(['src/lib/payment.ts', 'src/x.ts:12', '.github/a.sh'])
     expect(lineRefs(sample)).toEqual(['src/x.ts:12'])
     expect(relativeLinks(sample)).toEqual(['../glossario.md#a'])
+  })
+
+  test('linha longa, sem contar o alinhamento da tabela', () => {
+    const [max, spaces] = ['x'.repeat(MAX_LINE), ' '.repeat(MAX_LINE)]
+    expect(longLines(`a\n${max}\n| a |${spaces}|`)).toEqual([])
+    expect(longLines(`a\n${max}x`)).toEqual(['linha 2, 1501 caracteres'])
   })
 
   test('link: arquivo e âncora', () => {
