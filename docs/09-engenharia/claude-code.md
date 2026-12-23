@@ -23,7 +23,7 @@ Nada daqui chega ao cliente. As regras de trabalho estão no `CLAUDE.md` (D-0031
 | As 14 pastas do ECC em `.claude/skills/` (abaixo) | Skills de terceiros reescritas para a loja | Quando a descrição bate com a situação, ou com `/nome` |
 | `.claude/agents/revisor.md` | Revisor independente, Opus, esforço alto, sem `Edit`/`Write`/`NotebookEdit`. Tem Bash para rodar git e testes: não mudar arquivo é regra do prompt, não trava | Quando chamado (nível 3; dinheiro ou segurança) |
 | `.claude/agents/spec-compliance-checker.md` e `.claude/workflows/spec-compliance.js` | Agente e workflow da skill `spec-to-code-compliance` (abaixo). O agente: Opus, só `Read`, `Grep`, `Glob`, `Write` | Quando a skill roda |
-| Os outros 12 arquivos de `.claude/agents/` ([abaixo](#os-12-agentes-do-ecc)) | Agentes de terceiros reescritos para a loja: Opus, só leitura, sem Bash | Quando a mudança é do assunto deles, pela descrição |
+| Os outros 8 arquivos `.md` de `.claude/agents/` ([abaixo](#os-8-agentes-do-ecc)) | Agentes de terceiros reescritos para a loja: Opus, só leitura, sem Bash | Quando a mudança é do assunto deles, pela descrição |
 | `.claude/referencias/formularios-web/` | 3 guias de formulário do Google (abaixo) | Pela regra das telas, ao mexer em formulário |
 | `.claude/settings.json` | Bloqueio dos arquivos de ambiente, confirmação antes de `git push`, `env` do security-guidance, commits sem assinatura, hook do Prettier, plugins | Toda sessão no PC do dono |
 
@@ -96,32 +96,55 @@ Por que copiadas e não instaladas como plugin: a Trail of Bits não marca vers�
 ## Subagentes e revisões
 
 - Modelos: Opus para implementar e revisar; Fable na revisão final do ramo. Nunca Sonnet nem Haiku (decisão do dono, 16/11/2026). A regra é para o subagente que a sessão abre: o Claude Code usa sozinho um modelo menor em dois ajudantes embutidos (`claude-code-guide` e `web-fetch`).
-- Quem revisa o quê: tabela "Revisões" em [pronto.md](../07-qualidade/pronto.md). O `revisor` do projeto é o revisor independente; o especialista do risco é um dos 12 agentes da loja (abaixo): em pagamento, o `silent-failure-hunter`; em rota pública, acesso ou segredo, o `security-reviewer`.
+- Quem revisa o quê: tabela "Revisões" em [pronto.md](../07-qualidade/pronto.md). O `revisor` do projeto é o revisor independente; o especialista do risco (abaixo) é, em pagamento, o `pr-review-toolkit:silent-failure-hunter`, do plugin; em rota pública, acesso ou segredo, o `security-reviewer`, da loja.
 
-### Os 12 agentes do ECC
+### Os 8 agentes do ECC
 
 Origem: https://github.com/affaan-m/ECC, © 2026 Affaan Mustafa, licença MIT (texto em `.claude/agents/LICENSE`), commit `6dbeeef5`. Escolhidos pelo dono e reescritos para a loja em 23/12/2026. O `database-reviewer` de origem traz também ideias do Supabase Agent Skills (MIT). O registro fica aqui, e não num `LEIA.md` na pasta: ali todo `.md` é lido como agente.
 
-O Claude escolhe pela descrição, em qualquer etapa, e chama só quem é do assunto, nunca os 12. Todos só leem (`Read`, `Grep`, `Glob`): quem chama entrega o pedido, o diff num arquivo e a saída do que rodou. O `seo-specialist` também pesquisa na internet.
+O Claude escolhe pela descrição, em qualquer etapa, e chama só quem é do assunto, nunca todos de uma vez. Os 8 só leem (`Read`, `Grep`, `Glob`): quem chama entrega o pedido, o diff num arquivo e a saída do que rodou. O `seo-specialist` também pesquisa na internet.
 
 | Agente | Uso | Não substitui | Etapa principal |
 | --- | --- | --- | --- |
-| `silent-failure-hunter` | Erro que ninguém fica sabendo: serviço de fora, fila, aviso e todo pagamento | `revisor` | 11.2, 12, 13, 15 e 19 |
-| `pr-test-analyzer` | O teste reprovaria se alguém quebrasse a regra? Uma vez, no fim da etapa ou da correção | `revisor`, `/pronto` | 11.2 em diante |
-| `comment-analyzer` | Comentário que promete o que o código não faz, no fim da etapa | `revisor` | Fim de cada etapa |
 | `typescript-reviewer` | Tipo que mente, dado de fora sem conferência, promessa solta. Uma vez, no fim da etapa | `revisor`, `tsc`, lint | Fim de cada etapa e 15 |
 | `agent-evaluator` | A entrega é o que o dono pediu? Uma vez, antes de uma entrega grande | `revisor` | Qualquer uma |
 | `react-reviewer` | Hook, estado, efeito, servidor e navegador | `revisor`, `click-path-audit` | 11.2, 13 e 14 |
 | `a11y-architect` | Teclado e leitor de tela, antes de a tela existir e depois | `fixing-accessibility` | 11.2, 13, 14 e 21 |
 | `database-reviewer` | Dado perdido, corrida, SQL da migração, consulta pesada | `database-migrations` | 14 a 17 |
 | `security-reviewer` | As proteções da loja em rota, conta, acesso e segredo | `revisor`, `/security-review` | 13, 15, 17 e 19 |
-| `type-design-analyzer` | Tipo de situação novo, como o do reembolso | `typescript-reviewer`, `contract-first` | 15 |
 | `seo-specialist` | Página pública, título, descrição, dados estruturados | O OK do dono nos textos | 18 e 22 |
 | `performance-optimizer` | Página lenta, com medida na mão | `database-reviewer` | 20 |
 
-O plugin `pr-review-toolkit` tem quatro com o mesmo nome (`silent-failure-hunter`, `pr-test-analyzer`, `comment-analyzer` e `type-design-analyzer`), que aparecem com o prefixo `pr-review-toolkit:`. Usar os da loja, sem prefixo.
+Provado em 23/12/2026: os 8 aparecem na lista e são escolhidos pela descrição. Rodaram de verdade só três: `security-reviewer` e `database-reviewer`, em código antigo do carrinho, e o `agent-evaluator`, numa entrega. É prova de que rodam, não medida de acerto: medir é com a skill `agent-eval`.
 
-Provado em 23/12/2026: os 12 aparecem na lista e são escolhidos pela descrição. Rodaram de verdade só seis: `silent-failure-hunter`, `pr-test-analyzer`, `comment-analyzer`, `security-reviewer` e `database-reviewer`, em código antigo do carrinho, e o `agent-evaluator`, numa entrega. É prova de que rodam, não medida de acerto: medir é com a skill `agent-eval`.
+### Os 4 do plugin pr-review-toolkit
+
+Decisão do dono de 23/12/2026: nestes quatro assuntos valem os agentes do plugin, da Anthropic, e não uma versão da loja. Só existem no PC: na nuvem o plugin não carrega. Lá, o commit de pagamento sai só com o `revisor`, a resposta avisa que falta o especialista, e ele roda no PC, no `/pronto`, antes da `main`.
+
+| Agente, pelo nome completo | Uso | Etapa principal |
+| --- | --- | --- |
+| `pr-review-toolkit:silent-failure-hunter` | Erro que ninguém fica sabendo: serviço de fora, fila, aviso e todo pagamento | 11.2, 12, 13, 15 e 19 |
+| `pr-review-toolkit:pr-test-analyzer` | O teste reprovaria se alguém quebrasse a regra? Uma vez, no fim da etapa ou da correção | 11.2 em diante |
+| `pr-review-toolkit:comment-analyzer` | Comentário que promete o que o código não faz, no fim da etapa | Fim de cada etapa |
+| `pr-review-toolkit:type-design-analyzer` | Tipo de situação novo, como o do reembolso | 15 |
+
+São gerais, para qualquer projeto, e o arquivo deles não se edita. O que segue foi conferido na versão 1.0.1 (`c9308d8f85c0`): reconferir quando o plugin mudar.
+
+- **Modelo:** toda chamada leva `model: opus`. O arquivo deles diz `inherit` (o modelo da sessão), e o da chamada vence.
+- **Um por um, pelo nome completo.** Não usar o comando `/pr-review-toolkit:review-pr`: ele não leva o modelo nem os avisos abaixo e, sem argumento, chama também o `code-simplifier`, que edita. O `code-reviewer` e o `code-simplifier` do plugin não entram: quem revisa é o `revisor`.
+- **Só leitura não é trava:** eles têm todas as ferramentas. Por isso o pedido leva sempre este texto, com o que revisar:
+
+> Só leitura: use Read, Grep, Glob, `git diff` e `git log`. Não edite, não faça commit nem push, não rode teste nem servidor, não use MCP e não abra arquivo de ambiente. As regras da loja vencem as suas: `CLAUDE.md` e a regra da pasta em `.claude/rules/`. Responda em português, com a severidade do `revisor` (Critical, Important, Minor), e diga o que não conferiu.
+
+O `silent-failure-hunter` contraria a loja em cinco pontos. O pedido dele leva também:
+
+> - Log do servidor: do erro, só `safeErrorFields` (do Cloudinary, só a mensagem). Id interno pode (`transactionID`, `paymentId`, `orderID`, `jobID`). Nunca CPF, e-mail, telefone, endereço, CEP, a referência da tentativa nem a mensagem crua do erro.
+> - `catch` calado com o motivo num comentário ou num teste está certo.
+> - `logForDebugging`, `logError`, `logEvent` e `constants/errorIds.ts` não existem aqui.
+> - Mensagem para a cliente: sem detalhe técnico, e login e cadastro nunca dizem se o e-mail tem conta. Texto novo é só sugestão.
+> - Pagamento: ler `docs/03-arquitetura/fluxos/pedido-e-pagamento.md` e `docs/03-arquitetura/fluxos/fila-e-avisos.md`. Resposta 200 com `{ error: true }` e 502 com `confirmando` são de propósito, e escrita sem resposta não se repete.
+
+O pedido do `comment-analyzer` leva também: comentário que ensina a provocar uma falha ainda aberta é Critical, porque o repositório é público (D-0078).
 
 ## Planejadas
 

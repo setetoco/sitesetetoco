@@ -44,7 +44,7 @@ O plano é `planCheck` em `scripts/check/plan.ts`; quem roda é `scripts/check/r
 | Caso | Revisão | Quando |
 | --- | --- | --- |
 | Toda mudança | Revisor independente (agente `revisor`, sem o contexto da sessão), só no que mudou e no que isso afeta | Nível 3; dispensado o nível 3, antes da `main` |
-| Dinheiro ou segurança (pagamento, rota pública, acesso, segredo) | 2 revisores: o `revisor` e o especialista do risco (agente `silent-failure-hunter` em pagamento; `security-reviewer` em rota pública, acesso ou segredo; os dois, se a mudança for dos dois tipos); `/code-review` e `/security-review` | Antes de cada commit |
+| Dinheiro ou segurança (pagamento, rota pública, acesso, segredo) | 2 revisores: o `revisor` e o especialista do risco (agente `pr-review-toolkit:silent-failure-hunter` em pagamento, só no PC: [como chamar, e o que fazer na nuvem](../09-engenharia/claude-code.md#os-4-do-plugin-pr-review-toolkit); `security-reviewer` em rota pública, acesso ou segredo; os dois, se a mudança for dos dois tipos); `/code-review` e `/security-review` | Antes de cada commit |
 | Pagamento | Também `/mp-review`, onde o plugin do Mercado Pago estiver instalado | Antes de cada commit |
 | Fim do ramo | Revisão final do ramo inteiro, com o modelo Fable: o agente `revisor`, com o modelo passado na chamada (vence o do arquivo) | Antes da `main` |
 

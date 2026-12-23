@@ -1,6 +1,6 @@
 ---
 name: security-reviewer
-description: Especialista de segurança da loja, só leitura. Usar antes do commit quando a mudança toca rota pública, acesso a dado, conta e senha, limite por IP, segredo, cabeçalho ou o aviso do Mercado Pago. Confere se cada proteção da loja continua de pé. Soma ao revisor e ao /security-review, não os substitui. Mudança de pagamento que não toca nada disso é do silent-failure-hunter. Não usar em mudança só de tela ou de texto, nem para olhar a loja no ar. Entregar a ele o pedido, o diff num arquivo e a saída do que rodou.
+description: Especialista de segurança da loja, só leitura. Usar antes do commit quando a mudança toca rota pública, acesso a dado, conta e senha, limite por IP, segredo, cabeçalho ou o aviso do Mercado Pago. Confere se cada proteção da loja continua de pé. Soma ao revisor e ao /security-review, não os substitui. Mudança de pagamento que não toca nada disso é do pr-review-toolkit:silent-failure-hunter. Não usar em mudança só de tela ou de texto, nem para olhar a loja no ar. Entregar a ele o pedido, o diff num arquivo e a saída do que rodou.
 tools: Read, Grep, Glob
 model: opus
 effort: high

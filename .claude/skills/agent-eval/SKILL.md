@@ -35,8 +35,8 @@ De 3 a 5 casos de trabalho nosso, com pelo menos **um trecho limpo**, sem defeit
 | Caso   | O conserto | O código com o defeito | O defeito a achar                                                                       | Para qual agent                                   |
 | ------ | ---------- | ---------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------- |
 | P-1730 | `3f265dda` | `8ecc67bd`             | Linha só com a variação, sem produto, pula a conferência de venda (`guardCartStock.ts`) | Os que revisam código ou segurança, e o `revisor` |
-| P-1730 | `3f265dda` | `8ecc67bd`             | Nenhum teste cobre preço não publicado (`cart-subtotal.int.spec.ts`)                    | `pr-test-analyzer`                                |
-| P-1730 | `3f265dda` | `8ecc67bd`             | Comentário que promete uma recusa que não acontece (`cartSubtotal.ts`)                  | `comment-analyzer`                                |
+| P-1730 | `3f265dda` | `8ecc67bd`             | Nenhum teste cobre preço não publicado (`cart-subtotal.int.spec.ts`)                    | `pr-review-toolkit:pr-test-analyzer`              |
+| P-1730 | `3f265dda` | `8ecc67bd`             | Comentário que promete uma recusa que não acontece (`cartSubtotal.ts`)                  | `pr-review-toolkit:comment-analyzer`              |
 | P-1217 | `68291a50` | `a9423d7d`             | A fila cancela um Pix que a cliente voltou a ver                                        | Caso difícil: vários arquivos e corrida           |
 
 Cada agent só responde pelo assunto dele. Escrever **antes de rodar**: o que conta como "achou" (o arquivo e o motivo certo, e não só a área) e o que decide se o agent fica.
@@ -66,7 +66,7 @@ Abrir o `claude`, com o agent na opção `--agents`, **de dentro de `$CASO/loja`
 - Um por vez, e sem dizer a ele que é um teste.
 - Quem confere é o critério escrito antes. Dúvida se achou ou não: conta como não achou.
 
-**Teste pequeno, para começar:** o `pr-test-analyzer` novo contra o do plugin, com 1 defeito e 1 trecho limpo, 3 vezes cada. São **12 rodadas**. Só depois dele decidir se vale medir os outros.
+**Teste pequeno, para começar:** o `pr-review-toolkit:pr-test-analyzer`, que é o que a loja usa, contra a versão editada para a loja (guardada no PC do dono, em `~/tmp-ecc/agents/prontos/agents/`), com 1 defeito e 1 trecho limpo, 3 vezes cada. São **12 rodadas**. Só depois dele decidir se vale medir os outros.
 
 ## 3. Decidir
 

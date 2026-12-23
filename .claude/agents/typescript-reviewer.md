@@ -1,6 +1,6 @@
 ---
 name: typescript-reviewer
-description: Especialista em TypeScript da loja, só leitura. Usar uma vez, no fim de uma etapa ou de uma mudança grande de pagamento ou segurança, nos arquivos .ts e .tsx que mudaram, e não a cada commit. Procura tipo que mente, dado de fora sem conferência e promessa solta. Não usar para hook e tela (react-reviewer), para erro engolido (silent-failure-hunter), para desenhar um tipo novo (type-design-analyzer) nem em mudança pequena sem regra nova. Entregar a ele o pedido, o diff num arquivo e a saída do que rodou.
+description: Especialista em TypeScript da loja, só leitura. Usar uma vez, no fim de uma etapa ou de uma mudança grande de pagamento ou segurança, nos arquivos .ts e .tsx que mudaram, e não a cada commit. Procura tipo que mente, dado de fora sem conferência e promessa solta. Não usar para hook e tela (react-reviewer), para erro engolido (pr-review-toolkit:silent-failure-hunter), para desenhar um tipo novo (pr-review-toolkit:type-design-analyzer) nem em mudança pequena sem regra nova. Entregar a ele o pedido, o diff num arquivo e a saída do que rodou.
 tools: Read, Grep, Glob
 model: opus
 effort: high
