@@ -1,6 +1,6 @@
 # Dados pessoais (mapa mínimo)
 
-> Objetivo: dizer que dado pessoal a loja guarda, onde, para quê, quem lê, para quem vai e por quanto tempo. Vale como o registro das operações (LGPD, art. 37) até a etapa 21. · Ler antes de: criar campo, coleção, log ou integração que toque dado de cliente. · Fonte de verdade de: o mapa dos dados pessoais e os prazos provisórios (decisão 5 da parte 6).
+> Objetivo: dizer que dado pessoal a loja guarda, onde, para quê, quem lê, para quem vai e por quanto tempo. Vale como o registro das operações (LGPD, art. 37) até a etapa 21. · Ler antes de: criar campo, coleção, log ou integração que toque dado de cliente. · Fonte de verdade de: o mapa dos dados pessoais e os prazos provisórios (D-0057, decisão 5).
 > Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 Prazos provisórios até o contador e o advogado confirmarem (P-2103). A rotina que apaga sozinha e o "Apagar dados da cliente" no painel são da etapa 21 (P-2107), junto da política de privacidade e da base legal.
@@ -13,15 +13,32 @@ A loja vende artigos de Umbanda e Candomblé: o que a cliente compra (itens do c
 
 | Dado | Onde | Para quê | Quem lê | Prazo provisório |
 | --- | --- | --- | --- | --- |
-| E-mail, nome, senha (só o resumo PBKDF2), perfil, o e-mail novo de uma troca em curso e o resumo dos códigos | `users` | Conta, login, e-mails da conta | A própria cliente e o admin | Enquanto a conta existir; apagar a conta apaga também os endereços e os carrinhos abertos (`deleteAccountData`, P-2106) |
+| E-mail, nome, senha (só o resumo PBKDF2), perfil, o e-mail novo de uma troca em curso e o resumo dos códigos | `users` | Conta, login, e-mails da conta | A própria cliente (menos o perfil e a marca de e-mail por confirmar) e o admin; os resumos e o e-mail da troca, ninguém (campos ocultos) | Enquanto a conta existir; apagar a conta apaga também os endereços e os carrinhos abertos (`deleteAccountData`, P-2106) |
 | Nome, telefone, endereço | `addresses` (endereços salvos; nenhuma tela da loja grava hoje, só a API) | Guardar para as próximas compras | A própria cliente e o admin | Enquanto a conta existir; saem junto com ela |
 | Itens **(R)**, a conta | `carts` | Carrinho | A dona (convidado: pelo segredo) e o admin | Aberto: sai com a conta. Comprado ou com tentativa: fica com a compra |
 | Contato (nome, telefone, CPF), entrega (endereço, destinatário do presente, referência), itens **(R)**, valor, conta ou e-mail | `transactions` (tentativa de pagamento) | Cobrar, entregar, nota fiscal, contestação | Só o admin | Sem cobrança e sem marca: 90 dias depois de fechar. Com cobrança ou marca: no mínimo 180 dias (estorno e contestação do Mercado Pago). Hoje nada apaga, e o histórico (linha abaixo) segura a tentativa: falta decidir se ela sai ou só perde os dados pessoais (P-2107) |
 | Status e detalhe do pagamento, sem nada pessoal | `paymentEvents` (histórico) | Prova do que aconteceu | Só o admin | 5 anos (D-0046); a tentativa com histórico não pode ser apagada (`refuseDeleteWithHistory`) |
-| Itens **(R)**, endereço, contato, conta, motivo da desistência | `orders` | Entregar, nota fiscal, Código de Defesa do Consumidor | A dona (Meus pedidos) e o admin | 5 anos depois da compra |
+| Itens **(R)**, endereço, contato, conta, motivo da desistência | `orders` | Entregar, nota fiscal, Código de Defesa do Consumidor | A dona, sem o CPF nem o motivo da desistência, e o admin | 5 anos depois da compra |
 | Nome, e-mail, mensagem | `form-submissions` (contato) | Responder | Só o admin | 1 ano |
 | Resumo protegido do IP, do e-mail ou da conta (HMAC com segredo derivado do `PAYLOAD_SECRET`) | `rate_limits` (limites) | Limite contra robô | Ninguém pelo painel | A janela do limite (até 1 h); a fila apaga as vencidas a cada hora (`limparLimites`): uma linha dura até umas 2 h. As marcas de "uma vez só" (id de tentativa ou de pagamento, nada pessoal) duram mais, até 30 dias |
 | Números do pedido e da tentativa, sem nada pessoal | `payload-jobs` (fila) | Avisos e conferências | Só o admin | A que termina sai; a que falha de vez fica, com o erro (sem dado pessoal) |
+
+## No aparelho da cliente
+
+O CPF nunca é gravado no navegador: fica só na memória da página.
+
+| Dado | Onde | Quando sai |
+| --- | --- | --- |
+| Id e segredo do carrinho | `localStorage` (`cart`, `cart_secret`, do plugin) | "Sair" e compra paga |
+| CEP do frete e o serviço escolhido, nunca o preço | `localStorage` (`frete`) | "Sair" |
+| Carrinho de convidado que não entrou na conta: id e segredo, a conta e a data da 1ª falha | `localStorage` (`cart_join_pending`) | "Sair"; não vale depois de 24 horas |
+| Resumo das últimas 50 compras, nunca a referência | `localStorage` (`checkout_forgotten_carts`) | Fica |
+| Dados do checkout: e-mail, nome, celular, a entrega, o frete visto | `sessionStorage` (`checkout`) | "Sair", compra paga ou fechar a aba |
+| Rascunho da Entrega: nome, celular, CEP, endereço, destinatário, referência; nunca o e-mail | `sessionStorage` (`checkout_entrega`) | "Sair", compra paga ou fechar a aba |
+| Código e hora dos últimos 20 cliques em "Pagar" | `sessionStorage` (`checkout-envios`) | Fechar a aba |
+| Os 2 avisos do carrinho (juntado e já comprado) | `sessionStorage` (`cart_join_notice`, `cart_purchased_notice`) | Ao aparecer, ou fechar a aba |
+
+O "Sair" é o `useSignOut` (`src/components/Account/useSignOut.ts`). O cookie de login está em [segurança](seguranca.md#conta-e-senha). O que o Mercado Pago e o Turnstile gravam por conta própria falta conferir (P-2104).
 
 ## Para fora da loja
 
@@ -32,7 +49,7 @@ A loja vende artigos de Umbanda e Candomblé: o que a cliente compra (itens do c
 | ViaCEP | O CEP digitado | Conferir cidade e UF | `src/lib/shipping/viaCep.ts` |
 | Cloudflare (Turnstile) | O token do anti-robô e o IP do pedido, inteiro | Confirmar que não é robô | `src/lib/turnstile.ts`, `src/lib/humanCheck.ts` |
 | Resend | O e-mail da cliente e o texto do e-mail: o código da conta, "você já tem conta", o link para criar a senha nova, a troca de e-mail e a confirmação da desistência (sem o nome dos produtos); os avisos ao dono, sem dado de cliente | Mandar o e-mail | `src/lib/email.ts` |
-| Cloudinary | Só fotos de produto, nada da cliente | Guardar e servir as fotos | `src/lib/cloudinaryEnv.ts` |
+| Cloudinary | Fotos de produto. O navegador da cliente as baixa de lá: o Cloudinary vê o IP e a foto pedida **(R)** | Guardar e servir as fotos | `src/lib/cloudinaryEnv.ts` |
 | Hospedagem | Registro de acesso (IP, endereço pedido, hora) e os logs da loja (sem dado da cliente) | Rodar a loja | Etapa 23 (retenção dos logs) |
 
 ## O que fica de fora daqui

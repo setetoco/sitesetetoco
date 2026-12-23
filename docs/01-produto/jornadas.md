@@ -37,7 +37,7 @@ flowchart LR
 | Senha esquecida | `/forgot-password`, `/reset-password` | Idem | Link por e-mail e senha nova |
 | Minha conta | `/account` | `src/app/(app)/(account)/account/page.tsx` | Nome, e-mail (com código) e senha (com a atual); os 3 últimos pedidos. A tela de endereços não existe até o checkout usar endereço salvo (P-1301) |
 | Meus pedidos | `/orders`, `/orders/<código>` | `src/app/(app)/(account)/orders/page.tsx`, `src/app/(app)/(account)/orders/[id]/page.tsx` | Lista e tela do pedido, com a situação e o "Desistir da compra" ([pedidos](../04-frontend/telas/pedidos.md)) |
-| Sair | `/logout` | `src/app/(app)/logout/page.tsx` | Sai só por clique e tira do aparelho o carrinho, os dados do checkout e o CEP do frete |
+| Sair | `/logout` | `src/app/(app)/logout/page.tsx` | Sai só por clique e tira do aparelho [os dados da cliente](../03-arquitetura/dados-pessoais.md#no-aparelho-da-cliente) |
 
 ## Dono: painel
 
