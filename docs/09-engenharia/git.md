@@ -29,7 +29,7 @@ A `main` de antes da reorganização (16/11/2026) está na tag `v0-antes-da-reor
 
 1. Publicar o ramo, com OK do dono. O trabalho feito na nuvem só chega ao PC dele assim.
 2. A CI roda sozinha no push (`.github/workflows/ci.yml` e `internet.yml`; o que cada uma confere: [testes](../07-qualidade/testes.md)). Não há `pull_request`: pull request de fork ou de ramo com outro nome não roda nada.
-3. Mudou código da loja, teste ou configuração de execução: `/pronto` e revisão final no PC do dono, neste mesmo commit. Só documento: basta a "CI completa" verde (D-0073; a lista exata está no [Pronto](../07-qualidade/pronto.md)).
+3. Mudou código da loja, teste ou configuração de execução: `/pronto` no PC do dono, neste mesmo commit. Só documento: a "CI completa" verde basta no lugar dele (D-0073; a lista exata está no [Pronto](../07-qualidade/pronto.md)). Nos dois casos, a revisão final do ramo vem antes da `main`.
 4. Com o check "CI completa" verde no commit, e com outro OK do dono, avançar a `main` para **aquele mesmo commit** (avanço direto, sem commit de junção). Quem avança é o PC do dono: a sessão da nuvem só publica no ramo da própria thread.
 
 A regra "Proteger main" (D-0064; Settings > Rules > Rulesets, desde 21/12/2026, P-2001) vale para todos, até o dono: a `main` não pode ser apagada nem receber force push, e só aceita um commit que já tem o "CI completa" verde, vindo do GitHub Actions, em modo estrito. O "Testes com internet" fica fora dela, porque depende de serviço de fora (P-2036). O deploy é da [etapa 23](../02-planejamento/roadmap.md#roteiro-da-etapa-23).

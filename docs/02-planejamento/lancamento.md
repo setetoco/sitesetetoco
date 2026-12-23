@@ -29,7 +29,7 @@
 | P-2319 **L** | Planos pagos, limites, aviso de gasto e o custo por mês aprovado | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
 | P-2320 **L** | Loja fechada com senha até abrir | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
 | P-2315 **L** | Rota de saúde e monitor de fora | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
-| P-2321 **L** | Um endereço só, com login, compra e aviso do Mercado Pago testados nele | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
+| P-2321 **L** | Um endereço só, com o login e uma gravação testados nele | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
 
 ### Receber
 
@@ -37,7 +37,7 @@
 | --- | --- | --- |
 | P-2408 **L** | Ativar as credenciais de produção da aplicação da conta real (Suas integrações → Credenciais → Produção: setor, site e aceite dos termos; [guia oficial](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/go-to-production)). **Começa já** | 23 |
 | P-2410 **L** | Credenciais `APP_USR-` da conta real no ambiente de produção e no MCP do Mercado Pago (a mesma conta nos dois) | 23 |
-| P-2411 **L** | Webhook com a URL fixa de produção em HTTPS (`https://<domínio>/api/payments/mercadopago/webhooks`), no modo produção, evento "Order (Mercado Pago)", e a chave secreta nova no ambiente. Na compra real, fechar a aba logo depois de pagar e conferir no pedido o evento com a origem "Aviso do Mercado Pago"; melhor ainda provar antes, no PC, pelo roteiro do [desenvolvimento local](../08-operacao/desenvolvimento-local.md) | 23 |
+| P-2411 **L** | Webhook com a URL fixa de produção em HTTPS (`https://<domínio>/api/payments/mercadopago/webhooks`), no modo produção, evento "Order (Mercado Pago)", e a chave secreta nova no ambiente. Fecha na 23 com o endereço cadastrado e o aviso provado no PC, pelo roteiro do [desenvolvimento local](../08-operacao/desenvolvimento-local.md). Na compra real (P-2431), fechar a aba logo depois de pagar e conferir no pedido o evento com a origem "Aviso do Mercado Pago" | 23 |
 | P-2413 **L** | Conferir a conta real antes de abrir: ler `GET /users/me` com a chave dela e ver `id`, `site_id` `MLB` e `tags` sem `test_user` (o prefixo da chave não serve: teste e produção são `APP_USR-`). A loja no ar confere o mesmo antes de cobrar (`src/payments/mercadopago/account.ts`): com conta de teste ou resposta diferente dessa, ela abre com o pagamento indisponível | 23 |
 | P-2415 **L** | Chave Pix cadastrada na conta de produção | 24 |
 | P-2409 **L** | Parcelamento vendedor (sem juros para o cliente) até 3x ligado na conta real (decisão do dono, D-0019). Sem ele, o cliente paga juros numa compra anunciada "sem juros" (no teste, provado em 05/12/2026) | 24 |

@@ -222,7 +222,7 @@ Fixos, sem segredo: o segredo do aviso do Mercado Pago (os testes assinam o avis
 - Ações só oficiais (`actions/checkout`, `actions/setup-node`, `actions/upload-artifact`) e a do pnpm, fixadas por SHA; o comentário diz a versão.
 - Sem `pull_request`: código de fora (fork) não roda na CI nem chega perto dos segredos. Os segredos ficam fora do `$GITHUB_ENV`: só no `env:` do passo que escreve o arquivo de ambiente de teste e nos processos de teste que o leem.
 - Dependabot ([ADR 0003](../10-decisoes/adr/0003-atualizacao-de-dependencias.md)), se entrar: hoje os ramos dele nem disparam a CI; ao ligar, os runs dele recebem só os segredos do Dependabot (cadastrar lá os `TESTE_*` ou pular os jobs com segredo para `dependabot[bot]`).
-- O repositório é público: o log de cada job e os artefatos ficam visíveis. O GitHub mascara os segredos no log; por isso nenhum log do `test:net` nem do `test:sandbox` vira artefato, e os artefatos dos outros (log do `test:int`, relatório e gravações do Playwright, só na falha) só têm valores falsos ou o que o navegador vê (chave pública, cartões de teste).
+- O repositório é público: o log de cada job e os artefatos ficam visíveis. O GitHub mascara os segredos no log; por isso nenhum log do `test:net` nem do `test:sandbox` vira artefato. Do sandbox, na falha, saem as gravações do Playwright (`sandbox`, 7 dias). Os artefatos (log do `test:int`; relatório e gravações, só na falha) só têm valores falsos ou o que o navegador vê (chave pública, cartões de teste).
 
 ### O que fica fora da CI
 

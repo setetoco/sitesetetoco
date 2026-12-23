@@ -12,8 +12,8 @@ Cada termo diz onde ele vive no código (arquivo + símbolo). Termo novo entra a
 | 1ª venda | O escopo mínimo para a loja fazer a primeira venda real. Só ele é construído agora ([escopo](01-produto/escopo.md)). |
 | Etapa | Um bloco do [roadmap](02-planejamento/roadmap.md), numerado (ex.: etapa 11, checkout). A etapa atual é a primeira que não está fechada, salvo decisão do dono registrada no roadmap. |
 | Fase | Grupo de etapas do roadmap (A Fundação … F Lançamento). |
-| Pronto | As verificações em 3 níveis (mudança, commit, push) e o que fecha uma etapa ([Pronto](07-qualidade/pronto.md)). |
-| Nível 1, 2 e 3 | Os níveis do Pronto: 1 depois de cada mudança (`pnpm check --agora`, skill `/verificar`), 2 antes de cada commit (`pnpm check`), 3 antes do push, no PC do dono (`pnpm check:full`, skill `/pronto`). O que cada um roda: [Pronto](07-qualidade/pronto.md). |
+| Pronto | As verificações em 3 níveis (mudança, commit, `main`) e o que fecha uma etapa ([Pronto](07-qualidade/pronto.md)). |
+| Nível 1, 2 e 3 | Os níveis do Pronto: 1 depois de cada mudança (`pnpm check --agora`, skill `/verificar`), 2 antes de cada commit (`pnpm check`), 3 uma vez, no PC do dono, antes da `main` (`pnpm check:full`, skill `/pronto`; quando é dispensado, o Pronto diz). O que cada um roda: [Pronto](07-qualidade/pronto.md). |
 | Camada | Dois sentidos, pelo contexto: (1) a camada do código (rotas, componentes, regras, dados; [camadas](03-arquitetura/camadas.md)); (2) a camada de sobreposição da tela, o z-index por token (`z-<nome>`; [design system](04-frontend/design-system.md), "Camadas"). |
 | Ramo base | O ramo de onde o ramo atual partiu, gravado em `git config branch.<ramo>.base` ao criar o ramo. O `pnpm check` confere só o que mudou desde ele (`baseRef`, `scripts/check/run.ts`; sem ele, `origin/main`). |
 | Nuvem | As threads do projeto no claude.ai: sem arquivo de ambiente (só o `.env.example`) e sem os ganchos do `.claude/settings.json` ([Claude Code](09-engenharia/claude-code.md)). |

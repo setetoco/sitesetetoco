@@ -241,6 +241,6 @@ Os do servidor (validade do Pix, espera, desafio, corte da tentativa) estão em 
 | Código Pix sendo gerado | 90 s | A Confirmação | `GENERATING_WAIT_MS` em `src/components/Checkout/PixPanel.tsx` |
 | Folga depois da validade do Pix | 2 min | "Gere um novo para pagar." | `PIX_EXPIRY_MARGIN_MS` em `src/lib/payment.ts` |
 | "Sendo confirmado", "em andamento" e pagamento anterior | 2 min 30 s | "Conferir" ou o que houve | `CONFIRMING_WAIT_MS` em `src/components/Checkout/paymentRefusal.ts` |
-| "Conferir" da resposta perdida | 10 s sem achar, e nunca antes de 110 s do envio | "Não encontramos pagamento nesta compra." | `CHECK_WINDOW_MS` em `src/lib/checkout/deadline.ts` |
+| "Conferir" da resposta perdida | 10 s sem achar, e nunca antes de 110 s do envio (o servidor cria a tentativa até 90 s da chegada) | "Não encontramos pagamento nesta compra." | `CHECK_WINDOW_MS` em `src/lib/checkout/deadline.ts` |
 | Desafio do 3DS | 41 min | "Conferir" | `CHALLENGE_WAIT_MS` em `src/components/Checkout/CardPanel.tsx` |
 | Cartão pausado | 1 h | "Tentar o cartão de novo" | `CARD_PAUSE_SECONDS` em `src/lib/checkout/cardMessages.ts` |

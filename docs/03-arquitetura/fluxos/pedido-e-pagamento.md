@@ -336,12 +336,12 @@ A rota `POST /conta/desistencia` ([rotas e API](../../05-backend/rotas-e-api.md)
 
 ## Prazos
 
+Os que a cliente sente na tela (resposta do pagamento, "Conferir", Pix sendo gerado) estão em [Prazos da tela](../../04-frontend/telas/checkout-pagamento.md#prazos-da-tela).
+
 | Prazo | Valor | Onde |
 | --- | --- | --- |
-| Espera da tela pelo `initiate` | 100 s | `PAYMENT_DEADLINE_MS` em `src/lib/checkout/deadline.ts` |
 | Tempo máximo da rota na hospedagem | 300 s na `/api` (o `initiate` e a fila); 120 s nas rotas do checkout e da conta. O `next start` ignora; a hospedagem lê do build (P-1140, P-2303) | `maxDuration` em `src/app/(payload)/api/[...slug]/route.ts` e nas rotas de `src/app/(app)/checkout/` e `src/app/(app)/conta/`; `tests/int/max-duration.int.spec.ts` |
 | Último momento para criar a tentativa, contado da chegada do pedido (marcada pelo envelope, `markArrival` em `src/payments/mercadopago/initiateGuard.ts`, antes de ler o corpo) | 90 s | `ATTEMPT_CUTOFF_MS` |
-| "Conferir" da tela sem achar nada, antes de concluir | 10 s no mínimo, e nunca antes de 110 s do envio do clique (o servidor cria a tentativa até 90 s da chegada) | `CHECK_WINDOW_MS`, `PAYMENT_DEADLINE_MS`, `markSent` em `src/components/Checkout/attemptCheck.ts` |
 | Criar order (3 chamadas de 7 s) | até 25 s | `CREATE_BUDGET_MS` em `src/payments/mercadopago/client.ts` |
 | Ler ou buscar order | até 21 s | `READ_BUDGET_MS` |
 | Cancelar order | até 10 s | `CANCEL_BUDGET_MS` |

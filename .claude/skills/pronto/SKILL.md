@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # /pronto (nível 3)
 
-Regras completas: `docs/07-qualidade/pronto.md`. Só no PC do dono: precisa do banco de teste, das chaves de teste e da internet. Na nuvem, parar e avisar. Ramo que só muda documento dispensa esta bateria (D-0073).
+Regras completas: `docs/07-qualidade/pronto.md`. Só no PC do dono: precisa do banco de teste, das chaves de teste e da internet. Na nuvem, parar e avisar. Ramo que só muda documento dispensa esta bateria (D-0073), não as revisões: elas podem rodar na nuvem, antes da `main`.
 
 1. Conferir as portas 3000 e 3999 livres (`ss -ltnp`). O `pnpm dev` do dono só para com o OK dele.
 2. Rodar `pnpm check:full`. Ele vai do mais barato ao mais caro e para na 1ª falha: lint, tsc, knip, format, contraste, `test:int`, `test:net`, `test:e2e`, `test:sandbox`, `test:perf`.

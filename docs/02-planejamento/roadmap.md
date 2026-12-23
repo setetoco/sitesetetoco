@@ -21,7 +21,8 @@
 3. O que falta de cada etapa fica no [registro de pendências](pendencias.md), nunca em nota solta aqui. Toda pendência com `**Prazo:**` aparece também em "Com prazo", acima.
 4. Achou um problema de outra etapa: vira pendência nova na etapa que vai resolvê-lo.
 5. Ao fechar uma etapa: marca fechada com a data aqui; o que ela construiu vai para o [histórico](../historico/roadmap-historico.md); as pendências feitas vão para as [fechadas](../historico/pendencias-fechadas.md), e as que ela não resolveu passam para a seção da etapa certa.
-6. Toda etapa fecha com o nível 3 do [Pronto](../07-qualidade/pronto.md).
+6. Toda etapa fecha com o nível 3 do [Pronto](../07-qualidade/pronto.md), que diz quando a bateria é dispensada.
+7. O quadro "Onde estamos" muda no mesmo commit que abre ou fecha um trabalho.
 
 ## Etapas
 
@@ -93,7 +94,7 @@ Demoram ou dependem de fora: começam já, sem esperar a vez da etapa.
 
 ## Etapas: objetivo e critério de saída
 
-Cada etapa futura ganha, quando começar, um desenho e um plano (os das etapas fechadas estão em `docs/historico/superpowers/`). O critério de saída de toda etapa é o "Pronto", com as pendências da seção dela resolvidas, mais o que a tabela abaixo pede. O dono confirma objetivo e critério ao começar cada etapa.
+Cada etapa futura ganha, quando começar, um arquivo só, `docs/02-planejamento/etapas/NN-nome.md`, no modelo "Etapa" do [guia de escrita](../09-engenharia/documentacao.md#etapa), com o desenho e o plano como seções dele (os das etapas fechadas estão em `docs/historico/superpowers/`, que não recebe mais nada). O critério de saída de toda etapa é o "Pronto", com as pendências da seção dela resolvidas, mais o que a tabela abaixo pede. O dono confirma objetivo e critério ao começar cada etapa.
 
 | Nº | Objetivo | Sai quando |
 | --- | --- | --- |
@@ -108,10 +109,10 @@ Cada etapa futura ganha, quando começar, um desenho e um plano (os das etapas f
 | 18 | Loja encontrável | Sitemap, JSON-LD completo (o que é "completo" se define ao começar, P-1802), imagem OG |
 | 16 | Schema do banco por migrações | Um banco vazio criado só pelas migrações fica igual ao schema, e a CI reprova campo novo sem migração |
 | 20 | Qualidade automática (a CI completa e a proteção da `main` já existem) | Nenhum teste instável conhecido; metas de velocidade na página de produto e no carrinho com foto de referência, e o LCP do produto de volta a 2500 ms (D-0061). A medida se repete com as fotos reais na 22 |
-| 23 | Loja no ar em domínio próprio, fechada ao público | O roteiro abaixo feito inteiro, e a nota fiscal pronta para emitir |
+| 23 | Loja no ar em domínio próprio, fechada ao público | O roteiro abaixo feito inteiro, e a nota fiscal pronta para emitir (os dados fiscais de cada produto entram na 22) |
 | 22 | Catálogo real | Conteúdo, produtos e políticas publicados no banco de produção, no lugar dos provisórios |
 | 24 | Pronto para vender | Compra real feita com a loja fechada e nenhum **L** aberto no [lançamento](lancamento.md) |
-| 25 | Primeira venda | Começa por abrir a porta (P-2320). Sai com o 1º pedido de uma cliente pago, entregue e com nota |
+| 25 | Primeira venda | Começa por abrir a porta (tirar a senha da P-2320). Sai com o 1º pedido de uma cliente pago, entregue e com nota |
 
 ### Roteiro da etapa 23
 
@@ -121,9 +122,9 @@ Nesta ordem, porque cada passo precisa do anterior. A trava da subida (`src/lib/
 2. Domínio comprado e e-mail verificado (P-1201).
 3. Contas e chaves reais: Mercado Pago com o segredo do aviso (P-2408, P-2410, P-2411), Melhor Envio (P-2418), Turnstile (P-2417) e Cloudinary (P-2313).
 4. Banco de produção, na mesma região (P-2312).
-5. Segredos (P-2313).
+5. Segredos e as outras variáveis da subida (P-2313), com o nome do cabeçalho do IP que a hospedagem grava: sem ele a loja não sobe.
 6. `payload migrate` (P-1601).
 7. Build já com o endereço final (P-2305).
 8. Subir com a loja fechada (P-2320).
 9. Conta do dono (P-2407).
-10. Agendador (P-1156), cabeçalho do IP (P-2306), monitor (P-2315) e backup (P-1706).
+10. Agendador (P-1156), prova de que só o proxy chega à loja (P-2306), monitor (P-2315) e backup (P-1706).
