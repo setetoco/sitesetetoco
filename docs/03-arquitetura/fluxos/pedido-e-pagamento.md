@@ -66,16 +66,16 @@ sequenceDiagram
   participant DB as Banco
   participant MP as Mercado Pago
   T->>S: POST initiate (carrinho, entrega, contato, frete visto, total visto, clique, token anti-robô)
-  S->>DB: a cliente logada e o carrinho da conta dela (buyerOf); senão 401 login ou 403 conta
-  S->>DB: limite do pagamento por conta (paymentAccount); senão 429
+  S->>DB: a cliente logada e o carrinho da conta dela (buyerOf), senão 401 login ou 403 conta
+  S->>DB: limite do pagamento por conta (paymentAccount), senão 429
   S->>S: valida o corpo (Zod)
-  S->>DB: no cartão, a pausa por recusas (cardPaused); senão 429 cartao_pausado
+  S->>DB: no cartão, a pausa por recusas (cardPaused), senão 429 cartao_pausado
   S->>S: confere o Turnstile
   S->>DB: produtos e preços do banco (cartCharge)
   S->>S: total diferente do visto? 409 total_mudou
   S->>S: recota o frete (shippingForCharge) e soma o total (chargeFor)
-  S->>MP: na loja no ar, confere a conta do MP (assertMercadoPagoAccount); senão 503
-  S->>DB: no cartão, conta este pagamento em curso (reserveCardAttempt); senão 409 ou 429
+  S->>MP: na loja no ar, confere a conta do MP (assertMercadoPagoAccount), senão 503
+  S->>DB: no cartão, conta este pagamento em curso (reserveCardAttempt), senão 409 ou 429
   S->>MP: resolve as tentativas anteriores do carrinho (settlePreviousAttempts)
   S->>DB: trava o carrinho, confere a dona de novo e cria a tentativa pending, até ATTEMPT_CUTOFF_MS da chegada (createAttempt)
   S->>MP: cria a order (chave de idempotência = referência)

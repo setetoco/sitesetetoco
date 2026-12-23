@@ -31,7 +31,7 @@ sequenceDiagram
   T->>P: adicionar, mudar quantidade, remover (uma ação por vez na página)
   P->>API: POST /api/carts/:id/add-item (ou update-item, remove-item, clear)
   API->>DB: trava a linha do carrinho (lockCartEdits)
-  API->>API: guardCartStock: quantidade inteira ≥ 1; item que sobe precisa estar à venda e ter estoque
+  API->>API: guardCartStock: quantidade inteira ≥ 1, e item que sobe precisa estar à venda e ter estoque
   API->>DB: grava a lista inteira e o subtotal
   API-->>P: carrinho novo, ou 400 em pt-BR (o provider mantém o anterior)
   T->>T: falhou? lê GET /carrinho/estoque e mostra o limite certo
