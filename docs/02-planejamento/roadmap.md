@@ -1,7 +1,7 @@
 # Roadmap
 
 > Objetivo: painel das etapas de construção da loja, do começo ao lançamento. · Ler antes de: começar ou fechar qualquer trabalho. · Fonte de verdade de: a ordem das etapas e o estado de cada uma.
-> Conferido contra o código e o git em: 2026-12-23, commit 03f5385.
+> Conferido contra o código e o git em: 2026-12-23, commit dd901e3e.
 
 ## Onde estamos
 

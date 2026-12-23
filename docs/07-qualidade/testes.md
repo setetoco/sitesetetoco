@@ -1,7 +1,7 @@
 # Testes
 
 > Objetivo: as cinco suítes, o que cada uma prova e como rodar sem estragar nada. · Ler antes de: escrever ou rodar teste. · Fonte de verdade de: suítes, configs, banco de teste, ajudantes.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-23, commit dd901e3e.
 
 O que precisa passar em cada momento (mudança, commit, push) está no [Pronto](pronto.md). Este doc diz como as suítes funcionam.
 

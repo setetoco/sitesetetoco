@@ -1,7 +1,7 @@
 # Documentação da loja
 
 > Objetivo: mapa de toda a documentação. · Ler antes de: qualquer tarefa. · Fonte de verdade de: onde cada assunto está escrito.
-> Conferido contra o repositório em: 2026-12-23, commit 03f5385.
+> Conferido contra o repositório em: 2026-12-23, commit dd901e3e.
 
 A documentação segue a estrutura abaixo (D-0023). Todo doc do repositório aparece neste índice. Dois testes reprovam doc fora dele, caminho, link ou ID citado que não existe e registros que se contradizem ([guia de escrita](09-engenharia/documentacao.md)).
 

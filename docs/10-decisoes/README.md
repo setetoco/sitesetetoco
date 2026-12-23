@@ -1,7 +1,7 @@
 # Decisões
 
 > Objetivo: registrar o que o dono decidiu, quando e por quê, para ninguém desfazer sem saber. · Ler antes de: mudar algo que parece estranho ou que outra regra contradiz. · Fonte de verdade de: as decisões de produto, arquitetura e processo.
-> Conferido contra os docs e o código em: 2026-12-23, commit 03f5385.
+> Conferido contra os docs e o código em: 2026-12-23, commit dd901e3e.
 
 Uma linha por decisão, a mais nova em cima. "Motivo: não registrado" quer dizer que a decisão foi anotada sem o porquê; o dono pode completar. Decisão antiga que só tinha data ganha número quando é registrada, com a data em que foi tomada. O ID nunca muda nem é reaproveitado; decisão trocada ganha linha nova que termina com "Substitui D-NNNN". Os docs citam o ID. As decisões miúdas de tela e texto (ex.: "Entrar fica visível no celular") continuam escritas nas regras de [frontend](../04-frontend/README.md), junto do que elas decidem.
 

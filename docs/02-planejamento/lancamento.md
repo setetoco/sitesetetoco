@@ -1,7 +1,7 @@
 # Lançamento
 
 > Objetivo: lista única do que precisa estar pronto para a loja abrir. · Ler antes de: a etapa 24, ou qualquer mudança em conta, chave ou hospedagem de produção. · Fonte de verdade de: os bloqueios de lançamento.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-23, commit dd901e3e.
 
 **A regra (D-0071):** a loja não abre com nenhum item **L** aberto. O resto só fica aberto com OK do dono, item por item.
 

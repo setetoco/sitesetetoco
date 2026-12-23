@@ -1,7 +1,7 @@
 # Stack
 
 > Objetivo: as ferramentas da loja, a versão de cada uma e onde está o detalhe. · Ler antes de: adicionar, trocar ou atualizar ferramenta. · Fonte de verdade de: quais ferramentas a loja usa e em que estado estão.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-23, commit dd901e3e.
 
 Ferramenta nova ou troca de ferramenta: proposta com motivo, alternativas e impacto num ADR em `10-decisoes/adr/`, e o OK do dono antes de mexer no código. O dono autorizou (07/12/2026) trocar, adicionar ou substituir quando for comprovadamente melhor; cada troca continua precisando do seu ADR. Os pacotes um a um estão em [dependências](dependencias.md). As ferramentas do Claude Code estão em [claude-code.md](claude-code.md).
 

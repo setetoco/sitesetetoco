@@ -8,7 +8,7 @@ import { describe, expect, test } from 'vitest'
  * curto e importa o AGENTS.md; o AGENTS.md é do Next (só uma linha nossa); toda regra
  * por pasta tem `paths:` que acha arquivo; todo caminho citado existe; skills e agentes
  * têm nome e descrição; skill de terceiro diz de onde veio e a licença; o settings.json
- * bloqueia o ambiente e tira a assinatura.
+ * bloqueia o ambiente, pergunta antes do push e tira a assinatura.
  */
 
 const ROOT = process.cwd()
@@ -128,7 +128,7 @@ describe('arquivos do Claude Code', () => {
     expect(dead).toEqual([])
   })
 
-  test('settings.json bloqueia os arquivos de ambiente e tira a assinatura do Claude', () => {
+  test('settings.json bloqueia os arquivos de ambiente, pergunta antes do push e tira a assinatura', () => {
     const settings = JSON.parse(read('.claude/settings.json')) as {
       $schema?: string
       permissions?: { ask?: string[]; deny?: string[] }
@@ -144,6 +144,15 @@ describe('arquivos do Claude Code', () => {
       expect.arrayContaining(['Bash(git push *)', 'Bash(git * push)', 'Bash(git * push *)']),
     )
     expect(settings.attribution).toEqual({ commit: '', pr: '', sessionUrl: false })
+  })
+
+  test('security-guidance vem da loja oficial, que recebe o login; a cópia da conta fica desligada', () => {
+    const { enabledPlugins } = JSON.parse(read('.claude/settings.json')) as {
+      enabledPlugins?: Record<string, boolean>
+    }
+    // P-2064: a cópia sincronizada da conta não recebe o login do Claude e pula a revisão
+    expect(enabledPlugins?.['security-guidance@claude-plugins-official']).toBe(true)
+    expect(enabledPlugins?.['security-guidance@synced']).toBe(false)
   })
 
   test('settings.json prende o security-guidance no Opus e sem o revisor que abre o ambiente', () => {

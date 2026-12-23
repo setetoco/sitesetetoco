@@ -1,7 +1,7 @@
 # Guardas
 
 > Objetivo: as travas automáticas que reprovam código fora das regras. · Ler antes de: mudar uma regra, um token, uma pasta vigiada ou um segredo. · Fonte de verdade de: o que cada trava cobra e onde ela mora.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-23, commit dd901e3e.
 
 Guarda é um teste ou comando que não prova comportamento: prova que o código segue uma regra. Quando uma regra muda, o guarda muda no mesmo commit.
 
@@ -82,7 +82,7 @@ O grafo de imports é `tests/helpers/imports.ts`. A trava de log lê cada chamad
 | Conteúdo de exemplo nunca em produção | `tests/int/example-content.int.spec.tsx` e o `test:perf` (`tests/perf/not-found.prod.spec.ts`) |
 | Docs no índice, com cabeçalho; caminho, link, âncora e seção citada que existem; sem `arquivo:linha`; sem linha de mais de 1.500 caracteres | `tests/int/docs-index.int.spec.ts` (ver [guia de escrita](../09-engenharia/documentacao.md)) |
 | Registros que não se contradizem: `P-` e `D-` citados, contas das pendências, bloqueios de lançamento, etapas, decisões (também o "Vale em", que leva a algo que vale hoje), `.env.example` | `tests/int/docs-registros.int.spec.ts` (idem) |
-| Arquivos do Claude Code: `CLAUDE.md` curto, `AGENTS.md` do Next, regras com `paths:`, caminhos que existem, revisor só leitura, `settings.json` com bloqueio e sem assinatura | `tests/int/claude-files.int.spec.ts` (ver [Claude Code](../09-engenharia/claude-code.md)) |
+| Arquivos do Claude Code: `CLAUDE.md` curto, `AGENTS.md` do Next, regras com `paths:`, caminhos que existem, revisor só leitura, `settings.json` com bloqueio, confirmação antes do push, sem assinatura, e com o security-guidance da loja oficial | `tests/int/claude-files.int.spec.ts` (ver [Claude Code](../09-engenharia/claude-code.md)) |
 
 ## Comandos
 

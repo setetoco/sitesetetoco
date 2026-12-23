@@ -1,7 +1,7 @@
 # Glossário
 
 > Objetivo: definir as palavras da casa, para todo doc e toda conversa usarem o mesmo sentido. · Ler antes de: qualquer tarefa. · Fonte de verdade de: o significado de cada termo.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-23, commit dd901e3e.
 
 Cada termo diz onde ele vive no código (arquivo + símbolo). Termo novo entra aqui no mesmo commit em que aparece num doc.
 

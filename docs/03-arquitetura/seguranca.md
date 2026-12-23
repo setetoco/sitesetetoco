@@ -1,7 +1,7 @@
 # Segurança
 
 > Objetivo: listar o que protege a loja hoje e o que ainda falta. · Ler antes de: mexer em pagamento, login, rota, endpoint, cabeçalho, log ou variável de ambiente. · Fonte de verdade de: o mapa das proteções; cada uma tem prova no código ou num teste citado.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-23, commit dd901e3e.
 
 ## Segredos
 

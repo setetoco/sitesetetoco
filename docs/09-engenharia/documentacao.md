@@ -1,7 +1,7 @@
 # Como escrever a documentação
 
 > Objetivo: regras e modelos para todo doc do repositório. · Ler antes de: criar ou mudar um doc. · Fonte de verdade de: forma da documentação.
-> Conferido contra o repositório em: 2026-12-23, commit 03f5385.
+> Conferido contra o repositório em: 2026-12-23, commit dd901e3e.
 
 ## Regras
 

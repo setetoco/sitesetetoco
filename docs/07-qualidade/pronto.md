@@ -1,7 +1,7 @@
 # Pronto
 
 > Objetivo: o que precisa passar antes de dizer "pronto", fazer commit, fazer push e fechar uma etapa. · Ler antes de: commit, push ou fechar etapa. · Fonte de verdade de: os 3 níveis de verificação e as revisões.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-23, commit dd901e3e.
 
 São 3 níveis (D-0032). Cada nível inclui o anterior. A bateria completa roda uma vez, antes da `main`, e não a cada lote (D-0073):
 

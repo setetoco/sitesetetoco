@@ -1,7 +1,7 @@
 # Git
 
 > Objetivo: ramos, commits e o que precisa do OK do dono. · Ler antes de: criar ramo, fazer commit, push, merge ou PR. · Fonte de verdade de: o fluxo de git da loja.
-> Conferido contra o repositório em: 2026-12-23, commit 03f5385.
+> Conferido contra o repositório em: 2026-12-23, commit dd901e3e.
 
 ## O que precisa do OK do dono
 
