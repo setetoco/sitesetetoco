@@ -13,6 +13,7 @@
 6. Preço, frete e prazo claros antes dos dados pessoais. Sem custo escondido, sem opção pré-marcada contra o cliente.
 7. Discrição: confirmação e e-mail não detalham conteúdo religioso além do necessário.
 8. Dúvida de prática espiritual → "converse com quem te orienta". A loja responde sobre o produto.
+9. Os textos fixos das telas de compra ficam no código na 1ª venda: não há tela "Textos da loja" no painel (decisão do dono, 12/11/2026).
 
 ### Bloqueia publicação (qualquer item)
 
