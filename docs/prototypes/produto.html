@@ -1,16 +1,16 @@
-<!-- @dsCard group="Páginas" -->
+<!-- Protótipo da página de produto. -->
 <!doctype html>
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PDP — proposta visual (#22 Lote B)</title><!-- Desenho de partida, antigo: em conflito vale docs/04-frontend/telas/produto.md. Nada daqui (dado, preço, texto) vai para a loja. -->
+    <title>7 Toco: página de produto, proposta visual</title><!-- Desenho de partida, antigo: em conflito vale docs/04-frontend/telas/produto.md. Nada daqui (dado, preço, texto) vai para a loja. -->
     <style>
       /* ============================================================
-     TOKENS — copiados de src/app/globals.css (ADR-0017).
+     TOKENS da época do protótipo; os de hoje: src/app/(app)/tokens.css.
      Zero valor visual fora deste bloco. Nenhum par de cor NOVO.
      Candidato a token declarado: --largura-conteudo (1240px do
-     protótipo home-v3; conferir utilitário vigente no app antes).
+     protótipo da home).
      ============================================================ */
       :root {
         --color-superficie-base: #faf7f1;
@@ -757,11 +757,11 @@
   </head>
   <body>
     <div class="inner preview-head">
-      <h1>PDP — proposta visual (#22 · Lote B)</h1>
+      <h1>Página de produto: proposta visual</h1>
       <p>
-        Layout derivado dos 2 HTMLs de referência (ADR-0017 + protótipo de categoria). Só tokens
+        Layout derivado dos 2 HTMLs de referência (home e categoria). Só tokens
         vigentes de <code>globals.css</code>; nenhum par de cor novo. Dados são semente ilustrativa
-        (<code>dev-placeholder</code>, 22.1). Anotações em azul = camada de especificação
+        (<code>dev-placeholder</code>). Anotações em azul = camada de especificação
         (a11y/comportamento), não fazem parte do design.
       </p>
     </div>
@@ -784,7 +784,7 @@
       <div class="cabecalho">
         <div class="inner">
           <a class="logo escuro" href="#">
-            <!-- Heptagrama {7/3} "Sete Linhas" — path CANÔNICO (ADR-0016; espelho de
+            <!-- Heptagrama {7/3} "Sete Linhas" — path CANÔNICO (espelho de
                  src/app/componentes/marca-loja.tsx) -->
             <svg
               class="hepta"
@@ -816,8 +816,8 @@
           </div>
         </div>
       </div>
-      <!-- Taxonomia REAL do seed (categoria-semente.ts, ⏸ dono 2026-07-17 + ADR-0017
-           decisão 2; ordem 7.30) — nunca lista inventada -->
+      <!-- Categorias da época do protótipo; as de hoje são as da coleção
+           `categories` do painel -->
       <nav class="nav-cat" aria-label="Categorias">
         <ul class="inner">
           <li><a href="#">Firmas</a></li>
