@@ -1,7 +1,7 @@
 # Claude Code
 
 > Objetivo: o que o Claude Code do projeto tem e como cada parte é usada. · Ler antes de: mudar o `CLAUDE.md`, algo em `.claude/`, ou instalar plugin, skill ou MCP. · Fonte de verdade de: a configuração do Claude Code que vai no git.
-> Conferido contra o repositório em: 2026-12-17, commit bf339cd.
+> Conferido contra o repositório em: 2026-12-23, commit 03f5385.
 
 Nada daqui chega ao cliente. As regras de trabalho estão no `CLAUDE.md` (D-0031); o "Pronto" em [pronto.md](../07-qualidade/pronto.md) (D-0032). Aqui só o que vai no git: o que é da máquina de cada um fica fora ([documentação](documentacao.md), regra 11).
 
@@ -29,9 +29,9 @@ Conferir o que carregou: `/context` (o que ocupa o contexto) e `/memory` (os arq
 
 ## Onde vale
 
-Nas threads do projeto (nuvem) entram o `CLAUDE.md`, as regras por pasta, as skills e os agentes. O `.claude/settings.json` (bloqueio, assinatura, hook, plugins) só vale no PC do dono. Por isso as regras importantes estão escritas no `CLAUDE.md`, e não só travadas no `settings.json`. O que roda na nuvem (sem arquivo de ambiente; `test:int` e `knip` com o Postgres de lá e valores falsos): [desenvolvimento local](../08-operacao/desenvolvimento-local.md), "Nuvem".
+Nas threads do projeto (nuvem) entram o `CLAUDE.md`, as regras por pasta, as skills e os agentes. O `.claude/settings.json` (bloqueio, assinatura, hook, plugins) só vale no PC do dono. Por isso as regras importantes estão escritas no `CLAUDE.md`, e não só travadas no `settings.json`. O que roda na nuvem (sem arquivo de ambiente; `test:int` e `knip` à mão, com o Postgres de lá e valores falsos): [desenvolvimento local](../08-operacao/desenvolvimento-local.md), "Nuvem".
 
-No PC do dono, o Claude Code roda por Remote Control, aberto na pasta principal do repositório com `claude remote-control --spawn same-dir`. Nunca no modo worktree (nem pela tecla `w`, que troca o modo com ele rodando): a worktree nasce da `main`, parada no fim da etapa 10 ([git](git.md)), com o `CLAUDE.md` antigo e sem o bloqueio dos arquivos de ambiente no `settings.json`. Worktrees antigas que sobrarem dentro de `.claude/` ficam fora do git (`.gitignore`), do ESLint (`eslint.config.mjs`) e, por seguirem o `.gitignore`, do Prettier e do knip.
+No PC do dono, o Claude Code roda por Remote Control, aberto na pasta principal do repositório com `claude remote-control --spawn same-dir`. Nunca no modo worktree (nem pela tecla `w`, que troca o modo com ele rodando): a worktree é uma cópia só do que está no git, sem os arquivos de ambiente nem o `node_modules`, então nela não rodam os testes que só o PC roda; e parte da `main`, não do ramo do trabalho. Worktree que sobrar dentro de `.claude/` fica fora do git (`.gitignore`), do ESLint (`eslint.config.mjs`) e, pelo `.gitignore`, do Prettier e do knip.
 
 ## O settings.json
 

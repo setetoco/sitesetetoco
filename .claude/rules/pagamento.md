@@ -4,6 +4,9 @@ paths:
   - 'src/lib/payment.ts'
   - 'src/lib/checkout/**'
   - 'src/app/(app)/checkout/**'
+  - 'src/collections/Carts/**'
+  - 'src/collections/PaymentEvents.ts'
+  - 'src/lib/rateLimit/cardRefusals.ts'
   - 'src/plugins/index.ts'
 ---
 

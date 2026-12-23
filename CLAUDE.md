@@ -19,7 +19,8 @@ Ainda não está no ar. Mapa de toda a documentação: `docs/README.md`.
 - Nunca push, merge na `main`, PR, force push nem apagar ramo remoto sem OK explícito do dono, a cada vez.
 - Commit em português (Conventional Commits: `tipo(escopo): resumo`), autor `setetoco`. Na nuvem, configurar `user.name` e `user.email` do repositório antes do 1º commit (`docs/09-engenharia/git.md`).
 - Sem linhas de assinatura do Claude: nem `Co-Authored-By` nem `Claude-Session`, em commit e em PR.
-- Ramo novo parte do ramo da camada anterior, não da `main`. Ao criar: `git config branch.<ramo>.base <ramo de origem>` (o `pnpm check` usa; se o ramo de origem só existe no GitHub, `origin/<ramo>`).
+- Ramo novo parte da `main` e se chama `claude/…` (a CI só roda nele). Ao criar: `git config branch.<ramo>.base origin/main` (o `pnpm check` usa).
+- A `main` é protegida: só avança para um commit com a "CI completa" verde, sem force push (`docs/09-engenharia/git.md`).
 
 ## Como trabalhar
 
@@ -28,7 +29,7 @@ Ainda não está no ar. Mapa de toda a documentação: `docs/README.md`.
 - Verificação em 3 níveis (`docs/07-qualidade/pronto.md`):
   1. Depois de cada mudança: `/verificar` (`pnpm check --agora`).
   2. Antes de cada commit: `pnpm check`.
-  3. Antes do push, uma vez, no PC do dono: `/pronto` (`pnpm check:full`).
+  3. Antes do push, uma vez, no PC do dono: `/pronto` (`pnpm check:full`). Ramo feito na nuvem só chega ao PC pelo GitHub: com OK do dono, o push vem antes, e o `/pronto` roda no PC antes da `main` (como na D-0060).
 - Pagamento ou segurança (rota pública, acesso, segredo): `/code-review` e `/security-review` antes do commit, e os 2 revisores do Pronto.
 - Correção grande: uma auditoria, uma lista aprovada pelo dono, tudo corrigido junto com teste que falha antes, um `/pronto` e uma revisão final (`docs/07-qualidade/pronto.md`). Plano ou entrega ao dono passa antes por revisor independente.
 - Mexeu em pagamento: valem também `src/lib/payment.ts`, `src/lib/checkout/`, as rotas de `src/app/(app)/checkout/` e `src/plugins/index.ts`.
@@ -47,7 +48,7 @@ Ainda não está no ar. Mapa de toda a documentação: `docs/README.md`.
 | `test:net`, `test:e2e`, `test:sandbox`, `test:perf`, `/pronto` | Não rodam (chaves e internet)                                                                             | Rodam                             |
 | Ganchos e bloqueios de `.claude/settings.json`                 | Não valem                                                                                                 | Valem                             |
 
-Como rodar na nuvem: `docs/08-operacao/desenvolvimento-local.md`. No PC, o Remote Control abre na pasta principal (`claude remote-control --spawn same-dir`), nunca em worktree: a worktree parte da `main` antiga, sem este `CLAUDE.md`.
+Como rodar na nuvem: `docs/08-operacao/desenvolvimento-local.md`. No PC, o Remote Control abre na pasta principal (`claude remote-control --spawn same-dir`), nunca em worktree: ela nasce sem os arquivos de ambiente e sem o `node_modules`. A CI do GitHub roda todas as suítes em cada push num ramo `claude/…` e na `main` (`docs/07-qualidade/testes.md`).
 
 ## Parar e perguntar ao dono
 
