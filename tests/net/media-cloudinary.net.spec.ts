@@ -16,8 +16,12 @@ const cloudinaryAssetExists = async (publicId: string) => {
     await cloudinary.api.resource(publicId)
     return true
   } catch (error) {
-    if ((error as { error?: { http_code?: number } }).error?.http_code === 404) return false
-    throw error
+    // Só a mensagem: o erro cru do Cloudinary leva a chave e o segredo (`request_options.auth`).
+    const { http_code, message } =
+      (error as { error?: { http_code?: number; message?: string } }).error ??
+      (error as { http_code?: number; message?: string })
+    if (http_code === 404) return false
+    throw new Error(`Cloudinary: ${message ?? 'erro sem mensagem'}`)
   }
 }
 
