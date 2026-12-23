@@ -140,3 +140,4 @@ Registro do que já aconteceu. Não é regra: em conflito, vale o doc de regra.
 | [../README.md](../README.md) | Apresentação do repositório: o que é a loja, como rodar, onde está a documentação |
 | [../CLAUDE.md](../CLAUDE.md) e [../AGENTS.md](../AGENTS.md) | Regras do Claude Code; o que cada arquivo tem: [claude-code.md](09-engenharia/claude-code.md) |
 | [../.env.example](../.env.example) | Modelo das variáveis de ambiente |
+| [../TERCEIROS.md](../TERCEIROS.md) | Aviso de licença do modelo do Payload e onde está o dos outros materiais de fora |

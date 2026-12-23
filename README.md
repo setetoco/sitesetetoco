@@ -52,4 +52,4 @@ Toda a documentação está em português, em [`docs/`](docs/README.md), separad
 
 ## Origem
 
-O projeto começou do template de e-commerce do Payload. O que ainda sobra dele está listado no [lançamento](docs/02-planejamento/lancamento.md) e é cobrado pelo `pnpm check:launch`.
+O projeto começou do template de e-commerce do Payload (MIT; aviso em [TERCEIROS.md](TERCEIROS.md)). O que ainda sobra dele está listado no [lançamento](docs/02-planejamento/lancamento.md) e é cobrado pelo `pnpm check:launch`.
