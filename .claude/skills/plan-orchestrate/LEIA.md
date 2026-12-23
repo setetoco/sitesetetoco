@@ -20,5 +20,6 @@ Adaptada de `skills/plan-orchestrate/SKILL.md` de https://github.com/affaan-m/EC
 - Virou conferência de um plano pronto. A original transformava o plano em comandos do ECC, que a loja não tem.
 - Saíram os comandos `orch-*`, a tabela de palavras em inglês e a execução em lote.
 - A descrição diz quando usar e quando não usar.
+- Cada passo diz quem confere, pelos agents do `AGENTS.md`, e o `revisor` lê o plano antes do dono.
 
 Valem as regras da loja quando discordarem (`CLAUDE.md` e `docs/07-qualidade/pronto.md`).

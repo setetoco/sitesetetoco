@@ -33,26 +33,33 @@ Responder com prova: arquivo e símbolo, teste ou saída de comando. O que não 
 
 ## 3. Completar cada passo
 
-| Campo              | O que escrever                                           |
-| ------------------ | -------------------------------------------------------- |
-| Pronto quando      | De 1 a 3 critérios que dá para conferir                  |
-| Ler antes          | O documento e os arquivos daquele passo                  |
-| Ferramenta da loja | Pela tabela abaixo                                       |
-| Prova              | O teste que falha antes, ou o comando e o que ele mostra |
-| Volta              | Como desfazer, ou "não tem volta"                        |
-| Risco              | O que pode dar errado e como diminuir                    |
-| Fora               | Só o que o plano já diz que não entra. Não inventar      |
+| Campo              | O que escrever                                            |
+| ------------------ | --------------------------------------------------------- |
+| Pronto quando      | De 1 a 3 critérios que dá para conferir                   |
+| Ler antes          | O documento e os arquivos daquele passo                   |
+| Ferramenta da loja | Pela tabela abaixo                                        |
+| Quem confere       | Os agents e as revisões daquele passo, pelo nome (abaixo) |
+| Prova              | O teste que falha antes, ou o comando e o que ele mostra  |
+| Volta              | Como desfazer, ou "não tem volta"                         |
+| Risco              | O que pode dar errado e como diminuir                     |
+| Fora               | Só o que o plano já diz que não entra. Não inventar       |
 
-| O passo mexe em                            | Usa                                                                                                                    |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| Pagamento ou dinheiro                      | `docs/03-arquitetura/fluxos/pedido-e-pagamento.md`; antes do commit, `/code-review`, `/security-review` e `/mp-review` |
-| Rota pública, acesso ou segredo            | `docs/03-arquitetura/seguranca.md`; `/code-review` e `/security-review`                                                |
-| Coleção, campo ou banco                    | Skill `payload`; com a loja no ar ou da etapa 16 em diante, também `database-migrations`                               |
-| Tela                                       | `docs/04-frontend/`; skill `fixing-accessibility`                                                                      |
-| Erro conhecido                             | `systematic-debugging`                                                                                                 |
-| Texto para a cliente ou decisão de produto | Pergunta ao dono, com a frase pronta                                                                                   |
+| O passo mexe em                            | Usa                                                                                      |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| Pagamento ou dinheiro                      | `docs/03-arquitetura/fluxos/pedido-e-pagamento.md`                                       |
+| Rota pública, acesso ou segredo            | `docs/03-arquitetura/seguranca.md`                                                       |
+| Coleção, campo ou banco                    | Skill `payload`; com a loja no ar ou da etapa 16 em diante, também `database-migrations` |
+| Tela                                       | `docs/04-frontend/`; skill `fixing-accessibility`                                        |
+| Erro conhecido                             | `systematic-debugging`                                                                   |
+| Texto para a cliente ou decisão de produto | Pergunta ao dono, com a frase pronta                                                     |
 
 Passo que não cabe em nenhuma linha: parar e perguntar, em vez de escolher no palpite.
+
+**Quem confere:** está no `AGENTS.md`, na tabela dos agents e em "Quando a mudança pede mais de um", e na tabela "Revisões" de `docs/07-qualidade/pronto.md`, que diz também a hora e vence. Aqui só se escreve o nome; ninguém é chamado para o passo agora.
+
+- Só quem é do assunto. Nenhum agent descreve o passo: escrever só o que a tabela "Revisões" manda.
+- Agent que entra antes do código, como o que especifica a tela, vira um passo próprio, antes do outro.
+- O plano de uma etapa termina com "Fechar a etapa", do `AGENTS.md`.
 
 **O tamanho:** uma intenção por passo, até uns 15 arquivos. Passou disso, dividir em partes que funcionem sozinhas, cada uma podendo entrar na `main` sem a seguinte.
 
@@ -65,6 +72,8 @@ Passo que não cabe em nenhuma linha: parar e perguntar, em vez de escolher no p
 - Passo pulado fica no plano, marcado, com o motivo. Não some.
 
 ## 5. Devolver ao dono
+
+Antes, o `revisor` confere o plano, uma vez só (é o passo "Planejar" do `AGENTS.md`). Entregar a ele o plano com os passos completados, sem o seu veredito. O que ele achar e se confirmar entra na resposta.
 
 O resultado entra **no próprio arquivo da etapa** (`docs/02-planejamento/etapas/NN-nome.md`; a pasta nasce com a primeira etapa que tiver plano), nunca em outra pasta ou lista. Gravar só depois do OK. Na resposta, nesta ordem:
 

@@ -82,7 +82,7 @@ Origem: `affaan-m/ECC`, MIT, commit `6dbeeef5`. Escolhidas pelo dono entre 111 e
 | `click-path-audit` | 11.2 em diante | — |
 | `architecture-decision-records` | 11.2 em diante | Em teste por 2 conversas: se não abrir na hora certa, sai |
 | `config-gc` | Ao fechar cada etapa | — |
-| `plan-orchestrate` | Antes da 12 e das seguintes | — |
+| `plan-orchestrate` | Antes da 12 e das seguintes | Escreve em cada passo quem confere, pelo `AGENTS.md` |
 | `browser-qa` | 13, 14 e 21 a 25 | — |
 | `contract-first` | 15 | — |
 | `council` | Hospedagem e 15 | Gasta mais: espera o OK |
