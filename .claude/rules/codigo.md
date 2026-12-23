@@ -34,7 +34,7 @@ catch { return [] } // errado: sem rede, a tela diz "nenhum pedido"
 catch { return { ok: false, reason: 'unavailable' } } // certo
 ```
 
-- Um item torto não derruba a resposta inteira: ele sai, com log, e o resto segue. Só se nada válido sobrar é "não sei". Modelo: `src/lib/shipping/melhorEnvio.ts`. No valor a cobrar e ao criar o pedido é o contrário: torto, recusar tudo.
+- Um item torto não derruba a resposta inteira: ele sai, com log, e o resto segue. Só se nada válido sobrar é "não sei". Modelo: `src/lib/shipping/melhorEnvio.ts`. No valor a cobrar é o contrário: torto, recusar tudo. Depois de pago, não: valor diferente não vira pedido e avisa o dono; item com problema vira pedido marcado.
 - Preço ou frete que faltou, em valor a cobrar: recusar, nunca `?? 0`. Estoque vazio é zero e não vende (`hasStock` em `src/lib/product/stock.ts`).
 - Zero é valor: `typeof cents === 'number'`, nunca `cents && …`.
 - Situação desconhecida cai no caso mais seguro, nunca em sucesso. Quem decide por situação usa `Record<Situacao, …>` completo ou `switch` com `never`: a nova reprova o `tsc`. Modelo: `src/lib/checkout/cardMessages.ts` (texto para todas, e o código desconhecido cai no geral).

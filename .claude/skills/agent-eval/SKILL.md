@@ -66,7 +66,7 @@ Abrir o `claude`, com o agent na opção `--agents`, **de dentro de `$CASO/loja`
 - Um por vez, e sem dizer a ele que é um teste.
 - Quem confere é o critério escrito antes. Dúvida se achou ou não: conta como não achou.
 
-**Teste pequeno, para começar:** o `pr-review-toolkit:pr-test-analyzer`, que é o que a loja usa, contra a versão editada para a loja (guardada no PC do dono, em `~/tmp-ecc/agents/prontos/agents/`), com 1 defeito e 1 trecho limpo, 3 vezes cada. São **12 rodadas**. Só depois dele decidir se vale medir os outros.
+**Teste pequeno, para começar:** o `pr-review-toolkit:pr-test-analyzer`, que é o que a loja usa, contra a versão editada para a loja (guardada fora do repositório, no PC do dono), com 1 defeito e 1 trecho limpo, 3 vezes cada. São **12 rodadas**. Só depois dele decidir se vale medir os outros.
 
 ## 3. Decidir
 
