@@ -7,7 +7,13 @@ paths:
   - 'src/collections/Carts/**'
   - 'src/collections/PaymentEvents.ts'
   - 'src/lib/rateLimit/cardRefusals.ts'
+  - 'src/lib/orderIssue.ts'
+  - 'src/lib/productPrice.ts'
+  - 'src/fields/cartServerFields.ts'
+  - 'src/fields/checkoutData.ts'
+  - 'src/components/Checkout/**'
   - 'src/plugins/index.ts'
+  - 'patches/@payloadcms__plugin-ecommerce*'
 ---
 
 # Pagamento
@@ -21,4 +27,5 @@ Este arquivo é de pagamento. Antes de mudar, ler o fluxo: `docs/03-arquitetura/
 - Mudar uma tentativa (`transactions`): só por `writeAttempt`/`updatePending` ou pela API do Payload, que gravam o evento do histórico na mesma transação. Nunca `db.updateOne` direto nela (a exceção é a tomada `processing` do `approve`, que fecha como `succeeded`, com o evento, na mesma transação).
 - A API de Orders do Mercado Pago muda: conferir a documentação atual antes de escrever.
 - Antes do commit: `/code-review`, `/security-review`, `/mp-review` (onde o plugin estiver) e os 2 revisores do Pronto (`docs/07-qualidade/pronto.md`).
-- Testes de pagamento: `tests/int/mercadopago-*.int.spec.ts` no nível 2; os do sandbox (`pnpm test:net` e `pnpm test:sandbox`) só no PC.
+- Testes no nível 2: em `tests/int/`, os `mercadopago-*`, `payment-*` e `checkout-*`, e os outros que importam `@/payments` (`git grep -l '@/payments' tests/int`; entre eles `order-withdrawal`, `order-snapshot`, `cart-consumption` e `stock-revalidate-queue`).
+- `pnpm test:net` e `pnpm test:sandbox`: no PC e, a cada push, na CI ("Testes com internet"), que não trava a `main`: olhar o resultado à mão.

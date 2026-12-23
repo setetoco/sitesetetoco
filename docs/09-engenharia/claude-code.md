@@ -17,7 +17,7 @@ Nada daqui chega ao cliente. As regras de trabalho estão no `CLAUDE.md` (D-0031
 | --- | --- | --- |
 | `CLAUDE.md` | Regras de ouro, git, como trabalhar, onde roda, quando parar, comandos | Toda sessão, inteiro |
 | `AGENTS.md` | Uma linha nossa; o resto o `next dev` escreve e recria (blocos `BEGIN:nextjs`) | Toda sessão, importado pela última linha do `CLAUDE.md` |
-| `.claude/rules/*.md` | Regra de uma pasta (pagamento, telas, Payload, testes, docs) | Quando um arquivo que bate com o `paths:` é lido ou editado |
+| `.claude/rules/*.md` | Regra de uma pasta (pagamento, segurança, telas, Payload, testes, CI, docs) | Quando um arquivo que bate com o `paths:` é lido ou editado |
 | `.claude/skills/verificar/` e `.claude/skills/pronto/` | Os níveis 1 e 3 do "Pronto" | `/verificar`: pelo dono ou quando o Claude vê que se aplica. `/pronto`: só quando o dono digita (`disable-model-invocation`) |
 | `.claude/skills/payload/`, `fixing-accessibility/`, `property-based-testing/`, `spec-to-code-compliance/` | Skills de terceiros (abaixo) | Quando a tarefa pede |
 | `.claude/agents/revisor.md` | Revisor independente, Opus, esforço alto, sem `Edit`/`Write`/`NotebookEdit`. Tem Bash para rodar git e testes: não mudar arquivo é regra do prompt, não trava | Quando chamado (nível 3; dinheiro ou segurança) |

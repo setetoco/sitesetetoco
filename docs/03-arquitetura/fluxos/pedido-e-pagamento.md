@@ -36,6 +36,10 @@ Mexer em qualquer um destes é mudança de pagamento (revisão com `/code-review
 | `src/app/(app)/checkout/estado/route.ts`, `src/app/(app)/checkout/pix-aberto/route.ts`, `src/app/(app)/checkout/tentativa/route.ts`, `src/app/(app)/checkout/anterior/route.ts` | Rotas do checkout |
 | `src/plugins/index.ts` | Campos e hooks das coleções `carts`, `transactions` e `orders` |
 | `src/collections/Carts/` | Trava, segredo e guardas do carrinho |
+| `src/fields/cartServerFields.ts`, `src/fields/checkoutData.ts` | Quem grava a dona e a data da compra do carrinho; contato, entrega e frete do pedido e da tentativa |
+| `src/lib/productPrice.ts`, `src/lib/orderIssue.ts` | Preço que pode ser vendido; as marcas de problema do pedido e da tentativa |
+| `src/components/Checkout/` | As telas da Entrega, do Pagamento e da Confirmação |
+| `patches/@payloadcms__plugin-ecommerce@3.97.0.patch` | O segredo do convidado no cabeçalho e o `refreshCart` dele ([dependências](../../09-engenharia/dependencias.md), "Patch") |
 
 ## Caminho do cliente
 
