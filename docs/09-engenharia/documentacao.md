@@ -20,7 +20,14 @@
 13. **Português do Brasil**, frases curtas, listas e tabelas. Nomes de código ficam como estão no código.
 14. **Termo da casa** vem do [glossário](../glossario.md); termo novo entra lá no mesmo commit.
 
-O teste `tests/int/docs-index.int.spec.ts` cobra a regra 7 e, nos docs da estrutura nova (`README.md`, `glossario.md` e as pastas `01` a `10`), a regra 5 e parte da 6: caminhos entre crases que começam por `src/`, `tests/`, `scripts/`, `docs/`, `public/` ou `patches/`, e links relativos. Arquivo da raiz (`package.json`, `next.config.ts`…), âncora (`#seção`) e `historico/` ficam para quem revisa.
+Dois testes cobram isto, e a lista de arquivos deles vem do git. O `pnpm check` os roda quando muda um doc, o `README.md` da raiz, o `.env.example` ou algo em `.claude/` ou `.github/`.
+
+| Teste | Reprova |
+| --- | --- |
+| `tests/int/docs-index.int.spec.ts` (a forma) | Doc fora do índice; doc sem o cabeçalho do modelo (do histórico, só o aviso no topo); link de qualquer `.md` nosso, também do histórico, com arquivo ou âncora que não existe; seção citada que o doc não tem (o título entre aspas, ou depois da palavra "seção", logo após o link; no código, logo após o caminho do doc). Nos docs que valem hoje, no `README.md` da raiz e em `src/fonts/FONTES.md`: `arquivo:linha`, e caminho entre crases que não existe (os que começam por `src/`, `tests/`, `scripts/`, `docs/`, `public/`, `patches/` ou `.github/`) |
+| `tests/int/docs-registros.int.spec.ts` (os registros) | `P-` ou `D-` que não existe, citado em doc, código ou `.claude/`, também no meio de uma faixa ("D-0036 a D-0048"); ID repetido, ou em aberto e fechado; resumo das pendências ou total das fechadas com conta errada; bloqueio que não é o mesmo nas [pendências](../02-planejamento/pendencias.md) e no [lançamento](../02-planejamento/lancamento.md); bloqueio sem etapa a fazer, ou etapa futura do roadmap sem nenhum item; decisão fora de ordem ou trocada sem a marca de qual a trocou; variável que está só no `.env.example` ou só na tabela "Da loja" de [ambiente](../08-operacao/ambiente.md) |
+
+Fica para quem revisa: se o texto é verdade, se o commit do cabeçalho está na `main` (o teste só vê o formato: a CI não tem o histórico) e caminho de arquivo da raiz (`package.json`, `next.config.ts`…).
 
 ## Modelos
 

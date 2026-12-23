@@ -81,7 +81,8 @@ O grafo de imports é `tests/helpers/imports.ts`. A trava de log lê cada chamad
 | Painel todo em pt-BR | `tests/int/admin-pt-br.int.spec.ts` |
 | `/design-system` só no desenvolvimento | `tests/int/design-system-enabled.int.spec.ts` |
 | Conteúdo de exemplo nunca em produção | `tests/int/example-content.int.spec.tsx` e o `test:perf` (`tests/perf/not-found.prod.spec.ts`) |
-| Docs no índice, caminhos que existem, sem `arquivo:linha` | `tests/int/docs-index.int.spec.ts` (ver [guia de escrita](../09-engenharia/documentacao.md)) |
+| Docs no índice, com cabeçalho; caminho, link, âncora e seção citada que existem; sem `arquivo:linha` | `tests/int/docs-index.int.spec.ts` (ver [guia de escrita](../09-engenharia/documentacao.md)) |
+| Registros que não se contradizem: `P-` e `D-` citados, contas das pendências, bloqueios de lançamento, etapas, decisões, `.env.example` | `tests/int/docs-registros.int.spec.ts` (idem) |
 | Arquivos do Claude Code: `CLAUDE.md` curto, `AGENTS.md` do Next, regras com `paths:`, caminhos que existem, revisor só leitura, `settings.json` com bloqueio e sem assinatura | `tests/int/claude-files.int.spec.ts` (ver [Claude Code](../09-engenharia/claude-code.md)) |
 
 ## Comandos
