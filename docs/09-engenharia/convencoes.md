@@ -1,6 +1,6 @@
 # Convenções de código
 
-> Objetivo: como o código da loja é escrito e organizado. · Ler antes de: escrever ou revisar código. · Fonte de verdade de: formatação, nomes, pastas, imports e formato de dinheiro e data.
+> Objetivo: como o código da loja é escrito e organizado. · Ler antes de: escrever ou revisar código. · Fonte de verdade de: formatação, nomes, pastas, o que é fácil de mudar, imports e formato de dinheiro e data.
 > Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 ## Formatação e tipos
@@ -40,6 +40,10 @@ Onde cada tipo de código mora e o que está fora da regra: [camadas](../03-arqu
 | `src/plugins/` | Configuração dos plugins e plugins próprios |
 | `tests/` | `int`, `net`, `e2e`, `sandbox`, `perf`, `helpers` e `fixtures` |
 | `scripts/` | `brand`, `check`, `contrast`, `launch`, `backfill-search-index.ts` e `mp-test-account.ts` |
+
+## Fácil de mudar depois
+
+Regra do dono para toda etapa (10/11/2026): texto e dado que muda por produto é campo do painel; visual é token de `tokens.css` ou componente compartilhado; regra repetida é uma função só. O que só muda por código é dito ao dono.
 
 ## Imports obrigatórios
 

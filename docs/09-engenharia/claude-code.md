@@ -60,15 +60,19 @@ Por que copiadas e não instaladas como plugin: a Trail of Bits não marca vers�
 
 ## Mercado Pago e Neon
 
-- **Mercado Pago:** dúvida de API, primeiro o MCP `search_documentation`. Revisão de pagamento: `/mp-review` + `/code-review` antes do commit. O agente `mercadopago:mp-integration-expert` sempre com `model: opus` e "não usar mp-integrate" no prompt (a integração já existe pelo `PaymentAdapter`). O que pede login na conta (`/mp-connect`) espera o dono.
+- **Mercado Pago:** dúvida de API, primeiro o MCP `search_documentation`. Revisão de pagamento: `/mp-review` + `/code-review` antes do commit. O agente `mercadopago:mp-integration-expert` sempre com `model: opus` e "não usar mp-integrate" no prompt (a integração já existe pelo `PaymentAdapter`). O que pede login na conta (`/mp-connect`) espera o dono. No MCP, ler pode; o que mexe na conta (`save_webhook`, `create_application`), só com OK do dono, a cada vez (regra de 05/12/2026): o `save_webhook` troca o endereço que avisa a loja dos pagamentos.
 - **Neon:** só produção; dev e testes usam o Postgres local, que o MCP não alcança. Ler pode. O que apaga, sobrescreve, reseta ou aplica na produção (`complete_database_migration`, `complete_query_tuning`, ferramentas com `destructiveHint`): só com OK do dono, a cada vez.
 - **Nunca:** ferramenta que devolve ou troca segredo (`get_credentials`, `get_connection_string`, `create_credential`, `reset_postgres_role_password`, `rotate_*`).
 
 ## Subagentes e revisões
 
-- Modelos: Opus para implementar e revisar; Fable na revisão final do ramo. Nunca Sonnet nem Haiku (decisão do dono, 16/11/2026).
+- Modelos: Opus para implementar e revisar; Fable na revisão final do ramo. Nunca Sonnet nem Haiku (decisão do dono, 16/11/2026). A regra é para o subagente que a sessão abre: o Claude Code usa sozinho um modelo menor em dois ajudantes embutidos (`claude-code-guide` e `web-fetch`).
 - Quem revisa o quê: tabela "Revisões" em [pronto.md](../07-qualidade/pronto.md). O `revisor` do projeto é o revisor independente; os agentes do `pr-review-toolkit` entram como especialista do risco (`silent-failure-hunter` para erro engolido, `pr-test-analyzer` para testes, `type-design-analyzer` para tipo de domínio).
 
 ## Planejadas
 
-Entram na etapa delas, com OK do dono: Web Quality Skills e Chrome DevTools MCP (performance e SEO), Cloudflare (DNS e Turnstile, etapa 23), `mutation-testing` da Trail of Bits com o `mewt` (adiado pelo dono em 17/12/2026).
+Entram na etapa delas, com OK do dono: Web Quality Skills e Chrome DevTools MCP (performance e SEO), Cloudflare (DNS e Turnstile, etapa 23), `mutation-testing` da Trail of Bits com o `mewt` (adiado pelo dono em 17/12/2026). Antes de abrir a loja (etapa 24), avaliar 3 ferramentas de análise da Trail of Bits: `static-analysis`, `supply-chain-risk-auditor` e `sharp-edges`.
+
+À espera de prova no PC do dono, ainda não ligados no `.claude/settings.json`: a confirmação antes de todo `git push` (D-0075), o plugin `context7` e a troca do modelo em `SECURITY_REVIEW_MODEL`.
+
+Recusado: Graphify, não instalar (dono, 01/12 e 07/12/2026).
