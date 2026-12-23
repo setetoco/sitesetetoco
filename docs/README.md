@@ -114,7 +114,7 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [08-operacao/desenvolvimento-local.md](08-operacao/desenvolvimento-local.md) | Requisitos, comandos, portas, cache, nuvem e webhook no dev |
 | [08-operacao/banco-e-migracoes.md](08-operacao/banco-e-migracoes.md) | Bancos, ajuste automático do schema e migrações |
 | [09-engenharia/stack.md](09-engenharia/stack.md) | Ferramentas, versões e o que não usar |
-| [09-engenharia/dependencias.md](09-engenharia/dependencias.md) | Pacotes, regra dos 7 dias, override e patch |
+| [09-engenharia/dependencias.md](09-engenharia/dependencias.md) | Pacotes, idade mínima das versões, override e patch |
 | [09-engenharia/convencoes.md](09-engenharia/convencoes.md) | Formatação, nomes, pastas, dinheiro e datas |
 | [09-engenharia/git.md](09-engenharia/git.md) | Ramos, caminho até a `main` protegida, commits e o que pede OK do dono |
 | [09-engenharia/documentacao.md](09-engenharia/documentacao.md) | Como escrever um doc; os modelos |

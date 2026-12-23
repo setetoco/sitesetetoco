@@ -24,5 +24,5 @@ Proposta: opção 2. Marcar com `import 'server-only'` os módulos que leem segr
 
 - Mais fácil: módulo novo de servidor ganha trava com uma linha.
 - Mais difícil: cada ferramenta fora do Next (Vitest, `tsx`) precisa do apelido.
-- Vigiar: o pacote novo passa pela regra dos 7 dias ([dependências](../../09-engenharia/dependencias.md)).
+- Vigiar: o pacote novo segue as regras de [dependências](../../09-engenharia/dependencias.md).
 - Quando: espera o OK do dono. Nada muda no código antes dele.

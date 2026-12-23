@@ -35,7 +35,7 @@ Decisões:
 Ferramenta: `pyftsubset` do fonttools **4.68.0** (PyPI, 27/10/2026) com `brotli` 1.2.1 (extra
 `woff`), rodado uma vez por `uvx` (uv 0.9.26). Não é dependência do projeto: nada no
 `package.json`, nada instalado no sistema. `--exclude-newer` faz o uv escolher só pacotes com 7+
-dias, como o `minimumReleaseAge` do pnpm.
+dias, como a regra que a loja tinha no pnpm até 23/12/2026 (D-0079).
 
 Faixas: `latin` + `latin-ext` do Google Fonts (CSS da Inter e da Lora em
 `fonts.googleapis.com/css2`, iguais para as duas, lidas em 10/11/2026), mais o que o `latin` do

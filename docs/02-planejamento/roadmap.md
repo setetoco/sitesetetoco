@@ -9,8 +9,7 @@
 | --- | --- |
 | Etapas fechadas | 1 a 11 e 11.1, todas na `main` |
 | Última etapa fechada | 11 e 11.1, checkout e pagamento, em 21/12/2026. Com ela terminou a organização do repositório inteiro (D-0022). O que cada parte fez está no [histórico](../historico/roadmap-historico.md) |
-| Trabalho atual | A limpeza geral da documentação e das regras de trabalho, com a lista aprovada pelo dono em 23/12/2026 (D-0066 a D-0078). Não é uma etapa da loja |
-| Com prazo | **Até 24/12/2026:** a [P-2053](pendencias.md#20--testes-e2e-ci-e-performance); sem ela, a partir de 25/12/2026 nada entra na `main` |
+| Trabalho atual | A limpeza geral da documentação e das regras de trabalho, com a lista aprovada pelo dono em 23/12/2026 (D-0066 a D-0078), e a saída da regra dos 7 dias dos pacotes, pedida à parte (D-0079). Não é uma etapa da loja |
 | Próxima etapa | 11.2, acertos. Só começa com o OK do dono |
 | No ar | Não. O que bloqueia está no [lançamento](lancamento.md) |
 
@@ -18,7 +17,7 @@
 
 1. Trabalhar só na etapa atual: a primeira que não está fechada, na ordem da tabela "O que falta", salvo decisão do dono registrada acima. Etapa nova só começa com o OK dele.
 2. Etapa com pagamento, dinheiro ou segurança: as revisões do [Pronto](../07-qualidade/pronto.md).
-3. O que falta de cada etapa fica no [registro de pendências](pendencias.md), nunca em nota solta aqui. Toda pendência com `**Prazo:**` aparece também em "Com prazo", acima.
+3. O que falta de cada etapa fica no [registro de pendências](pendencias.md), nunca em nota solta aqui. Toda pendência com `**Prazo:**` aparece também na linha "Com prazo" do quadro acima; sem nenhuma, a linha some.
 4. Achou um problema de outra etapa: vira pendência nova na etapa que vai resolvê-lo.
 5. Ao fechar uma etapa: marca fechada com a data aqui; o que ela construiu vai para o [histórico](../historico/roadmap-historico.md); as pendências feitas vão para as [fechadas](../historico/pendencias-fechadas.md), e as que ela não resolveu passam para a seção da etapa certa.
 6. Toda etapa fecha com o nível 3 do [Pronto](../07-qualidade/pronto.md), que diz quando a bateria é dispensada.

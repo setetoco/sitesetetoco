@@ -11,7 +11,7 @@ Ainda não está no ar. Mapa de toda a documentação: `docs/README.md`.
 - **Pagamento:** só Mercado Pago, pelo `PaymentAdapter` do plugin de e-commerce (`src/payments/mercadopago/`).
 - **Texto para o cliente:** português do Brasil; dinheiro como R$ 1.234,56; nada inventado (avaliações, números, escassez). Regras de tela e texto: `docs/04-frontend/`.
 - **Segredo:** nunca ler, mostrar, logar nem commitar os arquivos de ambiente (a única exceção é o arquivo de teste de valores falsos que a própria sessão escreve na nuvem). Diagnosticar chave só com script que mostra prefixo e tamanho. Em prompts e logs, escrever "arquivo de ambiente local", não o nome do arquivo. Chave à vista num painel (Mercado Pago, Cloudinary, Neon): nunca ler nem copiar; avisar em 1 linha.
-- **Pacote novo:** publicado há 7+ dias (o pnpm já barra) e registrado em `docs/09-engenharia/dependencias.md`.
+- **Pacote novo:** só com OK do dono, e registrado em `docs/09-engenharia/dependencias.md`.
 - **Docs e código em português**, menos nomes de código. Docs podem estar velhos: confirmar no código e rodando, e apontar a divergência.
 
 ## Git

@@ -1,6 +1,6 @@
 # 0002 — Fixar a versão do pnpm no projeto
 
-> Status: aceita. · Data: 2026-12-08. · Decisão no registro: D-0027. A versão fixa subiu depois para a 12.29.0 (D-0062).
+> Status: aceita. · Data: 2026-12-08. · Decisão no registro: D-0027. A versão fixa subiu depois para a 12.29.0 (D-0062), e a regra dos 7 dias saiu em 23/12/2026 (D-0079).
 
 ## Contexto
 
@@ -28,6 +28,6 @@ Conferido depois da troca: a instalação com `--frozen-lockfile` passa na polí
 
 ## Consequências
 
-- Mais fácil: todos (e a CI) usam o mesmo pnpm; a regra dos 7 dias está garantida; os scripts de instalação permitidos rodam de fato.
-- Mais difícil: atualizar o pnpm vira um commit, e a versão nova também precisa ter 7+ dias.
+- Mais fácil: todos (e a CI) usam o mesmo pnpm; a regra dos 7 dias está garantida (até 23/12/2026, D-0079); os scripts de instalação permitidos rodam de fato.
+- Mais difícil: atualizar o pnpm vira um commit, e a versão nova também precisa ter 7+ dias (até 23/12/2026, D-0079).
 - Fontes (lidas em 08/12/2026): pnpm.io, "pnpm 12.0" e "Migrating from v10"; vercel.com/docs/package-managers; `pnpm view pnpm dist-tags` e `time`.

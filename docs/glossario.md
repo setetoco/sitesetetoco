@@ -23,7 +23,6 @@ Cada termo diz onde ele vive no código (arquivo + símbolo). Termo novo entra a
 | Prova de quebra | Quebrar o código de propósito para ver o teste novo falhar, e desfazer a quebra. Prova que o teste testa algo. |
 | Revisor independente | Subagente sem o contexto da sessão que revisa o que a etapa mudou. Classifica achados em Critical, Important e Minor. |
 | ADR | Registro de uma decisão grande de arquitetura ou de ferramenta: contexto, opções, decisão e consequências. Começa como proposta; vale quando o dono aprova ([decisões](10-decisoes/README.md)). |
-| Regra dos 7 dias | O pnpm só instala versão publicada há 7 dias ou mais (`minimumReleaseAge`), inclusive as dependências das dependências ([dependências](09-engenharia/dependencias.md)). |
 
 ## Loja e catálogo
 

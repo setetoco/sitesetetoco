@@ -1,23 +1,21 @@
 # Dependências
 
-> Objetivo: cada pacote do `package.json`, para que serve, e as regras para instalar e atualizar. · Ler antes de: instalar, atualizar ou remover pacote. · Fonte de verdade de: pacotes, regra dos 7 dias, override e patch.
+> Objetivo: cada pacote do `package.json`, para que serve, e as regras para instalar e atualizar. · Ler antes de: instalar, atualizar ou remover pacote. · Fonte de verdade de: pacotes, idade mínima das versões, override e patch.
 > Conferido contra o código em: 2026-12-23, commit 03f5385.
 
 Pacote novo entra nesta tabela no mesmo commit. A escolha de uma ferramenta nova segue a [stack](stack.md).
 
-## Regra dos 7 dias
+## Idade mínima das versões
 
-- `minimumReleaseAge: 10080` (minutos) em `pnpm-workspace.yaml`: o pnpm só instala versão publicada há 7 dias ou mais, inclusive as dependências das dependências. Versão maliciosa costuma ser retirada do registro antes disso. A regra existe no pnpm desde a 10.16.
-- Atualizar uma lib = pegar a versão mais nova com 7+ dias; o próprio pnpm escolhe.
-- Exceção só com `nome@versão` exato em `minimumReleaseAgeExclude`, com o motivo e a linha `# Validade: AAAA-MM-DD` no comentário logo acima da lista (o primeiro dia em que ela é proibida). Hoje vale a lista da [D-0062](../10-decisoes/README.md) (a versão mais nova de cada pacote em 17/12/2026, mesmo com menos de 7 dias), com `# Validade: 2026-12-25`. As últimas versões da lista completam 7 dias em 24/12/2026: a lista inteira sai nesse dia. Em 25/12/2026 o teste abaixo reprova enquanto ela existir e, com ele, a "CI completa": nada mais entra na `main` até ela sair.
-- `tests/int/pnpm-release-age.int.spec.ts` falha se a regra sair, se a lista não tiver validade, se a validade passar ou se um item não for versão exata.
-- Nunca `--ignore-workspace`: ele ignora o `pnpm-workspace.yaml` e com ele a regra. Instalar sempre com `pnpm install`.
+- A loja não tem regra própria: a de 7 dias saiu em 23/12/2026, por decisão do dono (D-0079). Vale a proteção de fábrica do pnpm: ele prefere versão publicada há 1 dia ou mais, inclusive nas dependências das dependências, mas aceita uma mais nova se nenhuma outra servir.
+- Antes de atualizar ou instalar, ver no registro a data da versão. Versão maliciosa costuma ser retirada nos primeiros dias: se for de poucos dias, dizer isso ao pedir o OK do dono.
+- `minimumReleaseAgeExclude` no `pnpm-workspace.yaml` depois de um `pnpm install`: foi o pnpm que escreveu, porque aceitou uma versão com menos de 1 dia. Não vai para commit sem OK do dono. Sem a lista, o `--frozen-lockfile` da CI recusa a versão até ela completar 1 dia (no computador que a instalou pode passar, por causa do cache): esperar, ou pedir o OK.
+- Nunca `--ignore-workspace`: ele ignora o `pnpm-workspace.yaml` inteiro, com os `overrides`, o patch e a lista de quem pode rodar script. Instalar sempre com `pnpm install`.
 
 ## Configuração do pnpm
 
 | Onde | O quê | Situação |
 | --- | --- | --- |
-| `pnpm-workspace.yaml` | `minimumReleaseAge` | Em vigor; exceções da D-0062 em `minimumReleaseAgeExclude` até 24/12/2026 |
 | `pnpm-workspace.yaml` | `allowBuilds`: `esbuild`, `sharp`, `unrs-resolver`, `workerd` podem rodar script de instalação | Em vigor. Pacote fora da lista não roda script |
 | `pnpm-workspace.yaml` | `overrides`: `dompurify` 3.5.1, `ws` 8.23.3 | Em vigor (abaixo) |
 | `pnpm-workspace.yaml` | `patchedDependencies`: patch do plugin de e-commerce | Em vigor (abaixo) |

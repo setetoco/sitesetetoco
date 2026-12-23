@@ -26,7 +26,7 @@ Contado em 23/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 17 — Segurança | 6 | P-1183 |
 | 18 — SEO técnico | 3 | — |
 | 19 — Sentry e PostHog | 12 | — |
-| 20 — Testes E2E, CI e performance | 19 | — |
+| 20 — Testes E2E, CI e performance | 18 | — |
 | 21 — Políticas, LGPD, trocas | 12 | P-2110, P-2111, P-2113, P-2101, P-2108, P-2109, P-2112, P-2426 |
 | 22 — Produtos reais (dono da loja) | 9 | P-2208, P-2210, P-2211 |
 | 23 — Domínio, hospedagem, nota fiscal (dono da loja) | 28 | P-2311, P-2319, P-1201, P-2312, P-2313, P-2305, P-2320, P-2407, P-1156, P-2303, P-2306, P-2315, P-2321, P-1706, P-2314, P-2316, P-2317 |
@@ -34,7 +34,7 @@ Contado em 23/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 5 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **190** | **50 itens** |
+| **Total em aberto** | **189** | **50 itens** |
 
 ## 11.2 — Acertos
 
@@ -169,7 +169,6 @@ A 1ª migração nasce do schema inteiro (`migrate:create`, D-0029): não há co
 
 | ID | O que falta | Onde | Origem |
 | --- | --- | --- | --- |
-| P-2053 | **Prazo: 24/12/2026.** Tirar a lista `minimumReleaseAgeExclude` (D-0062), com o comentário dela: a última versão da lista completa 7 dias em 24/12/2026, às 03:11 de Brasília. Em 25/12/2026 o teste da regra dos 7 dias passa a reprovar e, com ele, a "CI completa": nada entra na `main` até a lista sair. Conferir com `pnpm install --frozen-lockfile` | `pnpm-workspace.yaml`, `tests/int/pnpm-release-age.int.spec.ts`, [dependências](../09-engenharia/dependencias.md), [segurança](../03-arquitetura/seguranca.md) | revisão da documentação (23/12/2026) |
 | P-2004 | **aceita até a etapa 20** (D-0061): meta provisória de 2700 ms só no LCP do produto; a etapa 20 volta aos 2500. No PC, em 21/12/2026: 2124 a 2144 ms; em 17/12/2026, 2156 a 2508 ms (≈ 1,4 s é o download da foto no Cloudinary). Se precisar, limitar a 2× (`phoneMaxDensity`) em `catalogCard`, `productCard` e `heroSlide`. As fotos reais só chegam na etapa 22: aqui vale uma foto de referência, com o tamanho e o peso do [guia de fotos](../guia-fotos.md), e a medida se repete com as reais na P-2209 | `src/lib/imageUsages.ts`, `tests/perf/product.perf.spec.ts` | etapas 6 e 8; aceita até a etapa 20 (D-0061) |
 | P-2006 | E2e em paralelo (mais de 1 worker) depois das migrações (P-1601). Na CI o e2e já é dividido em 6 máquinas: o ganho agora é só no PC. Avaliar junto uma porta própria para os testes, que hoje disputam a 3000 com o `pnpm dev` | `playwright.config.ts` | decisão do dono (01/12/2026) |
 | P-2014 | Meta de CLS do `/carrinho` no `test:perf`; e2e do "Desfazer" no mini-carrinho | `tests/perf/`, `tests/e2e/cart.e2e.spec.ts` | revisão final da etapa 9 |
@@ -186,7 +185,7 @@ A 1ª migração nasce do schema inteiro (`migrate:create`, D-0029): não há co
 | P-2057 | Teste com relógio simulado da janela em que a loja busca um pagamento no Mercado Pago (de 1 dia antes a 29 dias depois da criação): 28 e 29/02, 01/03 e viradas de mês e de ano | `SEARCH_BEFORE_MS` e `SEARCH_AFTER_MS` em `src/payments/mercadopago/client.ts`, `tests/int/mercadopago-client.int.spec.ts` | pedido do dono (05/12/2026) |
 | P-2058 | Os avisos do lint nunca sobem, e código novo tem 0 (regra do dono): falta a trava. Os guardas de cor e de escala rodam também no `pnpm check`, não só no `test:int` inteiro | `package.json`, `scripts/check/plan.ts` | decisão do dono (09/11/2026) |
 | P-2062 | **Começa já.** Ligar no GitHub as proteções grátis: busca de segredos, bloqueio de segredo no push e alertas de pacotes (D-0078). Antes de abrir a loja, decidir de novo se o repositório continua público | GitHub, configurações do repositório | D-0078 |
-| P-2063 | Atualizações depois de a loja abrir: decidir o ADR 0003 e a exceção aos 7 dias para falha grave (no Next ou no Payload), com quem faz, que teste roda e em que prazo | [ADR 0003](../10-decisoes/adr/0003-atualizacao-de-dependencias.md), [dependências](../09-engenharia/dependencias.md) | revisão geral (23/12/2026) |
+| P-2063 | Atualizações depois de a loja abrir: decidir o ADR 0003 e, para cada tipo de atualização (comum e falha grave, no Next ou no Payload), quem faz, que teste roda e em que prazo | [ADR 0003](../10-decisoes/adr/0003-atualizacao-de-dependencias.md), [dependências](../09-engenharia/dependencias.md) | revisão geral (23/12/2026) |
 | P-2202 | Fixtures do e2e: opção desconhecida numa foto vira foto geral em silêncio (reprovar); as 4 mídias do produto 13 são gravadas antes de saber se o produto existe | `tests/helpers/catalogFixtures.ts` | revisão final da etapa 8 |
 
 ## 21 — Políticas, LGPD, trocas

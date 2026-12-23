@@ -66,7 +66,7 @@ Nada do checkout e do pagamento fica para depois do lançamento. Exceção: os r
 1. Nível 3 verde.
 2. Telas tocadas: axe sem violações, toque ≥ 44 px, sem rolagem lateral em 320 px; screenshots em 1440 e 320 px.
 3. Texto para o cliente segue o [frontend](../04-frontend/texto.md); nada inventado (avaliações, números, escassez).
-4. Dependência nova: publicada há 7+ dias e registrada nas [dependências](../09-engenharia/dependencias.md).
+4. Dependência nova: com o OK do dono e registrada nas [dependências](../09-engenharia/dependencias.md).
 5. Docs batem com o código: [roadmap](../02-planejamento/roadmap.md), [stack](../09-engenharia/stack.md), [frontend](../04-frontend/README.md) e o doc do que mudou.
 6. Pendências da etapa: um revisor procura cada `P-` dela no repositório inteiro (`git grep`, nos docs, no código e nos testes) e confere que nada ainda a trata como aberta.
 7. Foco na 1ª venda: se o trabalho cresceu além do pedido, parar e avisar o dono.

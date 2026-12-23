@@ -153,7 +153,7 @@ Iguais nas duas: `object-src 'none'`, `form-action 'self'`, `frame-ancestors 'se
 
 | Regra | Onde |
 | --- | --- |
-| Pacote novo só com 7 dias de publicado; exceção só para versões exatas e com validade (a de hoje vence em 25/12/2026, D-0062) | `minimumReleaseAge` e `minimumReleaseAgeExclude` em `pnpm-workspace.yaml`; teste `tests/int/pnpm-release-age.int.spec.ts` |
+| O pnpm prefere versão publicada há 1 dia ou mais (a proteção de fábrica dele). A regra de 7 dias da loja saiu em 23/12/2026 (D-0079) | [dependências](../09-engenharia/dependencias.md) |
 | Patch no plugin de e-commerce registrado | `patches/@payloadcms__plugin-ecommerce@3.97.0.patch` |
 
 ## O que falta

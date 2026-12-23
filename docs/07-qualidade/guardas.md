@@ -76,7 +76,6 @@ O grafo de imports é `tests/helpers/imports.ts`. A trava de log lê cada chamad
 | Todo arquivo do e2e em exatamente um grupo da CI | `.github/ci/conferir-grupos-e2e.sh` (ver [testes](testes.md), "Grupos do e2e") |
 | Testes nunca no banco de dev | `loadTestEnv` em `tests/helpers/testEnv.ts`, provado por `tests/int/test-env.int.spec.ts` (ver [testes](testes.md)) |
 | Simulação do `next/cache` cobre os usos da loja | `tests/int/next-cache-mock.int.spec.ts` |
-| pnpm só instala versão com 7+ dias; exceção só com versão exata e data de validade, e o teste reprova a partir dela | `tests/int/pnpm-release-age.int.spec.ts` (ver [dependências](../09-engenharia/dependencias.md)) |
 | Patch do plugin de e-commerce aplicado | `tests/int/plugin-refresh-cart.int.spec.tsx` falha se o patch deixar de valer (ex.: troca de versão do plugin): o `refreshCart()` do convidado volta a falhar ou o segredo volta à URL |
 | Painel todo em pt-BR | `tests/int/admin-pt-br.int.spec.ts` |
 | `/design-system` só no desenvolvimento | `tests/int/design-system-enabled.int.spec.ts` |
