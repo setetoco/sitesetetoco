@@ -29,7 +29,7 @@ A documentação segue a estrutura abaixo (D-0023). Todo doc do repositório apa
 | Escrever código | [convenções](09-engenharia/convencoes.md) |
 | Fazer commit, push, merge ou PR | [git](09-engenharia/git.md) |
 | Escrever ou mudar um doc | [guia de escrita](09-engenharia/documentacao.md) |
-| Mudar o `CLAUDE.md`, algo em `.claude/` ou instalar plugin, skill ou MCP | [Claude Code](09-engenharia/claude-code.md) |
+| Mudar o `CLAUDE.md`, o `AGENTS.md`, algo em `.claude/` ou instalar plugin, skill ou MCP | [Claude Code](09-engenharia/claude-code.md) |
 | Trabalhar na nuvem ou no PC do dono (o que roda onde) | [desenvolvimento local](08-operacao/desenvolvimento-local.md) e [Claude Code](09-engenharia/claude-code.md) |
 | Entender uma palavra da casa | [glossário](glossario.md) |
 

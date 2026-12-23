@@ -105,6 +105,7 @@ const FROM_OUTSIDE = [
   'code-reviewer',
   'code-simplifier',
   'mercadopago:mp-integration-expert',
+  'mp-integrate',
   'superpowers:brainstorming',
   'superpowers:executing-plans',
   'superpowers:systematic-debugging',
@@ -169,7 +170,7 @@ describe('arquivos do Claude Code', () => {
     expect(unknown).toEqual([])
   })
 
-  test('os plugins do projeto que o AGENTS.md cita estão ligados no settings.json', () => {
+  test('os plugins de que o AGENTS.md depende estão ligados, e todo plugin ligado é citado nele', () => {
     const { enabledPlugins } = JSON.parse(read('.claude/settings.json')) as {
       enabledPlugins?: Record<string, boolean>
     }
@@ -186,6 +187,9 @@ describe('arquivos do Claude Code', () => {
         'typescript-lsp',
       ]),
     )
+    // "Security Guidance" no texto, `security-guidance` no settings.json
+    const ours = withoutNextBlocks(read('AGENTS.md')).toLowerCase().replaceAll(' ', '-')
+    expect(on.filter((plugin) => !ours.includes(plugin))).toEqual([])
   })
 
   test('há regras por pasta, e cada uma tem `paths:` que acha ao menos um arquivo', () => {
