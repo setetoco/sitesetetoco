@@ -63,7 +63,7 @@ Passo que não cabe em nenhuma linha: parar e perguntar, em vez de escolher no p
 
 **O tamanho:** uma intenção por passo, até uns 15 arquivos. Passou disso, dividir em partes que funcionem sozinhas, cada uma podendo entrar na `main` sem a seguinte.
 
-**Dividir arquivo grande sem mudar o que ele faz** (o caso de `src/payments/mercadopago/settle.ts`): uma fatia por commit, com os mesmos testes passando iguais antes e depois. Manter o mesmo `req`, a mesma transação e a mesma ordem das travas, e nenhuma chamada ao Mercado Pago dentro da transação. Primeiro, só mover. Tirar ramo, estado ou repetição é outra fatia, depois, com OK próprio, e nunca uma proteção. Se no fim não ficou mais fácil de ler, desfazer.
+**Dividir arquivo grande sem mudar o que ele faz** (o caso de `src/payments/mercadopago/settle.ts`): uma fatia por commit, com os mesmos testes passando iguais antes e depois. Manter o mesmo `req`, a mesma transação e a mesma ordem das travas, e nenhuma chamada ao Mercado Pago dentro da transação. Primeiro, só mover. Tirar ramo, estado ou repetição é outra fatia, depois, com OK próprio; proteção não sai sem OK do dono para ela. Se no fim não ficou mais fácil de ler, dizer ao dono e propor desfazer.
 
 ## 4. Antes de executar
 

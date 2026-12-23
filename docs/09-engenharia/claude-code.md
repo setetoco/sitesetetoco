@@ -59,7 +59,7 @@ Em 23/12/2026 entrou a `codigo.md` e mudaram `telas.md`, `payload.md`, `seguranc
 - **Plano que dividia e cortava o `settle.ts` no mesmo commit:** as respostas já separavam os dois sem o texto; com ele, entrou o "desfazer".
 - **Comentário em código novo:** igual com e sem o texto.
 - **Ficou de fora:** um item de excesso no `revisor`, porque sem ele as 4 revisões já apontaram o excesso; e uma hora nova para o `/simplify`, porque o `AGENTS.md` já o chama na hora certa (2 de 2).
-- É amostra pequena, com pedidos curtos: não prova o que acontece numa conversa longa. Nada cobra esses itens sozinho.
+- É amostra pequena, com pedidos curtos: não prova o que acontece numa conversa longa. Nada cobra esses itens sozinho. Depois do teste, a revisão final ajustou a lista das proteções, o OK do dono para tirar uma e o "desfazer": essas frases não rodaram de novo.
 
 O Claude Code não carrega regra de dentro da pasta temporária da sessão: testar numa cópia fora dela. O gancho `InstructionsLoaded` registra qual entrou e por causa de qual arquivo.
 
@@ -181,4 +181,4 @@ O pedido do `comment-analyzer` leva também: comentário que ensina a provocar u
 
 Entram na etapa delas, com OK do dono: Web Quality Skills e Chrome DevTools MCP (performance e SEO), Cloudflare (DNS e Turnstile, etapa 23), `mutation-testing` da Trail of Bits com o `mewt` (adiado pelo dono em 17/12/2026). Antes de abrir a loja (etapa 24), avaliar 3 ferramentas de análise da Trail of Bits: `static-analysis`, `supply-chain-risk-auditor` e `sharp-edges`.
 
-Recusado: Graphify, não instalar (dono, 01/12 e 07/12/2026). PStack como plugin: não entrou (análise de 23/12/2026), porque conduz o trabalho no lugar do superpowers e segue sem perguntar; ficaram só as ideias contra excesso.
+Recusado: Graphify, não instalar (dono, 01/12 e 07/12/2026). PStack como plugin, não instalar (dono, 23/12/2026): conduz o trabalho no lugar do superpowers e segue sem perguntar; ficaram só as ideias contra excesso.
