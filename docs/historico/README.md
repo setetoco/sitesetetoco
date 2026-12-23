@@ -9,11 +9,23 @@ Nada aqui é regra. Só entra texto novo quando algo fecha: a etapa no `roadmap-
 | --- | --- |
 | [roadmap-historico.md](roadmap-historico.md) | O que cada etapa fechada (1 a 11) e a organização do repositório construíram, com decisões e provas |
 | [pendencias-fechadas.md](pendencias-fechadas.md) | As pendências feitas, descartadas ou juntadas, com o commit e o texto inteiro |
-| [progress.md](progress.md) | Diário da 1ª versão da etapa 11 (checkout), em inglês curto, de 16/11 a 07/12/2026 |
 | [design-audit.md](design-audit.md) | Auditoria dos seis protótipos (etapa 4) |
 | [superpowers/specs/](superpowers/specs/) | Desenho de cada etapa, escrito antes do código (home, catálogo, produto, carrinho, frete, checkout) |
 | [superpowers/plans/](superpowers/plans/) | Plano passo a passo de cada etapa, das correções do pagamento e da organização do checkout (11.1) |
-| [superpowers/progress/](superpowers/progress/) | Diário das etapas 5 a 10, em inglês curto: correções do pagamento (5), home (6), catálogo (7), produto (8), carrinho (9) e frete (10); copiado de uma pasta local em 09/12/2026 |
+
+## Diários das etapas 5 a 11, só no git
+
+Os 7 diários de trabalho, em inglês curto, saíram da pasta em 23/12/2026 (D-0074), depois de salvar nos docs o que só estava neles e ainda vale. Para ler um: `git show 03f5385:<caminho>`.
+
+| Caminho no commit `03f5385` | Diário |
+| --- | --- |
+| `docs/historico/progress.md` | Etapa 11, 1ª versão do checkout, de 16/11 a 07/12/2026 |
+| `docs/historico/superpowers/progress/2026-11-04-home-cabecalho-rodape.md` | Etapa 6, home, cabeçalho e rodapé |
+| `docs/historico/superpowers/progress/2026-11-05-correcoes-pagamento.md` | Etapa 5, correções do pagamento |
+| `docs/historico/superpowers/progress/2026-11-09-catalogo-filtros-busca.md` | Etapa 7, catálogo, filtros e busca |
+| `docs/historico/superpowers/progress/2026-11-10-pagina-de-produto.md` | Etapa 8, página de produto |
+| `docs/historico/superpowers/progress/2026-11-11-carrinho.md` | Etapa 9, carrinho |
+| `docs/historico/superpowers/progress/2026-11-13-frete.md` | Etapa 10, frete |
 
 ## Citados pelo código
 

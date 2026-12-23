@@ -136,8 +136,8 @@ Registro do que já aconteceu. Não é regra: em conflito, vale o doc de regra.
 
 | Doc | Para quê |
 | --- | --- |
-| [historico/](historico/) | Pasta do histórico; o [índice dela](historico/README.md) lista: o que cada etapa fechada construiu (1 a 11), as pendências fechadas, diários das etapas 5 a 11, auditoria dos protótipos, desenhos e planos de cada etapa |
-| [historico/superpowers/](historico/superpowers/) | Desenhos, planos e diários das etapas 4 a 11.1, todos já executados |
+| [historico/](historico/) | Pasta do histórico; o [índice dela](historico/README.md) lista: o que cada etapa fechada construiu (1 a 11), as pendências fechadas, auditoria dos protótipos, desenhos e planos de cada etapa, e o comando do git para ler os diários antigos |
+| [historico/superpowers/](historico/superpowers/) | Desenhos e planos das etapas 4 a 11.1, todos já executados |
 
 ## Fora desta pasta
 
