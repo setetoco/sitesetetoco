@@ -23,6 +23,9 @@ Este arquivo é de pagamento. Antes de mudar, ler o fluxo: `docs/03-arquitetura/
 - O valor vem do banco, recalculado no servidor. Nunca confiar em valor vindo do navegador.
 - Pedido só nasce de um pagamento lido na API do Mercado Pago (`settlePayment`). O corpo do webhook nunca é prova.
 - Na dúvida, não cobra: responder 409 ou 503 e a tela espera.
+- Criação no Mercado Pago sem resposta pode ter dado certo: a tentativa fica aberta e é procurada pela referência; repetir, só com a mesma chave e o mesmo corpo. Cancelar é o contrário: chave nova a cada chamada, sem repetição automática, e quem chama lê a order de novo.
+- Cartão sem resposta: a tela nunca diz "tente de novo". No Pix pode, porque o servidor confere a tentativa anterior antes.
+- Situação do Mercado Pago que a loja não conhece conta como ainda cobrando (`src/lib/checkout/notCharging.ts`).
 - Nenhum dado do cliente (CPF, e-mail, telefone, endereço, referência da tentativa) vai para log.
 - Mudar uma tentativa (`transactions`): só por `writeAttempt`/`updatePending` ou pela API do Payload, que gravam o evento do histórico na mesma transação. Nunca `db.updateOne` direto nela (a exceção é a tomada `processing` do `approve`, que fecha como `succeeded`, com o evento, na mesma transação).
 - A API de Orders do Mercado Pago muda: conferir a documentação atual antes de escrever.

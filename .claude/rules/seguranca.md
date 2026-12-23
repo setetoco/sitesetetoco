@@ -1,9 +1,9 @@
 ---
 paths:
-  - 'src/app/(app)/conta/**'
-  - 'src/app/(app)/carrinho/**/route.ts'
-  - 'src/app/(app)/busca/**'
-  - 'src/app/(app)/next/**'
+  - 'src/app/**/route.ts'
+  - 'src/access/**'
+  - 'src/collections/Users/**'
+  - 'src/collections/Products/stockEndpoints.ts'
   - 'src/lib/auth/**'
   - 'src/lib/rateLimit/**'
   - 'src/lib/http/**'
@@ -25,6 +25,7 @@ paths:
 Este arquivo é de rota pública, conta, limite ou proteção. Antes de mudar, ler `docs/03-arquitetura/seguranca.md`.
 
 - Rota nova da loja: limite por IP (`limitRoute` em `src/lib/rateLimit/route.ts`). No checkout e na conta, também `maxDuration` de 120 s (cobra: `tests/int/max-duration.int.spec.ts`).
+- Corpo da rota: lido por `readBody` (`src/lib/http/readBody.ts`), que tem teto, e conferido com Zod, com máximo em cada texto e lista. Modelo: `accountBody` e `emailSchema` em `src/lib/auth/accountRoute.ts`.
 - Rota que muda dado só com o cookie, sem senha, código nem segredo: recusar pedido de outro site (`fromForeignSite` em `src/lib/http/foreignSite.ts`).
 - Nenhum dado da cliente em log; erro só por `safeErrorFields` (`src/lib/safeErrorFields.ts`).
 - Resposta, tempo e mensagem nunca dizem se um e-mail tem conta.

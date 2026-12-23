@@ -17,7 +17,7 @@ Nada daqui chega ao cliente. As regras de trabalho estão no `CLAUDE.md` (D-0031
 | --- | --- | --- |
 | `CLAUDE.md` | Regras de ouro, git, como trabalhar, onde roda, quando parar, comandos | Toda sessão, inteiro |
 | `AGENTS.md` | Uma linha nossa; o resto o `next dev` escreve e recria (blocos `BEGIN:nextjs`) | Toda sessão, importado pela última linha do `CLAUDE.md` |
-| `.claude/rules/*.md` | Regra de uma pasta (pagamento, segurança, telas, Payload, testes, CI, docs) | Quando um arquivo que bate com o `paths:` é lido ou editado |
+| `.claude/rules/*.md` ([abaixo](#as-regras-por-pasta)) | Regra de uma pasta (código TypeScript, pagamento, segurança, telas, Payload, testes, CI, docs) | Quando um arquivo que bate com o `paths:` é lido ou editado |
 | `.claude/skills/verificar/` e `.claude/skills/pronto/` | Os níveis 1 e 3 do "Pronto" | `/verificar`: pelo dono ou quando o Claude vê que se aplica. `/pronto`: só quando o dono digita (`disable-model-invocation`) |
 | `.claude/skills/payload/`, `fixing-accessibility/`, `property-based-testing/`, `spec-to-code-compliance/` | Skills de terceiros (abaixo) | Quando a tarefa pede |
 | As 14 pastas do ECC em `.claude/skills/` (abaixo) | Skills de terceiros reescritas para a loja | Quando a descrição bate com a situação, ou com `/nome` |
@@ -44,6 +44,14 @@ No PC do dono, o Claude Code roda por Remote Control, aberto na pasta principal 
 - **Sem assinatura:** `attribution` vazio (`commit`, `pr`) e `sessionUrl: false`. Decisão do dono de 01/12/2026.
 - **Hook do Prettier:** depois de `Write` ou `Edit`, roda `prettier --write` no arquivo salvo, se for do projeto e de um tipo que o Prettier formata. Falha não trava a edição.
 - **Plugins do projeto:** `typescript-lsp`, `frontend-design`, `mercadopago`, `pr-review-toolkit`, `neon`, `security-guidance`. O Context7 que o `CLAUDE.md` pede vem do conector da conta do dono, no PC e na nuvem; o plugin `context7` não entra aqui: no PC ele pede login e repetiria o conector (provado em 23/12/2026).
+
+## As regras por pasta
+
+Um assunto por arquivo, de preferência com o que o `tsc`, o lint e os testes não acusam. O campo `paths:` diz em que arquivos cada uma entra: um componente `.tsx`, por exemplo, traz `codigo.md` e `telas.md` juntas. Na pasta `.claude/rules/`, todo `.md` é lido como regra: por isso o registro da origem fica aqui.
+
+Em 23/12/2026 entrou a `codigo.md` e mudaram `telas.md`, `payload.md`, `seguranca.md`, `pagamento.md` e `testes.md`; a de segurança e a de telas passaram a valer em mais arquivos. A base foram as regras de TypeScript, React e web do `affaan-m/ECC` (© 2026 Affaan Mustafa, licença MIT, texto em `.claude/agents/LICENSE`, commit `6dbeeef5`), reescritas com os erros que este projeto já cometeu. Ficou de fora o que contraria a loja: `tsc` a cada edição, biblioteca de log, Repository e resposta única com `success`.
+
+O Claude Code não carrega regra de dentro da pasta temporária da sessão: testar numa cópia fora dela. O gancho `InstructionsLoaded` registra qual entrou e por causa de qual arquivo.
 
 ## Skills de terceiros
 
