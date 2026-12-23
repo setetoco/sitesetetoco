@@ -1,66 +1,133 @@
 # Lançamento
 
-> Objetivo: checklist único do que precisa estar pronto antes da compra real (etapa 24) e do lançamento (etapa 25). · Ler antes de: a etapa 24, ou qualquer mudança em conta, chave ou hospedagem de produção. · Fonte de verdade de: os bloqueios de lançamento.
+> Objetivo: lista única do que precisa estar pronto para a loja abrir. · Ler antes de: a etapa 24, ou qualquer mudança em conta, chave ou hospedagem de produção. · Fonte de verdade de: os bloqueios de lançamento.
 > Conferido contra o código em: 2026-12-23, commit 03f5385.
 
-A etapa 24 não fecha com nenhum item aberto. IDs seguem o [registro de pendências](pendencias.md); o que só a conta real do Mercado Pago prova (P-1126, P-1122, P-1191, P-1192, P-1197) está lá, na seção 24.
+**A regra (D-0071):** a loja não abre com nenhum item **L** aberto. O resto só fica aberto com OK do dono, item por item.
 
-## Bloqueios de lançamento
+- Etapa **com** link: o texto inteiro e o "Onde" estão no [registro de pendências](pendencias.md), naquela seção.
+- Etapa **sem** link: o item só existe aqui, e o texto inteiro é este. Ao fechar, ele vai para as [fechadas](../historico/pendencias-fechadas.md), como os outros.
+- As contas e chaves daqui são as reais; nenhuma vai para o arquivo de ambiente local.
 
-| ID | Bloqueio | Etapa que resolve |
+## Bloqueios
+
+### Colocar no ar
+
+| ID | O que precisa estar pronto | Etapa |
 | --- | --- | --- |
-| P-1201 | Domínio verificado no Resend e, no ambiente de produção, `RESEND_API_KEY` e `EMAIL_FROM` desse domínio (sem eles a loja não sobe; ver [Resend](../06-integracoes/resend.md)) | 12 |
-| P-1156 | Quem roda a fila do pagamento: o agendador da hospedagem chamando `GET /api/payload-jobs/run?queue=pagamentos` a cada minuto com o cabeçalho `Authorization: Bearer <CRON_SECRET>` (sem o `queue`, a rota roda só a fila `default`, vazia; a mesma chamada agenda a conferência periódica de 10 em 10 min e a limpeza dos limites), mesmo num servidor que fica de pé (o `autoRun` só liga depois de um pedido à `/api`); `CRON_SECRET` no ambiente (sem ele a loja não sobe); e `PAYMENT_QUEUE_AUTORUN_OFF` fora do ambiente da hospedagem | 23 |
-| P-1601 | Migrações do banco ligadas (sem elas não há deploy) | 16 |
-| P-1701 | Limite de chamadas por IP nas rotas públicas (decisão do dono, 07/12/2026). Feito no código; falta o que depende da hospedagem (ver a pendência) | 17 e 23 |
-| P-2409 | Parcelamento vendedor (sem juros para o cliente) até 3x ligado na conta real do Mercado Pago (decisão do dono, 07/12/2026) | 24 |
+| P-2311 **L** | Hospedagem e domínio escolhidos | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
+| P-2312 **L** | Banco de produção vazio no Neon, na região da hospedagem | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
+| P-1601 **L** | 1ª migração do banco e `payload migrate` antes do build | [16](pendencias.md#16--migrações-do-banco) |
+| P-2208 **L** | O banco de produção com o conteúdo da loja: home, menus, categorias, filtros, frete, páginas | [22](pendencias.md#22--produtos-reais-dono-da-loja) |
+| P-2313 **L** | Segredos da produção gerados de novo e guardados num cofre de senhas | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
+| P-1156 **L** | Agendador chamando a fila do pagamento a cada minuto | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
+| P-2305 **L** | O build para sem o endereço da loja, e o endereço está certo no `robots.txt` e na home | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
+| P-2306 **L** | A origem só aceita tráfego do proxy, e o cabeçalho do IP é confiável | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
+| P-2303 **L** | Tempo máximo de função que cobre o pagamento | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
+| P-1706 **L** | Backup ligado e uma recuperação testada | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
+| P-2407 **L** | Conta do dono criada com a loja fechada | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
+| P-2319 **L** | Planos pagos, limites, aviso de gasto e o custo por mês aprovado | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
+| P-2320 **L** | Loja fechada com senha até abrir | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
+| P-2315 **L** | Rota de saúde e monitor de fora | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
+| P-2321 **L** | Um endereço só, com login, compra e aviso do Mercado Pago testados nele | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
 
-## Loja
+### Receber
+
+| ID | O que precisa estar pronto | Etapa |
+| --- | --- | --- |
+| P-2408 **L** | Ativar as credenciais de produção da aplicação da conta real (Suas integrações → Credenciais → Produção: setor, site e aceite dos termos; [guia oficial](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/go-to-production)). **Começa já** | 23 |
+| P-2410 **L** | Credenciais `APP_USR-` da conta real no ambiente de produção e no MCP do Mercado Pago (a mesma conta nos dois) | 23 |
+| P-2411 **L** | Webhook com a URL fixa de produção em HTTPS (`https://<domínio>/api/payments/mercadopago/webhooks`), no modo produção, evento "Order (Mercado Pago)", e a chave secreta nova no ambiente. Na compra real, fechar a aba logo depois de pagar e conferir no pedido o evento com a origem "Aviso do Mercado Pago"; melhor ainda provar antes, no PC, pelo roteiro do [desenvolvimento local](../08-operacao/desenvolvimento-local.md) | 23 |
+| P-2413 **L** | Conferir a conta real antes de abrir: ler `GET /users/me` com a chave dela e ver `id`, `site_id` `MLB` e `tags` sem `test_user` (o prefixo da chave não serve: teste e produção são `APP_USR-`). A loja no ar confere o mesmo antes de cobrar (`src/payments/mercadopago/account.ts`): com conta de teste ou resposta diferente dessa, ela abre com o pagamento indisponível | 23 |
+| P-2415 **L** | Chave Pix cadastrada na conta de produção | 24 |
+| P-2409 **L** | Parcelamento vendedor (sem juros para o cliente) até 3x ligado na conta real (decisão do dono, D-0019). Sem ele, o cliente paga juros numa compra anunciada "sem juros" (no teste, provado em 05/12/2026) | 24 |
+| P-2429 **L** | Medir quanto a busca do Mercado Pago demora a achar um pagamento | [24](pendencias.md#24--compra-real) |
+
+### Produtos e envio
+
+| ID | O que precisa estar pronto | Etapa |
+| --- | --- | --- |
+| P-1419 **L** | Lista do que a loja vende, não vende e por onde envia | [14](pendencias.md#14--admin-pedidos-estoque-clientes) |
+| P-2210 **L** | Embalagem escolhida e testada, com peso e medidas | [22](pendencias.md#22--produtos-reais-dono-da-loja) |
+| P-2211 **L** | Produtos reais cadastrados e conferidos | [22](pendencias.md#22--produtos-reais-dono-da-loja) |
+| P-2418 **L** | Trocar para a conta oficial do Melhor Envio: `MELHOR_ENVIO_TOKEN` de produção, `MELHOR_ENVIO_ENV=production` e `MELHOR_ENVIO_CONTACT_EMAIL` com o e-mail da loja, na configuração do servidor (nunca no arquivo de ambiente local). Dev e testes usam o sandbox com um e-mail só de testes (decisão do dono, 13/11/2026). **Começa já** | 23 |
+| P-2420 **L** | Preencher no painel ("Frete") o CEP de onde os pacotes saem, os dias para postar e os serviços. Vazio, nenhuma cliente consegue frete nem compra: a produção não recebe o seed | 22 |
+| P-1418 **L** | Pedido marcado enviado e entregue, com o código de rastreio para a cliente | [14](pendencias.md#14--admin-pedidos-estoque-clientes) |
+| P-2426 **L** | Como o produto volta na desistência | [21](pendencias.md#21--políticas-lgpd-trocas) |
+
+### Falar com o cliente e com o dono
+
+| ID | O que precisa estar pronto | Etapa |
+| --- | --- | --- |
+| P-1201 **L** | E-mail saindo do domínio da loja e chegando na caixa de entrada | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
+| P-1204 **L** | E-mail que confirma a compra | [12](pendencias.md#12--e-mails-de-pedido) |
+| P-1220 **L** | E-mail ao dono a cada pedido pago | [12](pendencias.md#12--e-mails-de-pedido) |
+| P-2109 **L** | Canal de atendimento e formulário de contato que chega ao dono | [21](pendencias.md#21--políticas-lgpd-trocas) |
+| P-2316 **L** | Guia do dono | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
+
+### Empresa e lei
+
+| ID | O que precisa estar pronto | Etapa |
+| --- | --- | --- |
+| P-2110 **L** | Empresa pronta para vender | [21](pendencias.md#21--políticas-lgpd-trocas) |
+| P-2111 **L** | Nome final da loja | [21](pendencias.md#21--políticas-lgpd-trocas) |
+| P-2112 **L** | Símbolo de acessibilidade | [21](pendencias.md#21--políticas-lgpd-trocas) |
+| P-2113 **L** | Consulta ao advogado | [21](pendencias.md#21--políticas-lgpd-trocas) |
+| P-2424 **L** | No painel, "Rodapé" → "Dados da empresa e políticas": razão social, CNPJ, endereço, e-mail e telefone reais (sem "Conteúdo de exemplo") e os links das páginas de trocas e devoluções, arrependimento e privacidade (Decreto 7.962/2013; P-1146). Sem e-mail e telefone, o aviso de arrependimento do checkout ("fale com a gente pelo e-mail ou telefone abaixo") aponta para nada. O rodapé da loja não mostra esses links, só o do checkout: pô-los também numa coluna dele. O WhatsApp é a P-2105 | 22 |
+| P-2101 **L** | Política de privacidade | [21](pendencias.md#21--políticas-lgpd-trocas) |
+| P-2108 **L** | Trocas, arrependimento, Termos de uso e páginas de ajuda | [21](pendencias.md#21--políticas-lgpd-trocas) |
+| P-2314 **L** | Nota fiscal | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
+
+### Proteger o cliente
+
+| ID | O que precisa estar pronto | Etapa |
+| --- | --- | --- |
+| P-1183 **L** | Troca de senha ou de e-mail que nenhuma outra gravação desfaz | [17](pendencias.md#17--segurança) |
+| P-1182 **L** | Link "Não fui eu" no aviso de e-mail trocado | [13](pendencias.md#13--conta-do-cliente) |
+| P-2417 **L** | Chaves reais do Turnstile, criadas só para o domínio da loja (P-1721) e presentes já no build (P-2305). A subida da loja no ar recusa a chave de teste da Cloudflare (`src/lib/startup/readyToServe.ts`) | 23 |
+| P-2025 **L** | Compra conferida num celular de verdade e no Safari | [24](pendencias.md#24--compra-real) |
+| P-2427 **L** | CSP conferida no Safari e no Firefox | [24](pendencias.md#24--compra-real) |
+| P-2317 **L** | Contas no nome da empresa, com 2 etapas | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
+| P-1302 **L** | Avisos da conta só com texto da loja | [13](pendencias.md#13--conta-do-cliente) |
+
+### Prova final
+
+| ID | O que precisa estar pronto | Etapa |
+| --- | --- | --- |
+| P-2431 **L** | Compra real, com a loja ainda fechada | [24](pendencias.md#24--compra-real) |
+
+## O que falta conferir (não bloqueia sozinho)
+
+Estes itens só existem aqui. Todos fecham na etapa 24.
+
+### Loja
 
 | ID | Item | Onde |
 | --- | --- | --- |
-| P-2401 | `pnpm check:launch` sai 0 (sobras do template; lista abaixo). O que existe só no banco (menus e páginas do painel) é conferido à mão | `scripts/launch/` |
+| P-2401 | `pnpm check:launch` sai 0 (sobras do template; lista abaixo). Depende da P-2039 (falso positivo do detector) e da P-2402. O que existe só no banco (menus e páginas do painel) é conferido à mão | `scripts/launch/` |
 | P-2402 | Apagar `src/endpoints/seed/homeExamples.ts` (textos fictícios do protótipo) e o que o usa no seed | `src/endpoints/seed/` |
-| P-2403 | Revisar o título "Proteção" do bloco "Compre por finalidade": veio do protótipo, mas conflita com "Bloqueia publicação" (promessa de resultado espiritual) | `docs/04-frontend/texto.md` (Bloqueia publicação) |
+| P-2403 | Rever a finalidade "Proteção": o título e a frase do cartão no bloco "Compre por finalidade" e o nome da finalidade no catálogo. Veio do protótipo, mas conflita com "Bloqueia publicação" (promessa de resultado espiritual). Texto: dono | `src/endpoints/seed/home.ts`, `src/endpoints/seed/catalogProducts.ts`, `src/endpoints/seed/homeExamples.ts`, `src/endpoints/seed/index.ts`; `docs/04-frontend/texto.md` |
 | P-2404 | Botão dourado do hero, mantido por fidelidade ao protótipo, embora o dourado seja a ação de compra: o dono pode rever | `docs/04-frontend/componentes.md` (Componentes 2) |
-| P-2405 | Um padrão só de nome de pasta em `src/components` e o que ficar de `src/utilities` vai para `src/lib` (decisão do dono, 01/12/2026). Entra na reorganização do código | `src/components/`, `src/utilities/` |
-| P-2406 | Desconto do Pix e parcelas: decisão final com as taxas do painel (hoje provisórios) | `PAYMENT` em `src/lib/payment.ts` |
-| P-2424 | No painel, "Rodapé" → "Dados da empresa e políticas": razão social, CNPJ, endereço, e-mail e telefone reais (sem "Conteúdo de exemplo") e os links das páginas de trocas e devoluções, arrependimento e privacidade (Decreto 7.962/2013; P-1146). Sem e-mail e telefone, o aviso de arrependimento do checkout ("fale com a gente pelo e-mail ou telefone abaixo") aponta para nada | Painel, global `footer` |
-| P-2426 | Como o produto volta na desistência (por exemplo, um código de postagem dos Correios, pago pela loja): o rodapé do checkout promete "sem custo de devolução" (lei; D-0054). A desistência pela própria loja já existe (em Meus pedidos) | Política de trocas e devoluções, painel |
-| P-2427 | A CSP bloqueando (D-0053) foi medida só no Chromium: conferir o checkout (Cartão, Pix, desafio do 3DS) e a conta no Firefox e no Safari; e, em qualquer navegador, o contato (vitrine) com o Turnstile de verdade, inclusive se o botão é pulado no modo `interaction-only` | `src/lib/csp.ts` |
-| P-2407 | O banco de produção tem o admin, a conta do dono (D-0035), criada pela tela de 1º acesso do painel (o 1º usuário vira admin: `ensureFirstUserIsAdmin`). O cadastro da loja nunca cria admin e, com o banco sem usuário, não cria conta nenhuma (`signUp`): ninguém tira do dono a tela de 1º acesso | `src/collections/Users/hooks/ensureFirstUserIsAdmin.ts`, `src/lib/auth/account.ts` |
 
-## Mercado Pago (conta real)
+### Mercado Pago (conta real)
+
+O que só um caso real prova no código (contestação, 3DS, `frame-src`) está na [seção 24 do registro](pendencias.md#24--compra-real).
 
 | ID | Item |
 | --- | --- |
-| P-2408 | Ativar as credenciais de produção da aplicação da conta real (Suas integrações → Credenciais → Produção: setor, site e aceite dos termos; [guia oficial](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/go-to-production)) |
-| P-2409 **L** | Parcelamento vendedor até 3x ligado. Sem ele, o cliente paga juros numa compra anunciada "sem juros" (no teste, provado em 05/12/2026) |
-| P-2410 | Credenciais `APP_USR-` da conta real no ambiente de produção e no MCP do Mercado Pago (a mesma conta nos dois) |
-| P-2411 | Webhook com a URL fixa de produção em HTTPS (`https://<domínio>/api/payments/mercadopago/webhooks`), no modo produção, evento "Order (Mercado Pago)", e a chave secreta nova no ambiente |
-| P-2412 | Escolher o prazo de recebimento do cartão (na hora, 14 ou 30 dias) |
-| P-2413 | Conferir a conta pela API, não pelo prefixo da chave (teste e produção são `APP_USR-`): a conta de teste traz `test_user` em `GET /users/me`. Reprovar conta de teste em produção: feito na parte 6, passo 8 (`src/payments/mercadopago/account.ts`: na loja no ar, o pagamento confere `GET /users/me` antes de cobrar e fica indisponível com conta de teste ou resposta estranha). Falta medir a resposta da conta REAL (com `tags`, `site_id` `MLB` e `id`) antes de abrir a loja: sem isso, o pagamento pode ficar indisponível na estreia. O `test:net` já se recusa a rodar sem a marca (`tests/helpers/mercadopagoTestAccount.ts`) |
+| P-2406 | Desconto do Pix e parcelas: decisão final com as taxas do painel (hoje provisórios), em `PAYMENT` de `src/lib/payment.ts`. O preço dos produtos só fecha depois dela (P-2211) |
+| P-2412 | Escolher o prazo de recebimento do cartão (na hora, 14 ou 30 dias). Decidir junto com a P-2406: muda a taxa |
 | P-2414 | O centavo das parcelas (o texto da loja, "3x de R$ 10,97 sem juros (total R$ 32,90)", é decisão do dono de 17/12/2026): em 3x de R$ 45,34 o pagamento registrou R$ 45,33 e a order R$ 45,34 (05/12/2026). A loja confere pelo total da order; ver como aparece no painel e no repasse |
-| P-2415 | Chave Pix cadastrada na conta de produção. (O 3DS não fica desligado: a loja o pede em `on_fraud_risk` desde o passo 4.5 do checkout, D-0039; ver P-2425) |
-| P-2425 | 3DS na conta real: confirmar se ele precisa ser liberado na conta (uma loja parceira diz que sim; a documentação não diz) e ver um desafio de verdade na tela, com usuário de teste e credenciais de produção, como a referência da API sugere, ou perguntando ao suporte. No sandbox o desafio nunca apareceu (11 e 15/12/2026); a tela foi feita pela documentação |
-| P-2428 | No sandbox, o Visa de teste da página oficial só recebe 1x do Mercado Pago (sem 2x nem 3x, também no formulário), enquanto a loja diz "3x sem juros" ao lado; o Mastercard de teste recebe as 3. Conferir com um Visa de verdade, na conta real, que as parcelas sem juros aparecem (medido em 15/12/2026) |
-| P-2416 | Rodar o checklist oficial de qualidade do Mercado Pago (MCP `quality_checklist`) com as credenciais de produção, antes da compra real |
+| P-2416 | Rodar o checklist oficial de qualidade do Mercado Pago com as credenciais de produção, antes da compra real, no painel ou no PC do dono (MCP `quality_checklist`) |
+| P-2425 | 3DS na conta real (a loja o pede em `on_fraud_risk`, D-0039): confirmar se ele precisa ser liberado na conta (uma loja parceira diz que sim; a documentação não diz) e ver um desafio de verdade na tela, com usuário de teste e credenciais de produção, como a referência da API sugere, ou perguntando ao suporte. No sandbox o desafio nunca apareceu (11 e 15/12/2026); a tela foi feita pela documentação |
+| P-2428 | Conferir com um Visa de verdade que as parcelas sem juros aparecem, na mesma conferência da P-2409. No sandbox, o Visa de teste da página oficial só recebe 1x do Mercado Pago (sem 2x nem 3x, também no formulário), enquanto a loja diz "3x sem juros" ao lado; o Mastercard de teste recebe as 3 (medido em 15/12/2026) |
 
-## Turnstile (anti-robô)
-
-| ID | Item |
-| --- | --- |
-| P-2417 | Chaves reais na hospedagem. A subida da loja no ar recusa a chave de teste da Cloudflare (parte 6, passo 3: `src/lib/startup/readyToServe.ts`) |
-
-## Melhor Envio (frete)
+### Melhor Envio (frete)
 
 | ID | Item |
 | --- | --- |
-| P-2418 | Trocar para a conta oficial: `MELHOR_ENVIO_TOKEN` de produção, `MELHOR_ENVIO_ENV=production` e `MELHOR_ENVIO_CONTACT_EMAIL` com o e-mail da loja, na configuração do servidor (nunca no arquivo de ambiente local). Dev e testes usam o sandbox com um e-mail só de testes (decisão do dono, 13/11/2026) |
 | P-2419 | Anotar a validade do token de produção (o do sandbox vence em 13/11/2027) e ligar o alerta P-1902 |
-| P-2420 | Trocar no painel ("Frete") o CEP de origem do seed (`09010000`) pelo CEP real de onde os pacotes saem |
-| P-2421 | **feita** (parte 6, passo 3, 15/12/2026): a subida da loja no ar recusa `MELHOR_ENVIO_ENV` diferente de `production` (`src/lib/startup/readyToServe.ts`) |
-| P-2422 | Feriados da origem (`originHolidays` em `src/lib/shipping/deliveryDate.ts`) valem para Santo André: rever se a cidade de postagem mudar |
+| P-2422 | Feriados da origem (`originHolidays` em `src/lib/shipping/deliveryDate.ts`) valem para Santo André: rever se a cidade de postagem mudar, no mesmo momento da P-2420 |
 | P-2423 | Orientar o dono a não configurar acréscimo de dias ou de preço no painel do Melhor Envio (a regra fica no código e no painel da loja) |
 
 ## Sobras do template (o que o `check:launch` acusa)
