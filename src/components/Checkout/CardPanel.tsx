@@ -582,8 +582,8 @@ type CardPanelProps = {
 }
 
 /**
- * O painel do Cartão (spec "Telas" 15 e 16; plano, Tarefa 16): o Card Payment Brick do
- * Mercado Pago, montado só com o Cartão marcado. O valor é o Total da tela (`totalCents`,
+ * O painel do Cartão (spec "Telas" 15 e 16): o Card Payment Brick do Mercado Pago, montado
+ * só com o Cartão marcado. O valor é o Total da tela (`totalCents`,
  * a mesma conta do resumo); mudou, o Brick é desmontado e montado com o novo (o
  * `update({ amount })` do Brick não muda as parcelas), com o esqueleto de novo; o mesmo
  * se o e-mail ou o CPF da Entrega mudarem com ele na tela. "Tentar de novo" monta outro (e
@@ -602,7 +602,7 @@ type CardPanelProps = {
  * estado nem no navegador. A Promise que o Brick espera só resolve se cobrou; em todo o
  * resto rejeita, também quando a tela sai para a Entrega (sem o CPF da compradora, ou o
  * CEP recusado). As respostas:
- * - recusado (os status de `NOT_CHARGING`, os que não cobram): a mensagem do
+ * - recusado (os status de `NOT_CHARGING`, os que não cobram): a mensagem da
  *   categoria do motivo (`refusalMessage`) com o foco, e o Brick volta ao formulário
  *   para outro cartão; a recusa que pausou o cartão (`cardPaused`, D-0044): a mensagem da
  *   pausa (`pausedMessage`), sem o Brick;
@@ -620,10 +620,11 @@ type CardPanelProps = {
  *   `em_andamento`): o Brick sai, e fica a mensagem com o foco. A tela espera, por 2 min 30 s
  *   (`CONFIRMING_WAIT_MS`), a tentativa que o servidor indicou (`watch.confirm` no
  *   `confirmando`, `watch.follow` no `em_andamento`), sem nenhum botão (ela ainda pode
- *   cobrar); confirmada → a Confirmação dela; recusada, cancelada ou expirada → a recusa
- *   genérica do cartão no lugar da mensagem, anunciada sem mexer no foco, e "Tentar de novo"
- *   traz o Brick de volta; sem notícia (a espera acabou, ou o servidor não a conhece) → a
- *   resposta perdida (`LOST`, cor de aviso) e "Conferir", que volta a acompanhá-la (decisão
+ *   cobrar); confirmada → a Confirmação dela; recusada → a recusa da categoria que o servidor
+ *   mandou; cancelada, expirada ou sem categoria → a genérica; sem cobrança → `NOT_CHARGED`;
+ *   tentativa anterior → `EARLIER_NOT_DONE`: no lugar da mensagem, anunciada sem mexer no foco,
+ *   e "Tentar de novo" traz o Brick de volta; sem notícia (a espera acabou, ou o servidor não a
+ *   conhece) → a resposta perdida (`LOST`, cor de aviso) e "Conferir", que volta a acompanhá-la (decisão
  *   do dono, 07/12/2026: nunca "tente de novo" no cartão sem saber se cobrou); até ele, o Pix
  *   também não gera. Sem tentativa indicada: no `em_andamento`, a mensagem com o Brick
  *   pronto; no `confirmando`, a resposta perdida e "Conferir" pelo clique. A recusa entra em

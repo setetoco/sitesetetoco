@@ -34,8 +34,9 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   redirects,
   // Checkout sem cache (docs/historico/superpowers/specs/2026-11-16-checkout-design.md, "Telas" 11):
-  // `/checkout` e tudo abaixo. No build a Entrega é pré-renderizada e sairia com `s-maxage`;
-  // o cabeçalho daqui vence (prova: tests/perf/checkout-cache.prod.spec.ts).
+  // `/checkout` e tudo abaixo. As telas já saem a cada pedido (`force-dynamic` em
+  // checkout/layout.tsx); este cabeçalho garante o `no-store` mesmo se uma voltar a ser gerada no
+  // build (que ele vence o do Next: tests/perf/checkout-cache.prod.spec.ts).
   headers: async () => [
     {
       source: '/:path*',

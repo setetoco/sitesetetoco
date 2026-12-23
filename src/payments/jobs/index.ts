@@ -14,10 +14,12 @@ import { paymentCheckTask } from './paymentCheck'
 
 /**
  * A fila do pagamento (Jobs do Payload, D-0037): o trabalho que precisa acontecer depois do
- * pedido, gravado na mesma transação dele. Quem roda: o `autoRun`, a cada minuto, no servidor
- * que fica de pé; numa hospedagem sem servidor, o agendador dela chama
- * `/api/payload-jobs/run?queue=pagamentos` com o `CRON_SECRET` (etapa 23; sem o `queue`, a
- * rota roda só a fila `default`). Nos testes, nunca sozinha: cada teste roda a fila na mão.
+ * pedido, gravado na mesma transação dele. Quem roda na loja no ar: o agendador da
+ * hospedagem (a ligar, P-1156), que chama `/api/payload-jobs/run?queue=pagamentos` a cada minuto
+ * com o `CRON_SECRET` (sem o `queue`, a rota roda só a fila `default`); e, só para as tarefas
+ * curtas, o `kickPaymentQueue` (`kick.ts`), logo depois da resposta. O `autoRun`, também a cada
+ * minuto, não basta nem num servidor que fica de pé: só liga depois do 1º pedido à `/api` ou ao
+ * painel naquele processo. Nos testes, nunca sozinha: cada teste roda a fila na mão.
  * Só o admin enfileira, cancela ou roda pela API (o padrão do Payload deixa a cliente).
  */
 export const paymentJobs: JobsConfig = {

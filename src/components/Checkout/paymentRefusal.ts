@@ -48,7 +48,7 @@ export const EARLIER_NOT_DONE_PIX =
  */
 export const CHALLENGE =
   'Seu banco pediu uma confirmação desta compra. Siga os passos abaixo para concluir o pagamento.'
-/** O envio que passa de `SLOW_SEND_MS`, e o "Conferir" com o pedido ainda em andamento. */
+/** O envio que passa de `SLOW_SEND_MS`. */
 export const STILL_PROCESSING = 'Ainda processando. Não feche esta página.'
 /** Quando o envio sem resposta passa a mostrar o `STILL_PROCESSING`. */
 export const SLOW_SEND_MS = 10_000
@@ -77,8 +77,8 @@ export const CONFIRMING_WAIT_MS = 150_000
  *   instante e tente de novo."), nunca o "sendo confirmado";
  * - `lost`: a resposta se perdeu (`InitiateOutcome.lost`): não se sabe se o pagamento foi
  *   criado; o Cartão pede "Conferir", o Pix pode tentar de novo (o QR nunca foi visto);
- * - `paused`: o cartão pausado pelo teto de recusas (`cartao_pausado`, D-0044): o Cartão tira o
- *   formulário e a mensagem manda ao Pix;
+ * - `paused`: o cartão pausado pelo teto de recusas (`cartao_pausado`; D-0044, com os
+ *   números da D-0057): o Cartão tira o formulário e a mensagem manda ao Pix;
  * - `login`: sem login no servidor (a sessão caiu: o e-mail trocado ou a saída noutro
  *   aparelho, D-0052): a tela tira a conta da memória e volta à Entrega, que pede o login;
  * - `previous`: a tentativa anterior não confirmada (o 503 `conferindo_anterior`, P-1112): sem

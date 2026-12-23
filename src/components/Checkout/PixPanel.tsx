@@ -914,7 +914,8 @@ export function PixPanel({
       // servidor confere a tentativa anterior antes de cobrar).
       case 'lost':
       case 'retry':
-      // Só o cartão é pausado (D-0044): o Pix nunca recebe esta recusa; se recebesse, a mensagem.
+      // Só o cartão é pausado (D-0044, com os números da D-0057): o Pix nunca recebe esta recusa;
+      // se recebesse, a mensagem.
       case 'paused':
         return { message, action: 'retry' }
     }

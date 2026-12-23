@@ -18,10 +18,10 @@ import { isTurnstileTestKey } from '@/lib/turnstile'
  */
 
 /**
- * O teste de produção no PC do dono (`pnpm test:perf`: `next build` + `next start` com o banco de
- * teste, chaves de teste e a fila desligada). Só ele fica de fora da trava, e só com os 2 sinais
- * juntos: esta variável, que só `playwright.perf.config.ts` põe, e o endereço da loja em
- * `http://localhost`. Esquecer algo na hospedagem nunca desliga a trava.
+ * O teste local de produção (`pnpm test:perf`, no PC e na CI: `next build` + `next start` com o
+ * banco de teste, chaves de teste e a fila desligada). Só ele fica de fora da trava, e só com os
+ * 2 sinais juntos: esta variável, que só `playwright.perf.config.ts` põe, e o endereço da loja
+ * em `http://localhost`. Esquecer algo na hospedagem nunca desliga a trava.
  */
 export const LOCAL_PRODUCTION_TEST = 'LOCAL_PRODUCTION_TEST'
 
@@ -85,10 +85,10 @@ const isMissing = (value: string | undefined): boolean =>
   typeof value !== 'string' || value.trim() === '' || value !== value.trim()
 
 /**
- * As variáveis que o Next grava no código no build (`NEXT_PUBLIC_*` lidas no navegador): depois do
- * build, mudar o ambiente não muda o que o navegador recebe. Os formulários com anti-robô levam a
- * chave pública do Turnstile assim (src/components/Turnstile/useHumanToken.ts), e o `getURL` do
- * navegador, o endereço da loja.
+ * As variáveis que o Next grava no build (`NEXT_PUBLIC_*`): mudar o ambiente depois não muda o que
+ * já ficou gravado. Os formulários com anti-robô levam a chave pública do Turnstile assim
+ * (src/components/Turnstile/useHumanToken.ts), e o endereço da loja fica gravado nas páginas
+ * prontas do build (P-2305). A chave pública do Mercado Pago não entra: é lida a cada pedido.
  */
 const BUILT_PUBLIC = ['NEXT_PUBLIC_SERVER_URL', 'NEXT_PUBLIC_TURNSTILE_SITE_KEY'] as const
 export type BuiltPublic = Partial<Record<(typeof BUILT_PUBLIC)[number], string>>
@@ -109,7 +109,8 @@ export function builtPublicValues(): BuiltPublic {
  * valores gravados no build (`builtPublicValues`); diferentes dos da subida, o navegador recebe
  * outros (ex.: build com a chave de teste do Turnstile, e o servidor recusa todo token). O Next só
  * grava as que existiam no build; sem elas, o build já para (Turnstile: `checkTurnstileAtStartup`)
- * ou o servidor lê o valor da subida (o endereço, que o navegador não usa; P-2305).
+ * ou passa calado (o endereço: o servidor lê o da subida, mas as páginas prontas do build saem com
+ * o padrão do `getServerSideURL`, `http://localhost:3000` fora da Vercel; P-2305).
  */
 export function startupProblems(env: Env, built?: BuiltPublic): string[] {
   if (!isStoreLive(env)) return []

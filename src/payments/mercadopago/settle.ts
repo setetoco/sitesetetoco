@@ -249,11 +249,12 @@ const ISSUE_WITHOUT_ORDER =
  *   cheio; fica pendente.
  * - outra tentativa (fechada sem pedido): o status fica.
  * Sem pedido, o detalhe novo é gravado e o alerta vai ao log uma vez só (a tela consulta a
- * cada 10 s), ou quando a tentativa acabou de ser achada pela referência (`recovered`); e a
- * resposta é sempre `ignored` (o aprovado sem pedido segue barrando nova cobrança). Gravação por troca condicional: a mesma leitura de novo, ou dois avisos ao mesmo
- * tempo, não gravam nem avisam 2 vezes (`already-settled`). A tentativa pendente que virou paga
- * no meio (outra liquidação ganhou) é relida e marcada; a que está `processing` (liquidação
- * em curso) lança: o webhook responde 500 e o MP reenvia.
+ * cada 5 s, e o Mercado Pago é lido no máximo a cada 10 s), ou quando a tentativa acabou de ser
+ * achada pela referência (`recovered`); e a resposta é sempre `ignored` (o aprovado sem pedido
+ * segue barrando nova cobrança). Gravação por troca condicional: a mesma leitura de novo, ou
+ * dois avisos ao mesmo tempo, não gravam nem avisam 2 vezes (`already-settled`). A tentativa
+ * pendente que virou paga no meio (outra liquidação ganhou) é relida e marcada; a que está
+ * `processing` (liquidação em curso) lança: o webhook responde 500 e o MP reenvia.
  */
 async function applyIssue(
   req: PayloadRequest,
@@ -565,8 +566,9 @@ async function recoverByReference(
   const transaction = docs[0]
   if (!transaction) return undefined
   if (!amountMatches(transaction, payment)) {
-    // Aprovado: dinheiro recebido sem pedido. A marca e o aviso ao dono uma vez só (a tela relê a
-    // tentativa sem id a cada 10 s e acha o mesmo pagamento).
+    // Aprovado: dinheiro recebido sem pedido. A marca e o aviso ao dono uma vez só (a tela
+    // consulta a cada 5 s, e a leitura da tentativa sem id, no máximo a cada 10 s, acha o mesmo
+    // pagamento).
     if (payment.status !== 'approved') {
       payload.logger.error({
         msg: MISMATCH_FOUND_BY_SEARCH,
@@ -666,7 +668,8 @@ async function approve(
 ): Promise<SettleResult> {
   const { payload } = req
   if (!amountMatches(transaction, payment)) {
-    // A marca, o alerta e o aviso ao dono uma vez só (a tela relê a cada 10 s).
+    // A marca, o alerta e o aviso ao dono uma vez só (a tela consulta a cada 5 s, e o Mercado
+    // Pago é lido no máximo a cada 10 s).
     if (
       await markAttempt(req, transaction, payment, ATTEMPT_ISSUES.amountMismatch, 'valor-diferente')
     ) {
@@ -1024,9 +1027,9 @@ async function settleCart(req: PayloadRequest, cartID: number, paid: PaidLine[])
 
 /**
  * O que sobrou da compra vira um carrinho novo da mesma conta (D-0049): o provider do plugin o
- * abre pelo carrinho da conta, que só lista os abertos (src/collections/Users). Carrinho de
- * convidado (sem conta) só existe até a compra exigir conta (R1): a sobra não tem onde ficar
- * sem que o navegador a ache, e vai para o log, sem nada do cliente.
+ * abre pelo carrinho da conta, que só lista os abertos (src/collections/Users). Carrinho sem
+ * conta (a conta foi apagada com o Pix aberto, P-2106; ou tentativa de antes da D-0036) não tem
+ * para onde levar a sobra: vai para o log, sem nada do cliente.
  */
 async function moveLeftover(
   req: PayloadRequest,

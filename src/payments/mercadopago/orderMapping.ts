@@ -323,7 +323,7 @@ export function toOrderBody(input: GatewayCreateInput): CreateOrderRequest {
             // campo, o padrão é `never`. `required` é o único `liability_shift` aceito com o 3DS.
             online: { transaction_security: THREE_DS },
             // A loja paga os juros até o máximo do plano: sem isso, o MP cobraria do comprador os
-            // juros que a conta dele aplicar (SDK 3.6.1: `config.payment_method`).
+            // juros que a conta dele aplicar (no SDK, `config.payment_method`).
             ...(maxInstallments
               ? {
                   payment_method: {

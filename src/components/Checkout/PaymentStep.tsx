@@ -73,8 +73,8 @@ const METHOD = {
  * Uma forma de pagamento (`.pay-method`): o rótulo inteiro marca o rádio nativo (à
  * vista, como o protótipo). O nome do rádio é só o da forma; a nota e o selo são a
  * descrição. Escolhida: borda dourada e fundo do cartão (o rádio marcado diz o estado,
- * não só a cor). `panel` é o que a forma mostra escolhida (o Pix na Tarefa 14B, o
- * cartão na 16); sem ele, nada abaixo do rótulo. `mark` é o símbolo antes do nome,
+ * não só a cor). `panel` é o que a forma mostra escolhida (`PixPanel` ou
+ * `CardPanel`); sem ele, nada abaixo do rótulo. `mark` é o símbolo antes do nome,
  * decorativo (o nome do rádio não o repete).
  */
 function PaymentMethod({

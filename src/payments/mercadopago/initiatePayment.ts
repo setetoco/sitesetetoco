@@ -54,7 +54,7 @@ const cardPausedError = () => new PaymentError(CARD_PAUSED, 429, { code: 'cartao
 
 /**
  * Inicia o pagamento: valida o pedido do navegador, confere o Turnstile (recusa
- * → 403 `turnstile`, sem tocar no carrinho nem no MP), calcula o valor pelo banco
+ * → 403 `turnstile`, sem calcular o valor nem falar com o MP), calcula o valor pelo banco
  * (produtos do `cartCharge`, que têm de somar o total visto na tela, senão 409
  * `total_mudou` + frete recotado do `shippingForCharge`, gravados com
  * a entrega e o contato, este com o CPF do comprador), cria a transação `pending` com uma referência própria (UUID) e só então o
@@ -117,7 +117,8 @@ export const initiatePayment =
       if (method === 'card' && !(await cardPaused(payload, req.headers, buyer.id)).ok) {
         throw cardPausedError()
       }
-      // Turnstile antes de ler o carrinho e de falar com o MP: robô não gasta nada além disso.
+      // Turnstile depois de conferir a dona do carrinho (`buyerOf`) e antes de calcular o valor,
+      // cotar o frete e falar com o MP: robô não gasta nada além disso.
       const deps = checkoutDeps()
       const human = await verifyTurnstile(parsed.data.turnstileToken, clientAddress(req.headers), {
         fetch: deps.fetch,

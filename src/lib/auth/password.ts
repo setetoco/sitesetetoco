@@ -6,7 +6,7 @@ import type { Payload } from 'payload'
 const pbkdf2Async = promisify(pbkdf2)
 
 /**
- * O formato da senha guardada pelo Payload 3.94 (`generatePasswordSaltHash`, que ele não exporta):
+ * O formato da senha guardada pelo Payload (`generatePasswordSaltHash`, que ele não exporta):
  * PBKDF2-SHA256 com o sal em hex, chave de 32 bytes, e um prefixo por número de iterações; sem
  * prefixo, o formato antigo (25 mil iterações, 512 bytes). Se o Payload mudar o formato, o teste
  * da confirmação com a senha certa quebra (tests/int/account-signup.int.spec.ts).

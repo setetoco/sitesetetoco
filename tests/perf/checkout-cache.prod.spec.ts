@@ -5,9 +5,10 @@ import { STORE_URL } from '../helpers/storeUrl'
  * Checkout sem cache no build de produção (`pnpm test:perf`; spec
  * docs/historico/superpowers/specs/2026-11-16-checkout-design.md, "Telas" 11). Só o build
  * mostra a regra do `next.config.ts`: no dev o Next já manda `no-store` em toda
- * página, e no build a Entrega e o Pagamento são pré-renderizados (sem a regra, saem
- * com `s-maxage`). A Confirmação (`/checkout/confirmacao/<referência>`, dinâmica, um nível
- * abaixo) também é da regra: sem ela, o Next mandaria o cabeçalho dele, não o da regra.
+ * página. No build, as telas do checkout saem a cada pedido (`force-dynamic` no layout) e, sem
+ * a regra, com o cabeçalho do Next, não com o dela; uma que voltasse a ser gerada no build
+ * sairia com `s-maxage`. A Confirmação (`/checkout/confirmacao/<referência>`, um nível abaixo)
+ * também é da regra.
  */
 const base = STORE_URL
 /** Uma referência no formato da tentativa (UUID); a página responde 200 com qualquer uma. */

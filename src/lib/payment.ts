@@ -7,7 +7,10 @@ export const PAYMENT = {
   pixDiscountPercent: 5,
   /** Parcelas sem juros no cartão. */
   maxInstallments: 3,
-  /** Parcela mínima, em centavos (mínimo aceito pelo Mercado Pago). */
+  /**
+   * Parcela mínima, em centavos (mínimo da loja; o limite do Mercado Pago está por conferir,
+   * P-1126).
+   */
   minInstallmentCents: 500,
   /** Validade do código Pix, em minutos (decisão do dono, 03/11/2026). */
   pixExpirationMinutes: 60,

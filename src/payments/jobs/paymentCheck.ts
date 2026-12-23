@@ -29,7 +29,8 @@ const MIN = 60_000
 
 /**
  * Tentativa com o id do MP: a conferência só a lê depois desse tempo. Antes, o aviso do MP e a
- * tela (`/checkout/estado`, a cada 10 s) cuidam dela.
+ * tela cuidam dela (`/checkout/estado`: a tela consulta a cada 5 s, e o Mercado Pago é lido no
+ * máximo a cada 10 s).
  */
 const CHECK_AFTER_MS = 10 * MIN
 

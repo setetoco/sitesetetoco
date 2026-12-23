@@ -1,11 +1,11 @@
 /**
- * O remendo de acessibilidade do Card Payment Brick (decisão do dono, 01/12/2026; Tarefa
- * 16A). O Brick desenha os campos na nossa página (só número, validade e CVV ficam em
+ * O remendo de acessibilidade do Card Payment Brick (decisão do dono,
+ * 01/12/2026). O Brick desenha os campos na nossa página (só número, validade e CVV ficam em
  * iframes) com 4 falhas que o axe acusa e a `customization` não resolve: iframes sem
  * título, as caixas `role="textbox"` desses iframes sem nome, o seletor CPF/CNPJ sem nome
  * e ícones `svg role="img"` sem nome; e rótulos com `for` para ids que não existem (o
  * nome dos campos vira o exemplo do placeholder). As mensagens de erro dele também não são
- * anunciadas nem ligadas ao campo (o axe não acusa; Tarefa 16B2b). Esta função só põe
+ * anunciadas nem ligadas ao campo (o axe não acusa). Esta função só põe
  * atributos que faltam (e tira a ligação a uma mensagem que saiu), por elemento e atributo
  * (as classes do Brick mudam sem aviso; doc "Alterar variáveis CSS"), e pode rodar quantas
  * vezes for: o que já está certo não muda. Nunca lê nem guarda o que o cliente digita.
@@ -75,7 +75,7 @@ export function patchBrickA11y(root: HTMLElement): void {
     set(icon, 'aria-hidden', 'true')
   }
 
-  // As mensagens de erro do Brick (Tarefa 16B2b): o `<p>` logo depois do ícone do alerta,
+  // As mensagens de erro do Brick: o `<p>` logo depois do ícone do alerta,
   // no fim da linha do campo (ou do resumo ao lado do "Pagar"). O Brick as desenha novas,
   // sem anúncio nem ligação. A mensagem de um campo descreve os campos da sua linha
   // (`aria-describedby`): a caixa do campo seguro, o campo de texto ou as opções das

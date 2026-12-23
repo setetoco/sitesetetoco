@@ -57,7 +57,8 @@ const isCart = async (args: { params: Promise<{ slug?: string[] }> }) =>
   (await args.params).slug?.[0] === 'carts'
 /**
  * A leitura de um arquivo de mídia sem o IP do cliente: é o otimizador de imagem do Next buscando
- * a foto no próprio servidor (o pedido interno vai sem cabeçalhos). Segue sem contar e sem a
+ * a foto no próprio servidor (o pedido interno vai sem cabeçalhos), o que só acontece fora de
+ * produção: na loja no ar o otimizador não busca nada aqui (P-1718). Segue sem contar e sem a
  * recusa do pedido sem IP (P-1136); com IP, conta como qualquer leitura.
  */
 const isInternalMediaRead = (path: string, request: Request) =>
