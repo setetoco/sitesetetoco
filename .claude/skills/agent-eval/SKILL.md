@@ -24,7 +24,7 @@ Ler o arquivo do agent inteiro e acertar antes de gastar rodada:
 - [ ] Detalhe longo vem de uma skill, pelo campo `skills:`. Skill com `disable-model-invocation` não pode ir por ali.
 - [ ] Não repete outro agent, nem o `revisor`.
 
-Mudar arquivo em `.claude/agents/` pede OK. Durante a prova, o agent fica fora do repositório e entra só naquela rodada, pela opção `--agents` do `claude`.
+Mudar arquivo em `.claude/agents/` pede OK. Agent ainda não adotado fica fora do repositório durante a prova. O já instalado é provado na cópia. Os dois entram só naquela rodada, pela opção `--agents` do `claude`.
 
 ## 2. Provar
 
@@ -83,4 +83,4 @@ Três rodadas mostram uma tendência, não uma certeza: dizer isso ao dono. Um a
 
 Resposta: a tabela, a recomendação, quanto gastou e o que ficou sem medir. Apagar as cópias do scratchpad no fim.
 
-**Reconferir quando os agents voltarem:** a forma da opção `--agents`, os campos aceitos no arquivo do agent, se os dois casos ainda servem e quais agents entram na fila.
+**Reconferir a cada uso:** a forma da opção `--agents`, os campos aceitos no arquivo do agent e se os dois casos ainda servem.

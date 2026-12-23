@@ -70,11 +70,11 @@ export async function up({ db }: MigrateUpArgs): Promise<void> {
 ## Roteiro
 
 1. Dizer em uma frase o que muda, qual das regras se aplica e quantas publicações leva.
-2. Gerar e ler o SQL inteiro. Procurar `DROP`, `NOT NULL`, `RENAME` e `ALTER TYPE`; explicar cada um.
+2. Gerar e ler o SQL inteiro. Procurar `DROP`, `NOT NULL`, `RENAME` e `ALTER TYPE`; explicar cada um. Depois, o agent `database-reviewer` confere o mesmo arquivo.
 3. Provar em dois bancos: um **vazio**, só pelas migrações, e um **com dado parecido** com o real. No PC, só em bancos **descartáveis**, criados vazios. Nunca no de teste nem no de dev: o ajuste automático já mexeu neles, e o `migrate` para.
 4. Conferir com SQL o que devia mudar e o que não podia: contagem de linhas antes e depois, e zero diferenças.
 5. Mostrar ao dono: o SQL, quanto tempo segura a loja, o ponto de volta e o que **não** tem volta. Esperar o OK.
 6. Aplicar com `payload migrate`, passo próprio, antes do build, pelo endereço direto do banco. Quem põe o endereço é o dono: ele nunca aparece em comando nem em registro.
 7. Conferir a loja depois: abrir um pedido antigo e criar um dado novo.
 
-**Reconferir na etapa 16:** a pasta das migrações (hoje não existe), a versão do Payload e os comandos dela, a versão do Postgres da produção, os limites do plano do Neon, como a CI compara o esquema com as migrações e se a `database-reviewer` já voltou para conferir o SQL.
+**Reconferir na etapa 16:** a pasta das migrações (hoje não existe), a versão do Payload e os comandos dela, a versão do Postgres da produção, os limites do plano do Neon e como a CI compara o esquema com as migrações.

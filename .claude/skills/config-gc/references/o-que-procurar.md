@@ -42,7 +42,7 @@ Conferir em cada uma:
 - cita Sonnet ou Haiku, ou abre agente sem `model: opus`;
 - cita comando ou caminho que não existe;
 - tem o nome igual ao de uma embutida, ou o mesmo gatilho de outra;
-- de terceiro sem `LEIA.md` com a origem e a licença.
+- skill de terceiro sem `LEIA.md` com a origem e a licença, ou agent de terceiro sem esse registro em `docs/09-engenharia/claude-code.md`.
 
 São muitas? Um agente avaliador, `model: opus`, só leitura, com até 20 por vez.
 

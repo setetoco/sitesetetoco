@@ -8,6 +8,7 @@ Adaptada de `skills/database-migrations/SKILL.md` de https://github.com/affaan-m
 
 - Tudo passou para o Payload e o Neon. São as 9 regras escolhidas para a loja.
 - Entraram os 4 comandos proibidos, o ponto de volta, a tabela de versões (`_v`) e a pergunta "novo ou renomeado".
+- O passo de ler o SQL chama o agent `database-reviewer`, que só confere.
 - Saíram Prisma, Drizzle direto, Kysely, Django, Go, o índice concorrente e o laço que podia não terminar.
 - O exemplo em SQL é o `postgres-column-rename.sql` da origem, traduzido e encurtado. O outro exemplo saiu.
 

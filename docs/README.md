@@ -118,7 +118,7 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [09-engenharia/convencoes.md](09-engenharia/convencoes.md) | Formatação, nomes, pastas, dinheiro e datas |
 | [09-engenharia/git.md](09-engenharia/git.md) | Ramos, caminho até a `main` protegida, commits e o que pede OK do dono |
 | [09-engenharia/documentacao.md](09-engenharia/documentacao.md) | Como escrever um doc; os modelos |
-| [09-engenharia/claude-code.md](09-engenharia/claude-code.md) | `CLAUDE.md`, regras por pasta, skills, agente revisor, `settings.json` e onde roda (Remote Control, nunca worktree) |
+| [09-engenharia/claude-code.md](09-engenharia/claude-code.md) | `CLAUDE.md`, regras por pasta, skills, agentes, `settings.json` e onde roda (Remote Control, nunca worktree) |
 | [10-decisoes/README.md](10-decisoes/README.md) | Registro de decisões do dono e propostas em ADR |
 | [10-decisoes/adr/](10-decisoes/adr/) | Os ADRs, um por arquivo |
 
