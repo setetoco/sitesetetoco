@@ -40,7 +40,9 @@ function isSpec(file: string): boolean {
   return file === 'tests/int/docs-index.int.spec.ts'
 }
 
-const REPO_PATH = /^(src|tests|scripts|docs|public|patches|\.github)\/[^\s]*$/
+// `.claude/worktrees/` é da máquina de cada um: fora do git.
+const REPO_PATH =
+  /^(src|tests|scripts|docs|public|patches|\.github|\.claude(?!\/worktrees))\/[^\s]*$/
 const PLACEHOLDER = /[*<>{}]|\bNN\b|AAAA|NNNN/
 
 /** Caminhos do repositório citados entre crases, sem os de exemplo. */

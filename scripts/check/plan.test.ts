@@ -44,8 +44,10 @@ describe('planCheck', () => {
     expect(names(plan.steps)).toContain('contrast')
   })
 
-  test('doc, instrução do Claude, exemplo de variáveis ou CI mudada roda os testes dos docs', () => {
+  test('toda mudança roda os testes dos docs: doc cita código, e código cita doc', () => {
     const files = [
+      'src/lib/cart.ts',
+      'TERCEIROS.md',
       'docs/README.md',
       'README.md',
       'CLAUDE.md',
@@ -60,8 +62,6 @@ describe('planCheck', () => {
         expect.arrayContaining(['tests/int/docs-', 'tests/int/claude-files.int.spec.ts']),
       )
     }
-    const other = planCheck({ changed: ['public/README.md', 'src/lib/cart.ts'], ...FULL_ENV })
-    expect(names(other.steps)).not.toContain('docs')
   })
 
   test('o plano dos docs acha os arquivos de teste pelo começo do nome', () => {

@@ -59,7 +59,7 @@ function unknownIds(text: string, known: ReadonlySet<string>): string[] {
     if (!id.endsWith('-0000') && !known.has(id)) missing.add(id)
   }
   for (const [range, kind, from, to] of text.matchAll(
-    /\b([PD])-(\d{4})`? a `?(?:\1-)?(\d{4})\b/g,
+    /\b([PD])-(\d{4})`? a `?(?:\1-)?(\d{4})\b(?!-\d)/g,
   )) {
     if (Number(to) <= Number(from)) missing.add(`${range} (faixa ao contrário)`)
     for (let n = Number(from); n <= Number(to); n++) {
@@ -170,6 +170,30 @@ function stageProblems(pendingDoc: string, launchDoc: string, roadmapDoc: string
   ]
 }
 
+/**
+ * O que não espera a vez da etapa aparece no roadmap: `**Prazo:**` em "Com prazo", `**Começa já**`
+ * em "Em paralelo, com o dono". Nos dois sentidos, para nada velho ficar lá.
+ */
+function earlyProblems(pendingDoc: string, launchDoc: string, roadmapDoc: string): string[] {
+  const all = [...items(pendingDoc), ...items(launchDoc)]
+  const marked = (mark: string) =>
+    new Set(idsOf(all.filter((item) => item.cells.some((cell) => cell.includes(mark)))))
+  const cited = (text: string) => new Set([...text.matchAll(/P-\d{4}/g)].map((m) => m[0]))
+  const deadline = tableRows(roadmapDoc).find(([name]) => name === 'Com prazo')?.[1] ?? ''
+  const parallel = /^### Em paralelo, com o dono$([\s\S]*?)(?=^##)/m.exec(roadmapDoc)?.[1] ?? ''
+  const compare = (where: string, mark: string, text: string) => {
+    const [pending, roadmap] = [marked(mark), cited(text)]
+    return [
+      ...[...pending].filter((id) => !roadmap.has(id)).map((id) => `${id}: falta em "${where}"`),
+      ...[...roadmap].filter((id) => !pending.has(id)).map((id) => `${id}: sem ${mark}`),
+    ]
+  }
+  return [
+    ...compare('Com prazo', '**Prazo:', deadline),
+    ...compare('Em paralelo, com o dono', '**Começa já', parallel),
+  ]
+}
+
 /** O registro de decisões: a mais nova em cima, sem buraco, 5 colunas, e a trocada marcada. */
 function decisionProblems(markdown: string): string[] {
   const decisions = items(markdown)
@@ -263,6 +287,10 @@ describe('registros da documentação', () => {
     expect(stageProblems(readRepo(PENDING), readRepo(LAUNCH), readRepo(ROADMAP))).toEqual([])
   })
 
+  test('o que tem prazo ou começa já está no roadmap, e só isso', () => {
+    expect(earlyProblems(readRepo(PENDING), readRepo(LAUNCH), readRepo(ROADMAP))).toEqual([])
+  })
+
   test('decisões em ordem, sem buraco, e a trocada diz por qual', () => {
     expect(decisionProblems(readRepo(DECISIONS))).toEqual([])
   })
@@ -311,7 +339,8 @@ describe('os detectores acusam o errado e deixam passar o certo', () => {
 
   test('ID que não existe, sozinho e em faixa', () => {
     const known = new Set(['P-0001', 'P-0002', 'P-0003', 'D-0001'])
-    const good = 'P-0001, `P-0001` a `P-0003`, P-0001 a 0003, D-0001; o modelo é P-0000; LP-0009'
+    const good =
+      'P-0001, `P-0001` a `P-0003`, P-0001 a 0003, D-0001 a 2026-12-23; o modelo é P-0000; LP-0009'
     expect(unknownIds(good, known)).toEqual([])
     expect(unknownIds('P-0004 e D-0002', known)).toEqual(['P-0004', 'D-0002'])
     expect(unknownIds('P-0002 a 0004', known)).toEqual(['P-0002 a 0004 (falta P-0004)'])
@@ -368,6 +397,17 @@ describe('os detectores acusam o errado e deixam passar o certo', () => {
       stageProblems(PENDING_DOC, LAUNCH_DOC, empty.replace('| 40 | ○ |', '| 40 | ▶ |')),
     ).toEqual([])
     expect(stageProblems(PENDING_DOC, LAUNCH_DOC, '')).toHaveLength(1)
+  })
+
+  test('prazo e "começa já": o que falta e o que sobra no roadmap', () => {
+    const doc =
+      '## 12 — A\n| P-1201 | **Prazo: 24/12** a |\n| P-1202 | **Começa já** b |\n| P-1203 | c |'
+    const roadmap = (deadline: string, parallel: string) =>
+      `| Com prazo | ${deadline} |\n### Em paralelo, com o dono\n- ${parallel}: x\n## Fim`
+    expect(earlyProblems(doc, '', roadmap('P-1201', 'P-1202'))).toEqual([])
+    expect(earlyProblems(doc, '', roadmap('nada', 'P-1202'))).toHaveLength(1)
+    expect(earlyProblems(doc, '', roadmap('P-1201', 'P-1202, P-1203'))).toHaveLength(1)
+    expect(earlyProblems(doc, '', '')).toHaveLength(2)
   })
 
   test('decisões: buraco, coluna a menos e troca sem marca', () => {

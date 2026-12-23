@@ -36,7 +36,6 @@ const LINTABLE = /\.(ts|tsx|mts|cts|js|mjs|cjs)$/
 const TYPED = /\.(ts|tsx|mts|cts)$|^(tsconfig\.json|package\.json)$/
 const CODE = /^(src|tests|scripts)\/|^[^/]+\.(ts|mts|mjs|js)$|^package\.json$/
 const COLOR = /^src\/app\/\(app\)\/tokens\.css$|^scripts\/contrast\//
-const DOCS = /^docs\/|^(README|CLAUDE|AGENTS)\.md$|^\.env\.example$|^\.(claude|github)\//
 
 const VITEST = ['exec', 'vitest', 'run', '--config', './vitest.config.mts']
 /** O começo do nome basta para o Vitest: `docs-` pega os dois arquivos dos docs, e um novo. */
@@ -95,16 +94,11 @@ export function planCheck({
       skipped.push({ name: 'knip', reason: NO_ENV }, { name: 'vitest', reason: NO_ENV })
     }
   }
-  if (touched.some((f) => DOCS.test(f))) {
-    if (hasTestEnv) {
-      steps.push({
-        name: 'docs',
-        command: 'pnpm',
-        args: [...VITEST, ...DOC_TESTS],
-      })
-    } else {
-      skipped.push({ name: 'docs', reason: NO_TEST_ENV })
-    }
+  // Sempre: os docs citam caminhos do código, e o código cita IDs dos docs (poucos segundos).
+  if (hasTestEnv) {
+    steps.push({ name: 'docs', command: 'pnpm', args: [...VITEST, ...DOC_TESTS] })
+  } else {
+    skipped.push({ name: 'docs', reason: NO_TEST_ENV })
   }
   return { steps, skipped }
 }
