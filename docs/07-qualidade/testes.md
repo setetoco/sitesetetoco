@@ -38,7 +38,10 @@ No `test:perf`, o `next start` roda em produção, que exige `TRUSTED_IP_HEADER`
 
 ### Metas do `test:perf`
 
-Nome do arquivo: `*.perf.spec.ts` mede velocidade no celular lento; `*.prod.spec.ts` confere o comportamento do build de produção, sem medir tempo. Os dois rodam no mesmo `pnpm test:perf`. Os `*.prod.spec.ts` usam o catálogo que a subida grava, uma vez: na produção o cache do catálogo não se refaz pelo `no-cache` dos ajudantes do dev (`tests/helpers/devCache.ts`), então nenhum deles o regrava nem o apaga. O limite do login (10 por IP a cada 15 min) vale na produção e fica na tabela do banco de teste entre rodadas: a rodada inteira faz 2 logins (e 1 a mais em cada nova tentativa depois de uma falha).
+Nome do arquivo: `*.perf.spec.ts` mede velocidade no celular lento; `*.prod.spec.ts` confere o comportamento do build de produção, sem medir tempo. Os dois rodam no mesmo `pnpm test:perf`.
+
+- Os `*.prod.spec.ts` usam o catálogo que a subida grava, uma vez. Nenhum deles o regrava nem o apaga: na produção o cache do catálogo não se refaz pelo `no-cache` dos ajudantes do dev (`tests/helpers/devCache.ts`).
+- O limite do login (10 por IP a cada 15 min) vale na produção e fica na tabela do banco de teste entre rodadas. A rodada inteira faz 2 logins, e 1 a mais em cada nova tentativa depois de uma falha.
 
 Celular lento (`tests/helpers/slowPhone.ts`): Moto G4, CPU 4× mais lenta e rede "Fast 3G" por CDP; LCP, CLS e INP medidos por `PerformanceObserver`.
 
@@ -85,7 +88,32 @@ Provado por `tests/int/test-env.int.spec.ts` (só URLs de mentira; não lê os a
 
 Os e2e do checkout não pagam de verdade: usam o SDK falso e respondem o `initiate`, o estado da compra e o Pix aberto pelo `page.route`; o carrinho comprado é marcado direto no banco (`markCartPurchased` em `tests/helpers/checkoutE2e.ts`). Pagamento real no sandbox só no `test:net` (`tests/net/mercadopago.net.spec.ts`, `tests/net/card-brick.net.spec.ts`, sem a loja no navegador) e no `test:sandbox`.
 
-O `test:sandbox` (`tests/sandbox/compra.sandbox.spec.ts`, D-0059) é a compra inteira com tudo de verdade menos o frete e o Turnstile na tela: cliente nova, carrinho, Entrega digitada, Pagamento com o Brick real (cartão `APRO` aprovado, `OTHE` recusado) ou o Pix do comprador "APRO" (o sandbox o aprova sozinho; quando o deixa `pending` por mais de 60 s, o teste cancela esse Pix no Mercado Pago, anota no registro e compra de novo com uma cliente nova, uma vez só; o "Pix aprovado no sandbox" do `test:net` faz o mesmo: P-2036, `tests/helpers/stuckPix.ts`), a order criada pelo servidor na conta de teste e o aviso entregue pelo próprio teste ao webhook, por HTTP, assinado (`signedNotification` em `tests/helpers/mercadopagoWebhook.ts`), só depois que a API diz que aprovou. Para provar que o pedido nasceu do aviso, o teste segura no navegador as consultas do estado da compra até o aviso (`holdStatus`; sozinha, a tela leria o Mercado Pago depois de 10 s e criaria o pedido antes) e confere a origem no histórico (`paymentEvents.source`: `webhook`, ou `conferencia` no aviso perdido). Confere 1 pedido só (o aviso vai 2 vezes, como o Mercado Pago reenvia), o valor exato (cartão R$ 57,80; Pix R$ 56,16, com o desconto só no produto) na tentativa, no pago do Mercado Pago e no pedido, o estoque com 1 unidade a menos (volta a 5 no começo de cada projeto), a Confirmação com o código, "Meus pedidos" e nenhuma violação da CSP (pelo evento `securitypolicyviolation` da página, nos 3 navegadores, e pelo console do Chromium); no recusado, nada de pedido nem de baixa, e o axe do Pagamento com o Brick real (1440 e 320 px). O aviso perdido: cartão aprovado sem aviso, e a conferência periódica (`runPaymentCheck`, a mesma função da fila) lê a order no Mercado Pago e cria o pedido. As duas abas: o Pix gerado numa, reaberto na outra (o mesmo código), trocado pelo cartão e pago; o Pix sai no Mercado Pago, a 1ª aba avisa "Este código Pix foi cancelado…" e sai 1 pedido só. Roda no computador, no Chromium e no Firefox (o Firefox se instala uma vez com `pnpm exec playwright install firefox`), e no celular (Moto G4, o perfil do `test:perf`, só Chromium); o axe só no computador; o aviso perdido e as duas abas, que são regra do servidor, só no Chromium do computador. Limites: o servidor é o `pnpm dev`, com a CSP do desenvolvimento (`'unsafe-eval'` a mais), então a CSP de produção com o Brick real não é provada aqui; e cada rodada deixa na conta de teste do Mercado Pago 12 orders, mais as das repetições (numa rodada que falha no meio, pode sobrar um Pix pendente, que vence sozinho em até 60 min). Sem túnel: o túnel (aviso real do Mercado Pago) é teste de mão ([desenvolvimento local](../08-operacao/desenvolvimento-local.md)).
+### A compra no sandbox
+
+O `test:sandbox` (`tests/sandbox/compra.sandbox.spec.ts`, D-0059) é a compra inteira com tudo de verdade menos o frete e o Turnstile na tela: cliente nova, carrinho, Entrega digitada, Pagamento com o Brick real ou o Pix, a order criada pelo servidor na conta de teste e o aviso entregue ao webhook.
+
+| Caso | O que confere | Onde roda |
+| --- | --- | --- |
+| Cartão aprovado (titular `APRO`) | O pedido nasce do aviso, e 1 só, com o aviso entregue 2 vezes, como o Mercado Pago reenvia. R$ 57,80 na tentativa, no pago do Mercado Pago e no pedido; o estoque com 1 unidade a menos; a Confirmação com o código e "Meus pedidos" | Chromium, Firefox e celular |
+| Cartão recusado (titular `OTHE`) | O motivo na tela, nada de pedido nem de baixa; o axe do Pagamento com o Brick real (1440 e 320 px), só no computador | Chromium, Firefox e celular |
+| Pix aprovado (comprador "APRO") | O mesmo do cartão aprovado, com R$ 56,16 (o desconto só no produto) | Chromium, Firefox e celular |
+| Aviso perdido | Cartão aprovado sem aviso: a conferência periódica (`runPaymentCheck`, a mesma função da fila) lê a order no Mercado Pago e cria o pedido | Só o Chromium do computador (regra do servidor) |
+| Duas abas | O Pix gerado numa, reaberto na outra (o mesmo código), trocado pelo cartão e pago: o Pix sai no Mercado Pago, a 1ª aba avisa "Este código Pix foi cancelado…" e sai 1 pedido só | Só o Chromium do computador (regra do servidor) |
+
+Como funciona:
+
+- **O aviso** é entregue pelo próprio teste, por HTTP, assinado (`signedNotification` em `tests/helpers/mercadopagoWebhook.ts`), só depois que a API diz que aprovou.
+- **Quem criou o pedido:** o teste segura no navegador as consultas do estado da compra até o aviso (`holdStatus`; sozinha, a tela leria o Mercado Pago depois de 10 s e criaria o pedido antes) e confere a origem no histórico (`paymentEvents.source`: `webhook`, ou `conferencia` no aviso perdido).
+- **A CSP:** nenhuma violação em todos os casos, menos no aviso perdido, que não a olha. Pelo evento `securitypolicyviolation` da página, nos 3 navegadores, e pelo console do Chromium.
+- **O Pix que o sandbox deixa `pending`** por mais de 60 s (P-2036): o teste o cancela no Mercado Pago, anota no registro e compra de novo com uma cliente nova, uma vez só (`tests/helpers/stuckPix.ts`). O "Pix aprovado no sandbox" do `test:net` faz o mesmo.
+- **O estoque** do produto volta a 5 no começo de cada projeto.
+- **O celular** é o Moto G4, o perfil do `test:perf`. O Firefox se instala uma vez com `pnpm exec playwright install firefox`.
+
+Limites:
+
+- O servidor é o `pnpm dev`, com a CSP do desenvolvimento (`'unsafe-eval'` a mais): a CSP de produção com o Brick real não é provada aqui.
+- Cada rodada deixa na conta de teste do Mercado Pago 12 orders, mais as das repetições. Numa rodada que falha no meio, pode sobrar um Pix pendente, que vence sozinho em até 60 min.
+- O aviso real do Mercado Pago, pelo túnel, é teste de mão ([desenvolvimento local](../08-operacao/desenvolvimento-local.md)).
 
 ## Ajudantes
 
@@ -127,7 +155,13 @@ Tudo em `tests/helpers/`. Os principais:
 
 ## CI
 
-Dois workflows em `.github/workflows/`, em todo push na `main` e nos ramos `claude/**` e à mão (Actions > o workflow > "Run workflow"). Sem `pull_request`: o trabalho é todo em ramos deste repositório, e a proteção da `main` confere os checks do commit, que o `push` já dá (com os dois, cada push rodaria tudo duas vezes e passaria do limite de 20 máquinas ao mesmo tempo do plano grátis); pull request de fork não roda nada. Pull request de um ramo com outro nome (`dependabot/**`, `patch-N` da edição pela web) também não ganha o check: rodar "Run workflow" naquele ramo (o check fica no commit) ou levar o trabalho a um ramo `claude/…`. A `main` tem a regra "Proteger main": só aceita um commit com o check "CI completa" verde, em modo estrito (o topo do ramo já contém a `main`) e sem fila de merge (P-2001). O caminho até ela: [git](../09-engenharia/git.md). Máquinas do GitHub (Ubuntu 24.04; repositório público: 4 CPU e 16 GB cada, sem custo), Node 26 (o do PC) e o pnpm do `packageManager`, `pnpm install --frozen-lockfile`. Cada job que usa banco tem o seu Postgres 16.15 de serviço, com o banco `sitesetetoco_test`.
+Dois workflows em `.github/workflows/`:
+
+- **Quando:** em todo push na `main` e nos ramos `claude/**`, e à mão (Actions > o workflow > "Run workflow").
+- **Sem `pull_request`:** o trabalho é todo em ramos deste repositório, e a proteção da `main` confere os checks do commit, que o `push` já dá. Com os dois, cada push rodaria tudo duas vezes e passaria do limite de 20 máquinas ao mesmo tempo do plano grátis.
+- **Pull request de fora ou com outro nome de ramo:** o de fork não roda nada. O de um ramo com outro nome (`dependabot/**`, `patch-N` da edição pela web) também não ganha o check: rodar "Run workflow" naquele ramo (o check fica no commit) ou levar o trabalho a um ramo `claude/…`.
+- **A proteção da `main`** ("Proteger main"): só aceita um commit com o check "CI completa" verde, em modo estrito (o topo do ramo já contém a `main`) e sem fila de merge (P-2001). O caminho até ela: [git](../09-engenharia/git.md).
+- **As máquinas:** as do GitHub (Ubuntu 24.04; repositório público: 4 CPU e 16 GB cada, sem custo), com o Node 26 (o do PC), o pnpm do `packageManager` e `pnpm install --frozen-lockfile`. Cada job que usa banco tem o seu Postgres 16.15 de serviço, com o banco `sitesetetoco_test`.
 
 `ci.yml` (o que não depende de serviço de fora instável):
 
@@ -146,13 +180,20 @@ Dois workflows em `.github/workflows/`, em todo push na `main` e nos ramos `clau
 | `test-net` | `pnpm test:net` (com o Chromium: o `card-brick.net` abre o formulário do cartão) | Mercado Pago, Cloudinary e Melhor Envio de teste |
 | `sandbox` | `pnpm test:sandbox` (Chromium, Firefox e celular) | Mercado Pago de teste |
 
-Uma rodada do `internet.yml` por vez, de qualquer ramo (`concurrency: testes-com-internet`): as compras de dois ramos nunca se misturam na conta de teste do Mercado Pago. A que já começou nunca é cancelada (uma compra cortada deixa um Pix pendente); das que esperam, o GitHub mantém só a mais nova. Dentro da rodada, os dois jobs rodam juntos (cada um só lê o que criou, pela própria referência). O "Testes com internet" não entra na "CI completa" nem na proteção da `main`: um vermelho ali se lê à mão (o Pix do sandbox às vezes fica pendente, P-2036).
+- **Uma rodada do `internet.yml` por vez**, de qualquer ramo (`concurrency: testes-com-internet`): as compras de dois ramos nunca se misturam na conta de teste do Mercado Pago. Dentro dela, os dois jobs rodam juntos (cada um só lê o que criou, pela própria referência).
+- **A que já começou nunca é cancelada** (uma compra cortada deixa um Pix pendente); das que esperam, o GitHub mantém só a mais nova.
+- **Fica fora da "CI completa"** e da proteção da `main`: um vermelho ali se lê à mão (o Pix do sandbox às vezes fica pendente, P-2036).
 
-Tempos no GitHub (1ª rodada, 17/12/2026), cada job do começo ao fim: `verificar` 1,6 min; `test-int` 2,4 a 4,8 min; `e2e` 4,8 a 6,5 min; `perf` 3,4 min; `sandbox` 6,9 min. Os jobs esperam máquina livre, e a rodada inteira leva cerca de 11 min. Numa máquina só (medido na nuvem no mesmo dia): `test:int` 12,7 min, `test:e2e` 26,6 min; o maior arquivo do e2e, a Entrega, 4,5 min.
+A rodada inteira leva uns 11 min (medido em 17/12/2026): os jobs esperam máquina livre.
 
 ### Grupos do e2e
 
-O e2e roda com 1 worker (P-2006): a divisão é por arquivo. `--shard` do Playwright divide pela quantidade de testes, e os arquivos do checkout, os mais lentos, cairiam juntos; os grupos fixos de `.github/ci/e2e-grupos.txt` são divididos pelo tempo medido. Cada arquivo roda sozinho (os que usam o catálogo do e2e o gravam no `beforeAll`). O `verificar` roda `.github/ci/conferir-grupos-e2e.sh`, que reprova se um arquivo de teste de `tests/e2e/` (o padrão do Playwright, também em subpasta) ficar fora dos grupos, aparecer em dois ou não existir; cada máquina do e2e confere também a quantidade de grupos contra a matriz (`strategy.job-total`). O grupo 6 é o único que recebe o Cloudinary: `admin`, `frontend` e `shop-images` ficam nele. Arquivo novo: pôr no grupo mais leve.
+O e2e roda com 1 worker (P-2006), e a divisão é por arquivo, em grupos fixos (`.github/ci/e2e-grupos.txt`), pelo tempo medido. O `--shard` do Playwright divide pela quantidade de testes, e os arquivos do checkout, os mais lentos, cairiam juntos.
+
+- Cada arquivo roda sozinho (os que usam o catálogo do e2e o gravam no `beforeAll`).
+- O `verificar` roda `.github/ci/conferir-grupos-e2e.sh`, que reprova se um arquivo de teste de `tests/e2e/` (o padrão do Playwright, também em subpasta) ficar fora dos grupos, aparecer em dois ou não existir. Cada máquina do e2e confere também a quantidade de grupos contra a matriz (`strategy.job-total`).
+- O grupo 6 é o único que recebe o Cloudinary: `admin`, `frontend` e `shop-images` ficam nele.
+- Arquivo novo: pôr no grupo mais leve.
 
 ### Foto de referência da CI
 
@@ -160,7 +201,12 @@ O Ubuntu da CI desenha a borda das letras diferente do Arch do PC (medido: 1% do
 
 ### Ambiente e segredos
 
-`.github/ci/ambiente-de-teste.sh` escreve o arquivo de ambiente de teste da máquina (os configs do Vitest e do Playwright o leem sozinhos, pelo `loadTestEnv`). Cada job passa só os segredos de que precisa; o resto fica com valor falso. Só o `verificar`, sem segredo, copia as variáveis para os passos seguintes (o `knip` precisa). Segredo pedido e vazio, ou com espaço, quebra de linha ou caractere especial (o leitor do arquivo corta o valor no `#`), para o job com o NOME, nunca o valor. Os segredos (Settings > Secrets and variables > Actions > Repository secrets), cada um com o mesmo valor do arquivo de ambiente de teste do PC:
+`.github/ci/ambiente-de-teste.sh` escreve o arquivo de ambiente de teste da máquina (os configs do Vitest e do Playwright o leem sozinhos, pelo `loadTestEnv`).
+
+- Cada job passa só os segredos de que precisa; o resto fica com valor falso. Só o `verificar`, sem segredo, copia as variáveis para os passos seguintes (o `knip` precisa).
+- Segredo pedido e vazio, ou com espaço, quebra de linha ou caractere especial (o leitor do arquivo corta o valor no `#`), para o job com o NOME, nunca o valor.
+
+Os segredos (Settings > Secrets and variables > Actions > Repository secrets), cada um com o mesmo valor do arquivo de ambiente de teste do PC:
 
 | Segredo | Usado por |
 | --- | --- |

@@ -94,9 +94,9 @@ jobs:
       # O test:int nunca fala com serviço de fora: só valores falsos.
       - name: Ambiente de teste (falso)
         run: bash .github/ci/ambiente-de-teste.sh
-      # Cada máquina roda 1/4 dos arquivos (o Vitest divide pelo nome; um arquivo por vez, como
-      # no PC). O log inteiro vira artefato (P-2003). `shell: bash` liga o pipefail: a falha do
-      # test:int não some atrás do `tee`.
+      # Cada máquina roda 1/4 dos arquivos (o Vitest os ordena pelo hash do caminho e dá a mesma
+      # quantidade a cada parte; um arquivo por vez, como no PC). O log inteiro vira artefato
+      # (P-2003). `shell: bash` liga o pipefail: a falha do test:int não some atrás do `tee`.
       - name: test:int
         shell: bash
         run: pnpm test:int --shard=${{ matrix.parte }}/4 2>&1 | tee test-int.log
