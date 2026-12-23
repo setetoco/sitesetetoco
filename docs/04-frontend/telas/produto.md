@@ -5,7 +5,7 @@
 
 ## Página de produto
 
-Como `docs/prototypes/produto.html`. Código: `src/app/(app)/produto/[slug]/page.tsx`, `src/components/product/`, `src/lib/product/`.
+Desenho de partida (antigo): `docs/prototypes/produto.html`; em conflito vale este documento. Código: `src/app/(app)/produto/[slug]/page.tsx`, `src/components/product/`, `src/lib/product/`.
 
 1. Endereço `/produto/<slug>`; o antigo `/products/<slug>` → 308 (`redirects.ts`, com a query). Todo link passa por `productHref` (`src/lib/product/href.ts`). Slug inexistente, rascunho ou produto sem preço vendável → 404 da loja.
 2. Variação no endereço: `?variacao=<slug da opção>`, um por grupo na ordem dos grupos, unidos por `_` (`?variacao=verde_grande`). Repetido, vazio, com mais de 200 caracteres ou desconhecido → ignorado (escolha padrão), nunca erro. O antigo `?variant=<id>` → 308 para o novo. Canonical sem `?variacao`.

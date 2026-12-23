@@ -15,7 +15,7 @@ trás. Não editar os gerados à mão.
 | `public/brand/simbolo.svg` | só o heptagrama, cor por `currentColor` (inline ou máscara CSS; como `<img>` sai preto) |
 | `public/icon.svg`, `public/favicon.ico` (16/32/48) | favicon: quadrado marrom + heptagrama dourado |
 | `public/apple-icon.png` (180) | ícone do iPhone, quadrado cheio (o iOS arredonda) |
-| `src/components/brand/logoGeometry.generated.ts` | geometria do `<Logo>` (SVG inline, cor por token) |
+| `src/components/brand/logoGeometry.generated.ts` | geometria do `<Logo>` (SVG inline, cor por token); `compact` = símbolo + nome, sem slogan, para o celular |
 
 Conceito ([D-0025](../10-decisoes/README.md)): heptagrama {7/3} "Sete Linhas", as sete linhas da Umbanda, em traço. Estilo
 do `.logo` de `docs/prototypes/home.html`: nome em maiúsculas com tracking largo, "7" dourado em

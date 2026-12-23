@@ -84,6 +84,7 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [04-frontend/design-system.md](04-frontend/design-system.md) | Tokens, camadas, ícones, nomes |
 | [04-frontend/componentes.md](04-frontend/componentes.md) | Botão, chip, preço, card, selo, esqueleto |
 | [04-frontend/layout.md](04-frontend/layout.md) | Grade, larguras, breakpoints |
+| [04-frontend/telas/home.md](04-frontend/telas/home.md) | Página inicial: blocos, hero, vitrine |
 | [04-frontend/telas/catalogo-e-busca.md](04-frontend/telas/catalogo-e-busca.md) | `/shop`, `/categoria` e a busca |
 | [04-frontend/telas/produto.md](04-frontend/telas/produto.md) | Página de produto |
 | [04-frontend/telas/carrinho.md](04-frontend/telas/carrinho.md) | Carrinho e mini-carrinho |
@@ -93,6 +94,7 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [04-frontend/telas/checkout-confirmacao.md](04-frontend/telas/checkout-confirmacao.md) | Confirmação: estados, espera e limpeza do carrinho pago |
 | [04-frontend/telas/cabecalho-e-rodape.md](04-frontend/telas/cabecalho-e-rodape.md) | Cabeçalho, menu e rodapé |
 | [04-frontend/telas/pedidos.md](04-frontend/telas/pedidos.md) | Entrar, criar conta, Minha conta, Meus pedidos, o pedido e a desistência |
+| [04-frontend/telas/paginas-e-erros.md](04-frontend/telas/paginas-e-erros.md) | Páginas do painel, contato, "não encontrada" e erro |
 | [04-frontend/acessibilidade.md](04-frontend/acessibilidade.md) | WCAG 2.2 AA |
 | [04-frontend/formularios.md](04-frontend/formularios.md) | Campos, erros, envio, sem JavaScript |
 | [04-frontend/imagens.md](04-frontend/imagens.md) | Estados e fotos |
@@ -125,7 +127,7 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | Doc | Para quê | Por que fica |
 | --- | --- | --- |
 | [guia-fotos.md](guia-fotos.md) | Guia de fotos para o dono | 4 arquivos de código citam este caminho, um deles na mensagem que o painel mostra para foto pequena (`src/collections/Media.ts`) |
-| [prototypes/](prototypes/) | Os 6 protótipos HTML de referência | 13 arquivos de código citam o caminho |
+| [prototypes/](prototypes/) | Os 6 protótipos HTML, o desenho de partida (antigo): [como usar](04-frontend/README.md#arquivos-de-referência) | 13 arquivos de código citam o caminho |
 | [../src/fonts/FONTES.md](../src/fonts/FONTES.md) | Origem e recorte das fontes | Fica junto das fontes |
 
 ### Histórico
