@@ -74,7 +74,7 @@ Origem: `affaan-m/ECC`, MIT, commit `6dbeeef5`. Escolhidas pelo dono entre 111 e
 | `customer-billing-ops` | Caso de cliente ou de dinheiro: propõe e escreve o rascunho; quem age é o dono | 23 em diante |
 | `agent-eval` | Medir se um agente acha defeito. Gasta mais: espera o OK | Quando os agentes voltarem |
 
-Quando uma skill discordar do `CLAUDE.md` ou de um doc, vencem as regras da loja. As de etapa futura dizem, na última linha, o que reconferir quando a etapa chegar.
+Quando uma skill discordar do `CLAUDE.md` ou de um doc, vencem as regras da loja. As que dependem de algo que ainda vai mudar dizem, na última linha, o que reconferir.
 
 ### Como ficam guardadas
 
