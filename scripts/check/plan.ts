@@ -36,11 +36,13 @@ const LINTABLE = /\.(ts|tsx|mts|cts|js|mjs|cjs)$/
 const TYPED = /\.(ts|tsx|mts|cts)$|^(tsconfig\.json|package\.json)$/
 const CODE = /^(src|tests|scripts)\/|^[^/]+\.(ts|mts|mjs|js)$|^package\.json$/
 const COLOR = /^src\/app\/\(app\)\/tokens\.css$|^scripts\/contrast\//
-const DOCS = /^docs\/|^CLAUDE\.md$|^AGENTS\.md$|^\.claude\//
+const DOCS = /^docs\/|^(README|CLAUDE|AGENTS)\.md$|^\.env\.example$|^\.(claude|github)\//
 
 const VITEST = ['exec', 'vitest', 'run', '--config', './vitest.config.mts']
+/** O começo do nome basta para o Vitest: `docs-` pega os dois arquivos dos docs, e um novo. */
+const DOC_TESTS = ['tests/int/docs-', 'tests/int/claude-files.int.spec.ts']
 const NO_TEST_ENV = 'sem o arquivo de ambiente de teste (o setup do Vitest exige)'
-const NO_ENV = 'sem os arquivos de ambiente (rodar no PC do dono)'
+const NO_ENV = 'sem os arquivos de ambiente (rodam no PC do dono e, depois do push, na CI)'
 
 export function planCheck({
   changed,
@@ -98,7 +100,7 @@ export function planCheck({
       steps.push({
         name: 'docs',
         command: 'pnpm',
-        args: [...VITEST, 'tests/int/docs-index.int.spec.ts', 'tests/int/claude-files.int.spec.ts'],
+        args: [...VITEST, ...DOC_TESTS],
       })
     } else {
       skipped.push({ name: 'docs', reason: NO_TEST_ENV })

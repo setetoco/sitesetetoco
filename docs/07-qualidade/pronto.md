@@ -15,7 +15,7 @@ Fora esse último caso, a CI não troca a bateria do PC, soma: todo push num ram
 
 | Nível | Quando | O que roda | Onde |
 | --- | --- | --- | --- |
-| 1. Mudança | Depois de cada mudança (skill `/verificar`, `pnpm check --agora`) | Só o que ainda não tem commit: ESLint e Prettier nos arquivos mudados. Mudou TypeScript, `tsconfig.json` ou `package.json`: `pnpm exec tsc --noEmit`. Mudou cor (`tokens.css` ou `scripts/contrast/`): `pnpm contrast`. Mudou doc ou arquivo do Claude Code: `tests/int/docs-index.int.spec.ts` e `tests/int/claude-files.int.spec.ts`. Mudou código: `knip` e os testes de `test:int` ligados ao que mudou (`vitest --changed`). Mais o teste do arquivo mudado, pelo nome | Nuvem e PC |
+| 1. Mudança | Depois de cada mudança (skill `/verificar`, `pnpm check --agora`) | Só o que ainda não tem commit: ESLint e Prettier nos arquivos mudados. Mudou TypeScript, `tsconfig.json` ou `package.json`: `pnpm exec tsc --noEmit`. Mudou cor (`tokens.css` ou `scripts/contrast/`): `pnpm contrast`. Mudou doc, `README.md`, `.env.example` ou algo em `.claude/` ou `.github/`: `tests/int/docs-index.int.spec.ts`, `tests/int/docs-registros.int.spec.ts` e `tests/int/claude-files.int.spec.ts`. Mudou código: `knip` e os testes de `test:int` ligados ao que mudou (`vitest --changed`). Mais o teste do arquivo mudado, pelo nome | Nuvem e PC |
 | 2. Commit | Antes de cada commit (`pnpm check`) | O mesmo do nível 1, sobre tudo que o ramo mudou desde o ponto de partida, mais o que não tem commit. Mudou tela: o e2e daquela tela, pelo nome (ex.: `pnpm test:e2e tests/e2e/cart.e2e.spec.ts`). Pagamento ou segurança: as revisões abaixo | Completo no PC. Fora dele, o `pnpm check` pula o que precisa dos arquivos de ambiente e avisa (abaixo) |
 | 3. `main` | Uma vez, antes do push (PC) ou antes da `main` (ramo da nuvem), com a dispensa acima (skill `/pronto`, `pnpm check:full`) | Tudo, do mais barato ao mais caro, parando na 1ª falha: lint, tsc, knip, format, contraste → `test:int` → `test:net` → `test:e2e` → `test:sandbox` → `test:perf` (que já faz o build de produção). Depois: as revisões e os screenshots | Só no PC do dono (precisa do banco de teste, das chaves de teste e da internet) |
 
@@ -27,7 +27,7 @@ O plano é `planCheck` em `scripts/check/plan.ts`; quem roda é `scripts/check/r
 
 - Ponto de partida do ramo, nesta ordem: a variável `CHECK_BASE`; o `git config branch.<ramo>.base`; o `origin/main` (o certo para ramo novo, que parte da `main`). Com `--agora`, o `HEAD`.
 - Arquivo apagado não passa por ESLint nem Prettier, mas conta para os outros passos (quem o usava precisa conferir).
-- Sem o arquivo de ambiente local ou sem o de teste: pula `knip` e os testes ligados ao ramo. Sem o de teste: pula também o teste dos docs. O `pnpm check` só confere se os arquivos existem; nunca lê o conteúdo.
+- Sem o arquivo de ambiente local ou sem o de teste: pula `knip` e os testes ligados ao ramo. Sem o de teste: pula também os testes dos docs. O `pnpm check` só confere se os arquivos existem; nunca lê o conteúdo.
 - Na nuvem não há arquivo de ambiente: o `pnpm check` roda ESLint e Prettier nos mudados, e `tsc` e contraste quando a mudança os pede; pula o resto e avisa. Como rodar `test:int` e `knip` lá: [desenvolvimento local](../08-operacao/desenvolvimento-local.md).
 
 ## Regras de todo nível

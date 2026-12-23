@@ -1,3 +1,5 @@
+import { globSync } from 'node:fs'
+
 import { describe, expect, test } from 'vitest'
 import { planCheck, type Step } from './plan.ts'
 
@@ -13,7 +15,7 @@ describe('planCheck', () => {
 
   test('código mudado: lint e Prettier só nos arquivos do ramo, tsc, knip e os testes ligados', () => {
     const plan = planCheck({ changed: ['src/lib/cart.ts', 'README.md'], ...FULL_ENV })
-    expect(names(plan.steps)).toEqual(['eslint', 'prettier', 'tsc', 'knip', 'vitest'])
+    expect(names(plan.steps)).toEqual(['eslint', 'prettier', 'tsc', 'knip', 'vitest', 'docs'])
     expect(byName(plan.steps, 'eslint')?.args).toContain('src/lib/cart.ts')
     expect(byName(plan.steps, 'eslint')?.args).not.toContain('README.md')
     expect(byName(plan.steps, 'prettier')?.args).toEqual(
@@ -42,16 +44,31 @@ describe('planCheck', () => {
     expect(names(plan.steps)).toContain('contrast')
   })
 
-  test('doc ou instrução do Claude mudada roda o teste dos docs', () => {
-    for (const file of ['docs/README.md', 'CLAUDE.md', '.claude/rules/telas.md']) {
-      const docs = planCheck({ changed: [file], ...FULL_ENV }).steps.find((s) => s.name === 'docs')
-      expect(docs?.args).toEqual(
-        expect.arrayContaining([
-          'tests/int/docs-index.int.spec.ts',
-          'tests/int/claude-files.int.spec.ts',
-        ]),
+  test('doc, instrução do Claude, exemplo de variáveis ou CI mudada roda os testes dos docs', () => {
+    const files = [
+      'docs/README.md',
+      'README.md',
+      'CLAUDE.md',
+      'AGENTS.md',
+      '.claude/rules/telas.md',
+      '.env.example',
+      '.github/workflows/ci.yml',
+    ]
+    for (const file of files) {
+      const docs = byName(planCheck({ changed: [file], ...FULL_ENV }).steps, 'docs')
+      expect(docs?.args, file).toEqual(
+        expect.arrayContaining(['tests/int/docs-', 'tests/int/claude-files.int.spec.ts']),
       )
     }
+    const other = planCheck({ changed: ['public/README.md', 'src/lib/cart.ts'], ...FULL_ENV })
+    expect(names(other.steps)).not.toContain('docs')
+  })
+
+  test('o plano dos docs acha os arquivos de teste pelo começo do nome', () => {
+    const args = byName(planCheck({ changed: ['README.md'], ...FULL_ENV }).steps, 'docs')?.args
+    const filters = args?.filter((arg) => arg.startsWith('tests/')) ?? []
+    expect(filters).toHaveLength(2)
+    for (const filter of filters) expect(globSync(`${filter}*`), filter).not.toEqual([])
   })
 
   test('sem os arquivos de ambiente, pula o que precisa deles e diz o motivo', () => {
@@ -64,6 +81,7 @@ describe('planCheck', () => {
     expect(names(plan.steps)).toEqual(['eslint', 'prettier', 'tsc'])
     expect(plan.skipped.map((s) => s.name)).toEqual(['knip', 'vitest', 'docs'])
     expect(plan.skipped.every((s) => s.reason.length > 0)).toBe(true)
+    expect(plan.skipped[0].reason).toContain('na CI')
   })
 
   test('só o ambiente de teste: o teste dos docs roda; knip e vitest do ramo, não', () => {
