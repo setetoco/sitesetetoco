@@ -26,7 +26,7 @@ Contado em 23/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 17 — Segurança | 6 | P-1183 |
 | 18 — SEO técnico | 3 | — |
 | 19 — Sentry e PostHog | 12 | — |
-| 20 — Testes E2E, CI e performance | 20 | — |
+| 20 — Testes E2E, CI e performance | 19 | — |
 | 21 — Políticas, LGPD, trocas | 12 | P-2110, P-2111, P-2113, P-2101, P-2108, P-2109, P-2112, P-2426 |
 | 22 — Produtos reais (dono da loja) | 9 | P-2208, P-2210, P-2211 |
 | 23 — Domínio, hospedagem, nota fiscal (dono da loja) | 28 | P-2311, P-2319, P-1201, P-2312, P-2313, P-2305, P-2320, P-2407, P-1156, P-2303, P-2306, P-2315, P-2321, P-1706, P-2314, P-2316, P-2317 |
@@ -34,7 +34,7 @@ Contado em 23/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 5 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **191** | **50 itens** |
+| **Total em aberto** | **190** | **50 itens** |
 
 ## 11.2 — Acertos
 
@@ -183,7 +183,6 @@ A 1ª migração nasce do schema inteiro (`migrate:create`, D-0029): não há co
 | P-2041 | 1ª visita pelo Chromium pede a página 2 vezes: o `withPayload` põe `Critical-CH: Sec-CH-Prefers-Color-Scheme` (com `Accept-CH` e `Vary`) em todas as rotas, e o navegador repete o 1º pedido com o tema do aparelho (307 interno, sem passar pela loja). A loja não usa esse tema (só o painel). Medir o custo e, se valer, tirar os 3 cabeçalhos fora do `/admin` | `next.config.ts`, `withPayload` (`@payloadcms/next`) | 2ª medição da CSP no PC (15/12/2026) |
 | P-2044 | Três testes provam que algo "não aconteceu" só esperando um tempo fixo, e passariam com o erro de volta numa máquina lenta: "pagamentos ao mesmo tempo esperam a mesma leitura da conta" (200 ms), `stock-truth` (300 ms antes de conferir que não vendeu) e `carts-delete` (300 ms). Trocar por um sinal (contador de chamadas, ou a espera da trava em `pg_stat_activity`, como o `waitForLockWait` de `order-withdrawal`) | `tests/int/mercadopago-initiate-inputs.int.spec.ts`, `tests/int/stock-truth.int.spec.ts`, `tests/int/carts-delete.int.spec.ts` | revisão final do Fable, parte 7 (17/12/2026) |
 | P-2046 | `test:e2e`, "Pix do começo ao fim": em 17/12/2026, com o pagamento falso já pago, a tela ficou no Pagamento e não foi à Confirmação em 15 s; não voltou nas rodadas seguintes. Causa não achada (caminho do dinheiro: não descartar defeito da loja). O arquivo guarda a gravação da 1ª tentativa que falha (`retain-on-first-failure`): se voltar, ler o trace antes de mexer | `tests/e2e/checkout.e2e.spec.ts`, `src/components/Checkout/` | atualização dos pacotes (17/12/2026) |
-| P-2054 | Comentários velhos no código, sem efeito na loja: "roda só no PC do dono" (a CI também roda), "Neon" para o banco de teste (é Postgres local), "os ramos partem uns dos outros" (partem da `main`), a venda que baixa o estoque "sem limpar o cache" (`revalidateStock` limpa) "os endereços" em `isFormPage` (a tela saiu, P-1321) e a conta em `--container-estreito` (hoje só o checkout usa) | `playwright.sandbox.config.ts`, `playwright.perf.config.ts`, `vitest.config.mts`, `scripts/check/run.ts`, `src/lib/catalog/load.ts`, `src/lib/product/load.ts`, `src/components/Cart/PurchasedCartWatch.tsx`, `src/app/(app)/tokens.css` | revisão da documentação (23/12/2026) |
 | P-2057 | Teste com relógio simulado da janela em que a loja busca um pagamento no Mercado Pago (de 1 dia antes a 29 dias depois da criação): 28 e 29/02, 01/03 e viradas de mês e de ano | `SEARCH_BEFORE_MS` e `SEARCH_AFTER_MS` em `src/payments/mercadopago/client.ts`, `tests/int/mercadopago-client.int.spec.ts` | pedido do dono (05/12/2026) |
 | P-2058 | Os avisos do lint nunca sobem, e código novo tem 0 (regra do dono): falta a trava. Os guardas de cor e de escala rodam também no `pnpm check`, não só no `test:int` inteiro | `package.json`, `scripts/check/plan.ts` | decisão do dono (09/11/2026) |
 | P-2062 | **Começa já.** Ligar no GitHub as proteções grátis: busca de segredos, bloqueio de segredo no push e alertas de pacotes (D-0078). Antes de abrir a loja, decidir de novo se o repositório continua público | GitHub, configurações do repositório | D-0078 |

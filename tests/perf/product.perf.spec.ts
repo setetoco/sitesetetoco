@@ -26,10 +26,10 @@ import {
 import { STORE_URL } from '../helpers/storeUrl'
 
 /**
- * Meta provisória do LCP só nesta página (D-0061, P-2004): o produto no celular lento mede 2560 a
- * 2630 ms (a foto principal pela rede lenta), na beira dos 2500 da loja, e passa ou não conforme a
- * rodada. O dono aceitou até a etapa 20 (desempenho), que volta à meta de `LCP_BUDGET_MS` (`tests/helpers/slowPhone.ts`). O resto
- * do teste (CLS, a foto certa no LCP, INP) segue com as metas da loja.
+ * Meta provisória do LCP só nesta página (D-0061; as medidas estão na P-2004): o produto no
+ * celular lento fica na beira dos 2500 da loja (a foto principal pela rede lenta). O dono
+ * aceitou até a etapa 20 (desempenho), que volta à meta de `LCP_BUDGET_MS`
+ * (`tests/helpers/slowPhone.ts`). O resto do teste (CLS, a foto certa no LCP, INP) segue com as metas da loja.
  */
 const PRODUCT_LCP_BUDGET_MS = 2700
 
@@ -83,7 +83,7 @@ async function expectRealProduct(page: Page) {
 let publicId = ''
 
 test.beforeAll(async ({ browser, request }) => {
-  // A 1ª chamada ao Payload neste processo sobe o schema no Neon; o envio vai ao Cloudinary.
+  // A 1ª chamada ao Payload neste processo sobe o schema no banco de teste; o envio vai ao Cloudinary.
   test.setTimeout(120_000)
   publicId = await showRealGuidePhotos(await getPayload({ config }))
   expect(publicId).toMatch(/^test\//)

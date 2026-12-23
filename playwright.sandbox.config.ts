@@ -9,8 +9,9 @@ import { SANDBOX_WEBHOOK_SECRET } from './tests/helpers/sandboxPurchase'
  * falso da porta 3999), mas sem nenhum falso do Mercado Pago: o SDK e o formulário do cartão
  * (Brick) vêm do Mercado Pago, e o servidor cria a order na conta de TESTE do arquivo de
  * ambiente de teste. O aviso do pagamento é o próprio teste que entrega, assinado com o segredo
- * daqui (o túnel não é preciso para repetir a compra a cada `/pronto`). Usa a internet: roda só
- * no PC do dono, com as portas 3000 e 3999 livres, nunca junto do `test:e2e`.
+ * daqui (o túnel não é preciso para repetir a compra a cada `/pronto`). Usa a internet: roda
+ * no PC do dono, com as portas 3000 e 3999 livres e nunca junto do `test:e2e`, e na CI
+ * (`.github/workflows/internet.yml`).
  */
 const servers = e2e.webServer
 if (!Array.isArray(servers))

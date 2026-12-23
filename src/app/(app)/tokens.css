@@ -151,7 +151,7 @@
 
   /* ===== LARGURA ===== */
   --container-loja: 77.5rem; /* 1240px: páginas da loja */
-  --container-estreito: 67.5rem; /* 1080px: tarefa focada (checkout, conta) */
+  --container-estreito: 67.5rem; /* 1080px: tarefa focada (checkout) */
   --container-leitura: 42rem; /* 672px: texto corrido (descrição do produto, .desc de produto.html) */
   --grid-template-columns-tarefa-resumo: 1fr var(--spacing-coluna-resumo); /* tarefa fluida + resumo */
   --tracking-marcador: 0.04em; /* rótulo pequeno em caixa alta (selo) */

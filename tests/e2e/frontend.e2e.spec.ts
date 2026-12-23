@@ -27,7 +27,7 @@ test.describe('Frontend', () => {
   let adminToken = ''
 
   test.beforeAll(async ({ browser, request }) => {
-    // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.
+    // A 1ª chamada ao Payload neste processo sobe o schema: pode passar de 30 s.
     test.setTimeout(90_000)
     const context = await browser.newContext()
     page = await context.newPage()

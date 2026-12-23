@@ -49,7 +49,7 @@ const FORM_PAGES: ReadonlySet<string> = new Set([
   '/reset-password',
   '/account',
 ])
-/** Uma página com formulário: as de `FORM_PAGES` e tudo abaixo de `/account` (os endereços). */
+/** Uma página com formulário: as de `FORM_PAGES` e tudo abaixo de `/account`. */
 export const isFormPage = (pathname: string) =>
   FORM_PAGES.has(pathname) || pathname.startsWith('/account/')
 

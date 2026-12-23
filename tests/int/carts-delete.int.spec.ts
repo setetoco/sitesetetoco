@@ -115,7 +115,7 @@ describe('apagar carrinho', () => {
       (error: Error) => error.message,
     )
     // espera fixa de propósito: dá tempo de o `delete` chegar à trava e ficar parado nela
-    // antes do commit (sem sinal para esperar: ele só volta depois do commit)
+    // antes do commit; trocar por um sinal (a espera da trava no banco): P-2044
     await new Promise((resolve) => setTimeout(resolve, 300))
     await commitTransaction(reqA)
     expect(await deletion).toBe(REFUSED)

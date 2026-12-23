@@ -228,9 +228,9 @@ describe('CartSummary — trava (linha indisponível ou acima do estoque)', () =
 })
 
 /**
- * Ruling 97 (rodada 11D, correção 2a): o carrinho da conta já comprado segue à vista no
- * `/carrinho` (volta pelo login: etapa 13). O "Finalizar compra" dele fica travado como as
- * outras travas, e o motivo é o aviso do servidor.
+ * O carrinho já comprado que ainda está na tela (onde o vigia, `PurchasedCartWatch`, não o
+ * tira): o "Finalizar compra" dele fica travado como as outras travas, e o motivo é o aviso do
+ * servidor.
  */
 describe('CartSummary — trava do carrinho já comprado (`purchased`)', () => {
   const PURCHASED = 'Este carrinho já foi comprado.'

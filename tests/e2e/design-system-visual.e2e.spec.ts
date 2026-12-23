@@ -22,7 +22,7 @@ const url = `${STORE_URL}/design-system`
 const stylePath = path.join(import.meta.dirname, 'screenshot.css')
 
 test.beforeAll(async ({ request }) => {
-  // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.
+  // A 1ª chamada ao Payload neste processo sobe o schema: pode passar de 30 s.
   test.setTimeout(120_000)
   await deleteCatalogFixtures(await getPayload({ config }))
   await refreshDevCache(request)

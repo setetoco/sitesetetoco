@@ -10,8 +10,8 @@ import { planCheck } from './plan.ts'
  * Com `--agora` (nível 1, skill /verificar), só o que ainda não tem commit.
  *
  * Ponto de partida, nesta ordem: a variável CHECK_BASE; o `git config branch.<ramo>.base`
- * gravado quando o ramo nasce; o `origin/main`. Os ramos daqui partem uns dos outros, então
- * o `origin/main` costuma pegar mais do que o ramo mudou: gravar a base ao criar o ramo.
+ * gravado quando o ramo nasce; o `origin/main`. Ramo novo parte da `main`, então o
+ * `origin/main` é o certo; ramo que parte de outro ainda fora dela grava esse nome como base.
  *
  * Só confere se os arquivos de ambiente existem (nunca lê o conteúdo deles).
  */

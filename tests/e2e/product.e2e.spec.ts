@@ -63,7 +63,7 @@ const PAGES = [GUIDE, SOLD_OUT, SIMPLE]
 const startedAt = new Date()
 
 test.beforeAll(async ({ request }) => {
-  // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.
+  // A 1ª chamada ao Payload neste processo sobe o schema: pode passar de 30 s.
   test.setTimeout(120_000)
   const payload = await getPayload({ config })
   // Gravar não atualiza produto já gravado: um 13 de antes dos campos novos ou das fotos sai e volta.

@@ -141,7 +141,7 @@ test.describe('home em 320 px com textos de 120 caracteres', () => {
   const context = { disableRevalidate: true }
 
   test('sem rolagem lateral e nenhum dos textos sai da caixa', async ({ page, request }) => {
-    // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.
+    // A 1ª chamada ao Payload neste processo sobe o schema: pode passar de 30 s.
     test.setTimeout(90_000)
     for (const text of [LONG_ANNOUNCEMENT, LONG_ORIXA, LONG_PRODUCT]) expect(text).toHaveLength(120)
 

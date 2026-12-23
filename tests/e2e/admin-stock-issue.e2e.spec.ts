@@ -17,7 +17,7 @@ const ids = {} as { issue: number; normal: number }
 const PAYMENT_ID = `9${Date.now()}`
 
 test.beforeAll(async () => {
-  // A 1ª chamada ao Payload neste processo sobe o schema no Neon: pode passar de 30 s.
+  // A 1ª chamada ao Payload neste processo sobe o schema: pode passar de 30 s.
   test.setTimeout(90_000)
   await seedTestUser()
   const payload = await getPayload({ config })

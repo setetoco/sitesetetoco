@@ -164,7 +164,8 @@ export async function loadCatalog(payload: Payload): Promise<CatalogData> {
 const cachedCatalog = unstable_cache(
   async (): Promise<CatalogData> => loadCatalog(await getPayload({ config: configPromise })),
   ['catalog-data'],
-  // salvar no painel limpa a tag; a venda baixa o estoque direto no banco (sem hook): em até 1 h
+  // limpam a tag: salvar no painel e a venda, depois de gravar (`revalidateStock` em
+  // src/lib/stock/stockWrite.ts); 1 h é só o teto
   { tags: ['catalog'], revalidate: 3600 },
 )
 

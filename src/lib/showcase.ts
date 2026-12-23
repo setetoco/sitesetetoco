@@ -216,7 +216,8 @@ const cachedShowcase = unstable_cache(
     return buildShowcase({ sales, products, dayKey })
   },
   ['home-showcase'],
-  // o dia entra na chave: o sorteio troca à meia-noite; vendas e estoque, em até 1 h
+  // o dia entra na chave: o sorteio troca à meia-noite; a venda e o estoque limpam a
+  // tag (`revalidateStock`, src/lib/stock/stockWrite.ts), e 1 h é só o teto
   { tags: ['home-showcase'], revalidate: 3600 },
 )
 

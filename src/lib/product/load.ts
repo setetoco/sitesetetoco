@@ -239,7 +239,7 @@ const cachedProductPage = unstable_cache(
   // Limpam a tag ao salvar ou apagar no painel: produto e variação (publicados), tipo e opção de
   // variação, categoria, orixá, finalidade, material, a foto (troca ou exclusão; `Media.ts`) e as
   // configurações do catálogo. Todos expiram na hora (`revalidateStoreTag`, src/lib/cacheTags.ts).
-  // A venda baixa o estoque direto no banco (sem hook): em até 1 h.
+  // A venda também, depois de gravar (`revalidateStock`, src/lib/stock/stockWrite.ts); 1 h é só o teto.
   { tags: ['catalog'], revalidate: 3600 },
 )
 

@@ -54,7 +54,7 @@ export default defineConfig({
     // `env` abaixo.
     command:
       'rm -rf .next/cache/fetch-cache && pnpm exec tsx tests/helpers/seedHomeCli.ts --real-announcement --catalog-fixtures && pnpm build && pnpm start',
-    // seed no Neon + build de produção: bem mais que o minuto padrão
+    // seed no banco de teste + build de produção: bem mais que o minuto padrão
     timeout: 600_000,
     // Nunca reaproveitar um servidor já de pé: pode ser o dev, ligado ao banco de dev.
     reuseExistingServer: false,
