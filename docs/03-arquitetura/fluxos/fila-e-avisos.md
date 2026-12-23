@@ -1,0 +1,134 @@
+# Fluxo: fila do pagamento e avisos ao dono
+
+> Objetivo: mostrar o trabalho que continua depois da resposta: outros Pix, conferência periódica, tarefas presas e avisos por e-mail. · Ler antes de: mexer em `src/payments/jobs/`, no cancelamento de Pix pela fila ou num alerta de dinheiro. · Fonte de verdade de: a fila do pagamento, a conferência periódica e a lista de avisos ao dono.
+> Conferido contra o código em: 2026-12-23, commit 03f5385.
+
+A fila (`pagamentos`, nos Jobs do Payload, `src/payments/jobs/index.ts`) não cria caminho novo de cobrança nem de pedido: ela lê o Mercado Pago (MP) e aplica o que ele diz pelo mesmo `settlePayment` de [pedido e pagamento](pedido-e-pagamento.md), "Quem liquida".
+
+```mermaid
+flowchart LR
+  aprovado[Pagamento liquidado] -->|na mesma transação| fila[(Fila do pagamento)]
+  desistencia[Desistência da cliente] -->|na mesma transação| fila
+  relogio[A cada minuto: autoRun ou agendador] --> fila
+  resposta[Depois da resposta: kickPaymentQueue] -->|só as tarefas curtas| fila
+  fila --> outros[outrosPix: cancela os outros Pix]
+  fila --> aviso[avisoAoDono: e-mail ao dono]
+  fila --> confirma[confirmarDesistencia: e-mail à cliente]
+  fila --> confere[conferirPagamentos: relê o Mercado Pago]
+  fila --> limpa[limparLimites: apaga contadores vencidos]
+  outros -->|desistiu| aviso
+  confere -->|marca de dinheiro| aviso
+```
+
+## As tarefas
+
+| Tarefa | Faz | Quando | Se falhar |
+| --- | --- | --- | --- |
+| `outrosPix` (`otherPixTask.ts`) | Cancela no MP os outros Pix do carrinho pago ([abaixo](#outros-pix-do-carrinho-pago)) | Ao liquidar um aprovado; ao descartar um Pix que ainda não dá para cancelar | Tenta mais 5 vezes, com espera crescente a partir de 30 s (cobre uns 15 min). Na última, o aviso `pix-aberto` ou `pix-antigo-aberto` |
+| `avisoAoDono` (`ownerAlert.ts`) | O e-mail de alerta às contas de admin ([abaixo](#aviso-ao-dono-por-e-mail)) | Junto do que causou o aviso | Tenta mais 5 vezes, a partir de 1 min (uma meia hora). Na última, alerta no log |
+| `confirmarDesistencia` (`customerWithdrawal.ts`) | O e-mail que confirma à cliente a desistência da compra | Junto da desistência | Tenta mais 5 vezes, a partir de 1 min. Na última, o aviso `desistencia-sem-email` |
+| `conferirPagamentos` (`paymentCheck.ts`) | A [conferência periódica](#conferência-periódica) | A cada 10 min | Não tenta de novo: a rodada seguinte vem em 10 min |
+| `limparLimites` (`limitsCleanup.ts`) | Apaga as linhas vencidas da tabela dos limites | A cada hora | Não tenta de novo: a rodada seguinte vem em 1 h |
+
+Uma tarefa por chave de cada vez (`enableConcurrencyControl`): `outrosPix`, por carrinho; as duas periódicas, uma no total.
+
+## Quem roda a fila
+
+- **`autoRun`:** a cada minuto, no servidor que fica de pé. Nunca nos testes, nem no servidor do e2e e do perf (`PAYMENT_QUEUE_AUTORUN_OFF`, em [ambiente](../../08-operacao/ambiente.md)).
+- **A rota `/api/payload-jobs/run?queue=pagamentos`:** o agendador da hospedagem a chama com o `CRON_SECRET` (P-1156). Quem mais pode: [controle de acesso](../controle-de-acesso.md).
+- **`kickPaymentQueue`:** o webhook, o estado da compra, o pagamento anterior (`/checkout/anterior`) e o `initiate` respondem e adiantam a fila depois da resposta, sempre que puseram trabalho nela (`queuedPaymentWork`). É o `after` do Next, e é só pressa: roda só as tarefas curtas (`outrosPix`, `avisoAoDono` e `confirmarDesistencia`), nunca a conferência periódica.
+
+## Tarefa presa
+
+Tarefa em `processing` há mais de 15 min (o processo caiu no meio) é solta para rodar de novo, a cada vez que a fila confere a agenda (P-1158; `releaseStuckJobs` em `src/payments/jobs/stuckJobs.ts`):
+
+- Cada soltura conta como uma tentativa falha, no registro (`log`) da própria tarefa, de onde o Payload conta as tentativas: solturas e falhas comuns somam (P-1161).
+- Na última tentativa, a soltura fecha a tarefa com erro e roda o aviso final dela (`onFail`), como a falha comum. A conferência periódica e a limpeza dos limites, sem novas tentativas, fecham na 1ª.
+- Duas solturas ao mesmo tempo contam uma vez (a troca de `processing` é atômica).
+
+A agenda (`payload-jobs-stats`, global do Payload) é só do admin (`adminOnlyJobStats`).
+
+## Outros Pix do carrinho pago
+
+Pago um pagamento do carrinho, a tarefa `outrosPix` cuida dos outros Pix dele com QR mostrado e ainda `pending` (`cancelOtherPix` em `src/payments/mercadopago/otherPix.ts`, P-1127). O Pix de outro carrinho da conta é outra compra e fica.
+
+| O que a leitura no MP diz | O que acontece |
+| --- | --- |
+| Da mesma referência e ainda pendente | Cancelado no MP |
+| Já mudou | Aplicado como o webhook: pago vira o pedido em dobro; em análise fica aberto, com o alerta no log |
+| Criado sem código, que o MP ainda gera (`pixAwaitingCode`, P-1106) | Não se cancela (a API só cancela a order `created` ou `action_required`) e não é alerta. Sem falha na rodada, a mesma tarefa volta à fila marcada para 30 s depois (`waitUntil`, `GENERATING_RETRY_MS`), sem gastar novas tentativas, até o código chegar (aí é cancelado) ou a validade passar, com a folga (`generatingPixExpired`: aí só o aviso "Pix sem código passou da validade" no log, e a conferência periódica o fecha) |
+
+- **Falha** (busca, cancelamento ou gravação; Pix que segue aberto no MP): vai ao log e a tarefa tenta de novo; nunca desfaz o pedido. Nas tentativas do meio, no nível aviso; o alerta (nível erro) só na última, quando também sai o aviso `pix-aberto` ao dono (P-1157; `logFailure` em `src/payments/jobs/tries.ts`, a tentativa contada pelo registro do job, como o Payload conta).
+- **Pix novo de um carrinho comprado durante a criação** (`cancelPurchasedPix`): se veio sem código, vai direto para esta tarefa.
+- **Pix antigo de um checkout mudado:** o `pix-aberto` põe na fila a tarefa com `only`, que cancela só aquele Pix, uma vez por Pix (`queueDiscardedPix`): as recargas do Pagamento não repetem a tarefa nem o aviso. A cliente que volta ao checkout desse Pix apaga a marca de descartado (`keepPix`), e a tarefa, que leva a senha da marca, não o cancela; mudar de novo põe outra tarefa, e a de antes para.
+
+## Conferência periódica
+
+A tarefa `conferirPagamentos` roda a cada 10 min (D-0037, P-1121; `runPaymentCheck` em `src/payments/jobs/paymentCheck.ts`). Relê no MP, a mais velha primeiro, e aplica o que ele diz, como o webhook. Estas tentativas:
+
+| Grupo | Quais |
+| --- | --- |
+| Abertas com id | `pending`, criadas há mais de 10 min |
+| Abertas sem id | `pending`, mais velhas que a validade do Pix e a folga |
+| Encerradas | `failed`, `cancelled`, `expired` sem marca (ou só com `análise longa`, P-1160), mudadas nos últimos 7 dias, com id ou "não encontradas" |
+| Pagas | `succeeded` dos últimos 120 dias |
+
+| Grupo | Caso | O que acontece |
+| --- | --- | --- |
+| Abertas com id | Aprovado (aviso perdido) | Vira pedido |
+| Abertas com id | Recusado | A tentativa fecha |
+| Abertas com id | Pix vencido que o MP ainda mantém pendente | Fecha como `expired` |
+| Abertas com id | Pix ainda pagável de um carrinho já comprado (a fila desistiu, ou o código chegou depois) | Cancelado no MP |
+| Abertas com id | Pix criado sem código (P-1106) | Espera; passada a validade com a folga (`generatingPixExpired`), fecha como `expired` com o alerta no log, sem e-mail (D-0063), também quando a leitura vem sem a referência (a order sendo processada; só uma referência diferente impede) |
+| Abertas com id | Cartão em análise há mais de 48 h | Cancelado no MP; se o MP não deixa, marcado `análise longa` e avisado ao dono uma vez (`cartao-em-analise`, D-0043) |
+| Abertas com id | Pix em análise (não o que está sendo gerado) criado há mais de 24 h | Marcado `análise longa` e avisado ao dono uma vez (`pix-em-analise`, D-0063), sem pedir o cancelamento nem fechar a tentativa: ele pode virar pago |
+| Abertas sem id | Achada pela referência | Aplica o que achar |
+| Abertas sem id | Nada no MP | Fecha como não encontrada (P-1402) |
+| Encerradas | Aprovada depois, com valor ou moeda que não batem | A marca `valor diferente` e o aviso, sem pedido, qualquer que seja o status |
+| Encerradas | Aprovada depois, com o valor certo | A `cancelled` ou `expired` ganha a marca `aprovado sem pedido` e o aviso ao dono; a `failed` e a não encontrada que aparece aprovada viram pedido (o `approve` toma a `failed` sem pedido) |
+| Pagas | Estorno ou contestação | Marcam o pedido e avisam o dono (D-0038) |
+
+- O meio (cartão ou Pix) é o da leitura ou, sem ele, o gravado na tentativa: a order do Pix sendo gerado pode vir sem o meio.
+- A API de Orders só cancela a order `created` ou `action_required` (documentação, 11/12/2026): o pedido de cancelar o cartão em análise costuma ser recusado, e aí só fica o aviso ao dono.
+- Por rodada, no máximo 25 abertas (com e sem id), 10 encerradas e 15 pagas (`PER_RUN`), nessa ordem, e 2 min de leituras. Com mais, cada rodada lê uma página, em rodízio.
+- A falha de uma tentativa vai ao log, só com o id, e não para as outras.
+
+## Aviso ao dono por e-mail
+
+O alerta de dinheiro que pede ação do dono vai também por e-mail a todas as contas de admin, pela tarefa `avisoAoDono` (D-0045). O e-mail diz o que houve e o que fazer, com os números e links do painel (pedido, tentativa, carrinho) e o id do pagamento no MP; nunca dado do cliente. Sem admin, ou com o Resend fora, a fila tenta de novo; na última falha, o alerta "o aviso ao dono por e-mail falhou de vez" vai ao log.
+
+| Aviso (`OWNER_ALERTS`) | Quando |
+| --- | --- |
+| `sem-estoque`, `pagamento-em-dobro` | Pedido criado com a marca (na mesma transação do pedido) |
+| `desistencia` | A cliente desistiu da compra pela loja (na mesma transação da desistência) |
+| `desistencia-sem-email` | A fila desistiu de mandar à cliente a confirmação da desistência (a 1ª e 5 novas tentativas falharam): o dono confirma por fora |
+| `mp-conta` | A loja no ar não conferiu a conta do Mercado Pago (conta de teste, resposta estranha ou o MP sem responder): o pagamento fica indisponível; no máximo 1 por hora para todos os servidores (`src/payments/mercadopago/account.ts`) |
+| `recusas-loja` | A loja inteira passou de 15 cartões recusados numa hora (possível teste de cartões roubados); no máximo 1 por hora (`src/lib/rateLimit/cardRefusals.ts`) |
+| `sem-ip` | A loja no ar recusou pedidos sem o IP do cliente (configuração da hospedagem, P-1136); no máximo 1 por hora para todos os servidores (`src/lib/rateLimit/index.ts`) |
+| `senhas-erradas` | Mais de 30 senhas erradas num mesmo e-mail numa hora, de vários IPs (com conta ou não); só avisa, nenhuma conta trava; no máximo 1 por hora (`src/lib/rateLimit/wrongPasswords.ts`, D-0057) |
+| `estornado`, `estorno-parcial`, `contestado` | Marca nova no pedido pago, ou detalhe novo da contestação (na mesma transação da marca) |
+| `estorno-sem-pedido` | Contestação ou estorno parcial de um pagamento pendente, ou qualquer estorno ou contestação de uma tentativa fechada sem pedido; uma vez por detalhe novo. O estorno total de um pagamento pendente só fecha a tentativa, sem aviso ([estorno e contestação](pedido-e-pagamento.md#estorno-e-contestação)) |
+| `aprovado-sem-pedido`, `valor-diferente` | Marca gravada na tentativa; ou aprovado sem tentativa livre na loja ([abaixo](#aprovado-sem-tentativa-na-loja)) |
+| `total-pago-diferente` | Pedido criado (ou já criado, se a tentativa voltou a pendente) de um pagamento cujo total pago no MP (`total_paid_amount`) é diferente do valor da tentativa: juros pagos pela cliente (a loja oferece parcelas sem juros) ou arredondamento; o e-mail traz o valor da compra e o total pago, e diz que a marca do pedido (dobro, sem estoque) vale mais (na mesma transação do pedido; um aviso por liquidação) |
+| `cartao-em-analise` | Cartão em análise há mais de 48 h que o MP não deixou cancelar (conferência periódica) |
+| `pix-em-analise` | Pix em análise no MP criado há mais de 24 h (conferência periódica; a tentativa segue aberta) |
+| `pix-aberto` | A fila desistiu de cancelar os outros Pix do carrinho pago (a 1ª e 5 novas tentativas falharam, P-1157) |
+| `pix-antigo-aberto` | A fila desistiu de cancelar o Pix antigo de um checkout mudado (a tarefa com `only`); o carrinho não foi pago |
+
+### O aviso entra junto do que o causou
+
+O aviso entra na mesma transação do que o causou (o pedido, a marca, o detalhe novo): se ele não entra na fila, nada é gravado, o erro sobe e o MP reenvia (`queueOwnerAlert`). No pedido pago, a leitura velha do estorno parcial, depois do total, não muda nada nem avisa.
+
+Ficam fora da transação, e a falha ao enfileirar só vai ao log, com os ids:
+
+- os 3 da fila que desistiu: `pix-aberto`, `pix-antigo-aberto` e `desistencia-sem-email`;
+- os 4 que saem no máximo 1 vez por hora: `mp-conta`, `recusas-loja`, `sem-ip` e `senhas-erradas`;
+- o do estorno de uma tentativa achada agora pela referência.
+
+### Aprovado sem tentativa na loja
+
+Um aviso por pagamento, só com o id dele, e só com a loja no ar. Fora dela, só o alerta no log: a conta de teste do MP é dividida com os testes (P-1159). A contagem `paymentAlert`, de 30 dias, fica na tabela dos limites, gravada na transação do aviso por `firstInWindow` (`src/lib/rateLimit/index.ts`): avisos do MP repetidos ou ao mesmo tempo não repetem o e-mail; o aviso que não entra na fila desfaz a contagem, e o reenvio do MP avisa.
+
+### Os que ficam só no log
+
+Os alertas fora da tabela não vão por e-mail. Exemplos: Pix de carrinho já comprado que não entrou na fila, desafio do 3DS sem endereço, pagamento que aparece depois de a tentativa fechar, Pix sem código que venceu. Listar todos e decidir um por um quais vão ao Sentry ou ao e-mail: P-1914.

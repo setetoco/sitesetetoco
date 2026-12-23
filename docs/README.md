@@ -72,6 +72,7 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [03-arquitetura/controle-de-acesso.md](03-arquitetura/controle-de-acesso.md) | Quem lê e escreve cada dado |
 | [03-arquitetura/dados-pessoais.md](03-arquitetura/dados-pessoais.md) | Que dado pessoal a loja guarda, para quem vai e por quanto tempo (LGPD) |
 | [03-arquitetura/fluxos/pedido-e-pagamento.md](03-arquitetura/fluxos/pedido-e-pagamento.md) | Da compra à cobrança e ao pedido |
+| [03-arquitetura/fluxos/fila-e-avisos.md](03-arquitetura/fluxos/fila-e-avisos.md) | A fila do pagamento, a conferência periódica e os avisos ao dono |
 | [03-arquitetura/fluxos/carrinho.md](03-arquitetura/fluxos/carrinho.md) | Como o carrinho é guardado, mudado e protegido |
 | [03-arquitetura/fluxos/frete.md](03-arquitetura/fluxos/frete.md) | Cotação do frete no carrinho, na Entrega e no pagamento |
 | [03-arquitetura/fluxos/busca.md](03-arquitetura/fluxos/busca.md) | Como a busca acha produtos |

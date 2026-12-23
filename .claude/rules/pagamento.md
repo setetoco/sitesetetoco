@@ -18,7 +18,7 @@ paths:
 
 # Pagamento
 
-Este arquivo é de pagamento. Antes de mudar, ler o fluxo: `docs/03-arquitetura/fluxos/pedido-e-pagamento.md` (as 5 regras que nunca mudam e a lista dos arquivos de pagamento) e a integração: `docs/06-integracoes/mercado-pago.md`.
+Este arquivo é de pagamento. Antes de mudar, ler o fluxo: `docs/03-arquitetura/fluxos/pedido-e-pagamento.md` (as 5 regras que nunca mudam e a lista dos arquivos de pagamento), a fila e os avisos ao dono: `docs/03-arquitetura/fluxos/fila-e-avisos.md`, e a integração: `docs/06-integracoes/mercado-pago.md`.
 
 - O valor vem do banco, recalculado no servidor. Nunca confiar em valor vindo do navegador.
 - Pedido só nasce de um pagamento lido na API do Mercado Pago (`settlePayment`). O corpo do webhook nunca é prova.

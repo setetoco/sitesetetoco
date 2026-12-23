@@ -13,7 +13,7 @@
 
 ## Arquivos do pagamento
 
-Mexer em qualquer um destes é mudança de pagamento (revisão com `/code-review` e `/mp-review`).
+Mexer em qualquer um destes é mudança de pagamento, com as revisões do [Pronto](../../07-qualidade/pronto.md), "Revisões". A regra `.claude/rules/pagamento.md` entra sozinha ao abrir um deles.
 
 | Arquivo | Papel |
 | --- | --- |
@@ -22,7 +22,7 @@ Mexer em qualquer um destes é mudança de pagamento (revisão com `/code-review
 | `src/payments/mercadopago/initiate/` | Partes do `initiate`: entrada (`input.ts`), conta e criação da tentativa (`attempt.ts`), tentativas anteriores e cancelamento de Pix (`previousAttempts.ts`), corpo da order no Mercado Pago (`orderBody.ts`), o Pix criado num carrinho comprado durante a criação (`purchasedPix.ts`), as peças da resposta (`response.ts`). A regra de "o MP recusou e nada foi cobrado" (`mercadoPagoRejected`) fica no `client.ts`, junto do contrato do `createPayment` |
 | `src/payments/mercadopago/settle.ts` | Liquida: aprovado vira pedido; recusado ou vencido fecha a tentativa |
 | `src/payments/mercadopago/otherPix.ts` | Pago um pagamento do carrinho (webhook ou estado da compra), cancela no Mercado Pago os outros Pix abertos dele |
-| `src/payments/jobs/` | Fila do pagamento: as tarefas `outrosPix`, `avisoAoDono` (o e-mail de alerta de dinheiro ao dono, `ownerAlert.ts`), `confirmarDesistencia` (a confirmação da desistência à cliente, `customerWithdrawal.ts`), `conferirPagamentos` (a conferência periódica, `paymentCheck.ts`) e `limparLimites` (as linhas vencidas da tabela dos limites, a cada hora, `limitsCleanup.ts`); a soltura das tarefas presas (`stuckJobs.ts`); a contagem das tentativas e o nível do log de cada uma (`tries.ts`) |
+| `src/payments/jobs/` | Fila do pagamento: outros Pix, avisos ao dono, confirmação da desistência, conferência periódica e limpeza dos limites; a soltura das tarefas presas (`stuckJobs.ts`); a contagem das tentativas e o nível do log de cada uma (`tries.ts`). Fluxo: [fila e avisos](fila-e-avisos.md) |
 | `src/payments/mercadopago/byReference.ts` | Tentativa sem id do pagamento: busca no Mercado Pago pela referência (estado da compra e conferência periódica) |
 | `src/payments/mercadopago/history.ts`, `src/collections/PaymentEvents.ts` | Histórico do pagamento: um evento por mudança da tentativa, e a coleção `paymentEvents` |
 | `src/payments/mercadopago/webhook.ts` | `POST /api/payments/mercadopago/webhooks` |
@@ -56,7 +56,7 @@ A tela acompanha a tentativa pela referência (`GET /checkout/estado?ref=`) até
 
 ## Iniciar o pagamento
 
-`initiatePayment` em `src/payments/mercadopago/initiatePayment.ts`, em ordem:
+`initiatePayment` em `src/payments/mercadopago/initiatePayment.ts`, em ordem. Antes dele, o guarda (`initiateGuard.ts`): limite por IP, login e teto do corpo.
 
 ```mermaid
 sequenceDiagram
@@ -67,11 +67,15 @@ sequenceDiagram
   participant MP as Mercado Pago
   T->>S: POST initiate (carrinho, entrega, contato, frete visto, total visto, clique, token anti-robô)
   S->>DB: a cliente logada e o carrinho da conta dela (buyerOf); senão 401 login ou 403 conta
+  S->>DB: limite do pagamento por conta (paymentAccount); senão 429
   S->>S: valida o corpo (Zod)
+  S->>DB: no cartão, a pausa por recusas (cardPaused); senão 429 cartao_pausado
   S->>S: confere o Turnstile
   S->>DB: produtos e preços do banco (cartCharge)
   S->>S: total diferente do visto? 409 total_mudou
-  S->>S: recota o frete (shippingForCharge)
+  S->>S: recota o frete (shippingForCharge) e soma o total (chargeFor)
+  S->>MP: na loja no ar, confere a conta do MP (assertMercadoPagoAccount); senão 503
+  S->>DB: no cartão, conta este pagamento em curso (reserveCardAttempt); senão 409 ou 429
   S->>MP: resolve as tentativas anteriores do carrinho (settlePreviousAttempts)
   S->>DB: trava o carrinho, confere a dona de novo e cria a tentativa pending, até ATTEMPT_CUTOFF_MS da chegada (createAttempt)
   S->>MP: cria a order (chave de idempotência = referência)
@@ -95,7 +99,7 @@ Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code
 | Conta sem o papel de cliente, ou carrinho de outra conta ou de convidado (antes do anti-robô e de novo com a linha travada) | 403 | `conta` |
 | Corpo inválido, carrinho vazio, quantidade inválida, variação não escolhida ou parcelas indisponíveis | 400 | — |
 | Carrinho não encontrado | 404 | — |
-| Cartão pausado pelo teto de recusas (a 3ª recusa numa hora na conta, ou a 10ª no IP, pausa o cartão por 1 h; o Pix segue), antes do anti-robô (ou, se a pausa nasceu no meio, na entrada nos pagamentos em curso), e sempre antes do Mercado Pago | 429 | `cartao_pausado` |
+| Cartão pausado pelo [teto de recusas](#teto-de-recusas-do-cartão), antes do anti-robô (ou, se a pausa nasceu no meio, na entrada nos pagamentos em curso), e sempre antes do Mercado Pago | 429 | `cartao_pausado` |
 | Cartão que passaria do teto só por pagamentos ainda em curso (`cardInFlight`) | 409 | `em_andamento` (sem referência) |
 | Anti-robô recusou | 403 | `turnstile` |
 | Outra tentativa do carrinho em andamento (a tentativa pendente é a marca, D-0049) | 409 | `em_andamento` |
@@ -116,11 +120,53 @@ Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code
 | Cartão criado no Mercado Pago e a resposta não gravada no banco (a tentativa segue `pending`, sem o id; o estado da compra a acha pela referência) | 502 | `confirmando`: aprovado ou em análise, "Seu pagamento foi recebido pelo Mercado Pago…"; recusado ou cancelado na resposta (nada cobrado), "Seu pagamento está sendo confirmado. Não pague de novo.", nunca "recebido". Com o desafio do 3DS, a resposta de sempre, com o `desafio` (a cliente o conclui) |
 | Pix sem resposta ou recusado na criação, ou erro antes do Mercado Pago | 502 | — (pode tentar de novo) |
 
-O teto de recusas do cartão (D-0057; números em `LIMITS`, `src/lib/rateLimit/index.ts`, e a lógica em `src/lib/rateLimit/cardRefusals.ts`) conta só o que o Mercado Pago recusou no cartão: a order `rejected`, o 402 que o gateway não conseguiu ler e a recusa tardia, a do cartão que a resposta da criação deixou pendente (o desafio do 3DS, a análise ou a contingência, `in_process`) e o MP recusa depois. Aprovado, cancelado (na resposta ou depois), outro 4xx, falta de resposta, o fim por tempo (o desafio que vence, `3ds_challenge_expired`, e a order do cartão encerrada por tempo, `expired`) e o Pix não contam. Contadores separados: a conta (3 numa hora), o IP (10 numa hora: muitas clientes dividem o IP da operadora no celular) e a loja inteira (passada a 15ª numa hora, o aviso `recusas-loja` ao dono, sem pausar ninguém). Sem IP, só a conta (a chave única `sem-ip` pausaria todos). Cada cartão entra num contador de pagamentos em curso (`cardInFlight`, janela de 10 min) antes de ir ao Mercado Pago e sai dele no fim (só se a janela ainda vale e se há o que tirar: P-1184): na conta, os da conta; no IP, os da conta naquele IP (P-1196), somados às recusas do IP inteiro. As recusas mais os em curso acima do teto barram o cartão novo antes do MP: 2 pagamentos ao mesmo tempo depois de 2 recusas não passam os dois. As contas que dividem o IP da operadora no celular não se barram pelos cartões em curso umas das outras; em troca, perto do teto do IP, cartões de contas diferentes ao mesmo tempo podem passar dele por alguns (o teto da conta segue estrito). Sem pausa, a resposta é 409 `em_andamento`, nunca "cartão pausado". Só recusas pausam: a recusa que atinge o teto pausa a chave por 1 h a partir dela (a pausa é outra chave, `cardPause`) e responde `cartaoPausado: true` junto com o `recusa` (no 402, já o `cartao_pausado`). A recusa tardia chega depois (aviso, estado ou conferência), sem o IP do pedido: conta só na conta da tentativa, uma vez (quem fecha a tentativa em `settlePayment`, achada pelo id do pagamento e com o detalhe pendente da resposta da criação gravado, `lateCardRefusal`: a recusa que veio na resposta da criação o pagamento já contou, e a lida por um aviso antes de a resposta ser gravada não tem esse detalhe). Falha ao contar ou ao ler o contador: segue sem pausar, com o registro sem a chave.
-
-O desafio do 3DS (D-0039; corpo e status em [Mercado Pago](../../06-integracoes/mercado-pago.md)): o cartão que o banco quer confirmar volta `pending`, sem cobrar, com `desafio: { url }` (a página do banco, só https do Mercado Pago) e a tentativa guarda o `pending_challenge`; sem a URL, o alerta no log e `desafio: {}` (a cliente não vê o desafio, e a order venceria sozinha em até 40 min): a tela não espera por ele e devolve o formulário (P-1190). A tela mostra a página num iframe e confere o estado da compra (`aguardando` enquanto o desafio está aberto) até a order fechar ou os 40 min passarem. Um pagamento novo do mesmo carrinho (outro cartão ou o Pix) cancela antes o desafio aberto (`settlePreviousAttempts`): cancelado ou fechado sem cobrar, segue; concluído no meio (pago), 409 de carrinho comprado; aprovado sem pedido, 503; ainda aberto, 503 `desafio_cancelamento`, e nada é cobrado de novo.
-
 As mensagens ficam no código, em pt-BR. O erro esperado volta como dado (`{ error: true, message }`), porque o endpoint do plugin trocaria qualquer exceção por uma mensagem genérica em inglês.
+
+### Teto de recusas do cartão
+
+Contra robô testando cartão roubado (D-0057, decisão 4). Os números ficam em `LIMITS` (`src/lib/rateLimit/index.ts`) e a lógica em `src/lib/rateLimit/cardRefusals.ts`.
+
+| Conta como recusa (só o que o Mercado Pago recusou no cartão) | Não conta |
+| --- | --- |
+| A order `rejected` | Aprovado; cancelado, na resposta ou depois |
+| O 402 que o gateway não conseguiu ler | Outro 4xx; falta de resposta |
+| A recusa tardia: o cartão que a resposta da criação deixou pendente (o desafio do 3DS, a análise ou a contingência, `in_process`) e o MP recusa depois | O fim por tempo: o desafio que vence (`3ds_challenge_expired`) e a order do cartão encerrada por tempo (`expired`) |
+| | O Pix |
+
+| Contador | Teto | O que acontece |
+| --- | --- | --- |
+| A conta | 3 recusas numa hora | A 3ª pausa o cartão da conta |
+| O IP (muitas clientes dividem o IP da operadora no celular) | 10 recusas numa hora | A 10ª pausa o cartão do IP |
+| A loja inteira | 15 recusas numa hora | Passada a 15ª, o aviso `recusas-loja` ao dono, sem pausar ninguém |
+| Pagamentos em curso (`cardInFlight`, janela de 10 min) | O teto da conta e o do IP, somados às recusas | O cartão novo é barrado antes do MP, sem pausa |
+
+**A pausa.** Só recusas pausam. A recusa que atinge o teto pausa a chave por 1 h a partir dela (a pausa é outra chave, `cardPause`) e responde `cartaoPausado: true` junto com o `recusa` (no 402, já o `cartao_pausado`). O Pix segue.
+
+**Os pagamentos em curso.** Cada cartão entra no contador antes de ir ao Mercado Pago e sai dele no fim, só se a janela ainda vale e se há o que tirar (P-1184):
+
+- Na conta, contam os da conta; no IP, os da conta naquele IP (P-1196), somados às recusas do IP inteiro.
+- As recusas mais os em curso acima do teto barram o cartão novo antes do MP: 2 pagamentos ao mesmo tempo depois de 2 recusas não passam os dois. Sem pausa, a resposta é 409 `em_andamento`, nunca "cartão pausado".
+- As contas que dividem o IP da operadora no celular não se barram pelos cartões em curso umas das outras. Em troca, perto do teto do IP, cartões de contas diferentes ao mesmo tempo podem passar dele por alguns; o teto da conta segue estrito.
+
+**A recusa tardia.** Chega depois (aviso, estado ou conferência), sem o IP do pedido: conta só na conta da tentativa e na loja, uma vez. Quem conta é quem fecha a tentativa em `settlePayment`, achada pelo id do pagamento e com o detalhe pendente da resposta da criação gravado (`lateCardRefusal`). A recusa que veio na resposta da criação o pagamento já contou, e a lida por um aviso antes de a resposta ser gravada não tem esse detalhe.
+
+**Sem IP:** só a conta (a chave única `sem-ip` pausaria todos). **Falha ao contar ou ao ler o contador:** segue sem pausar, com o registro sem a chave.
+
+### Desafio do 3DS
+
+O cartão que o banco quer confirmar (D-0039; corpo e status em [Mercado Pago](../../06-integracoes/mercado-pago.md)):
+
+1. A criação volta `pending`, sem cobrar, com `desafio: { url }` (a página do banco, só https do Mercado Pago), e a tentativa guarda o `pending_challenge`.
+2. A tela mostra a página num iframe e confere o estado da compra (`aguardando` enquanto o desafio está aberto) até a order fechar ou os 40 min passarem.
+3. Sem a URL: o alerta no log e `desafio: {}`. A cliente não vê o desafio, e a order venceria sozinha em até 40 min: a tela não espera por ele e devolve o formulário (P-1190).
+4. Um pagamento novo do mesmo carrinho (outro cartão ou o Pix) cancela antes o desafio aberto (`settlePreviousAttempts`):
+
+| O desafio aberto | O pagamento novo |
+| --- | --- |
+| Cancelado ou fechado sem cobrar | Segue |
+| Concluído no meio (pago) | 409 de carrinho comprado |
+| Aprovado sem pedido | 503 |
+| Ainda aberto | 503 `desafio_cancelamento`, e nada é cobrado de novo |
 
 ## A tentativa (`transactions`)
 
@@ -139,9 +185,23 @@ stateDiagram-v2
 
 A tentativa pendente cujo pagamento o MP lê estornado ou contestado fecha como `refunded`, sem pedido (`applyIssue`, P-1505); o reembolso pelo painel da loja é a etapa 15. Tentativa fechada como "não encontrada" cujo pagamento aparece depois volta a `pending`, ou ao status fechado do MP (`recoverByReference`), com alerta no log. A troca de `pending` é sempre atômica (`updatePending`): quem chega depois não regrava.
 
-O Mercado Pago aprovou e a loja não criou pedido: a tentativa ganha a marca `paymentIssue` (`aprovado sem pedido` se estava cancelada ou vencida; `valor diferente` se o valor ou a moeda não batem; `ATTEMPT_ISSUES` em `src/lib/orderIssue.ts`, P-1129, D-0045), gravada numa troca só, com o evento do histórico; ela toma o lugar da `análise longa`, que não é marca de dinheiro (P-1160), e nunca o contrário. O alerta no log e o aviso ao dono saem só quando a marca é gravada: o mesmo aviso do MP de novo não repete. A tentativa encerrada com marca de dinheiro aparece na tela da compra como `conferindo` ("Estamos conferindo seu pagamento"), nunca "vencido", "cancelado" nem "recusado". A `análise longa` não muda a tela: a encerrada só com ela mostra o fim que teve, como qualquer encerrada. A marca aparece no topo da tentativa no painel (`PaymentIssueAlert`). O pedido não nasce sozinho: o dono confere e reembolsa, ou combina o pedido (manual até a etapa 15).
+### Marca de dinheiro na tentativa
 
-A aprovação grava na tentativa as parcelas, o total pago e a hora da aprovação (`mercadopago.installments`, `mercadopago.paidAmount` e `mercadopago.approvedAt`). Total pago diferente do valor da tentativa (juros que a loja não pagou, arredondamento) não impede o pedido: vai ao log como erro, só com ids e valores, e por e-mail ao dono (`total-pago-diferente`; ver [Aviso ao dono](#aviso-ao-dono-por-e-mail)). A API de Orders não tem `date_approved`: vale a última mudança da order lida como aprovada (`last_updated_date`); sem ela, a hora fica vazia, nunca a da liquidação. O id do pagamento é único no banco (P-1123).
+O Mercado Pago aprovou e a loja não criou pedido: a tentativa ganha a marca `paymentIssue` (`ATTEMPT_ISSUES` em `src/lib/orderIssue.ts`, P-1129, D-0045). O pedido não nasce sozinho: o dono confere e reembolsa, ou combina o pedido (manual até a etapa 15).
+
+| Marca | Quando nasce | O que a cliente vê na tela da compra |
+| --- | --- | --- |
+| `aprovado sem pedido` | A tentativa estava cancelada ou vencida | `conferindo` ("Estamos conferindo seu pagamento"), nunca "vencido", "cancelado" nem "recusado" |
+| `valor diferente` | O valor ou a moeda não batem | O mesmo |
+| `análise longa` | Cartão ou Pix em análise há tempo demais ([conferência periódica](fila-e-avisos.md#conferência-periódica)) | Nada muda: a encerrada só com ela mostra o fim que teve, como qualquer encerrada |
+
+- As duas primeiras são marcas de dinheiro e tomam o lugar da `análise longa`, que não é (P-1160); nunca o contrário.
+- A marca é gravada numa troca só, com o evento do histórico. O alerta no log e o aviso ao dono saem só quando ela é gravada: o mesmo aviso do MP de novo não repete.
+- Ela aparece no topo da tentativa no painel (`PaymentIssueAlert`).
+
+### O que a aprovação grava
+
+A aprovação grava na tentativa as parcelas, o total pago e a hora da aprovação (`mercadopago.installments`, `mercadopago.paidAmount` e `mercadopago.approvedAt`). Total pago diferente do valor da tentativa (juros que a loja não pagou, arredondamento) não impede o pedido: vai ao log como erro, só com ids e valores, e por e-mail ao dono (`total-pago-diferente`; ver [aviso ao dono](fila-e-avisos.md#aviso-ao-dono-por-e-mail)). A API de Orders não tem `date_approved`: vale a última mudança da order lida como aprovada (`last_updated_date`); sem ela, a hora fica vazia, nunca a da liquidação. O id do pagamento é único no banco (P-1123).
 
 ### Histórico (P-1130, D-0046)
 
@@ -168,7 +228,7 @@ A origem vem de `req.context` e cada entrada a marca (`PAYMENT_SOURCES` em `hist
 | Cancelamento do desafio do 3DS | Um pagamento novo do mesmo carrinho cancela antes o desafio aberto; concluído no meio, vira pedido | `cancelChallenge` em `src/payments/mercadopago/initiate/previousAttempts.ts` |
 | Outros Pix do carrinho pago | A fila lê o outro Pix e ele já mudou (pago, vencido, em análise) | `cancelOtherPix` em `src/payments/mercadopago/otherPix.ts` |
 | Busca pela referência | A criação não teve resposta e não há id gravado | `recoverByReference` dentro de `settlePayment`; e a busca de `settleByReference` (`src/payments/mercadopago/byReference.ts`, do estado da compra e da conferência) e de `settlePreviousAttempts` e `checkPreviousAttempts` (`settleFound`) |
-| Conferência periódica | A cada 10 min, pela fila (abaixo) | `runPaymentCheck` em `src/payments/jobs/paymentCheck.ts` |
+| Conferência periódica | A cada 10 min, pela [fila](fila-e-avisos.md#conferência-periódica) | `runPaymentCheck` em `src/payments/jobs/paymentCheck.ts` |
 
 ## O pagamento anterior (`/checkout/anterior`)
 
@@ -188,34 +248,19 @@ Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como
 
 `approve` em `src/payments/mercadopago/settle.ts`, numa transação de banco:
 
-1. O valor pago bate com a tentativa (`amountMatches`); senão, nada é criado e vai erro ao log.
+1. O valor pago bate com a tentativa (`amountMatches`); senão, nenhum pedido nasce: a tentativa ganha a marca `valor diferente`, o dono é avisado e vai erro ao log.
 2. Toma a tentativa: `pending` ou `failed` sem pedido vira `processing`. O segundo aviso não passa.
 3. Trava o carrinho (`lockCart`) e o compra inteiro (`settleCart`, D-0049). O que ele tem além da foto da tentativa (o que entrou depois) vai para um carrinho novo da mesma conta.
-4. Baixa o estoque item a item, sem nunca ficar negativo, na ordem (coleção, id) para não travar o Postgres (`takeStock`, pela `incStock` de `src/lib/stock/stockWrite.ts`, que leva o número também à última versão do item). Depois do commit, a vitrine, a home e o catálogo são revalidados (`revalidateStock`, P-1406). Fora de um pedido do Next (a conferência periódica pelo `autoRun`), o Next não revalida: fica pendente no processo, e a próxima chamada da fila pela rota (o agendador, um pedido do Next) revalida, no agendamento da conferência (`revalidatePendingStock`, P-1193).
+4. Baixa o estoque item a item, sem nunca ficar negativo, na ordem (coleção, id) para não travar o Postgres (`takeStock`, pela `incStock` de `src/lib/stock/stockWrite.ts`, que leva o número também à última versão do item). Depois do commit, a vitrine, a home e o catálogo são revalidados (`revalidateStock`, P-1406; fora de um pedido do Next, fica para a próxima chamada da fila pela rota, `revalidatePendingStock`, P-1193: [cache](../cache.md)).
 5. Cria o pedido com os itens (nome, variação e preço da compra), a entrega, o frete e o contato da tentativa, e um código sorteado que a cliente vê (`code`, único; na colisão rara a liquidação é desfeita e o reenvio do MP sorteia outro), fecha a tentativa como `succeeded` e enfileira a tarefa `outrosPix` (carrinho e tentativa paga), tudo na mesma transação: com o pedido, a tarefa existe; sem ele, não. O pagamento em dobro não enfileira: a compra que vale já enfileirou a do carrinho.
-6. A fila do pagamento (`src/payments/jobs/`) roda a tarefa: os outros Pix com QR mostrado e ainda `pending` do mesmo carrinho são lidos e, se a leitura é da mesma referência e ainda pendente, cancelados no Mercado Pago; o que já mudou é aplicado como o webhook (pago vira o pedido em dobro; em análise no MP fica aberto, com o alerta) (`cancelOtherPix`, P-1127). O Pix criado sem código, que o MP ainda gera (`pixAwaitingCode`, P-1106), não se cancela (a API só cancela a order `created`/`action_required`) e não é alerta: sem falha na rodada, a mesma tarefa volta à fila marcada para 30 s depois (`waitUntil`, `GENERATING_RETRY_MS`), sem gastar novas tentativas, até o código chegar (aí é cancelado) ou a validade passar, com a folga (`generatingPixExpired`: aí só o aviso "Pix sem código passou da validade", e a conferência periódica o fecha). O Pix novo de um carrinho comprado durante a criação (`cancelPurchasedPix`) que veio sem código vai direto para essa tarefa. O webhook, o estado da compra e o pagamento anterior não esperam: respondem e adiantam a fila depois da resposta (`kickPaymentQueue`, o `after` do Next, que é só pressa; roda só as tarefas curtas, `outrosPix`, `avisoAoDono` e `confirmarDesistencia`, nunca a conferência periódica); o `autoRun` roda a fila a cada minuto. Falha (busca, cancelamento ou gravação; Pix que segue aberto no MP) vai ao log e a tarefa tenta de novo, até 5 vezes depois da 1ª, com espera crescente a partir de 30 s; nunca desfaz o pedido. Nas tentativas do meio a falha vai ao log como aviso; o alerta (nível erro) só na última, quando também sai o aviso `pix-aberto` ao dono (P-1157; `logFailure` em `src/payments/jobs/tries.ts`, a tentativa contada pelo registro do job, como o Payload conta). O Pix de outro carrinho da conta é outra compra e fica.
+6. A fila do pagamento roda a tarefa e cancela no Mercado Pago os outros Pix abertos do carrinho. O webhook, o estado da compra e o pagamento anterior não esperam por ela: respondem e a adiantam depois da resposta. Falha nela nunca desfaz o pedido. Os casos: [outros Pix do carrinho pago](fila-e-avisos.md#outros-pix-do-carrinho-pago).
 
 | Caso | O que acontece | Marca no pedido |
 | --- | --- | --- |
 | Faltou estoque | Desfaz as baixas daquele pedido | `STOCK_ISSUE` (`sem estoque — reembolsar`) |
 | Carrinho já comprado (outro pagamento dele virou pedido antes) | Não mexe em carrinho nem em estoque | `DOUBLE_PAYMENT` (`pagamento em dobro — reembolsar`) |
 
-As marcas ficam em `src/lib/orderIssue.ts` e aparecem no topo do pedido no painel (`src/components/admin/StockIssueAlert.tsx`). Os dois casos vão ao log no nível erro, com texto fixo (P-1139), e ao dono por e-mail (abaixo). O reembolso é manual até a etapa 15.
-
-## Conferência periódica
-
-A tarefa `conferirPagamentos` da fila do pagamento roda a cada 10 min (D-0037, P-1121; `src/payments/jobs/paymentCheck.ts`). Relê no Mercado Pago, a mais velha primeiro, e aplica o que ele diz, como o webhook:
-
-| Grupo | Quais | O que acontece |
-| --- | --- | --- |
-| Abertas com id | `pending`, criadas há mais de 10 min | O aprovado vira pedido (aviso perdido); o recusado fecha; o Pix vencido que o MP ainda mantém pendente fecha como `expired`; o Pix ainda pagável de um carrinho já comprado (a fila desistiu, ou o código chegou depois) é cancelado no MP; o Pix criado sem código (P-1106) espera e, passada a validade com a folga (`generatingPixExpired`), fecha como `expired` com o alerta no log, sem e-mail (D-0063), também quando a leitura vem sem a referência (a order sendo processada; só uma referência diferente impede); o cartão em análise há mais de 48 h é cancelado no MP, ou, se o MP não deixa, marcado `análise longa` e avisado ao dono uma vez (D-0043); o Pix em análise (não o que está sendo gerado) criado há mais de 24 h é marcado `análise longa` e avisado ao dono uma vez (`pix-em-analise`, D-0063), sem pedir o cancelamento nem fechar a tentativa: ele pode virar pago. O meio é o da leitura ou, sem ele, o gravado na tentativa (a order do Pix sendo gerado pode vir sem o meio) |
-| Abertas sem id | `pending`, mais velhas que a validade do Pix e a folga | Busca pela referência e aplica o que achar; nada no MP fecha como não encontrada (P-1402) |
-| Encerradas | `failed`, `cancelled`, `expired` sem marca (ou só com `análise longa`, P-1160), mudadas nos últimos 7 dias, com id ou "não encontradas" | Aprovada depois com valor ou moeda que não batem: a marca `valor diferente` e o aviso, sem pedido, qualquer que seja o status. Com o valor certo: a `cancelled` ou `expired` vira a marca `aprovado sem pedido` e o aviso ao dono; a `failed` e a não encontrada que aparece aprovada viram pedido (o `approve` toma a `failed` sem pedido) |
-| Pagas | `succeeded` dos últimos 120 dias | Estorno e contestação marcam o pedido e avisam o dono (D-0038) |
-
-Por rodada, no máximo 25, 10 e 15 tentativas de cada grupo, nessa ordem, e 2 min de leituras; com mais, cada rodada lê uma página, em rodízio. A falha de uma tentativa vai ao log, só com o id, e não para as outras. A tarefa não tenta de novo: a rodada seguinte vem em 10 min. A API de Orders só cancela a order `created` ou `action_required` (documentação, 11/12/2026): o cartão em análise costuma ser recusado, e aí só fica o aviso ao dono.
-
-Tarefa da fila presa em `processing` há mais de 15 min (o processo caiu no meio) é solta para rodar de novo a cada vez que a fila confere a agenda (P-1158; `releaseStuckJobs` em `src/payments/jobs/stuckJobs.ts`). Cada soltura conta como uma tentativa falha, no registro (`log`) da própria tarefa, de onde o Payload conta as tentativas: solturas e falhas comuns somam (P-1161). Na última tentativa, a soltura fecha a tarefa com erro e roda o aviso final dela (`onFail`), como a falha comum; a conferência periódica e a limpeza dos limites, sem novas tentativas, fecham na 1ª. Duas solturas ao mesmo tempo contam uma vez (a troca de `processing` é atômica). A agenda (`payload-jobs-stats`, global do Payload) é só do admin (`adminOnlyJobStats`).
+As marcas ficam em `src/lib/orderIssue.ts` e aparecem no topo do pedido no painel (`src/components/admin/StockIssueAlert.tsx`). Os dois casos vão ao log no nível erro, com texto fixo (P-1139), e ao dono por e-mail ([aviso ao dono](fila-e-avisos.md#aviso-ao-dono-por-e-mail)). O reembolso é manual até a etapa 15.
 
 ## Estorno e contestação
 
@@ -223,18 +268,37 @@ O Mercado Pago estorna (tudo ou parte) ou contesta um pagamento depois do pedido
 
 | Lido no MP | Tentativa | O que acontece |
 | --- | --- | --- |
-| `refunded`, aprovado com `partially_refunded`, `charged_back` | Paga, com pedido | Marca no pedido (`paymentIssue`: `estornado`, `estorno parcial`, `contestado`, de `PAYMENT_ISSUES`), o detalhe na tentativa com o evento do histórico, e o alerta no log (nível erro). A tentativa segue `succeeded`; o estoque não volta sozinho. A mesma leitura de novo não grava nada |
-| `refunded` ou `charged_back` | Pendente | Fecha como `refunded`, sem pedido (P-1505); a contestação também vai ao log |
-| Aprovado com estorno parcial | Pendente | Nunca vira pedido cheio: fica pendente, com o alerta |
-| Qualquer um | Fechada sem pedido | Nada muda; o alerta vai ao log |
+| `refunded`, aprovado com `partially_refunded`, `charged_back` | Paga, com pedido | Marca no pedido (`paymentIssue`: `estornado`, `estorno parcial`, `contestado`, de `PAYMENT_ISSUES`), o detalhe na tentativa com o evento do histórico, e o alerta no log (nível erro). A tentativa segue `succeeded`; o estoque não volta sozinho. A mesma leitura de novo não grava nada; o estorno parcial lido depois do total também não |
+| `refunded` ou `charged_back` | Pendente | Fecha como `refunded`, sem pedido (P-1505). O estorno, sem alerta nem aviso; a contestação, com o alerta no log e o aviso ao dono (`estorno-sem-pedido`) |
+| Aprovado com estorno parcial | Pendente | Nunca vira pedido cheio: fica pendente, com o detalhe gravado, o alerta e o aviso `estorno-sem-pedido` |
+| Qualquer um | Fechada sem pedido | O status não muda. O detalhe novo é gravado na tentativa, com o evento do histórico, e o dono é avisado (`estorno-sem-pedido`), uma vez por detalhe novo. |
 
-A marca aparece no topo do pedido no painel (`src/components/admin/PaymentIssueAlert.tsx`), e o dono recebe o aviso por e-mail (abaixo) uma vez por leitura nova; a Confirmação do checkout ainda mostra "pago"; Meus pedidos e a tela do pedido mostram a situação ("Pagamento devolvido", "Parte do pagamento devolvida", "Pagamento contestado").
+A marca aparece no topo do pedido no painel (`src/components/admin/PaymentIssueAlert.tsx`), e o dono recebe o [aviso por e-mail](fila-e-avisos.md#aviso-ao-dono-por-e-mail) uma vez por leitura nova; a Confirmação do checkout ainda mostra "pago"; Meus pedidos e a tela do pedido mostram a situação ("Pagamento devolvido", "Parte do pagamento devolvida", "Pagamento contestado").
 
 ## Situação do pedido para a cliente
 
-A cliente nunca recebe as marcas (`stockIssue`, `paymentIssue`). A situação que as telas mostram sai de uma regra só, no servidor: `orderSituation` em `src/lib/order/situation.ts`. Da mais forte para a mais fraca: dinheiro devolvido inteiro; contestação e estorno parcial (sem o botão de desistir, com o contato); problema interno ("Em análise pela loja", D-0055); desistência já pedida; cancelado; pago ou concluído (com o botão). Os textos (`SITUATION_LABELS`, D-0056) estão em [pedidos](../../04-frontend/telas/pedidos.md).
+A cliente nunca recebe as marcas (`stockIssue`, `paymentIssue`). A situação que as telas mostram sai de uma regra só, no servidor: `orderSituation` em `src/lib/order/situation.ts`. Os textos (`SITUATION_LABELS`, D-0056) estão em [pedidos](../../04-frontend/telas/pedidos.md). Da mais forte para a mais fraca:
 
-A leitura do pedido para Meus pedidos, Minha conta e a tela do pedido é uma porta só, no servidor: `listMyOrders` e `getMyOrder` em `src/lib/order/read.ts` (a desistência grava pela função dela, com o mesmo filtro pela conta, abaixo). Elas filtram sempre pela conta, leem só os campos que a tela usa e devolvem o dado pronto: a situação, o retrato da compra, os valores pela mesma regra da Confirmação (`orderAmountsOf` em `src/lib/order/amounts.ts`, P-1117; o total pago, com os juros do parcelamento quando houve, por `paidTotalOf`, também no cartão de Meus pedidos e no resumo da Confirmação), a entrega sem CPF nem telefone, e a forma, as parcelas e o total pago da tentativa do pedido. O endereço do pedido é o código (`orderRefOf` em `src/lib/order/ref.ts`); o id do banco só abre pedido sem código (anterior ao código, só nos bancos de dev), e só nesse caso é o id que a cliente vê. Pedido de outra conta é o mesmo `null` (404) de um que não existe; erro do banco sobe, e a tela mostra erro (P-1303, P-1315). A Confirmação mostra o mesmo código (`pedido` do estado da compra) e a variação gravada de cada item.
+| Situação | Botão de desistir |
+| --- | --- |
+| 1. Dinheiro devolvido inteiro | Não |
+| 2. Contestação e estorno parcial | Não; no lugar, o contato da loja |
+| 3. Problema interno ("Em análise pela loja", D-0055) | Não |
+| 4. Desistência já pedida | Não |
+| 5. Cancelado | Não |
+| 6. Pago ou concluído | Sim |
+
+### Leitura dos pedidos da conta
+
+Meus pedidos, Minha conta e a tela do pedido leem por uma porta só, no servidor: `listMyOrders` e `getMyOrder` em `src/lib/order/read.ts` (a desistência grava pela função dela, com o mesmo filtro pela conta, na próxima seção).
+
+- Filtram sempre pela conta, leem só os campos que a tela usa e devolvem o dado pronto.
+- O dado: a situação; o retrato da compra; a entrega sem CPF nem telefone; a forma, as parcelas e o total pago da tentativa do pedido.
+- Os valores seguem a mesma regra da Confirmação (`orderAmountsOf` em `src/lib/order/amounts.ts`, P-1117). O total pago, com os juros do parcelamento quando houve, vem de `paidTotalOf`, também no cartão de Meus pedidos e no resumo da Confirmação.
+- O endereço do pedido é o código (`orderRefOf` em `src/lib/order/ref.ts`). O id do banco só abre pedido sem código (anterior ao código, só nos bancos de dev), e só nesse caso é o id que a cliente vê.
+- Pedido de outra conta é o mesmo `null` (404) de um que não existe; erro do banco sobe, e a tela mostra erro (P-1303, P-1315).
+
+A Confirmação mostra o mesmo código (`pedido` do estado da compra) e a variação gravada de cada item.
 
 ## Desistência da compra pela loja
 
@@ -245,31 +309,12 @@ A rota `POST /conta/desistencia` ([rotas e API](../../05-backend/rotas-e-api.md)
 1. grava `withdrawalRequestedAt` (a data e a hora do servidor) e `withdrawalReason` numa instrução só, com a mesma regra do botão escrita como condição do banco: dois cliques gravam uma desistência só, e um estorno gravado antes (mesmo no mesmo instante: o Postgres confere a linha de novo depois da trava) a barra. O teste compara as duas regras em toda combinação;
 2. põe na fila o aviso ao dono (`desistencia`) e a confirmação por e-mail à cliente (`confirmarDesistencia`), que levam só o número do pedido. Se a fila falha, nada é gravado.
 
-Repetir devolve a mesma confirmação, sem e-mail novo, também depois de um estorno. O e-mail vai ao endereço da conta, lido na hora do envio, com o código, a data e a hora (horário de Brasília) e o link do pedido; nem o assunto nem o texto levam o nome dos produtos (LGPD, art. 5º, II). Um estorno que chega depois não apaga a desistência (cada gravação muda só as suas colunas), e a situação passa a mostrar o estorno, com a confirmação da desistência ainda à vista. Salvar o pedido no painel também não a apaga: o `keepServerMarks` trava a linha e lê de novo as marcas do servidor antes de gravar. A promessa de devolver o valor com o frete vale dentro dos 7 dias do recebimento (o texto da tela e do e-mail diz assim). O estoque não volta sozinho, e o reembolso é no painel do Mercado Pago até a etapa 15 (D-0038).
-
-## Aviso ao dono por e-mail
-
-Todo alerta de dinheiro vai também por e-mail a todas as contas de admin, pela tarefa `avisoAoDono` da fila do pagamento (`src/payments/jobs/ownerAlert.ts`, D-0045). O e-mail diz o que houve e o que fazer, com os números e links do painel (pedido, tentativa, carrinho) e o id do pagamento no MP; nunca dado do cliente. Sem admin, ou com o Resend fora, a fila tenta de novo, até 5 vezes depois da 1ª, com espera crescente a partir de 1 min; na última falha, o alerta "o aviso ao dono por e-mail falhou de vez" vai ao log.
-
-| Aviso (`OWNER_ALERTS`) | Quando |
-| --- | --- |
-| `sem-estoque`, `pagamento-em-dobro` | Pedido criado com a marca (na mesma transação do pedido) |
-| `desistencia` | A cliente desistiu da compra pela loja (na mesma transação da desistência) |
-| `desistencia-sem-email` | A fila desistiu de mandar à cliente a confirmação da desistência (a 1ª e 5 novas tentativas falharam): o dono confirma por fora |
-| `mp-conta` | A loja no ar não conferiu a conta do Mercado Pago (conta de teste, resposta estranha ou o MP sem responder): o pagamento fica indisponível; no máximo 1 por hora para todos os servidores (`src/payments/mercadopago/account.ts`) |
-| `recusas-loja` | A loja inteira passou de 15 cartões recusados numa hora (possível teste de cartões roubados); no máximo 1 por hora (`src/lib/rateLimit/cardRefusals.ts`) |
-| `sem-ip` | A loja no ar recusou pedidos sem o IP do cliente (configuração da hospedagem, P-1136); no máximo 1 por hora para todos os servidores (`src/lib/rateLimit/index.ts`) |
-| `senhas-erradas` | Mais de 30 senhas erradas num mesmo e-mail numa hora, de vários IPs (com conta ou não); só avisa, nenhuma conta trava; no máximo 1 por hora (`src/lib/rateLimit/wrongPasswords.ts`, D-0057) |
-| `estornado`, `estorno-parcial`, `contestado` | Marca nova no pedido pago, ou detalhe novo da contestação (na mesma transação da marca) |
-| `estorno-sem-pedido` | Estorno ou contestação de pagamento sem pedido na loja |
-| `aprovado-sem-pedido`, `valor-diferente` | Marca gravada na tentativa; ou aprovado sem tentativa livre na loja: um aviso por pagamento, só com o id dele, e só com a loja no ar (fora dela, só o alerta no log: a conta de teste do MP é dividida com os testes; P-1159; a contagem `paymentAlert`, de 30 dias, na tabela dos limites, gravada na transação do aviso por `firstInWindow` em `src/lib/rateLimit/index.ts`: avisos do MP repetidos ou ao mesmo tempo não repetem o e-mail; o aviso que não entra na fila desfaz a contagem, e o reenvio do MP avisa) |
-| `total-pago-diferente` | Pedido criado (ou já criado, se a tentativa voltou a pendente) de um pagamento cujo total pago no MP (`total_paid_amount`) é diferente do valor da tentativa: juros pagos pela cliente (a loja oferece parcelas sem juros) ou arredondamento; o e-mail traz o valor da compra e o total pago, e diz que a marca do pedido (dobro, sem estoque) vale mais (na mesma transação do pedido; um aviso por liquidação) |
-| `cartao-em-analise` | Cartão em análise há mais de 48 h que o MP não deixou cancelar (conferência periódica) |
-| `pix-em-analise` | Pix em análise no MP criado há mais de 24 h (conferência periódica; a tentativa segue aberta) |
-| `pix-aberto` | A fila desistiu de cancelar os outros Pix do carrinho pago (a 1ª e 5 novas tentativas falharam, P-1157) |
-| `pix-antigo-aberto` | A fila desistiu de cancelar o Pix antigo de um checkout mudado (a tarefa com `only`, do `pix-aberto`, que a põe na fila uma vez só por Pix: as recargas do Pagamento não repetem a tarefa nem o aviso; a cliente que volta ao checkout desse Pix apaga a marca de descartado, `keepPix`, e a tarefa, que leva a senha da marca, não o cancela; mudar de novo põe outra tarefa e a de antes para); o carrinho não foi pago |
-
-O aviso entra na mesma transação do que o causou (o pedido, a marca, o detalhe novo): se ele não entra na fila, nada é gravado, o erro sobe e o MP reenvia. Ficam fora só o aviso da fila que desistiu (`pix-aberto`) e o do estorno de uma tentativa achada agora pela referência: a falha ao enfileirar vai ao log, com os ids. O webhook, o estado da compra, o pagamento anterior (`/checkout/anterior`) e o `initiate` adiantam a fila depois da resposta sempre que puseram trabalho nela (`queuedPaymentWork`). A leitura velha do estorno parcial depois do total não muda nada nem avisa.
+- **Repetir** devolve a mesma confirmação, sem e-mail novo, também depois de um estorno.
+- **O e-mail à cliente** vai ao endereço da conta, lido na hora do envio, com o código, a data e a hora (horário de Brasília) e o link do pedido; nem o assunto nem o texto levam o nome dos produtos (LGPD, art. 5º, II).
+- **Um estorno que chega depois** não apaga a desistência (cada gravação muda só as suas colunas), e a situação passa a mostrar o estorno, com a confirmação da desistência ainda à vista.
+- **Salvar o pedido no painel** também não a apaga: o `keepServerMarks` trava a linha e lê de novo as marcas do servidor antes de gravar.
+- **A promessa de devolver o valor com o frete** vale dentro dos 7 dias do recebimento (o texto da tela e do e-mail diz assim).
+- **O estoque** não volta sozinho, e o reembolso é no painel do Mercado Pago até a etapa 15 (D-0038).
 
 ## Proteções contra cobrança em dobro
 
@@ -278,7 +323,7 @@ O aviso entra na mesma transação do que o causou (o pedido, a marca, o detalhe
 | A tentativa pendente é a marca de "em andamento"; nenhuma tentativa nova depois de `ATTEMPT_CUTOFF_MS` da chegada do pedido | `createAttempt`, `src/lib/checkout/deadline.ts` |
 | Carrinho travado ao criar a tentativa e ao liquidar | `lockCart` em `src/collections/Carts/lockCart.ts` |
 | Tentativas anteriores resolvidas antes de cobrar de novo; Pix aberto cancelado, também o que só a busca achou (a resposta da criação se perdeu: lido antes; leitura que falha ou não confirma → 503) | `settlePreviousAttempts`, `cancelPix` |
-| Pago um pagamento do carrinho, os outros Pix abertos dele cancelados pela fila, que tenta de novo se falhar | `cancelOtherPix` em `src/payments/mercadopago/otherPix.ts`, tarefa `outrosPix` em `src/payments/jobs/otherPixTask.ts` |
+| Pago um pagamento do carrinho, os outros Pix abertos dele cancelados pela fila, que tenta de novo se falhar | `cancelOtherPix` em `src/payments/mercadopago/otherPix.ts`, tarefa `outrosPix` em `src/payments/jobs/otherPixTask.ts` ([fila](fila-e-avisos.md#outros-pix-do-carrinho-pago)) |
 | Pix criado num carrinho comprado durante a criação: cancelado, 409 sem QR; se ficar aberto, a fila tenta de novo | `cancelPurchasedPix` em `src/payments/mercadopago/initiate/purchasedPix.ts` |
 | Chave de idempotência = referência da tentativa | `createPayment` em `src/payments/mercadopago/client.ts` |
 | Carrinho comprado de uma vez só, com a tentativa paga (D-0049) | `settleCart` em `src/payments/mercadopago/settle.ts` |

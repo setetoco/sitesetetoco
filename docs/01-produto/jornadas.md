@@ -48,5 +48,5 @@ flowchart LR
 | Montar a home, cabeçalho, rodapé | Página `home`, globais `header` e `footer` | Pronto |
 | Configurar frete e busca | Globais "Frete" (`shipping`) e "Catálogo" (`catalog`) | Pronto |
 | Ver pedidos e comprar etiqueta | Coleção `orders` (entrega, frete, contato, alertas de pagamento e desistência no pedido); etiqueta no painel do Melhor Envio | A tela é a do Payload; a própria é a etapa 14 |
-| Resolver alerta de dinheiro e desistência | E-mail da loja com o que houve e o link do painel ([avisos](../03-arquitetura/fluxos/pedido-e-pagamento.md#aviso-ao-dono-por-e-mail)) | Pronto |
+| Resolver alerta de dinheiro e desistência | E-mail da loja com o que houve e o link do painel ([avisos](../03-arquitetura/fluxos/fila-e-avisos.md#aviso-ao-dono-por-e-mail)) | Pronto |
 | Reembolsar | Painel do Mercado Pago, à mão | Automação na etapa 15 |

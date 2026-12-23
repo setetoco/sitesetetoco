@@ -60,7 +60,7 @@ Cada termo diz onde ele vive no código (arquivo + símbolo). Termo novo entra a
 | Referência | UUID da tentativa. Vai ao Mercado Pago como `external_reference` e como chave de idempotência (campo `mercadopago.reference`, `src/payments/mercadopago/adapter.ts`). |
 | Liquidar | Aplicar na loja o pagamento lido do Mercado Pago: cria o pedido, baixa o estoque ou fecha a tentativa (`settlePayment`, `src/payments/mercadopago/settle.ts`). Só o servidor liquida; o navegador nunca confirma pagamento. Quem liquida: [pedido e pagamento](03-arquitetura/fluxos/pedido-e-pagamento.md), "Quem liquida". |
 | Conciliação | Ler no Mercado Pago o estado de uma tentativa sem notícia do webhook e liquidá-la (`src/lib/checkout/status.ts`; também no começo de um novo pagamento do mesmo carrinho, em `/checkout/anterior` e na conferência periódica). |
-| Fila do pagamento | O trabalho que continua mesmo se o servidor cair depois da resposta: tarefas nos Jobs do Payload, fila `pagamentos` (`src/payments/jobs/`). |
+| Fila do pagamento | O trabalho que continua mesmo se o servidor cair depois da resposta: tarefas nos Jobs do Payload, fila `pagamentos` (`src/payments/jobs/`; [fila e avisos](03-arquitetura/fluxos/fila-e-avisos.md)). |
 | Conferência periódica | A tarefa da fila que, a cada 10 min, lê no Mercado Pago os pagamentos parados (`paymentCheckTask`, `src/payments/jobs/paymentCheck.ts`). |
 | Aviso ao dono | E-mail ao admin quando algo de dinheiro ou de segurança pede ação, sem dado da cliente (`OWNER_ALERTS`, `src/payments/jobs/ownerAlert.ts`). |
 | Pix aberto | Pix ainda pagável de uma tentativa anterior, que a tela pode mostrar de novo (`/checkout/pix-aberto`, `src/app/(app)/checkout/pix-aberto/route.ts`). |

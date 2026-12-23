@@ -58,7 +58,7 @@ flowchart LR
 | Modelo de dados | `src/collections/`, `src/globals/`, `src/fields/`, `src/plugins/index.ts` | Coleções, globais e campos. Ver [modelo de dados](modelo-de-dados.md) |
 | Regras de acesso | `src/access/` e as regras do plugin de e-commerce | Quem lê e escreve o quê. Ver [controle de acesso](controle-de-acesso.md) |
 | Pagamento | `src/payments/mercadopago/`, `src/lib/checkout/`, `src/lib/payment.ts` | Cobrança e liquidação. Ver [pedido e pagamento](fluxos/pedido-e-pagamento.md) |
-| Fila do pagamento | `src/payments/jobs/` | Trabalho que continua depois da resposta, nos Jobs do Payload: cancelar os outros Pix, avisar o dono, confirmar a desistência, conferir os pagamentos (a cada 10 min) e limpar os contadores (a cada hora). Roda sozinha a cada minuto (`autoRun`; desligada nos testes) e pela rota `/api/payload-jobs/run`, que o agendador da hospedagem chama com o `CRON_SECRET` |
+| Fila do pagamento | `src/payments/jobs/` | Trabalho que continua depois da resposta, nos Jobs do Payload: cancelar os outros Pix, avisar o dono, confirmar a desistência, conferir os pagamentos (a cada 10 min) e limpar os contadores (a cada hora). Roda sozinha a cada minuto (`autoRun`; desligada nos testes) e pela rota `/api/payload-jobs/run`, que o agendador da hospedagem chama com o `CRON_SECRET`. Ver [fila e avisos](fluxos/fila-e-avisos.md) |
 | Regras da loja | `src/lib/` | Conta, carrinho, catálogo, produto, frete, estoque, pedido, busca, limites, cache |
 | Antes de cada página e na subida | `src/proxy.ts`, `src/instrumentation.ts` | O proxy põe a CSP e trava a saída aberta por outro site ([segurança](seguranca.md)); o `register` confere a loja no ar (abaixo) |
 | Componentes | `src/components/` | Telas e peças de UI |
@@ -110,5 +110,5 @@ A hospedagem de produção ainda não foi escolhida (etapa 23, [lançamento](../
 
 - [Camadas](camadas.md): onde cada tipo de código deve morar.
 - [Modelo de dados](modelo-de-dados.md) e [controle de acesso](controle-de-acesso.md).
-- Fluxos: [pedido e pagamento](fluxos/pedido-e-pagamento.md), [carrinho](fluxos/carrinho.md), [frete](fluxos/frete.md), [busca](fluxos/busca.md).
+- Fluxos: [pedido e pagamento](fluxos/pedido-e-pagamento.md), [fila e avisos](fluxos/fila-e-avisos.md), [carrinho](fluxos/carrinho.md), [frete](fluxos/frete.md), [busca](fluxos/busca.md).
 - [Cache](cache.md) e [segurança](seguranca.md).
