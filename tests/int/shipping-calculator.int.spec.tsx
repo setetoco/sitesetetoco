@@ -569,7 +569,8 @@ describe('ShippingCalculator — foco depois de "Calcular"', () => {
     const reply = await calculating()
     await act(async () => reply.release(quoteOk(SANTO_ANDRE)))
     await waitFor(() => expect(options()).toHaveLength(2))
-    expect(document.activeElement).toBe(options()[0])
+    // O foco é um efeito depois do desenho: o `waitFor` acima pode ver as opções antes dele.
+    await waitFor(() => expect(document.activeElement).toBe(options()[0]))
     expect(options()[0]!.checked).toBe(false)
   })
 
