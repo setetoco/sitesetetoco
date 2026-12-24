@@ -38,12 +38,13 @@ export const maxDuration = 120
  *   Mercado Pago (`checkPreviousAttempts`): o aprovado vira pedido só pelo `settlePayment` (o mesmo
  *   caminho do webhook) → `comprado`; ainda pode cobrar, ou na dúvida (leitura que falhou, resposta
  *   ambígua: o "Pagar" também recusaria) → `{ estado: 'conferindo' }`; senão, `{ estado: 'livre' }`.
+ *   A nova demais para a leitura, ou sendo liquidada (`waiting`), pode ter cobrado: `conferindo`.
  *   Comprado durante a leitura (o aviso do MP chegou antes), também antes da leitura das
  *   tentativas → `comprado`. A liquidação daqui pôs trabalho na fila → ela é adiantada depois da
  *   resposta (`kickPaymentQueue`).
  * No Mercado Pago, no máximo 1 leitura a cada 10 s por carrinho (`previousRead`, a tabela dos
  * limites: vale para todos os servidores e abas). Na vez de outra leitura, responde só pelo banco:
- * sem tentativa a conferir, `livre`; com ela, `conferindo` (a tela pergunta de novo em 5 s).
+ * sem tentativa a conferir nem à espera, `livre`; com ela, `conferindo` (a tela pergunta de novo em 5 s).
  * Mesmo acesso das rotas irmãs: só a conta dona do carrinho, logada (P-1152); carrinho de
  * convidado (mesmo com o segredo), de outra conta, ou sem login → 404. De outro site
  * (`fromForeignSite`: a rota grava só com o cookie) → 403. Corpo inválido → 400. Banco fora → 503. Só POST, sempre sem cache. No log, só ids.
@@ -98,8 +99,10 @@ export async function POST(request: Request): Promise<Response> {
 
     const req = await createLocalReq({ context: sourceContext('estado') }, payload)
     const attempts = await previousAttemptsOf(req, cart.id)
-    const { open, closed, held } = attempts
-    if (open.length + closed.length + held.length === 0) return await unlessPurchased('livre')
+    const { open, closed, held, waiting } = attempts
+    if (open.length + closed.length + held.length === 0) {
+      return await unlessPurchased(waiting ? 'conferindo' : 'livre')
+    }
     // Outra leitura deste carrinho há menos de 10 s: a tentativa segue a conferir.
     if (!(await firstInSeconds(payload, 'previousRead', `carrinho:${cart.id}`))) {
       return reply({ estado: 'conferindo' })
@@ -118,7 +121,7 @@ export async function POST(request: Request): Promise<Response> {
     // adianta a fila depois da resposta.
     if (queuedPaymentWork(req)) kickPaymentQueue(payload)
     if (checked === 'comprado') return await purchased()
-    return await unlessPurchased(checked)
+    return await unlessPurchased(waiting ? 'conferindo' : checked)
   } catch (error) {
     // Banco fora: só o nome e o código do erro, nada do cliente.
     console.error('Pagamento anterior: falhou', safeErrorFields(error))

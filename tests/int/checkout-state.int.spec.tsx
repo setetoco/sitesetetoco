@@ -656,6 +656,51 @@ describe('useCheckoutGuard — o carrinho de convidado já comprado sai do naveg
     expect(replace).not.toHaveBeenCalled()
   })
 
+  // Decisão do dono (24/12/2026): o Pix já gerado não muda por uma opção que sumiu do painel.
+  describe('a variação do carrinho perdeu uma opção (a cor)', () => {
+    const type = (id: number, label: string) => ({ id, label, name: label.toLowerCase() })
+    const sale = { _status: 'published', priceInBRLEnabled: true, priceInBRL: 2490, inventory: 5 }
+    const withoutColor = cartWith({
+      id: 'linha-guia',
+      product: {
+        ...product(4, 'Guia de Ogum'),
+        enableVariants: true,
+        variantTypes: [type(1, 'Cor'), type(2, 'Tamanho')],
+      },
+      variant: {
+        ...sale,
+        id: 9,
+        product: 4,
+        options: [{ id: 21, variantType: 2, label: 'Grande', value: 'grande' }],
+      },
+      quantity: 1,
+    } as unknown as Item)
+
+    test.each<[string, Options]>([
+      ['com o Pix à vista', { pixReopen: 'available', paying: true }],
+      ['enquanto pergunta pelo Pix aberto (F5)', { pixReopen: 'checking' }],
+      ['com o limite de perguntas pelo Pix aberto', { pixReopen: 'limited' }],
+    ])('%s → a tela e o total ficam', (_, options) => {
+      deliverySaved()
+      const { result } = renderGuard('pagamento', { cart: withoutColor, ...options })
+      expect(result.current.guard.lines[0]!.status).toBe('ok')
+      expect(cartSummary(result.current.guard.lines).subtotalCents).toBe(2490)
+      expect(router.replace).not.toHaveBeenCalled()
+    })
+
+    test('sem Pix para acompanhar → o /carrinho, que mostra o motivo', () => {
+      deliverySaved()
+      const { result, rerender } = renderGuard('pagamento', {
+        cart: withoutColor,
+        pixReopen: 'available',
+        paying: true,
+      })
+      rerender({ step: 'pagamento', options: { pixReopen: 'none', paying: false } })
+      expect(result.current.guard.lines[0]!.status).toBe('unavailable')
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith('/carrinho')
+    })
+  })
+
   /**
    * O Important do `/code-review` do item (a) da Arrumação: na espera acima, o carrinho
    * relido chega comprado e com o estoque que a própria compra baixou; a linha virava

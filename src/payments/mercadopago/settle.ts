@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto'
 
 import {
   commitTransaction,
-  initTransaction,
   killTransaction,
   type Payload,
   type PayloadRequest,
@@ -40,7 +39,7 @@ import {
 } from '@/payments/jobs/ownerAlert'
 
 import type { PaymentResponse } from './client'
-import { type TransactionWrite, writeAttempt } from './history'
+import { openTransaction, type TransactionWrite, writeAttempt } from './history'
 
 export type SettleResult =
   | 'order-created'
@@ -432,7 +431,7 @@ async function applyIssue(
     return written ? 'refunded' : 'already-settled'
   }
 
-  const shouldCommit = await initTransaction(req)
+  const shouldCommit = await openTransaction(req)
   try {
     // A troca condicional na tentativa serializa os avisos simultâneos: o 2º espera o 1º e não
     // acha mais o detalhe velho.
@@ -738,17 +737,23 @@ async function recoverByReference(
     { mercadopago, status: lateStatus },
     payment.status,
   )
-  if (late) {
+  const alertLate = () =>
     payload.logger.error({
       msg: 'Pagamento apareceu no Mercado Pago depois de a tentativa ser fechada sem cobrança',
       transactionID: transaction.id,
       paymentId,
     })
-    return {
-      ...transaction,
-      status: lateStatus,
-      mercadopago: { ...transaction.mercadopago, ...mercadopago },
-    }
+  // Como a linha ficou: o que outro gravou depois da leitura acima (o pedido do dono) vale.
+  const asWritten = ({ status, order, paymentIssue }: Transaction): Transaction => ({
+    ...transaction,
+    status,
+    order,
+    paymentIssue,
+    mercadopago: { ...transaction.mercadopago, ...mercadopago },
+  })
+  if (late) {
+    alertLate()
+    return asWritten(late)
   }
   const recovered = await writeAttempt(
     req,
@@ -757,7 +762,9 @@ async function recoverByReference(
     payment.status,
   )
   if (recovered) {
-    return { ...transaction, mercadopago: { ...transaction.mercadopago, ...mercadopago } }
+    // Fechada, e o dono preencheu o pedido no meio.
+    if (recovered.status === 'failed' && idOf(recovered.order) !== undefined) alertLate()
+    return asWritten(recovered)
   }
   // O initiatePayment gravou o id nesse meio-tempo: lê de novo por ele.
   const saved = await findByPaymentId(req, paymentId)
@@ -851,7 +858,7 @@ async function approve(
     })
   }
 
-  const shouldCommit = await initTransaction(req)
+  const shouldCommit = await openTransaction(req)
   try {
     const claimed = await payload.db.updateOne({
       collection: 'transactions',
@@ -1112,7 +1119,7 @@ export async function markAttempt(
  * ou nada fica, e o erro sobe.
  */
 export async function inTransaction<T>(req: PayloadRequest, work: () => Promise<T>): Promise<T> {
-  const shouldCommit = await initTransaction(req)
+  const shouldCommit = await openTransaction(req)
   try {
     const result = await work()
     if (shouldCommit) await commitTransaction(req)

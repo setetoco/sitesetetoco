@@ -10,6 +10,7 @@ import type { Transaction } from '@/payload-types'
 import {
   age,
   APPROVED,
+  attemptsQuery,
   CARD,
   CPF,
   databaseError,
@@ -107,7 +108,7 @@ async function expectUnconfirmed(
   expect(result).toEqual(REFUSED_UNCONFIRMED)
   expect(calls).toHaveLength(before)
   expect(logged).toContainEqual({
-    msg: 'Falha do banco ao conferir a tentativa anterior',
+    msg: 'Falha ao conferir a tentativa anterior',
     transactionID: old.id,
     errorName: 'Error',
     code: DOWN,
@@ -156,14 +157,128 @@ function answers(...list: [Transaction, Partial<PaymentResponse>][]) {
 }
 const reload = (id: number) => payload.findByID({ collection: 'transactions', id, depth: 0 })
 
-/** O MP não respondeu à criação, há 3 min: a tentativa fica pendente, sem o id do pagamento. */
-async function unanswered() {
+/** O MP não respondeu à criação, há 3 min (ou `minutesAgo`): a tentativa fica pendente, sem o id do pagamento. */
+async function unanswered(minutesAgo = 3, paymentData: unknown = PIX) {
   fail = new Error('fetch failed')
-  const { cart, txs } = await initiate(PIX)
+  const { cart, txs } = await initiate(paymentData)
   fail = null
-  await age(txs[0]!.id, 3)
+  await age(txs[0]!.id, minutesAgo)
   return { cart, old: txs[0]! }
 }
+
+describe('sem conferir a tentativa', () => {
+  test('ao listar as tentativas do carrinho → 503, com o carrinho no log', async () => {
+    const { cart } = await recentPix(PIX_PENDING)
+    findFails(attemptsQuery)
+    events = []
+    const logError = vi.spyOn(payload.logger, 'error')
+    const { result } = await initiateOn(cart, CARD)
+    const logged = logError.mock.calls.map(([entry]) => entry)
+    vi.restoreAllMocks()
+    expect(result).toEqual(REFUSED_UNCONFIRMED)
+    expect(events).toEqual([])
+    expect(logged).toEqual([
+      {
+        msg: 'Falha ao listar as tentativas anteriores do carrinho',
+        cartID: cart.id,
+        errorName: 'Error',
+        code: DOWN,
+      },
+    ])
+  })
+
+  // Só o `createAttempt` olha a tentativa de menos de 2 min: o cartão dela pode ter cobrado.
+  test.each([
+    ['cartão sem resposta há menos de 2 min', 'pending'],
+    ['tentativa sendo liquidada', 'processing'],
+  ] as const)('ao criar a nova, com %s → 503', async (_, status) => {
+    const { cart, old } = await unanswered(0.5, CARD)
+    if (status !== 'pending') {
+      await payload.update({ collection: 'transactions', id: old.id, data: { status } })
+    }
+    let lists = 0
+    findFails((args) => attemptsQuery(args) && ++lists === 2)
+    await expectUnconfirmed(cart, old)
+    expect(lists).toBe(2)
+  })
+
+  // O aviso do MP pode tê-la liquidado entre a lista e a leitura: quem recusaria é o `createAttempt`.
+  test('ao criar a nova, com a anterior já conferida → 503', async () => {
+    const { cart, old } = await recentPix({ status: 'cancelled', status_detail: 'by_collector' })
+    let lists = 0
+    findFails((args) => attemptsQuery(args) && ++lists === 2)
+    await expectUnconfirmed(cart, old)
+    expect(lists).toBe(2)
+  })
+
+  test('ao criar a 1ª tentativa do carrinho → 502 "tente de novo": não há nada a conferir', async () => {
+    let lists = 0
+    findFails((args) => attemptsQuery(args) && ++lists === 2)
+    const { result } = await initiate(CARD)
+    vi.restoreAllMocks()
+    expect(lists).toBe(2)
+    expect(result).toMatchObject({ error: true, status: 502 })
+    expect(calls).toHaveLength(0)
+  })
+})
+
+/** O banco não abre a próxima transação; as seguintes abrem. */
+const beginFailsOnce = () =>
+  vi.spyOn(payload.db, 'beginTransaction').mockRejectedValueOnce(databaseError(DOWN))
+
+describe('ao abrir a transação de uma leitura → a outra, paga, ainda vira pedido (409)', () => {
+  test('a tentativa cancelada no Mercado Pago', async () => {
+    const { cart, old } = await recentPix(PIX_PENDING)
+    const paid = await reload(old.id)
+    const closed = await sibling(paid, 'pending')
+    answers([paid, APPROVED], [closed, { status: 'cancelled', status_detail: 'by_collector' }])
+    beginFailsOnce()
+    const logError = vi.spyOn(payload.logger, 'error')
+    const { result } = await initiateOn(cart, CARD)
+    const logged = logError.mock.calls.map(([entry]) => entry)
+    vi.restoreAllMocks()
+    // A que falhou foi lida antes da paga: é a ordem que prende o `req`.
+    expect(logged).toContainEqual(expect.objectContaining({ transactionID: closed.id }))
+    expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+    expect((await reload(paid.id)).status).toBe('succeeded')
+  })
+
+  test('dois aprovados achados pela busca, e o 1º falha', async () => {
+    const { cart, old } = await unanswered()
+    const ids = [`${Date.now()}33`, `${Date.now()}34`]
+    search = async () => ids.map((id) => ({ id, status: 'approved', payment_method_id: 'pix' }))
+    getPaid = async (id) => ({
+      id,
+      transaction_amount: old.amount! / 100,
+      currency_id: 'BRL',
+      external_reference: old.mercadopago!.reference!,
+      payment_method_id: 'pix',
+      ...APPROVED,
+    })
+    beginFailsOnce()
+    const { result } = await initiateOn(cart, CARD)
+    vi.restoreAllMocks()
+    expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+    expect((await reload(old.id)).mercadopago?.paymentId).toBe(ids[1])
+  })
+
+  test('a com dinheiro sem pedido, reembolsada', async () => {
+    const { cart, old } = await recentPix(PIX_PENDING)
+    const paid = await reload(old.id)
+    const held = await sibling(paid, 'expired')
+    await payload.update({
+      collection: 'transactions',
+      id: held.id,
+      data: { paymentIssue: 'aprovado sem pedido' },
+    })
+    answers([paid, APPROVED], [held, { status: 'refunded', status_detail: 'refunded' }])
+    beginFailsOnce()
+    const { result } = await initiateOn(cart, CARD)
+    vi.restoreAllMocks()
+    expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+    expect((await reload(paid.id)).status).toBe('succeeded')
+  })
+})
 
 describe('ao aplicar a leitura do Mercado Pago', () => {
   test.each([

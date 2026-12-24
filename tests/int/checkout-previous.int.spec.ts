@@ -254,7 +254,7 @@ describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
     expect(mpReads).toEqual([])
   })
 
-  test('nenhuma tentativa a conferir (só uma recusada, ou um cartão de agora) → livre, sem ler o MP', async () => {
+  test('nenhuma tentativa a conferir (só uma recusada) → livre, sem ler o MP', async () => {
     const { cart } = await newCart()
     const closed = await attempt(cart, { method: 'master', minutesAgo: 5 })
     await payload.update({
@@ -262,12 +262,30 @@ describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
       id: closed.tx.id,
       data: { status: 'failed' },
     })
-    // O cartão de menos de 2 min fica para o `createAttempt` do pagamento (409 próprio).
-    await attempt(cart, { method: 'master' })
     const res = await post({ cartID: cart.id })
     expect(res.headers.get('Cache-Control')).toBe('no-store')
     expect(await res.json()).toEqual({ estado: 'livre' })
     expect(mpReads).toEqual([])
+  })
+
+  // Só o `createAttempt` a julga, e ela pode ter cobrado: `livre` diria "não foi concluído".
+  test.each([
+    ['um cartão sem resposta, de agora', 'pending', 0.5],
+    ['uma tentativa sendo liquidada', 'processing', 5],
+  ] as const)('%s → conferindo, sem ler o MP', async (_, status, minutesAgo) => {
+    const { cart } = await newCart()
+    const { tx } = await attempt(cart, { method: 'master', answered: false, minutesAgo })
+    await payload.update({ collection: 'transactions', id: tx.id, data: { status } })
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+    expect([...mpReads, ...mpSearches]).toEqual([])
+  })
+
+  test('um cartão de agora, com um Pix pendente ao lado → conferindo (o Pix sozinho daria livre)', async () => {
+    const { cart } = await newCart()
+    const { reference } = await attempt(cart)
+    mpOrder = () => ({ external_reference: reference })
+    await attempt(cart, { method: 'master', answered: false })
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
   })
 
   test('Pix com QR mostrado e pendente no MP → livre (o "Pagar" o cancela), nada cancelado aqui', async () => {

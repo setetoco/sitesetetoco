@@ -140,22 +140,21 @@ function unconfirmed(req: PayloadRequest, msg: string, tx: Transaction, error: u
   throw unconfirmedPrevious()
 }
 
-const DATABASE_DOWN = 'Falha do banco ao conferir a tentativa anterior'
-
 /**
- * Roda um passo da conferência de `tx`. O banco falhou no meio: nada diz como ela ficou, e quem paga
- * recebe "estamos conferindo" (503), nunca "tente de novo". A recusa que o passo decidiu segue.
+ * Roda um passo que depende da tentativa `tx`. Falhou no meio (o banco): nada diz como ela ficou, e
+ * quem paga recebe "estamos conferindo" (503), nunca "tente de novo". A recusa que o passo decidiu
+ * segue; sem tentativa, o erro também.
  */
-async function orUnconfirmed<T>(
+export async function orUnconfirmed<T>(
   req: PayloadRequest,
-  tx: Transaction,
+  tx: Transaction | undefined,
   step: () => Promise<T>,
 ): Promise<T> {
   try {
     return await step()
   } catch (error) {
-    if (error instanceof PaymentError) throw error
-    return unconfirmed(req, DATABASE_DOWN, tx, error)
+    if (!tx || error instanceof PaymentError) throw error
+    return unconfirmed(req, 'Falha ao conferir a tentativa anterior', tx, error)
   }
 }
 
@@ -397,6 +396,8 @@ export type PreviousAttempts = {
   closed: Transaction[]
   /** Com dinheiro recebido e sem pedido (`isUnsettledMoney`): barram enquanto ele estiver com a loja. */
   held: Transaction[]
+  /** Uma aberta que não se lê aqui, nova demais ou sendo liquidada: quem a julga é o `createAttempt`. */
+  waiting?: Transaction
 }
 
 /**
@@ -413,19 +414,17 @@ export async function previousAttemptsOf(
 ): Promise<PreviousAttempts> {
   const all = await attemptsOf(req, cartID, [
     'pending',
+    'processing',
     'failed',
     'cancelled',
     'expired',
     'refunded',
   ])
   const recent = Date.now() - RECENTLY_CLOSED_MS
+  const pending = all.filter((tx) => tx.status === 'pending' && !isResolvedMoney(tx))
+  const open = pending.filter((tx) => isOld(tx) || isPixShown(tx) || isChallengeShown(tx))
   return {
-    open: all.filter(
-      (tx) =>
-        tx.status === 'pending' &&
-        !isResolvedMoney(tx) &&
-        (isOld(tx) || isPixShown(tx) || isChallengeShown(tx)),
-    ),
+    open,
     closed: all.filter(
       (tx) =>
         (tx.status === 'refunded' ||
@@ -436,6 +435,9 @@ export async function previousAttemptsOf(
         !isUnsettledMoney(tx),
     ),
     held: all.filter(isUnsettledMoney),
+    waiting: all.find(
+      (tx) => tx.status === 'processing' || (pending.includes(tx) && !open.includes(tx)),
+    ),
   }
 }
 
@@ -813,6 +815,11 @@ export type SettledAttempts = {
   settled: ReadonlySet<number>
   /** As com dinheiro sem pedido que o MP confirmou agora fora da loja (`releasedOf`). */
   released: ReadonlySet<number>
+  /**
+   * Uma tentativa anterior do carrinho, de preferência a que só o `createAttempt` julga (`waiting`): se
+   * ele falhar, "estamos conferindo". Sem nenhuma, não há o que conferir.
+   */
+  earlier?: Transaction
 }
 
 /**
@@ -832,8 +839,8 @@ export type SettledAttempts = {
  * jeito, cada um com a sua falha (algum virou pedido → 409 "já comprado"; nenhum
  * virou e houve falha → 503); sem cobrança lá ela fecha (`failed`). Na dúvida,
  * não cobra: 409 ou 503.
- * As mais novas ficam para o `createAttempt` decidir. O banco falhou ao conferir ou fechar uma
- * delas: 503, com o id no log, depois de aplicar as outras leituras (`orUnconfirmed`).
+ * As mais novas ficam para o `createAttempt` decidir (`waiting`). O banco falhou ao listar, conferir
+ * ou fechar uma delas: 503, com o id no log, depois de aplicar as outras leituras (`orUnconfirmed`).
  * Dinheiro recebido sem pedido barra tudo (503, sem cancelar os outros Pix): a tentativa marcada
  * que o MP não confirma reembolsada por inteiro ou contestada (`releasedOf`), e a encerrada que o MP aprovou e o
  * aviso dele ainda não trouxe (lida aqui, ganha a marca e avisa o dono) ou que tem em análise. As
@@ -844,7 +851,17 @@ export async function settlePreviousAttempts(
   cartID: number | string,
   client: MercadoPagoGateway,
 ): Promise<SettledAttempts> {
-  const { open: attempts, closed, held } = await previousAttemptsOf(req, cartID)
+  const listed = await previousAttemptsOf(req, cartID).catch((error: unknown) => {
+    // Sem a lista não se sabe se há pagamento a conferir: na dúvida, "estamos conferindo". Se não
+    // houver, a rota `/checkout/anterior` libera a tela.
+    req.payload.logger.error({
+      msg: 'Falha ao listar as tentativas anteriores do carrinho',
+      cartID,
+      ...safeErrorFields(error),
+    })
+    throw unconfirmedPrevious()
+  })
+  const { open: attempts, closed, held, waiting } = listed
   // Tudo o que foi lido é aplicado mesmo que outra leitura tenha falhado: um Pix pago
   // vira pedido agora, e aí "já comprado" é a resposta certa, não 503.
   const readPayment = readOnce(client)
@@ -1066,5 +1083,9 @@ export async function settlePreviousAttempts(
         : updatePending(req, tx.id, { status: 'failed' }),
     )
   }
-  return { settled: new Set(attempts.map((tx) => tx.id)), released }
+  return {
+    settled: new Set(attempts.map((tx) => tx.id)),
+    released,
+    earlier: waiting ?? attempts[0],
+  }
 }

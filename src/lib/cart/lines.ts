@@ -182,6 +182,7 @@ function toCartLine(
   item: CartItem & { id: string },
   totals: ReturnType<typeof totalsByStockKey>,
   snapshot: StockSnapshot | undefined,
+  pixOpen: boolean,
 ): CartLineData {
   const productId = idOf(item.product) ?? null
   const variantId = idOf(item.variant)
@@ -225,7 +226,8 @@ function toCartLine(
   const unitCents = forSaleUnitCents(product, { id: variantId, doc: variant })
   const firstCategory = objectOf(product.categories?.[0])
   const details = variant ? variantDetails(product, variant) : null
-  const incomplete = !!variant && !hasEveryOption(product, readableOptions(product, variant))
+  const incomplete =
+    !pixOpen && !!variant && !hasEveryOption(product, readableOptions(product, variant))
   return {
     ...base,
     status:
@@ -261,11 +263,18 @@ const sumQuantities = (rows: { quantity: number }[]) =>
  * estoque (`src/lib/cart/rules.ts`). O estoque da rota (`GET /carrinho/estoque`)
  * vence o populado; id fora dele (não pedido à rota: ela responde todo id
  * pedido, com 0 o que saiu de venda) fica com o populado.
+ *
+ * `pixOpen`: o Pagamento acompanha um Pix já gerado, que não muda por uma opção que sumiu do painel
+ * (decisão do dono, 24/12/2026): a situação e o preço da linha ficam. Cobrança nova, o servidor recusa.
  */
-export function toCartLines(cart: Cart | undefined, stock?: StockSnapshot): CartLineData[] {
+export function toCartLines(
+  cart: Cart | undefined,
+  stock?: StockSnapshot,
+  { pixOpen = false }: { pixOpen?: boolean } = {},
+): CartLineData[] {
   const items = itemsWithId(cart)
   const totals = totalsByStockKey(items)
-  return items.map((item) => toCartLine(item, totals, stock))
+  return items.map((item) => toCartLine(item, totals, stock, pixOpen))
 }
 
 /**

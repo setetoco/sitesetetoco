@@ -104,7 +104,9 @@ export function useCheckoutGuard(
   if (account === null && !guestHere) setGuestHere(true)
   const signingIn = step === 'entrega' && guestHere && Boolean(account)
   const leaving = usePurchasedCartExit(paying)
-  const current = useMemo(() => toCartLines(cart, stock), [cart, stock])
+  // Também enquanto não se sabe se há Pix aberto (o F5, ou o limite de perguntas): ele pode voltar.
+  const pixOpen = paying || pixReopen === 'checking' || pixReopen === 'limited'
+  const current = useMemo(() => toCartLines(cart, stock, { pixOpen }), [cart, stock, pixOpen])
   /** O carrinho comprado que a espera do pagamento segura (ver `paying`). */
   const held = paying && Boolean(cart?.purchasedAt)
   /** As linhas da última vez em que a tela esteve pronta sem segurar um carrinho comprado. */

@@ -203,13 +203,13 @@ export async function POST(request: Request): Promise<Response> {
     try {
       items = (await cartCharge(await createLocalReq({}, payload), cart)).items
     } catch (error) {
-      // A variação perdeu uma opção no painel depois de o Pix ser gerado: ele não muda (decisão do dono,
-      // 24/12/2026). Pago, vira o pedido com o nome inteiro, da foto da tentativa.
-      if (error instanceof OptionGoneError) return none()
+      // A variação só perdeu uma opção no painel: o Pix já gerado não muda por isso (decisão do dono,
+      // 24/12/2026). A conferência segue com os mesmos itens, e o que a cliente mudou ainda o cancela.
+      if (error instanceof OptionGoneError) items = error.items
       // Carrinho comprado, item fora de venda ou sem estoque: não há o que reabrir, e o
       // QR antigo não fica pagável.
-      if (error instanceof PaymentError && error.status < 500) return await stale()
-      throw error
+      else if (error instanceof PaymentError && error.status < 500) return await stale()
+      else throw error
     }
     // Sem o e-mail (P-1171): o carrinho já é o da conta logada.
     const fingerprint = checkoutFingerprint({

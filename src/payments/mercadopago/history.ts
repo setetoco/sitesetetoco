@@ -98,6 +98,20 @@ export type TransactionWrite = {
 }
 
 /**
+ * O `initTransaction` do Payload, sem deixar rastro quando o banco não abre a transação: ele guarda no
+ * `req` a promessa que falhou, e tudo o que viesse depois com o mesmo `req` (a outra tentativa do
+ * carrinho, a próxima da conferência periódica) falharia igual.
+ */
+export async function openTransaction(req: PayloadRequest): Promise<boolean> {
+  try {
+    return await initTransaction(req)
+  } catch (error) {
+    if (req.transactionID instanceof Promise) delete req.transactionID
+    throw error
+  }
+}
+
+/**
  * Grava na tentativa só as colunas passadas, numa troca atômica que só vale se a linha ainda
  * bate com `where`, e, se gravou, o evento do histórico, os dois na mesma transação do banco.
  * Direto no banco: sem os hooks da coleção (o evento é gravado aqui). Devolve a linha gravada,
@@ -109,7 +123,7 @@ export async function writeAttempt(
   data: TransactionWrite,
   mpStatus?: string,
 ): Promise<Transaction | null> {
-  const shouldCommit = await initTransaction(req)
+  const shouldCommit = await openTransaction(req)
   try {
     const written = (await req.payload.db.updateOne({
       collection: 'transactions',

@@ -51,11 +51,14 @@ type CartLike = {
 const UNAVAILABLE = 'Um item do carrinho não está mais disponível.'
 /**
  * A variação escolhida perdeu a opção de um tipo (apagada ou na lixeira do painel; `hasEveryOption`).
- * Texto do dono (24/12/2026). Classe própria: o Pix já gerado não é cancelado por isso
- * (`/checkout/pix-aberto`).
+ * Texto do dono (24/12/2026). Só sai se nada mais no carrinho impede a venda, e leva os itens já
+ * calculados: o Pix gerado antes segue valendo se o resto não mudou (`/checkout/pix-aberto`).
  */
 export class OptionGoneError extends PaymentError {
-  constructor(title: string) {
+  constructor(
+    title: string,
+    readonly items: ChargeItem[],
+  ) {
     super(
       `A opção escolhida de "${title}" não está mais disponível. Volte ao carrinho e remova o item para continuar.`,
       409,
@@ -90,6 +93,8 @@ export async function cartCharge(
   const charged: ChargeItem[] = []
   // Estoque de cada item de estoque, lido junto com o preço de cada linha.
   const inventory = new Map<StockKey, number>()
+  /** O 1º produto cuja variação perdeu uma opção. */
+  let optionGone: string | undefined
   for (const item of items) {
     const quantity = item.quantity
     if (!isValidQuantity(quantity)) {
@@ -130,7 +135,7 @@ export async function cartCharge(
         productID,
         variantID,
       })
-      throw new OptionGoneError(product.title)
+      optionGone ??= product.title
     }
     charged.push({
       product: productID,
@@ -148,6 +153,7 @@ export async function cartCharge(
       throw new PaymentError('Estoque insuficiente para um item do carrinho.', 409)
     }
   }
+  if (optionGone !== undefined) throw new OptionGoneError(optionGone, charged)
 
   return {
     items: charged,

@@ -1547,11 +1547,9 @@ describe('pagamento que aparece depois de a tentativa ser fechada sem cobrança'
     },
   )
 
-  test('o dono preenche o pedido no meio do aviso (entre a leitura e a gravação) → segue fechada', async () => {
-    const { id, tx, link } = await closedWithOrder({
-      status: 'in_process',
-      status_detail: 'pending_review_manual',
-    })
+  /** O dono preenche o pedido entre a leitura e a gravação do aviso. */
+  async function linkedInTheMiddle(mp: Partial<PaymentResponse>) {
+    const { id, tx, order, link } = await closedWithOrder(mp)
     const find = payload.find.bind(payload)
     let linked = false
     vi.spyOn(payload, 'find').mockImplementation((async (args: Parameters<typeof find>[0]) => {
@@ -1566,9 +1564,29 @@ describe('pagamento que aparece depois de a tentativa ser fechada sem cobrança'
       }
       return result
     }) as never)
+    const error = vi.spyOn(payload.logger, 'error')
     await notify(id)
     expect(linked).toBe(true)
-    expect(await reload(tx.id)).toMatchObject({ status: 'failed', mercadopago: { paymentId: id } })
+    expect(error).toHaveBeenCalledWith({ msg: LATE, transactionID: tx.id, paymentId: id })
+    const now = await reload(tx.id)
+    expect(now).toMatchObject({ status: 'failed', mercadopago: { paymentId: id } })
+    return { now, order }
+  }
+
+  test('o dono preenche o pedido no meio do aviso → segue fechada, e o alerta', async () => {
+    await linkedInTheMiddle({ status: 'in_process', status_detail: 'pending_review_manual' })
+  })
+
+  test('o mesmo, com o pagamento já estornado em parte → a marca é do pedido, não "aprovado sem pedido"', async () => {
+    const { now, order } = await linkedInTheMiddle({
+      status: 'approved',
+      status_detail: 'partially_refunded',
+      partially_refunded: true,
+    })
+    expect(now.paymentIssue ?? null).toBeNull()
+    expect(
+      (await payload.findByID({ collection: 'orders', id: order, depth: 0 })).paymentIssue,
+    ).toBe('estorno parcial')
   })
 
   test('a tentativa fechada por uma recusa de verdade não reabre (só a fechada sem nada no MP)', async () => {

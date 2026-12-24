@@ -379,12 +379,13 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     },
   )
 
-  // Decisão do dono (24/12/2026): o Pix já gerado não muda por uma opção que sumiu do painel.
-  test('a variação perdeu a opção depois do Pix → { reference: null }, sem cancelar: ele segue pagável', async () => {
+  /** O Pix de uma variação cuja opção o dono apagou depois. */
+  async function pixWithoutOption() {
     const context = { disableRevalidate: true }
+    const unique = `${stamp}-${nextPaymentId()}`
     const type = await payload.create({
       collection: 'variantTypes',
-      data: { name: `cor-pix-${stamp}`, label: 'Cor' },
+      data: { name: `cor-pix-${unique}`, label: 'Cor' },
       context,
     })
     const option = await payload.create({
@@ -403,8 +404,8 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
       collection: 'products',
       data: {
         ...sale,
-        title: `Guia Pix aberto ${stamp}`,
-        slug: `guia-pix-aberto-${stamp}`,
+        title: `Guia Pix aberto ${unique}`,
+        slug: `guia-pix-aberto-${unique}`,
         gallery: [{ image: await fakeMedia(payload) }],
         enableVariants: true,
         variantTypes: [type.id],
@@ -416,15 +417,58 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
       data: { ...sale, product: product.id, options: [option.id] },
       context,
     })
-    const { body, tx, reference } = await pendingPix({
-      line: { product: product.id, variant: variant.id },
-    })
-    expect(await (await post(body)).json()).toMatchObject({ reference })
+    const pix = await pendingPix({ line: { product: product.id, variant: variant.id } })
     await payload.delete({ collection: 'variantOptions', id: option.id, context })
-    expect(await (await post(body)).json()).toEqual({ reference: null })
+    return { ...pix, variant }
+  }
+
+  // Decisão do dono (24/12/2026): o Pix já gerado não muda por uma opção que sumiu do painel.
+  test('a variação perdeu a opção depois do Pix, e o resto é igual → o mesmo Pix, sem cancelar', async () => {
+    const { body, tx, reference } = await pixWithoutOption()
+    expect(await (await post(body)).json()).toMatchObject({ reference })
     expect(mpCancels).toEqual([])
     const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
     expect(stored.status).toBe('pending')
+  })
+
+  test('a variação perdeu a opção, e o Pix já foi pago → acompanhar: a tela vai à Confirmação dele', async () => {
+    const { body, reference } = await pixWithoutOption()
+    const pending = mpPayment
+    mpPayment = (id) => ({ ...pending(id), status: 'processed', status_detail: 'accredited' })
+    expect(await (await post(body)).json()).toEqual({ reference, acompanhar: true })
+    expect(mpCancels).toEqual([])
+  })
+
+  type WithoutOption = Awaited<ReturnType<typeof pixWithoutOption>>
+  test.each<[string, (pix: WithoutOption) => Promise<object>]>([
+    [
+      'a cliente mudou o endereço',
+      async () => ({ delivery: { ...checkoutData().delivery, number: '1001' } }),
+    ],
+    [
+      'a cliente mudou o carrinho',
+      async ({ cart }) => {
+        const items = cart.items!.map((item) => ({ ...item, quantity: 1 }))
+        await payload.update({ collection: 'carts', id: cart.id, data: { items } })
+        return {}
+      },
+    ],
+    [
+      'o estoque acabou',
+      async ({ variant }) => {
+        await payload.db.updateOne({
+          collection: 'variants',
+          where: { id: { equals: variant.id } },
+          data: { inventory: 0 },
+        })
+        return {}
+      },
+    ],
+  ])('a variação perdeu a opção, e %s → o Pix é cancelado no MP', async (_, change) => {
+    const pix = await pixWithoutOption()
+    const changed = await change(pix)
+    expect(await (await post({ ...pix.body, ...changed })).json()).toEqual({ reference: null })
+    expect(mpCancels).toEqual([pix.paymentId])
   })
 
   // P-1171 (item 4.4 da auditoria de 17/12/2026): o carrinho é da conta, e a impressão não leva o

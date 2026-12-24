@@ -52,7 +52,7 @@ Layout 5: `container-estreito`; abaixo de `lg`, 1 coluna com o resumo acima da t
 `useCheckoutGuard`. Confere nesta ordem:
 
 1. **Carrinho já comprado**: sai do navegador e o `/carrinho` abre numa carga nova, com o aviso. Quem o tira é o vigia único da loja, e a guarda só mostra o esqueleto enquanto a página sai (se ela não sair em 30 s, o erro do carrinho com "recarregar"). A regra inteira, com o que segura a saída no Pagamento: [carrinho já comprado](carrinho.md#carrinho-já-comprado).
-2. **Carrinho vazio ou com linha que não pode ser paga** → `/carrinho` (que mostra o motivo na linha). O comprado que o vigia não conseguiu tirar (o navegador não deixou apagar as chaves) → `/carrinho`, com o "Finalizar compra" travado e o aviso (Carrinho 3 e 10).
+2. **Carrinho vazio ou com linha que não pode ser paga** → `/carrinho` (que mostra o motivo na linha). Exceção: enquanto o Pagamento acompanha um pagamento, ou não se sabe se há Pix aberto (a pergunta em curso, ou o limite de perguntas), a variação que só perdeu uma opção no painel não tira ninguém da tela (`pixOpen` em `toCartLines`; decisão do dono, 24/12/2026). O comprado que o vigia não conseguiu tirar (o navegador não deixou apagar as chaves) → `/carrinho`, com o "Finalizar compra" travado e o aviso (Carrinho 3 e 10).
 3. **No Pagamento, sem login** (a sessão ainda conferida: esqueleto) **ou com a Entrega incompleta** → Entrega.
 4. **No Pagamento, sem o CPF em memória e sem Pix a reabrir** → Entrega, com o foco no CPF.
 

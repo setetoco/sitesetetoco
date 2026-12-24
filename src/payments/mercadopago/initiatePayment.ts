@@ -29,6 +29,7 @@ import { mercadoPagoDate, orderBody } from './initiate/orderBody'
 import {
   CONFIRMING,
   inProgress,
+  orUnconfirmed,
   settlePreviousAttempts,
   totalChanged,
 } from './initiate/previousAttempts'
@@ -165,46 +166,48 @@ export const initiatePayment =
       // Depois do frete (recusado não cancela o Pix que o cliente ainda pode pagar).
       const previous = await settlePreviousAttempts(req, data.cart.id, client)
 
-      const transaction = await createAttempt(req, data.cart.id, previous, receivedAt, {
-        customer: buyer.id,
-        amount: amountCents,
-        currency: 'BRL',
-        cart: data.cart.id as number,
-        // Retrato da compra: nome, variação e preço unitário de agora (editar o produto depois não muda).
-        items: items.map(({ product, variant, quantity, title, variantTitle, unitCents }) => ({
-          product,
-          variant,
-          quantity,
-          title,
-          variantTitle,
-          unitPrice: unitCents,
-        })),
-        paymentMethod: 'mercadopago',
-        // O meio pedido já na criação: se a resposta do MP não for gravada, a próxima
-        // tentativa ainda sabe que esta era cartão (`isCard`). A resposta grava o do MP.
-        mercadopago: {
-          reference,
-          paymentMethodId: payment.method === 'pix' ? 'pix' : payment.paymentMethodID,
-          installments,
-        },
-        status: 'pending',
-        // O `billingAddress` do plugin não é gravado: viria do navegador sem conferência, e o
-        // checkout não o usa (o endereço conferido é o `delivery`).
-        delivery,
-        shipping,
-        // Com o CPF do comprador (nota fiscal e etiqueta; só o admin o lê): no cartão, ao MP
-        // vai o do titular, que pode ser outra pessoa.
-        contact: { ...contact, cpf: payer.cpf },
-        // O "Conferir" da tela acha esta tentativa pelo clique (`/checkout/tentativa`).
-        checkoutClick: parsed.data.click,
-        // Sem CPF: reabrir o Pix pendente (`/checkout/pix-aberto`) só com o mesmo checkout.
-        checkoutFingerprint: checkoutFingerprint({
-          contact,
+      const transaction = await orUnconfirmed(req, previous.earlier, () =>
+        createAttempt(req, data.cart.id, previous, receivedAt, {
+          customer: buyer.id,
+          amount: amountCents,
+          currency: 'BRL',
+          cart: data.cart.id as number,
+          // Retrato da compra: nome, variação e preço unitário de agora (editar o produto depois não muda).
+          items: items.map(({ product, variant, quantity, title, variantTitle, unitCents }) => ({
+            product,
+            variant,
+            quantity,
+            title,
+            variantTitle,
+            unitPrice: unitCents,
+          })),
+          paymentMethod: 'mercadopago',
+          // O meio pedido já na criação: se a resposta do MP não for gravada, a próxima
+          // tentativa ainda sabe que esta era cartão (`isCard`). A resposta grava o do MP.
+          mercadopago: {
+            reference,
+            paymentMethodId: payment.method === 'pix' ? 'pix' : payment.paymentMethodID,
+            installments,
+          },
+          status: 'pending',
+          // O `billingAddress` do plugin não é gravado: viria do navegador sem conferência, e o
+          // checkout não o usa (o endereço conferido é o `delivery`).
           delivery,
           shipping,
-          items,
+          // Com o CPF do comprador (nota fiscal e etiqueta; só o admin o lê): no cartão, ao MP
+          // vai o do titular, que pode ser outra pessoa.
+          contact: { ...contact, cpf: payer.cpf },
+          // O "Conferir" da tela acha esta tentativa pelo clique (`/checkout/tentativa`).
+          checkoutClick: parsed.data.click,
+          // Sem CPF: reabrir o Pix pendente (`/checkout/pix-aberto`) só com o mesmo checkout.
+          checkoutFingerprint: checkoutFingerprint({
+            contact,
+            delivery,
+            shipping,
+            items,
+          }),
         }),
-      })
+      )
       transactionID = transaction.id
 
       const expiresAt =
