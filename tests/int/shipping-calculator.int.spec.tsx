@@ -710,9 +710,11 @@ describe('ShippingCalculator — erros', () => {
     route.mockResolvedValue(quoteOk(SANTO_ANDRE))
     pressPlus()
     await waitFor(() => expect(options()).toHaveLength(2), { timeout: 2000 })
-    await act(async () =>
-      fireEvent.click(within(summary()).getByRole('button', { name: 'Alterar CEP' })),
-    )
+    const change = within(summary()).getByRole('button', { name: 'Alterar CEP' })
+    // O clique de verdade põe o foco no botão. Sem isso, apertado antes dos efeitos da resposta (o
+    // `waitFor` só vê o desenho), o pedido de foco se perde e nada o devolve.
+    change.focus()
+    await act(async () => fireEvent.click(change))
     await waitFor(() => expect(document.activeElement).toBe(cepInput()))
     expect(cepInput().value).toBe('09010-000')
     expect(notFound()).toBeNull()
