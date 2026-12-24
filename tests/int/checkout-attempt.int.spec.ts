@@ -114,9 +114,9 @@ async function newCart(customer: User | null = owner) {
 async function attempt(
   cart: Cart,
   click: string,
-  status: 'pending' | 'succeeded' | 'failed' = 'pending',
-  /** Paga: se o pedido dela é um pagamento em dobro. */
-  opts: { double?: boolean } = {},
+  status: 'pending' | 'succeeded' | 'failed' | 'refunded' = 'pending',
+  /** `double`: paga, com o pedido em dobro. `held`: com a marca de dinheiro sem pedido. */
+  opts: { double?: boolean; held?: boolean } = {},
 ) {
   const reference = crypto.randomUUID()
   const order =
@@ -142,6 +142,7 @@ async function attempt(
       cart: cart.id,
       paymentMethod: 'mercadopago',
       status,
+      ...(opts.held ? { paymentIssue: 'aprovado sem pedido' as const } : {}),
       mercadopago: { reference, paymentMethodId: 'master' },
       checkoutClick: click,
     },
@@ -223,6 +224,33 @@ describe('POST /checkout/tentativa', () => {
     expect((await answer(await post({ cartID: cart.id, secret, click }))).body).toEqual({
       estado: 'encontrada',
       reference: mine,
+    })
+  })
+
+  test.each([
+    ['carrinho pago por outra → "comprado"', { purchased: true, held: false }, 'comprado'],
+    [
+      'carrinho pago por outra, e a deste clique com dinheiro sem pedido → "encontrada" (o 2º pagamento não some)',
+      { purchased: true, held: true },
+      'encontrada',
+    ],
+    ['carrinho ainda aberto → "encontrada"', { purchased: false, held: false }, 'encontrada'],
+  ])('tentativa deste clique já estornada, %s', async (_name, { purchased, held }, estado) => {
+    const { cart, secret } = await newCart()
+    const click = crypto.randomUUID()
+    const mine = await attempt(cart, click, 'refunded', { held })
+    let paid: string | undefined
+    if (purchased) {
+      paid = await attempt(cart, crypto.randomUUID(), 'succeeded')
+      await payload.db.updateOne({
+        collection: 'carts',
+        where: { id: { equals: cart.id } },
+        data: { purchasedAt: new Date().toISOString() },
+      })
+    }
+    expect((await answer(await post({ cartID: cart.id, secret, click }))).body).toEqual({
+      estado,
+      reference: estado === 'comprado' ? paid : mine,
     })
   })
 

@@ -7,6 +7,7 @@ import { clickSchema, type CheckoutAttempt } from '@/lib/checkout/contract'
 import { ownedCart } from '@/lib/checkout/ownedCart'
 import { purchaseReference } from '@/lib/checkout/purchase'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
+import { isMoneyIssue } from '@/lib/orderIssue'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { limitRoute } from '@/lib/rateLimit/route'
 
@@ -40,7 +41,10 @@ const requestSchema = z.object({
   click: clickSchema,
 })
 
-/** Tentativa que acabou sem cobrar: não responde pelo clique se o carrinho foi pago por outra. */
+/**
+ * Tentativa que acabou sem cobrar: não responde pelo clique se o carrinho foi pago por outra. A
+ * estornada depende da marca de dinheiro (abaixo).
+ */
 const CLOSED = new Set(['failed', 'cancelled', 'expired'])
 
 const noStore = { 'Cache-Control': 'no-store' }
@@ -72,14 +76,18 @@ export async function POST(request: Request): Promise<Response> {
       depth: 0,
       limit: 1,
       pagination: false,
-      select: { mercadopago: true, status: true },
+      select: { mercadopago: true, paymentIssue: true, status: true },
       where: { and: [{ cart: { equals: cart.id } }, { checkoutClick: { equals: click } }] },
     })
     const mine = docs[0]
     const reference = mine?.mercadopago?.reference
-    // Fechada sem cobrança (recusada, cancelada, vencida) e o carrinho pago por outra: vale a
-    // Confirmação da paga (decisão do dono), não a recusa deste clique.
-    const closed = CLOSED.has(mine?.status ?? '') && !!cart.purchasedAt
+    // Fechada sem cobrança (recusada, cancelada, vencida, estornada) e o carrinho pago por outra:
+    // vale a Confirmação da paga (decisão do dono), não o fim deste clique. A estornada que voltou a
+    // aprovada (a marca de dinheiro) segue a dela: o 2º pagamento não some da tela.
+    const ended =
+      CLOSED.has(mine?.status ?? '') ||
+      (mine?.status === 'refunded' && !isMoneyIssue(mine.paymentIssue))
+    const closed = ended && !!cart.purchasedAt
     if (reference && !closed) return reply({ estado: 'encontrada', reference })
 
     if (cart.purchasedAt) {

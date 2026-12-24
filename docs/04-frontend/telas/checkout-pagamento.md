@@ -138,6 +138,7 @@ O "Conferir" pergunta pela tentativa daquele clique a cada 2 s:
 
 - o carrinho já pago (ex.: o Pix aprovado) → a Confirmação do pedido pago, nunca "não encontramos";
 - achou → "Seu pagamento está sendo confirmado. Não pague de novo." e a espera de sempre (paga → Confirmação);
+- achou, mas ela já acabou sem cobrar (recusada, cancelada, vencida ou estornada) e o carrinho foi pago por outra → a Confirmação da que pagou; a estornada que voltou a aprovada, sem pedido, segue a dela;
 - nada por 10 s, e nunca antes de 110 s do envio do "Pagar" → "Não encontramos pagamento nesta compra. Você pode tentar de novo." com o Brick de volta. Até lá o botão segue ocupado: o pedido da resposta perdida cedo talvez ainda esteja no servidor, que cria a tentativa até 90 s da chegada;
 - sem resposta → a mesma mensagem e "Conferir" de novo.
 
