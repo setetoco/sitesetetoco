@@ -6,6 +6,7 @@ import { MAX_DB_ID } from '@/lib/cart/rules'
 import type { CheckoutPrevious } from '@/lib/checkout/contract'
 import { ownedCart } from '@/lib/checkout/ownedCart'
 import { purchaseReference } from '@/lib/checkout/purchase'
+import { fromForeignSite } from '@/lib/http/foreignSite'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { firstInSeconds } from '@/lib/rateLimit'
 import { limitRoute } from '@/lib/rateLimit/route'
@@ -44,8 +45,8 @@ export const maxDuration = 120
  * limites: vale para todos os servidores e abas). Na vez de outra leitura, responde só pelo banco:
  * sem tentativa a conferir, `livre`; com ela, `conferindo` (a tela pergunta de novo em 5 s).
  * Mesmo acesso das rotas irmãs: só a conta dona do carrinho, logada (P-1152); carrinho de
- * convidado (mesmo com o segredo), de outra conta, ou sem login → 404. Corpo inválido → 400. Banco
- * fora → 503. Só POST, sempre sem cache. No log, só ids.
+ * convidado (mesmo com o segredo), de outra conta, ou sem login → 404. De outro site
+ * (`fromForeignSite`: a rota grava só com o cookie) → 403. Corpo inválido → 400. Banco fora → 503. Só POST, sempre sem cache. No log, só ids.
  */
 
 const requestSchema = z.object({
@@ -72,6 +73,7 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     const payload = await getPayload({ config: configPromise })
+    if (fromForeignSite(payload, request)) return fail(403)
     const cart = await ownedCart(payload, request.headers, parsed.data.cartID)
     if (!cart) return fail(404)
 

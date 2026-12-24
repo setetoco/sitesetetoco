@@ -105,7 +105,7 @@ Ver [controle de acesso](controle-de-acesso.md). Um só admin, a conta do dono; 
 | `POST /next/seed` | 403 em produção; fora dela, só admin logado |
 | `GET /next/preview` | `PREVIEW_SECRET` e admin logado |
 | `?redirect=` do login e do cadastro da loja | Só caminho da própria loja, sem o `#`, e nunca o painel nem a saída; o caminho é resolvido como o navegador o resolve (`redirectOf` em `src/components/Account/pageSetup.ts`, D-0052) |
-| `POST /conta/sair` e `POST /conta/desistencia` | Só da própria loja (`Sec-Fetch-Site` `same-origin` ou `none`; sem ele, a `Origin` na lista `csrf`); senão 403 (na saída, sem `Set-Cookie`; D-0052) |
+| `POST /conta/sair`, `POST /conta/desistencia`, `POST /checkout/anterior` e `POST /checkout/pix-aberto` | Só da própria loja (`Sec-Fetch-Site` `same-origin` ou `none`; sem ele, a `Origin` na lista `csrf`); senão 403 (na saída, sem `Set-Cookie`; D-0052) |
 | As telas de saída do painel (`/admin/logout` e `/admin/logout-inactivity`, do Payload) | Abertas a partir de outro site (`Sec-Fetch-Site` diferente de `same-origin` e `none`): redirecionam à `/logout` da loja, que pergunta antes de sair (`src/proxy.ts`, D-0052). A conferência é no caminho decodificado, em minúsculas e sem segmentos vazios, como o Next e o Payload o resolvem (P-1725), com folga de propósito: vale para qualquer segmento depois de `admin`, e a codificação inválida de um caminho do painel conta como saída |
 
 ## Cabeçalhos

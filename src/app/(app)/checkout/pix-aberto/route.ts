@@ -9,6 +9,7 @@ import { ownedCart } from '@/lib/checkout/ownedCart'
 import { moneyOnHold } from '@/lib/checkout/purchase'
 import { shippingHolds } from '@/lib/checkout/pendingValidity'
 import { shippingDays } from '@/lib/checkout/shippingCharge'
+import { fromForeignSite } from '@/lib/http/foreignSite'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { SHIPPING_SERVICES } from '@/lib/shipping/services'
@@ -52,7 +53,8 @@ export const maxDuration = 120
  * (a API não cancela a order nesse estado). Com dinheiro recebido sem pedido em outra tentativa do
  * carrinho (`moneyOnHold`): `{ reference: null }`, sem ler nem cancelar.
  * Só a conta dona do carrinho, logada (P-1152): carrinho de convidado (mesmo com o segredo), de
- * outra conta, ou sem login → 404. A impressão não leva o e-mail (P-1171): a conta que trocou
+ * outra conta, ou sem login → 404. De outro site (`fromForeignSite`: a rota cancela só com o
+ * cookie) → 403. A impressão não leva o e-mail (P-1171): a conta que trocou
  * de e-mail reabre o mesmo Pix; o corpo não o traz. Só POST, sempre sem cache.
  */
 
@@ -93,6 +95,7 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     const payload = await getPayload({ config: configPromise })
+    if (fromForeignSite(payload, request)) return none(403)
     const cart = await ownedCart(payload, request.headers, cartID)
     if (!cart) return none(404)
 

@@ -709,6 +709,39 @@ describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
 })
 
 describe('POST /checkout/anterior: acesso', () => {
+  test.each<[string, Record<string, string>]>([
+    ['outro site', { 'Sec-Fetch-Site': 'cross-site' }],
+    ['outro subdomínio', { 'Sec-Fetch-Site': 'same-site' }],
+    ['outra origem, sem Sec-Fetch-Site (navegador antigo)', { Origin: 'https://golpe.example' }],
+  ])('pedido de %s → 403, sem ler o MP nem gravar', async (_, from) => {
+    const { cart } = await newCart()
+    const { tx, reference } = await attempt(cart, { minutesAgo: 5 })
+    mpOrder = () => ({
+      status: 'processed',
+      status_detail: 'accredited',
+      total_amount: '118.50',
+      external_reference: reference,
+    })
+    const res = await post({ cartID: cart.id }, { Authorization: `JWT ${ownerToken}`, ...from })
+    expect(res.status).toBe(403)
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    expect(mpReads).toEqual([])
+    expect((await stored(tx.id)).status).toBe('pending')
+  })
+
+  test('a própria loja, com a Origin dela → responde', async () => {
+    const { cart } = await newCart()
+    const res = await post(
+      { cartID: cart.id },
+      {
+        Authorization: `JWT ${ownerToken}`,
+        'Sec-Fetch-Site': 'same-origin',
+        Origin: payload.config.serverURL,
+      },
+    )
+    expect(await res.json()).toEqual({ estado: 'livre' })
+  })
+
   test('carrinho de convidado (mesmo com o segredo), de outra conta ou sem login → 404, sem ler o MP', async () => {
     const guest = await newCart(null)
     expect(guest.secret).toBeTruthy()

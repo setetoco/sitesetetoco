@@ -880,6 +880,36 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     expect(mpReads).toEqual([])
   })
 
+  test.each<[string, Record<string, string>]>([
+    ['outro site', { 'Sec-Fetch-Site': 'cross-site' }],
+    ['outro subdomínio', { 'Sec-Fetch-Site': 'same-site' }],
+    ['outra origem, sem Sec-Fetch-Site (navegador antigo)', { Origin: 'https://golpe.example' }],
+  ])('pedido de %s → 403 { reference: null }, sem ler nem cancelar no MP', async (_, from) => {
+    const { body, tx } = await pendingPix()
+    const res = await post(
+      { ...body, contact: { ...body.contact, phone: '11912345678' } },
+      { Authorization: `JWT ${ownerToken}`, ...from },
+    )
+    expect(res.status).toBe(403)
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    expect(await res.json()).toEqual({ reference: null })
+    expect(mpReads).toEqual([])
+    expect(mpCancels).toEqual([])
+    expect(
+      (await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })).status,
+    ).toBe('pending')
+  })
+
+  test('a própria loja, com a Origin dela → o mesmo Pix', async () => {
+    const { body, reference } = await pendingPix()
+    const res = await post(body, {
+      Authorization: `JWT ${ownerToken}`,
+      'Sec-Fetch-Site': 'same-origin',
+      Origin: payload.config.serverURL,
+    })
+    expect(await res.json()).toMatchObject({ reference })
+  })
+
   test('carrinho de convidado, mesmo com o segredo certo, com ou sem login → 404, nada revelado', async () => {
     const { body } = await pendingPix({ customer: null })
     expect(body).toHaveProperty('secret')
