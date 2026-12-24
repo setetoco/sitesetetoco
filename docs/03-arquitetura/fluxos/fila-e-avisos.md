@@ -90,7 +90,7 @@ A tarefa `conferirPagamentos` roda a cada 10 min (D-0037, P-1121; `runPaymentChe
 | Encerradas | Aprovada depois, com valor ou moeda que não batem | A marca `valor diferente` e o aviso, sem pedido, qualquer que seja o status |
 | Encerradas | Aprovada depois, com o valor certo | A `cancelled` ou `expired` ganha a marca `aprovado sem pedido` e o aviso ao dono; a `failed` e a não encontrada que aparece aprovada viram pedido (o `approve` toma a `failed` sem pedido) |
 | Estornadas | Aprovada depois | A marca `aprovado sem pedido` e o aviso ao dono, sem pedido |
-| Estornadas | Contestação com detalhe novo | O aviso `estorno-sem-pedido`, uma vez por detalhe; a leitura sem o detalhe não conta como nova |
+| Estornadas | Contestação com detalhe novo | O aviso `estorno-sem-pedido`, uma vez por detalhe (a leitura sem o detalhe: [abaixo](#a-contestação-ou-o-estorno-lido-sem-o-detalhe)) |
 | Pagas | Estorno ou contestação | Marcam o pedido e avisam o dono (D-0038) |
 
 - O meio (cartão ou Pix) é o da leitura ou, sem ele, o gravado na tentativa: a order do Pix sendo gerado pode vir sem o meio.
@@ -119,6 +119,13 @@ O alerta de dinheiro que pede ação do dono vai também por e-mail a todas as c
 | `pix-em-analise` | Pix em análise no MP criado há mais de 24 h (conferência periódica; a tentativa segue aberta) |
 | `pix-aberto` | A fila desistiu de cancelar os outros Pix do carrinho pago (a 1ª e 5 novas tentativas falharam, P-1157) |
 | `pix-antigo-aberto` | A fila desistiu de cancelar o Pix antigo de um checkout mudado (a tarefa com `only`); o carrinho não foi pago |
+
+### A contestação ou o estorno lido sem o detalhe
+
+O Mercado Pago pode mandar o detalhe (`status_detail`) numa leitura e não na seguinte (`applyIssue` em `src/payments/mercadopago/settle.ts`):
+
+- Se o histórico da tentativa já tem uma leitura com o mesmo status, a leitura sem o detalhe não grava nem avisa: o detalhe gravado fica.
+- Se é a 1ª, avisa uma vez. A contestação é gravada como em andamento (`in_process`, o 1º estado dela), e o detalhe `in_process` que vier depois não avisa de novo; outro detalhe (a resolução) avisa.
 
 ### O aviso entra junto do que o causou
 

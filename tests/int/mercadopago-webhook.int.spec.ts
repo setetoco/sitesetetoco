@@ -21,6 +21,7 @@ import { cancelPix } from '@/payments/mercadopago/initiate/previousAttempts'
 import { queueDiscardedPix, runOtherPix } from '@/payments/jobs/otherPixTask'
 import { tryRequest } from '@/payments/jobs/tries'
 import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
+import { settlePayment } from '@/payments/mercadopago/settle'
 import type { Cart, Transaction } from '@/payload-types'
 
 import { BUYER_CPF, storedCheckoutData } from '../helpers/checkoutData'
@@ -2774,6 +2775,126 @@ describe('aviso ao dono por e-mail e marca na tentativa (passo 2.5: P-1129, P-11
     expect(await events()).toBe(before)
     expect(await queuedOwnerAlerts(payload)).toEqual([])
     expect(error).not.toHaveBeenCalled()
+  })
+
+  describe('a contestação lida com o detalhe e sem ele', () => {
+    /** Um pagamento com pedido, ou de uma tentativa encerrada sem pedido, a contestar. */
+    async function disputable(withOrder: boolean) {
+      const id = nextId()
+      const { tx } = await pending(
+        id,
+        withOrder ? { product: await product(5) } : { status: 'cancelled' },
+      )
+      if (withOrder) await notify(id)
+      await clearPaymentJobs(payload)
+      const read = (status_detail?: string) =>
+        ({ ...payments.get(id), status: 'charged_back', status_detail }) as PaymentResponse
+      const settle = async (detail?: string) =>
+        settlePayment(await createLocalReq({}, payload), read(detail))
+      return { tx, settle }
+    }
+    const alerts = async () => (await queuedOwnerAlerts(payload)).length
+
+    /**
+     * Segura cada gravação do detalhe na tentativa até `go` deixar: as 2 leituras já viram a
+     * tentativa como estava antes de qualquer uma gravar.
+     */
+    function holdWrites(go: (nth: number) => Promise<void>) {
+      const updateOne = payload.db.updateOne.bind(payload.db)
+      let nth = 0
+      vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+        if (args.collection === 'transactions') await go(++nth)
+        return updateOne(args)
+      })
+    }
+
+    describe.each([
+      ['com pedido', true],
+      ['sem pedido', false],
+    ])('%s', (_name, withOrder) => {
+      test.each([
+        ['em andamento', 'in_process'],
+        ['resolvida', 'settled'],
+      ])('%s, depois sem o detalhe, depois com ele: um aviso só', async (_state, detail) => {
+        const { tx, settle } = await disputable(withOrder)
+        await settle(detail)
+        await settle(undefined)
+        await settle(detail)
+        expect(await alerts()).toBe(1)
+        expect((await reload(tx.id)).mercadopago?.statusDetail).toBe(detail)
+      })
+
+      test('a 1ª leitura já sem o detalhe avisa uma vez; a resolução, depois, avisa de novo', async () => {
+        const { settle } = await disputable(withOrder)
+        await settle(undefined)
+        await settle(undefined)
+        await settle('in_process')
+        expect(await alerts()).toBe(1)
+        await settle('settled')
+        expect(await alerts()).toBe(2)
+      })
+
+      test('as 2 leituras ao mesmo tempo, uma com o detalhe e outra sem: um aviso só', async () => {
+        const { settle } = await disputable(withOrder)
+        let both = () => {}
+        const together = new Promise<void>((resolve) => (both = resolve))
+        holdWrites(async (nth) => {
+          if (nth === 2) both()
+          await together
+        })
+        await Promise.all([settle('in_process'), settle(undefined)])
+        expect(await alerts()).toBe(1)
+      })
+
+      test('a resolvida grava enquanto a leitura sem o detalhe espera: um aviso só, e o detalhe fica', async () => {
+        const { tx, settle } = await disputable(withOrder)
+        let resolved = () => {}
+        const done = new Promise<void>((resolve) => (resolved = resolve))
+        let waiting = () => {}
+        const held = new Promise<void>((resolve) => (waiting = resolve))
+        holdWrites(async (nth) => {
+          if (nth !== 1) return
+          waiting()
+          await done
+        })
+        const blank = settle(undefined)
+        await held
+        await settle('settled')
+        resolved()
+        await blank
+        expect(await alerts()).toBe(1)
+        expect((await reload(tx.id)).mercadopago?.statusDetail).toBe('settled')
+      })
+    })
+  })
+
+  test('estornada que volta a aprovada, 2 avisos do MP ao mesmo tempo: uma marca, um evento e um aviso só', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, { status: 'refunded' })
+    await clearPaymentJobs(payload)
+    const updateOne = payload.db.updateOne.bind(payload.db)
+    let arrived = 0
+    let both = () => {}
+    const together = new Promise<void>((resolve) => (both = resolve))
+    vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+      if (args.collection === 'transactions' && 'paymentIssue' in args.data) {
+        if (++arrived === 2) both()
+        await together
+      }
+      return updateOne(args)
+    })
+    const results = await Promise.all([notify(id), notify(id)])
+    expect(results.map((r) => r.status)).toEqual([200, 200])
+    expect(arrived).toBe(2)
+    expect((await reload(tx.id)).paymentIssue).toBe('aprovado sem pedido')
+    const { totalDocs } = await payload.count({
+      collection: 'paymentEvents',
+      where: { and: [{ transaction: { equals: tx.id } }, { mpStatus: { equals: 'approved' } }] },
+    })
+    expect(totalDocs).toBe(1)
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'aprovado-sem-pedido', transaction: tx.id, payment: id },
+    ])
   })
 
   test('a contestação que anda (em análise → resolvida): o aviso ao dono de novo, a marca igual', async () => {

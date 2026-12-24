@@ -226,10 +226,31 @@ function paymentIssueOf(payment: PaymentResponse): PaymentIssue | undefined {
   return undefined
 }
 
-/** O detalhe a gravar de uma leitura do MP; sem ele, o status dela. */
+/**
+ * O detalhe a gravar de uma leitura do MP. Sem ele: na contestação, "em andamento" (o 1º estado
+ * dela: a leitura seguinte, com o detalhe, não vira novidade); no resto, o status.
+ */
 export const detailOf = (
   payment: Pick<PaymentResponse, 'status' | 'status_detail'>,
-): string | undefined => payment.status_detail ?? payment.status
+): string | undefined =>
+  payment.status_detail ?? (payment.status === 'charged_back' ? 'in_process' : payment.status)
+
+/** O histórico da tentativa já tem uma leitura do MP com esse status. */
+async function alreadyRead(
+  req: PayloadRequest,
+  transactionID: number,
+  mpStatus: string | undefined,
+): Promise<boolean> {
+  const { totalDocs } = await req.payload.count({
+    collection: 'paymentEvents',
+    where: {
+      and: [{ transaction: { equals: transactionID } }, { mpStatus: { equals: mpStatus } }],
+    },
+    overrideAccess: true,
+    req,
+  })
+  return totalDocs > 0
+}
 
 /** Sem marca de dinheiro: nenhuma, ou só a "análise longa" (P-1160). */
 export const withoutMoneyIssue: Where = {
@@ -282,9 +303,12 @@ async function applyIssue(
   if (transaction.status === 'processing') {
     throw new Error('Tentativa em liquidação: o estorno ou a contestação é aplicado no reenvio')
   }
-  // Sem o detalhe na leitura, vale o status dela: vazio, contaria como novo a cada rodada da
-  // conferência, com um aviso ao dono em cada uma.
   const detail = detailOf(payment)
+  // A leitura sem o detalhe não traz novidade se o MP já deu esse status: não troca o detalhe
+  // gravado, nem avisa o dono de novo.
+  const blank = payment.status_detail === undefined
+  const repeated = blank && (await alreadyRead(req, transaction.id, payment.status))
+  const storedDetail = transaction.mercadopago?.statusDetail
   // Só se o detalhe gravado é outro: a mesma leitura não grava de novo.
   const newDetail: Where = {
     and: [
@@ -295,6 +319,12 @@ async function applyIssue(
           { 'mercadopago.statusDetail': { exists: false } },
         ],
       },
+      // Sem o detalhe, só se ninguém gravou outro depois da leitura da tentativa: o do outro vale.
+      ...(blank && storedDetail
+        ? [{ 'mercadopago.statusDetail': { equals: storedDetail } }]
+        : blank
+          ? [{ 'mercadopago.statusDetail': { exists: false } }]
+          : []),
     ],
   }
   const orderID = transaction.status === 'succeeded' ? idOf(transaction.order) : undefined
@@ -316,6 +346,7 @@ async function applyIssue(
     // O detalhe novo e o aviso ao dono juntos: se o aviso não entra na fila, nada é gravado, o
     // erro sobe e o MP reenvia (gravado sem o aviso, o reenvio não avisaria mais).
     const written = await inTransaction(req, async () => {
+      if (repeated && !closes && !marks) return null
       // Fechar depende só do status: a tentativa achada pela referência já chega com o detalhe
       // novo (`recoverByReference` o grava junto com o id), e a condição do detalhe a deixaria
       // pendente para sempre. Fechada, a mesma leitura de novo não acha mais `pending`.
@@ -347,8 +378,12 @@ async function applyIssue(
       const fresh = reread
         ? undefined
         : await payload.findByID({ collection: 'transactions', id: transaction.id, depth: 0, req })
-      // Virou paga (ou passou a `processing`) no meio: vale o estado de agora.
-      if (fresh && fresh.status !== transaction.status) {
+      // Virou paga (ou passou a `processing`) no meio, ou outra leitura trocou o detalhe antes desta,
+      // que veio sem ele: vale o estado de agora.
+      const changed =
+        fresh?.status !== transaction.status ||
+        (blank && !repeated && fresh.mercadopago?.statusDetail !== storedDetail)
+      if (fresh && changed) {
         return applyIssue(req, fresh, payment, issue, { reread: true })
       }
     }
@@ -372,12 +407,14 @@ async function applyIssue(
   try {
     // A troca condicional na tentativa serializa os avisos simultâneos: o 2º espera o 1º e não
     // acha mais o detalhe velho.
-    const written = await writeAttempt(
-      req,
-      newDetail,
-      { mercadopago: { statusDetail: detail } },
-      payment.status,
-    )
+    const written = repeated
+      ? null
+      : await writeAttempt(
+          req,
+          newDetail,
+          { mercadopago: { statusDetail: detail } },
+          payment.status,
+        )
     const order = (await payload.db.findOne({
       collection: 'orders',
       where: { id: { equals: orderID } },
