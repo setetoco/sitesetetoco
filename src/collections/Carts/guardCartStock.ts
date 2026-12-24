@@ -6,6 +6,7 @@ import {
 } from 'payload'
 
 import { checkRole } from '@/access/utilities'
+import { itemKey, unitsByItem } from '@/lib/cart/itemUnits'
 import {
   CART_FULL,
   MAX_STOCK_IDS,
@@ -58,12 +59,17 @@ const priced = {
   priceInBRL: true,
 } as const
 
+/** A quantidade vazia de uma linha gravada conta zero. */
+const withUnits = (lines: readonly Line[]) =>
+  lines.map((line) => ({ ...line, quantity: line.quantity ?? 0 }))
+
 /**
  * Estoque conferido quando o cliente mexe no carrinho pela API (`add-item`,
- * quantidade, `POST /api/carts`): por item de estoque (variação, senão produto),
- * somando as linhas iguais, só os itens cujo total **subiu** em relação ao
- * `originalDoc` (diminuir ou remover sempre passa). O item que sobe precisa estar à
- * venda, pela regra do pagamento (`forSaleUnitCents`). Antes disso, toda linha
+ * quantidade, `POST /api/carts`), só no que **subiu** em relação ao `originalDoc`
+ * (diminuir ou remover sempre passa). O par produto + variação que sobe precisa estar à
+ * venda, pela regra do pagamento (`forSaleUnitCents`): pelo par, porque a variação de um
+ * produto não vale em outro. O estoque dele se confere pelo total do item de estoque
+ * (variação, senão produto), somando as linhas iguais. Antes disso, toda linha
  * gravada precisa de quantidade inteira, de 1 para cima (`isValidQuantity`), suba ou
  * desça, e linha nova sem produto não entra. No máximo `MAX_STOCK_IDS` produtos diferentes: o carrinho não ganha outro
  * além disso (`CART_FULL`). Recusa com 400 em pt-BR, e o provider do navegador mantém o
@@ -83,33 +89,33 @@ export const guardCartStock: CollectionBeforeChangeHook = async ({ data, origina
   if (!lines.every((line) => isValidQuantity(line.quantity))) {
     throw new APIError(BAD_QUANTITY, 400)
   }
+  const linesBefore = (originalDoc?.items as Line[] | undefined) ?? []
   // Linha sem produto não entra (P-1730): ela pulava a conferência abaixo, e o subtotal mostrava o
   // preço de uma variação fora de venda. A que já está gravada (o produto apagado de vez deixa
   // `null`) não prende o carrinho: as outras linhas ainda mudam.
   const productless = (items: readonly Line[]) => items.filter((line) => !idOf(line.product)).length
-  if (productless(lines) > productless((originalDoc?.items as Line[] | undefined) ?? [])) {
+  if (productless(lines) > productless(linesBefore)) {
     throw new APIError(UNAVAILABLE, 400)
   }
   const wanted = totalsByStockKey(lines)
-  const before = totalsByStockKey((originalDoc?.items as Line[] | undefined) ?? [])
+  const before = totalsByStockKey(linesBefore)
   // Produto novo além do limite: recusado. O carrinho que já passou (gravado antes do teto) ainda
   // tira e muda quantidade; só não ganha outro produto.
   if (wanted.size > MAX_STOCK_IDS && wanted.size > before.size) {
     throw new APIError(CART_FULL, 400)
   }
-  const raised = new Set(
-    [...wanted].filter(([key, total]) => total > (before.get(key) ?? 0)).map(([key]) => key),
-  )
-  if (raised.size === 0) return data
-
-  // Uma leitura por coleção (P-2016), só dos itens que subiram.
+  const units = unitsByItem(withUnits(lines))
+  const unitsBefore = unitsByItem(withUnits(linesBefore))
+  // Uma leitura por coleção (P-2016), só dos pares que subiram.
   const raisedLines = lines.flatMap((line) => {
     const product = idOf(line.product)
-    if (!product) return []
+    const pair = itemKey(line)
+    if (!product || (units.get(pair) ?? 0) <= (unitsBefore.get(pair) ?? 0)) return []
     const variant = idOf(line.variant)
-    const key = stockKeyOf({ product, variant })
-    return raised.has(key) ? [{ key, product, variant }] : []
+    return [{ key: stockKeyOf({ product, variant }), product, variant }]
   })
+  if (raisedLines.length === 0) return data
+
   // Uma depois da outra: as duas usam a conexão da transação do `req`.
   const products = await byId<StockProduct>(
     req,
@@ -125,7 +131,6 @@ export const guardCartStock: CollectionBeforeChangeHook = async ({ data, origina
   )
   const stock = new Map<StockKey, number>()
   for (const { key, product: productID, variant: variantID } of raisedLines) {
-    if (stock.has(key)) continue
     const product = products.get(productID)
     const variant = variantID ? (variants.get(variantID) ?? null) : null
     if (!product || forSaleUnitCents(product, { id: variantID, doc: variant }) === null) {
@@ -134,8 +139,8 @@ export const guardCartStock: CollectionBeforeChangeHook = async ({ data, origina
     stock.set(key, (variant ?? product).inventory ?? 0)
   }
 
-  for (const key of raised) {
-    if ((stock.get(key) ?? 0) < (wanted.get(key) ?? 0)) throw new APIError(OVER_STOCK, 400)
+  for (const [key, inventory] of stock) {
+    if ((wanted.get(key) ?? 0) > inventory) throw new APIError(OVER_STOCK, 400)
   }
   return data
 }

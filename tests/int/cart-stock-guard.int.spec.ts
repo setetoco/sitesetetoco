@@ -234,6 +234,42 @@ describe('estoque do carrinho conferido no servidor', () => {
     ).rejects.toMatchObject(refusedWith(UNAVAILABLE))
   })
 
+  describe('variação de outro produto: a venda se confere por produto + variação', () => {
+    const right = () => ({ product: ids.withVariants, variant: ids.variant })
+    const wrong = () => ({ product: ids.simple, variant: ids.variant })
+    const lines = async (cart: Cart) =>
+      (await payload.findByID({ collection: 'carts', id: cart.id, depth: 0 })).items?.map(
+        ({ product, variant, quantity }) => ({ product, variant, quantity }),
+      )
+
+    test('com a variação certa já no carrinho → 400, carrinho como estava', async () => {
+      const cart = await storedCart([{ ...right(), quantity: 1 }])
+      await expect(addItem(cart, wrong(), 1)).rejects.toMatchObject(refusedWith(UNAVAILABLE))
+      expect(await lines(cart)).toEqual([{ ...right(), quantity: 1 }])
+    })
+
+    test('no lugar da certa, sem aumentar o total da variação → 400, carrinho como estava', async () => {
+      const cart = await storedCart([{ ...right(), quantity: 2 }])
+      await expect(updateItems(cart, [{ ...wrong(), quantity: 1 }])).rejects.toMatchObject(
+        refusedWith(UNAVAILABLE),
+      )
+      expect(await lines(cart)).toEqual([{ ...right(), quantity: 2 }])
+    })
+
+    test('já gravada: não prende a certa, e diminuir passa', async () => {
+      const cart = await storedCart([{ ...wrong(), quantity: 2 }])
+      await addItem(cart, right(), 1)
+      await updateItems(cart, [
+        { ...wrong(), quantity: 1 },
+        { ...right(), quantity: 1 },
+      ])
+      expect(await lines(cart)).toEqual([
+        { ...wrong(), quantity: 1 },
+        { ...right(), quantity: 1 },
+      ])
+    })
+  })
+
   test('Local API (payloadAPI "local") pula a conferência', async () => {
     const cart = await storedCart([{ product: ids.simple, quantity: 1 }])
     await updateItems(
