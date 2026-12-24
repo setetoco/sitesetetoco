@@ -88,6 +88,7 @@ Demoram ou dependem de fora: começam já, sem esperar a vez da etapa.
 - [P-1419](pendencias.md#14--admin-pedidos-estoque-clientes): o que a loja vende, não vende e por onde envia.
 - [P-2210](pendencias.md#22--produtos-reais-dono-da-loja): embalagem escolhida e testada (escopo 13).
 - [P-2408](lancamento.md): conta real do Mercado Pago.
+- [P-2434](pendencias.md#24--compra-real): pergunta ao suporte do Mercado Pago sobre a contestação ganha pela loja.
 - [P-2418](lancamento.md): conta oficial do Melhor Envio.
 - [P-2062](pendencias.md#20--testes-e2e-ci-e-performance): proteções grátis do GitHub.
 
