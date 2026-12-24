@@ -73,6 +73,7 @@ A tarefa `conferirPagamentos` roda a cada 10 min (D-0037, P-1121; `runPaymentChe
 | Abertas com id | `pending`, criadas há mais de 10 min |
 | Abertas sem id | `pending`, mais velhas que a validade do Pix e a folga |
 | Encerradas | `failed`, `cancelled`, `expired` sem marca (ou só com `análise longa`, P-1160), mudadas nos últimos 7 dias, com id ou "não encontradas" |
+| Estornadas | `refunded` sem pedido e sem marca (ou só com `análise longa`), criadas nos últimos 120 dias, com id: a contestação leva semanas |
 | Pagas | `succeeded` dos últimos 120 dias |
 
 | Grupo | Caso | O que acontece |
@@ -88,11 +89,13 @@ A tarefa `conferirPagamentos` roda a cada 10 min (D-0037, P-1121; `runPaymentChe
 | Abertas sem id | Nada no MP | Fecha como não encontrada (P-1402) |
 | Encerradas | Aprovada depois, com valor ou moeda que não batem | A marca `valor diferente` e o aviso, sem pedido, qualquer que seja o status |
 | Encerradas | Aprovada depois, com o valor certo | A `cancelled` ou `expired` ganha a marca `aprovado sem pedido` e o aviso ao dono; a `failed` e a não encontrada que aparece aprovada viram pedido (o `approve` toma a `failed` sem pedido) |
+| Estornadas | Aprovada depois | A marca `aprovado sem pedido` e o aviso ao dono, sem pedido |
+| Estornadas | Contestação com detalhe novo | O aviso `estorno-sem-pedido`, uma vez por detalhe; a leitura sem o detalhe não conta como nova |
 | Pagas | Estorno ou contestação | Marcam o pedido e avisam o dono (D-0038) |
 
 - O meio (cartão ou Pix) é o da leitura ou, sem ele, o gravado na tentativa: a order do Pix sendo gerado pode vir sem o meio.
 - A API de Orders só cancela a order `created` ou `action_required` (documentação, 11/12/2026): o pedido de cancelar o cartão em análise costuma ser recusado, e aí só fica o aviso ao dono.
-- Por rodada, no máximo 25 abertas (com e sem id), 10 encerradas e 15 pagas (`PER_RUN`), nessa ordem, e 2 min de leituras. Com mais, cada rodada lê uma página, em rodízio.
+- Por rodada, no máximo 25 abertas (com e sem id), 10 encerradas, 5 estornadas e 15 pagas (`PER_RUN`), nessa ordem, e 2 min de leituras. Com mais, cada rodada lê uma página, em rodízio.
 - A falha de uma tentativa vai ao log, só com o id, e não para as outras.
 
 ## Aviso ao dono por e-mail

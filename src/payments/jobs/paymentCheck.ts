@@ -44,10 +44,16 @@ const CHECK_UNANSWERED_AFTER_MS = PAYMENT.pixExpirationMinutes * MIN + PIX_EXPIR
 const CHECK_EVERY_MS = 10 * MIN
 
 /** Tentativas lidas por rodada, no máximo, em cada grupo: as rodadas seguintes pegam o resto, em rodízio. */
-const PER_RUN = { open: 25, closed: 10, paid: 15 } as const
+const PER_RUN = { open: 25, closed: 10, refunded: 5, paid: 15 } as const
 
 /** Tentativa encerrada sem pedido: relida por esse tempo, para pegar a aprovação tardia. */
 const RECHECK_CLOSED_MS = 7 * 24 * 60 * MIN
+
+/**
+ * Tentativa fechada como estornada ou contestada, sem pedido: relida por esse tempo, porque uma
+ * contestação leva semanas e pode voltar a aprovada (dinheiro sem pedido).
+ */
+const RECHECK_REFUNDED_MS = 120 * 24 * 60 * MIN
 
 /** Tentativa paga: relida por esse tempo, para pegar estorno e contestação (D-0038). */
 const RECHECK_PAID_MS = 120 * 24 * 60 * MIN
@@ -88,6 +94,8 @@ const PIX_LONG_REVIEW = 'ALERTA: Pix em análise no Mercado Pago há mais de 24 
  *   achar; nada no MP fecha como não encontrada (P-1402);
  * - encerradas sem pedido nos últimos 7 dias: a aprovação tardia vira a marca "aprovado sem
  *   pedido" e o aviso (P-1129);
+ * - estornadas ou contestadas sem pedido, criadas nos últimos 120 dias: a que volta a aprovada
+ *   ganha a mesma marca, e a contestação que anda avisa o dono;
  * - pagas nos últimos 120 dias: o estorno e a contestação marcam o pedido (D-0038).
  * As abertas primeiro: são as que seguram a cliente. A falha de uma tentativa vai ao log, só com
  * o id, e não para as outras: a rodada seguinte tenta de novo. `now`: o relógio das idades;
@@ -125,6 +133,13 @@ export async function runPaymentCheck(
 
 const before = (now: number, ms: number) => new Date(now - ms).toISOString()
 const withId: Where = { 'mercadopago.paymentId': { exists: true } }
+/** Sem marca de dinheiro: a marcada já foi avisada. A "análise longa" não é uma (P-1160). */
+const withoutMoneyMark: Where = {
+  or: [
+    { paymentIssue: { exists: false } },
+    { paymentIssue: { equals: ATTEMPT_ISSUES.longReview } },
+  ],
+}
 
 /** Os grupos de tentativas da conferência, na ordem em que são lidos. */
 const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = [
@@ -150,24 +165,32 @@ const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = 
     }),
   },
   {
-    // Sem marca de dinheiro: a marcada já foi avisada. A "análise longa" segue lida: o cartão
-    // aprovado depois que ela fechou é dinheiro sem pedido (P-1160). A não encontrada (sem id) é
-    // buscada pela referência.
+    // A "análise longa" segue lida: o cartão aprovado depois que ela fechou é dinheiro sem
+    // pedido (P-1160). A não encontrada (sem id) é buscada pela referência.
     name: 'closed',
     where: (now): Where => ({
       and: [
         { status: { in: ['failed', 'cancelled', 'expired'] } },
         { paymentMethod: { equals: 'mercadopago' } },
-        {
-          or: [
-            { paymentIssue: { exists: false } },
-            { paymentIssue: { equals: ATTEMPT_ISSUES.longReview } },
-          ],
-        },
+        withoutMoneyMark,
         { updatedAt: { greater_than: before(now, RECHECK_CLOSED_MS) } },
         {
           or: [withId, { 'mercadopago.statusDetail': { equals: NOT_FOUND_IN_MP } }],
         },
+      ],
+    }),
+  },
+  {
+    // Com o pedido que o dono preencheu no painel, está resolvida.
+    name: 'refunded',
+    where: (now): Where => ({
+      and: [
+        { status: { equals: 'refunded' } },
+        { paymentMethod: { equals: 'mercadopago' } },
+        { order: { exists: false } },
+        withoutMoneyMark,
+        withId,
+        { createdAt: { greater_than: before(now, RECHECK_REFUNDED_MS) } },
       ],
     }),
   },

@@ -629,6 +629,88 @@ describe('tentativa encerrada sem pedido (7 dias)', () => {
   })
 })
 
+describe('tentativa fechada como estornada, sem pedido (120 dias)', () => {
+  const DAY = 24 * 60
+
+  test('aprovada depois (a contestação que se resolveu): lida até 120 dias, ganha a marca e o aviso uma vez só', async () => {
+    const { tx, paymentId, payment } = await attempt({ status: 'refunded', card: true })
+    payments.set(paymentId!, payment({ status: 'approved', status_detail: 'accredited' }))
+    await check(tx, 119 * DAY)
+    expect(await reload(tx.id)).toMatchObject({
+      status: 'refunded',
+      paymentIssue: 'aprovado sem pedido',
+    })
+    expect(await ordersFor(tx.id)).toHaveLength(0)
+    // Marcada, sai da conferência: a rodada seguinte nem a lê.
+    await check(tx, 119 * DAY + 10)
+    expect(reads).toEqual([paymentId])
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'aprovado-sem-pedido', transaction: tx.id, payment: paymentId },
+    ])
+  })
+
+  test('há mais de 120 dias: não é lida', async () => {
+    const { tx } = await attempt({ status: 'refunded' })
+    await check(tx, 121 * DAY)
+    expect(reads).toEqual([])
+  })
+
+  test('marcada "análise longa" antes de fechar: é lida (não é marca de dinheiro)', async () => {
+    const { tx, paymentId, payment } = await attempt({ status: 'refunded', card: true })
+    await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: { paymentIssue: 'análise longa' },
+    })
+    payments.set(paymentId!, payment({ status: 'approved', status_detail: 'accredited' }))
+    await check(tx, DAY)
+    expect((await reload(tx.id)).paymentIssue).toBe('aprovado sem pedido')
+  })
+
+  test('com o pedido que o dono preencheu no painel: não é lida', async () => {
+    const paid = await attempt()
+    payments.set(paid.paymentId!, paid.payment({ status: 'approved', status_detail: 'accredited' }))
+    await check(paid.tx, 11)
+    const [order] = await ordersFor(paid.tx.id)
+    const { tx, paymentId } = await attempt({ status: 'refunded' })
+    await payload.update({ collection: 'transactions', id: tx.id, data: { order: order!.id } })
+    await check(tx, DAY)
+    expect(reads).not.toContain(paymentId)
+  })
+
+  test('muitas estornadas: no máximo 5 por rodada', async () => {
+    const txs = []
+    for (let i = 0; i < 6; i++) {
+      const a = await attempt({ status: 'refunded' })
+      payments.set(a.paymentId!, a.payment({ status: 'refunded', status_detail: 'refunded' }))
+      txs.push(a.tx)
+    }
+    const base = Date.parse(txs[5]!.createdAt) + DAY * MIN
+    // A volta do rodízio que lê a 1ª página (2 páginas).
+    await runPaymentCheck(await createLocalReq({}, payload), gateway(), {
+      now: base - (base % (20 * MIN)),
+      scope: { id: { in: txs.map((t) => t.id) } },
+    })
+    expect(reads).toHaveLength(5)
+  })
+
+  // A conferência lê a mesma tentativa muitas vezes: a leitura que não traz o detalhe não pode
+  // valer como novidade a cada rodada.
+  test.each(['refunded', 'charged_back'] as const)(
+    'lida %s sem o detalhe em 2 rodadas: no máximo 1 aviso ao dono',
+    async (status) => {
+      const { tx, paymentId, payment } = await attempt({ status: 'refunded', card: true })
+      payments.set(paymentId!, payment({ status, status_detail: undefined }))
+      await check(tx, DAY)
+      await check(tx, DAY + 10)
+      expect(reads).toEqual([paymentId, paymentId])
+      expect(await queuedOwnerAlerts(payload)).toEqual([
+        { kind: 'estorno-sem-pedido', transaction: tx.id, payment: paymentId },
+      ])
+    },
+  )
+})
+
 describe('tentativa paga (120 dias)', () => {
   test('estornada depois no MP: marca o pedido e avisa o dono', async () => {
     const { tx, paymentId, payment } = await attempt()

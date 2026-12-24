@@ -2132,6 +2132,57 @@ describe('estorno, estorno parcial e contestação (P-1122, P-1505, D-0038)', ()
     },
   )
 
+  test.each([
+    ['estornado', { status: 'refunded', status_detail: 'refunded' }],
+    ['contestado', { status: 'charged_back', status_detail: 'in_process' }],
+  ] as const)(
+    'fechada por ter sido lida %s e aprovada depois: a marca "aprovado sem pedido" e o aviso ao dono uma vez só, sem pedido',
+    async (_name, mp) => {
+      const id = nextId()
+      const { tx } = await pending(id, { mp })
+      expect(await (await notify(id)).json()).toMatchObject({ result: 'refunded' })
+      await clearPaymentJobs(payload)
+      change(id, { status: 'approved', status_detail: 'accredited' })
+      const error = vi.spyOn(payload.logger, 'error')
+      // `ignored`, nunca `already-settled` (que quer dizer "tem pedido").
+      expect(await (await notify(id)).json()).toMatchObject({ result: 'ignored' })
+      expect(await (await notify(id)).json()).toMatchObject({ result: 'ignored' })
+      expect(await reload(tx.id)).toMatchObject({
+        status: 'refunded',
+        paymentIssue: 'aprovado sem pedido',
+      })
+      expect((await ordersFor(tx.id)).totalDocs).toBe(0)
+      expect(error.mock.calls.map(([entry]) => entry)).toEqual([
+        {
+          msg: 'Pagamento aprovado sem pedido: conferir e reembolsar',
+          paymentId: id,
+          transactionID: tx.id,
+        },
+      ])
+      expect(await queuedOwnerAlerts(payload)).toEqual([
+        { kind: 'aprovado-sem-pedido', transaction: tx.id, payment: id },
+      ])
+    },
+  )
+
+  test.each(['refunded', 'cancelled'] as const)(
+    'tentativa %s com o pedido que o dono preencheu no painel, aprovada: tem pedido, sem marca nem aviso',
+    async (status) => {
+      const { order } = await paidOrder()
+      const id = nextId()
+      const { tx } = await pending(id, { status })
+      await payload.update({
+        collection: 'transactions',
+        id: tx.id,
+        data: { order: order.id },
+      })
+      await clearPaymentJobs(payload)
+      expect(await (await notify(id)).json()).toMatchObject({ result: 'already-settled' })
+      expect((await reload(tx.id)).paymentIssue ?? null).toBeNull()
+      expect(await queuedOwnerAlerts(payload)).toEqual([])
+    },
+  )
+
   test('tentativa pendente aprovada com estorno parcial: nunca um pedido cheio; fica pendente e o alerta vai ao log', async () => {
     const id = nextId()
     const before = await stock(productID)

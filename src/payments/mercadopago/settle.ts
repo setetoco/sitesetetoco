@@ -267,14 +267,16 @@ async function applyIssue(
   if (transaction.status === 'processing') {
     throw new Error('Tentativa em liquidação: o estorno ou a contestação é aplicado no reenvio')
   }
-  const detail = payment.status_detail
+  // Sem o detalhe na leitura, vale o status dela: vazio, contaria como novo a cada rodada da
+  // conferência, com um aviso ao dono em cada uma.
+  const detail = payment.status_detail ?? payment.status
   // Só se o detalhe gravado é outro: a mesma leitura não grava de novo.
   const newDetail: Where = {
     and: [
       { id: { equals: transaction.id } },
       {
         or: [
-          { 'mercadopago.statusDetail': { not_equals: detail ?? '' } },
+          { 'mercadopago.statusDetail': { not_equals: detail } },
           { 'mercadopago.statusDetail': { exists: false } },
         ],
       },
@@ -650,6 +652,13 @@ async function recoverByReference(
   return saved.length === 1 ? saved[0] : undefined
 }
 
+/** Fechada sem pedido e que o `approve` não toma: aprovada depois, é dinheiro sem pedido. */
+const CLOSED_UNPAID: ReadonlySet<Transaction['status']> = new Set([
+  'cancelled',
+  'expired',
+  'refunded',
+])
+
 /**
  * Liquida um pagamento aprovado numa transação do banco: trava a transação
  * (`pending` ou `failed` sem pedido → `processing`, atômico: o 2º webhook não
@@ -744,8 +753,9 @@ async function approve(
     })
     if (!claimed) {
       if (shouldCommit) await commitTransaction(req)
-      // Já paga (webhook repetido, outra liquidação) é o normal. Fechada sem cobrança (cancelada
-      // ou vencida) e aprovada no MP é dinheiro recebido sem pedido: o erro, só com os ids.
+      // Já paga (webhook repetido, outra liquidação) é o normal. Fechada sem pedido (cancelada,
+      // vencida ou estornada) e aprovada no MP é dinheiro recebido sem pedido: o erro, só com os
+      // ids. Com o pedido que o dono preencheu no painel, tem pedido.
       // A releitura só decide o alerta: falhando, vale o de sempre (um webhook repetido nunca vira
       // 500 por ela).
       const now = await payload
@@ -765,7 +775,7 @@ async function approve(
           })
           return null
         })
-      if (now?.status === 'cancelled' || now?.status === 'expired') {
+      if (now && CLOSED_UNPAID.has(now.status) && idOf(now.order) === undefined) {
         // A marca na tentativa (a tela mostra "confirmando", P-1129), o alerta e o aviso ao
         // dono uma vez só: o mesmo aviso do MP de novo não repete.
         const marked = await markAttempt(
