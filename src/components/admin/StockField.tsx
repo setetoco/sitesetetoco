@@ -18,12 +18,29 @@ import { STOCK_REASONS, type StockReason } from '@/lib/stock/reasons'
 /** A lista do painel pede um array comum (o da loja é só leitura). */
 const REASON_OPTIONS = [...STOCK_REASONS]
 
+const READ_FAILED = 'Não foi possível ler o estoque. Recarregue a página.'
+/** Texto do dono (23/12/2026). */
+const UNCONFIRMED = 'Não deu para confirmar o ajuste. Confira o estoque acima antes de repetir.'
+
+/** O estoque de verdade (`GET …/estoque`). Sem resposta boa: lança. */
+async function readStock(url: string): Promise<number> {
+  const res = await fetch(url, { credentials: 'include', cache: 'no-store' })
+  if (!res.ok) throw new Error(String(res.status))
+  const { inventory } = (await res.json()) as { inventory?: unknown }
+  if (typeof inventory !== 'number') throw new Error('resposta sem o estoque')
+  return inventory
+}
+
 /**
  * O estoque no painel (passo 3 da parte 5). Sem documento salvo, é o campo comum (o painel quase
  * não passa por aí: a tela "Criar" já grava o rascunho, com 0). Com documento,
  * mostra o estoque de verdade (lido da tabela principal, não da versão aberta) e só muda pelo
  * "Ajustar estoque": quanto somar ou tirar e o motivo (`POST /api/{coleção}/:id/estoque`, que
  * grava o histórico). Salvar o produto não muda o estoque (src/collections/Products/keepRealStock.ts).
+ *
+ * Sem a confirmação da loja (a rede caiu, erro do servidor), o ajuste pode ter sido gravado:
+ * repetir somaria duas vezes. O campo esvazia e o estoque é lido de novo, para o dono conferir; sem
+ * essa leitura, o número velho sai da tela e o botão fica desligado.
  */
 export const StockField: NumberFieldClientComponent = (props) => {
   const { id, collectionSlug } = useDocumentInfo()
@@ -54,16 +71,12 @@ export const StockField: NumberFieldClientComponent = (props) => {
   useEffect(() => {
     if (!url) return
     let alive = true
-    fetch(url, { credentials: 'include', cache: 'no-store' })
-      .then(async (res) => {
-        if (!res.ok) throw new Error(String(res.status))
-        return (await res.json()) as { inventory: number }
-      })
-      .then((body) => {
-        if (alive) show(body.inventory)
+    readStock(url)
+      .then((inventory) => {
+        if (alive) show(inventory)
       })
       .catch(() => {
-        if (alive) toast.error('Não foi possível ler o estoque. Recarregue a página.')
+        if (alive) toast.error(READ_FAILED)
       })
     return () => {
       alive = false
@@ -86,15 +99,20 @@ export const StockField: NumberFieldClientComponent = (props) => {
         body: JSON.stringify({ delta: amount, reason }),
       })
       const body = (await res.json().catch(() => ({}))) as { inventory?: number; error?: string }
-      if (!res.ok || body.inventory === undefined) {
+      // Recusado pela loja: nada mudou.
+      if (res.status >= 400 && res.status < 500) {
         toast.error(body.error ?? 'Não foi possível ajustar o estoque.')
         return
       }
+      if (!res.ok || typeof body.inventory !== 'number') throw new Error(String(res.status))
       show(body.inventory)
       setDelta('')
       toast.success(`Estoque ajustado: agora ${body.inventory}.`)
     } catch {
-      toast.error('Não foi possível ajustar o estoque. Confira a conexão.')
+      toast.error(UNCONFIRMED)
+      setDelta('')
+      setReal(null)
+      await readStock(url).then(show, () => toast.error(READ_FAILED))
     } finally {
       setSending(false)
     }

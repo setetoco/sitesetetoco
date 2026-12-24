@@ -143,6 +143,77 @@ describe('estoque no painel', () => {
       expect(ui.toast.error).toHaveBeenCalledWith('O estoque não pode ficar negativo.'),
     )
     expect(screen.getByText('3 unidades')).toBeTruthy()
+    // A loja respondeu que nada mudou: nem relê nem apaga o que o dono digitou.
+    expect(calls.map((c) => c.init?.method ?? 'GET')).toEqual(['GET', 'POST'])
+    expect((screen.getByLabelText('Somar ou tirar (ex.: 5 ou -2)') as HTMLInputElement).value).toBe(
+      '-5',
+    )
+  })
+
+  describe('sem a confirmação da loja, o ajuste pode ter sido gravado', () => {
+    const UNCONFIRMED = 'Não deu para confirmar o ajuste. Confira o estoque acima antes de repetir.'
+    const READ_FAILED = 'Não foi possível ler o estoque. Recarregue a página.'
+    const lost = () => {
+      throw new TypeError('Failed to fetch')
+    }
+    const delta = () => screen.getByLabelText('Somar ou tirar (ex.: 5 ou -2)') as HTMLInputElement
+    const adjust = () =>
+      screen.getByRole('button', { name: 'Ajustar estoque' }) as HTMLButtonElement
+
+    /** Pede +5 com 3 no estoque: a loja grava, e a resposta é `answer`. `reread`: a leitura depois. */
+    async function adjustWith(answer: () => Response, reread?: () => Response) {
+      ui.id = 7
+      let stock = 3
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string, init?: RequestInit) => {
+          calls.push({ url, init })
+          if (init?.method === 'POST') {
+            stock += (JSON.parse(String(init.body)) as { delta: number }).delta
+            return answer()
+          }
+          return calls.length > 1 && reread ? reread() : Response.json({ inventory: stock })
+        }),
+      )
+      render(<StockField {...props} />)
+      await screen.findByText('3 unidades')
+      fireEvent.change(delta(), { target: { value: '5' } })
+      fireEvent.click(adjust())
+      await waitFor(() => expect(ui.toast.error).toHaveBeenCalledWith(UNCONFIRMED))
+    }
+
+    test.each<[string, () => Response]>([
+      ['a rede cai', lost],
+      ['erro do servidor', () => Response.json({ errors: [] }, { status: 500 })],
+      ['página de erro da hospedagem', () => new Response('<html>', { status: 502 })],
+      ['resposta sem o número', () => new Response('<html>', { status: 200 })],
+    ])(
+      '%s: mostra o estoque lido de novo, e repetir exige digitar outra vez',
+      async (_, answer) => {
+        await adjustWith(answer)
+        await screen.findByText('8 unidades')
+        expect(ui.setValue).toHaveBeenLastCalledWith(8, true)
+        expect(delta().value).toBe('')
+        expect(adjust().disabled).toBe(true)
+        expect(ui.toast.error).toHaveBeenCalledTimes(1)
+        expect(calls.map((c) => c.init?.method ?? 'GET')).toEqual(['GET', 'POST', 'GET'])
+      },
+    )
+
+    test.each<[string, () => Response]>([
+      ['sem rede', lost],
+      ['recusada', () => Response.json({}, { status: 503 })],
+      ['sem o número', () => Response.json({})],
+    ])(
+      'a leitura de novo também falha (%s): o número velho sai e não dá para ajustar',
+      async (_, reread) => {
+        await adjustWith(lost, reread)
+        await waitFor(() => expect(ui.toast.error).toHaveBeenLastCalledWith(READ_FAILED))
+        expect(screen.queryByText('3 unidades')).toBeNull()
+        fireEvent.change(delta(), { target: { value: '5' } })
+        expect(adjust().disabled).toBe(true)
+      },
+    )
   })
 
   test.each(['', '0', '1.5'])('"%s" não é ajuste: o botão fica desligado', async (value) => {
