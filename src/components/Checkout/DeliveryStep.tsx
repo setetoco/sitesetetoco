@@ -174,7 +174,8 @@ export function DeliveryStep() {
               <div className={cn(SUMMARY_CELL, 'entrada-lg-3')}>
                 <CheckoutSummary
                   lines={lines}
-                  shipping={shipping}
+                  // Sem o formulário não há frete marcado: o de antes era da conta que saiu.
+                  shipping={user === null || signingIn ? null : shipping}
                   method={null}
                   // Sem login (ou entrando pelo bloco) não há o que restaurar: o Total já vale,
                   // e o `ready` não volta a `false` (a regra do ValueAnnouncer).

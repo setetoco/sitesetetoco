@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import {
   useShippingQuoteFor,
@@ -30,7 +30,8 @@ export function forgetSavedShipping() {
 
 /**
  * A linha "Entrega" do resumo: sem cotação, com opções e nenhuma escolhida, ou a
- * escolhida. `restoring`: a 1ª cotação do CEP guardado no aparelho ainda não voltou;
+ * escolhida. `restoring`: a 1ª cotação do CEP guardado no aparelho ainda não voltou (ou nem se
+ * sabe a conta, para lê-lo);
  * o que ela trouxer (a escolha guardada inclusive) não é ação do cliente.
  */
 export type CartShipping = { name: string; cents: number } | 'none' | 'choose' | 'restoring'
@@ -45,14 +46,15 @@ export type ShippingQuote = {
   /** Há linha vendável para cotar (sem ela, a rota não é chamada). */
   canQuote: boolean
   calculate: (cep: string) => void
+  /** O cliente mexeu no campo: o CEP guardado que ainda não chegou à tela não vem mais. */
+  typed: () => void
   choose: (servico: ShippingServiceKey) => void
   /** "Alterar": volta ao campo (o CEP fica preenchido). */
   edit: () => void
 }
 
 /**
- * O CEP e o serviço que o aparelho guardou, para a conta `account` (`null`: sem conta, ou ainda não
- * se sabe). O de outra conta, inválido ou bloqueado → `null`. A Entrega também lê.
+ * O CEP e o serviço que o aparelho guardou, para a conta `account` (`null`: sem conta). O de outra conta, inválido ou bloqueado → `null`. A Entrega também lê.
  */
 export function readSaved(account: number | null): Saved | null {
   try {
@@ -100,22 +102,31 @@ export function claimSavedShipping(account: number): void {
  * cota de novo; outro CEP não herda a escolha do anterior.
  *
  * O CEP guardado é da conta que o digitou, também quando a cotação dele se repete sem conta (a
- * sessão venceu) ou antes de se saber a conta; só um CEP novo troca a dona. Chegou a conta e o CEP
- * é de outra: o campo volta vazio, e o CEP sai do aparelho.
+ * sessão venceu); só um CEP novo troca a dona. Enquanto não se sabe a conta, ele não aparece nem é
+ * cotado. Entrou outra conta: o campo volta vazio, e o CEP sai do aparelho.
  */
 export function useShippingQuote(
   lines: CartLineData[],
   { onStaleItems }: { onStaleItems?: () => Promise<void> } = {},
 ): ShippingQuote {
-  const account = useAuth().user?.id ?? null
-  const [saved] = useState(() => readSaved(account))
+  const user = useAuth().user
+  const account = user?.id ?? null
+  const known = user !== undefined
+  const [saved] = useState(() => (known ? readSaved(account) : null))
+  /** O CEP guardado já foi lido: só quando se sabe a conta. */
+  const [opened, setOpened] = useState(known)
   /** A conta de quem é o CEP da tela; `null` = digitado sem conta. */
   const [owner, setOwner] = useState(saved?.account ?? null)
   /** O CEP em cotação; `null` = o campo. */
   const [target, setTarget] = useState<string | null>(saved?.cep ?? null)
   const [cep, setCep] = useState(saved?.cep ?? '')
-  /** O cliente já pediu uma cotação ("Calcular"): a seguinte não é mais a do CEP guardado. */
+  /**
+   * O cliente já mexeu no campo antes da conta, ou pediu uma cotação ("Calcular"): a seguinte não é
+   * mais a do CEP guardado.
+   */
   const [asked, setAsked] = useState(false)
+  /** O CEP do último "Calcular", até ser guardado. */
+  const calculated = useRef<string | null>(null)
   const quote = useShippingQuoteFor(target, lines, {
     initialService: saved?.servico ?? null,
     onStaleItems,
@@ -128,23 +139,45 @@ export function useShippingQuote(
     setCep('')
   }
 
+  // A conta chegou depois da tela: o CEP guardado, se é dela e o cliente ainda não pediu outro.
+  if (!opened && known) {
+    setOpened(true)
+    const late = asked ? null : readSaved(account)
+    if (late) {
+      setOwner(late.account ?? null)
+      setCep(late.cep)
+      setTarget(late.cep)
+      quote.choose(late.servico ?? null)
+    }
+  }
+
   useEffect(() => {
     if (account !== null) claimSavedShipping(account)
   }, [account])
   // Cada resposta com opções e cada escolha: o aparelho guarda o CEP e a escolha que vale.
   useEffect(() => {
     if (view.status !== 'ready') return
-    const savedFor = owner ?? account
+    // O "Calcular" grava o CEP para a conta de agora. A recotação e a escolha só atualizam o que está
+    // guardado, sem mudar a dona, ou trocam outro CEP da mesma dona. Sem dona, não trocam: noutra
+    // aba, a conta pode ter saído (o CEP também), e quem está lá pode ser outra pessoa.
+    const kept = readSaved(null)
+    const asking = calculated.current === view.cep
+    const same = kept?.cep === view.cep
+    const mine = owner ?? account
+    const own = mine !== null && kept?.account === mine
+    if (!asking && !same && !own) return
+    calculated.current = null
+    const savedFor = !asking && same ? kept.account : mine
     writeSaved({
       cep: view.cep,
       ...(servico ? { servico } : {}),
-      ...(savedFor === null ? {} : { account: savedFor }),
+      ...(typeof savedFor === 'number' ? { account: savedFor } : {}),
     })
   }, [view, servico, owner, account])
 
   const options = view.status === 'ready' ? view.body.opcoes : []
   const chosen = options.find((option) => option.servico === servico)
-  const restoring = view.status === 'loading' && !asked
+  const restoring = (view.status === 'loading' || !opened) && !asked
   const shipping: CartShipping = chosen
     ? { name: `${chosen.transportadora} ${chosen.nome}`, cents: chosen.precoCentavos }
     : options.length > 0
@@ -165,12 +198,16 @@ export function useShippingQuote(
         quote.choose(null)
         setOwner(account)
       }
+      calculated.current = next
       setCep(next)
       setAsked(true)
       setTarget(next)
       quote.retry()
     },
     choose: quote.choose,
+    typed: () => {
+      if (!opened) setAsked(true)
+    },
     edit: () => setTarget(null),
   }
 }

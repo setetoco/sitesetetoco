@@ -415,6 +415,10 @@ test.describe('Entrega sem conta: o bloco da conta', () => {
     await expect(cartSummary(page)).toContainText('R$ 32,90')
   }
 
+  /** Quantas páginas o "voltar" anda até a que estava aberta com `length` no histórico. */
+  const stepsBack = (page: Page, length: number) =>
+    page.evaluate((then) => history.length - then, length)
+
   /** Uma conta nova entra pelo bloco da conta. Devolve o e-mail dela. */
   async function signInAtGate(page: Page): Promise<string> {
     const { email, password } = await newCustomer()
@@ -438,6 +442,7 @@ test.describe('Entrega sem conta: o bloco da conta', () => {
     await cartToDelivery(page)
     await expectRioAddress(page)
     await submitValidDelivery(page)
+    const before = await page.evaluate(() => history.length)
     await page.context().clearCookies()
     // O carrinho era da conta: sem a sessão, a loja descarta a chave dele nesta carga. No dev, a
     // tela que a viu ao montar espera por ela (`useCartState`): o "Adicionar" vai na seguinte.
@@ -457,6 +462,12 @@ test.describe('Entrega sem conta: o bloco da conta', () => {
     for (const value of [BUYER.name, BUYER.phone, BUYER.street, RIO.cep]) {
       expect(kept).not.toContain(value)
     }
+
+    // O "voltar" do navegador até o Pagamento que a outra conta deixou: leva à Entrega, vazia.
+    await page.evaluate((back) => history.go(-back), await stepsBack(page, before))
+    await expectDeliveryReady(page)
+    await expect(field(page, 'Nome completo')).toHaveValue('')
+    await expect(page.getByText(BUYER.street)).toHaveCount(0)
   })
 
   test('criar conta pelo código: o carrinho vai para a conta nova e a Entrega segue', async ({

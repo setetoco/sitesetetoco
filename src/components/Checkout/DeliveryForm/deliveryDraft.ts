@@ -66,8 +66,9 @@ export function readDeliveryDraft(account: number | null): DeliveryDraft | null 
     if (parsed.success && parsed.data.account === account) {
       const { cartCep, values } = parsed.data
       const now = cartCepNow(account)
-      // O carrinho não mudou, ou cotou o mesmo CEP que ela digitou aqui: o endereço é dele.
-      if (cartCep === now || (now !== null && values.postalCode?.replace(/\D/g, '') === now)) {
+      // O carrinho não cotou outro (também sem CEP guardado: a entrada de outra conta, noutra aba,
+      // o tira), ou cotou o mesmo CEP que ela digitou aqui: o endereço é dele.
+      if (now === null || cartCep === now || values.postalCode?.replace(/\D/g, '') === now) {
         return values
       }
       const rest = { ...values }

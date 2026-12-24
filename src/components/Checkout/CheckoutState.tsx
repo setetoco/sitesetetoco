@@ -200,10 +200,17 @@ function writeStored(
 }
 
 /**
+ * Quantas vezes a conta saiu nesta página: o estado aberto antes de um "Sair" não grava mais (a
+ * resposta atrasada de um pagamento devolveria os dados à aba).
+ */
+let signOuts = 0
+
+/**
  * Os dados do checkout guardados nesta aba saem, com o rascunho da Entrega (a conta saiu:
  * `useSignOut`). O estado em memória é do layout do checkout, que monta de novo vazio.
  */
 export const forgetStoredCheckout = () => {
+  signOuts += 1
   removeStored()
   forgetDeliveryDraft()
 }
@@ -241,6 +248,7 @@ type AccountID = number | null | undefined
 function createCheckoutStore() {
   let data: CheckoutData | null = null
   let owner: number | null = null
+  const openedAt = signOuts
   let focus: FocusField | null = null
   const listeners = new Set<() => void>()
   const open = (account: number) => {
@@ -286,7 +294,7 @@ function createCheckoutStore() {
         next.shipping = { ...next.shipping, confirmMessage: mark }
       }
       set(next)
-      writeStored(account, next)
+      if (openedAt === signOuts) writeStored(account, next)
     },
     // A compra paga (`forgetPurchasedCart`): o estado e o rascunho da Entrega saem.
     clear: () => {

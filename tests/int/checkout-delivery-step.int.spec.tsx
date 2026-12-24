@@ -256,6 +256,22 @@ describe('DeliveryStep — a conta', () => {
     expect(form.mounts).toEqual([])
   })
 
+  test('outra conta com a tela aberta: outro formulário, e o frete da anterior sai do resumo', () => {
+    guard.current = { status: 'ready', lines: LINES }
+    const { rerender } = renderStep()
+    act(() => form.emit!({ name: 'Correios PAC', cents: 1890 }))
+    expect(shippingRow()).toContain('Correios PAC')
+    auth.user = null
+    rerender(<DeliveryStep />)
+    expect(shippingRow()).toBe('Entrega A escolher')
+    auth.user = { id: 9, email: 'cliente@exemplo.com.br' }
+    rerender(<DeliveryStep />)
+    const mounted = form.mounts.length
+    auth.user = { id: 10, email: 'outra@exemplo.com.br' }
+    rerender(<DeliveryStep />)
+    expect(form.mounts.length).toBe(mounted + 1)
+  })
+
   test('com login: o formulário, sem bloco da conta', () => {
     guard.current = { status: 'ready', lines: LINES }
     renderStep()

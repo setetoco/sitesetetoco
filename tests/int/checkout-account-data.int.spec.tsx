@@ -1,10 +1,23 @@
-import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { useFinishSignIn } from '@/components/Account/useFinishSignIn'
+import { ShippingCalculator } from '@/components/Cart/ShippingCalculator'
 import { readSaved, useShippingQuote } from '@/components/Cart/useShippingQuote'
-import { CheckoutStateProvider, useCheckoutState } from '@/components/Checkout/CheckoutState'
+import {
+  CheckoutStateProvider,
+  forgetStoredCheckout,
+  useCheckoutState,
+} from '@/components/Checkout/CheckoutState'
 import { DeliveryForm } from '@/components/Checkout/DeliveryForm'
 import {
   readDeliveryDraft,
@@ -199,6 +212,31 @@ describe('estado do checkout e rascunho', () => {
     expect(sessionStorage.getItem('checkout')).not.toContain(DELIVERY.street)
   })
 
+  test('a resposta que chega depois do "Sair" não devolve os dados à aba', () => {
+    auth.user = ana
+    const { state, leave } = openCheckout()
+    act(() => state.current.save({ contact: CONTACT, delivery: DELIVERY }))
+    const late = state.current
+    leave()
+    forgetStoredCheckout()
+    act(() => late.save({ shipping: SHIPPING }))
+    expect(stored()).toMatchObject({ checkout: false })
+    // Quem entra de novo volta a guardar.
+    const again = openCheckout()
+    act(() => again.state.current.save({ contact: CONTACT }))
+    expect(stored()).toMatchObject({ checkout: true })
+  })
+
+  test('o CEP do carrinho sumiu do aparelho (outra conta entrou noutra aba): o endereço do rascunho fica', () => {
+    localStorage.setItem('frete', JSON.stringify(FRETE_ANA))
+    writeDeliveryDraft(ana.id, { postalCode: '09010-000', street: DELIVERY.street })
+    localStorage.removeItem('frete')
+    expect(readDeliveryDraft(ana.id)).toEqual({
+      postalCode: '09010-000',
+      street: DELIVERY.street,
+    })
+  })
+
   test('sem conta, nada é guardado', () => {
     const { state } = openCheckout()
     act(() => state.current.save({ contact: CONTACT }))
@@ -239,15 +277,95 @@ describe('CEP do frete no carrinho (useShippingQuote)', () => {
     expect(stored().frete).toBeNull()
   })
 
-  test('a cotação volta antes de se saber a conta: o CEP segue da dona, e some se é outra', async () => {
+  /** O módulo do carrinho na tela, com a conta mudando debaixo dele. */
+  const showCart = () => {
+    const Cart = () => <ShippingCalculator quote={useShippingQuote(LINES)} />
+    const tree = render(<Cart />)
+    const become = (user: Account) => {
+      auth.user = user
+      tree.rerender(<Cart />)
+    }
+    return { become }
+  }
+  const cepField = () => screen.getByLabelText('Calcular entrega') as HTMLInputElement
+  const chosen = () => screen.findByRole('radio', { checked: true })
+
+  test('enquanto não se sabe a conta, nada é mostrado nem cotado; é outra: o campo segue vazio', () => {
     leftByAna()
     auth.user = undefined
-    const { quote, become } = openCart()
-    await quoted(quote)
+    const { become } = showCart()
+    expect(cepField().value).toBe('')
     expect(stored().frete).toEqual(FRETE_ANA)
     become(bia)
-    expect(quote.current).toMatchObject({ cep: '', servico: null, view: { status: 'idle' } })
+    expect(cepField().value).toBe('')
+    expect(route).not.toHaveBeenCalled()
     expect(stored().frete).toBeNull()
+  })
+
+  test('chegou a conta, e é a dona: o CEP e a escolha voltam, cotados', async () => {
+    leftByAna()
+    auth.user = undefined
+    const { become } = showCart()
+    become(ana)
+    expect(((await chosen()) as HTMLInputElement).value).toBe('pac')
+    expect(route).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Alterar CEP' }))
+    expect(cepField().value).toBe('01310-100')
+  })
+
+  test('a conta chega com o cliente já digitando: o que ele digitou fica', async () => {
+    leftByAna()
+    auth.user = undefined
+    const { become } = showCart()
+    cepField().focus()
+    fireEvent.change(cepField(), { target: { value: '09010' } })
+    become(ana)
+    // Sem a cotação do guardado, que tiraria o campo da tela no meio da digitação.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(route).not.toHaveBeenCalled()
+    expect(cepField().value.trim()).toBe('09010-')
+    expect(document.activeElement).toBe(cepField())
+  })
+
+  test('"Informe o CEP." antes de a conta chegar: o CEP que volta não fica com o erro', async () => {
+    leftByAna()
+    auth.user = undefined
+    const { become } = showCart()
+    fireEvent.click(screen.getByRole('button', { name: 'Calcular' }))
+    await screen.findByText('Informe o CEP.')
+    become(ana)
+    await chosen()
+    fireEvent.click(screen.getByRole('button', { name: 'Alterar CEP' }))
+    expect(screen.queryByText('Informe o CEP.')).toBeNull()
+  })
+
+  test('sem conta com o CEP da Ana na tela, e a Bia entra: o campo esvazia', async () => {
+    leftByAna()
+    const { become } = showCart()
+    await chosen()
+    become(bia)
+    expect(cepField().value).toBe('')
+    expect(stored().frete).toBeNull()
+  })
+
+  test('aba velha da Ana, com o CEP da Bia já guardado: escolher outro serviço não o troca', async () => {
+    leftByAna()
+    auth.user = ana
+    const { quote } = openCart()
+    await quoted(quote)
+    const other = { cep: '09010000', account: bia.id }
+    localStorage.setItem('frete', JSON.stringify(other))
+    act(() => quote.current.choose('sedex'))
+    expect(stored().frete).toEqual(other)
+  })
+
+  test('aba velha sem conta, com o CEP já da Bia: escolher outro serviço mantém a dona', async () => {
+    localStorage.setItem('frete', JSON.stringify({ cep: CEP, servico: 'pac' }))
+    const { quote } = openCart()
+    await quoted(quote)
+    localStorage.setItem('frete', JSON.stringify({ cep: CEP, servico: 'pac', account: bia.id }))
+    act(() => quote.current.choose('sedex'))
+    expect(stored().frete).toEqual({ cep: CEP, servico: 'sedex', account: bia.id })
   })
 
   test('sem conta, com o CEP da Ana: recotar não o torna de ninguém, e a Bia não o recebe', async () => {
@@ -258,6 +376,94 @@ describe('CEP do frete no carrinho (useShippingQuote)', () => {
     expect(stored().frete).toEqual({ ...FRETE_ANA, servico: 'sedex' })
     expect(readSaved(bia.id)).toBeNull()
     expect(readSaved(ana.id)).toMatchObject({ cep: CEP })
+  })
+
+  test('aba velha sem conta, com outro CEP já da Bia: escolher outro serviço não o troca', async () => {
+    localStorage.setItem('frete', JSON.stringify({ cep: CEP }))
+    const { quote } = openCart()
+    await quoted(quote)
+    const other = { cep: '09010000', account: bia.id }
+    localStorage.setItem('frete', JSON.stringify(other))
+    act(() => quote.current.choose('sedex'))
+    expect(stored().frete).toEqual(other)
+  })
+
+  test.each<[string, Account, object]>([
+    ['da Ana', ana, { account: ana.id }],
+    ['sem conta', null, {}],
+  ])(
+    'o CEP saiu do aparelho noutra aba (o "Sair", ou outra conta): a aba velha %s não o devolve',
+    async (_, user, mark) => {
+      auth.user = user
+      const { quote } = openCart()
+      act(() => quote.current.calculate('09010000'))
+      await waitFor(() => expect(stored().frete).toEqual({ cep: '09010000', ...mark }))
+      localStorage.removeItem('frete')
+      act(() => quote.current.choose('sedex'))
+      expect(stored().frete).toBeNull()
+    },
+  )
+
+  test('aba sem conta, ainda com o CEP da Ana: escolher outro serviço não troca o que um visitante calculou', async () => {
+    leftByAna()
+    const { quote } = openCart()
+    await quoted(quote)
+    localStorage.setItem('frete', JSON.stringify({ cep: '09010000' }))
+    act(() => quote.current.choose('sedex'))
+    expect(stored().frete).toEqual({ cep: '09010000' })
+  })
+
+  test('"Calcular" sempre guarda, também por cima do CEP de outra que uma aba velha regravou', async () => {
+    auth.user = bia
+    const { quote } = openCart()
+    localStorage.setItem('frete', JSON.stringify(FRETE_ANA))
+    act(() => quote.current.calculate('09010000'))
+    await quoted(quote)
+    expect(stored().frete).toEqual({ cep: '09010000', account: bia.id })
+    act(() => quote.current.choose('sedex'))
+    expect(stored().frete).toEqual({ cep: '09010000', servico: 'sedex', account: bia.id })
+  })
+
+  test('duas abas da mesma conta, com CEPs diferentes: vale a última escolha', async () => {
+    leftByAna()
+    auth.user = ana
+    const { quote } = openCart()
+    await quoted(quote)
+    localStorage.setItem('frete', JSON.stringify({ cep: '09010000', account: ana.id }))
+    act(() => quote.current.choose('sedex'))
+    expect(stored().frete).toEqual({ ...FRETE_ANA, servico: 'sedex' })
+  })
+
+  test('duas abas sem conta podem ser de duas pessoas: escolher outro serviço não troca o CEP da outra', async () => {
+    localStorage.setItem('frete', JSON.stringify({ cep: CEP }))
+    const { quote } = openCart()
+    await quoted(quote)
+    localStorage.setItem('frete', JSON.stringify({ cep: '09010000' }))
+    act(() => quote.current.choose('sedex'))
+    expect(stored().frete).toEqual({ cep: '09010000' })
+  })
+
+  test('aba velha da Ana, com o mesmo CEP digitado depois sem conta: ele segue sem dona', async () => {
+    leftByAna()
+    auth.user = ana
+    const { quote } = openCart()
+    await quoted(quote)
+    localStorage.setItem('frete', JSON.stringify({ cep: CEP }))
+    act(() => quote.current.choose('sedex'))
+    expect(stored().frete).toEqual({ cep: CEP, servico: 'sedex' })
+  })
+
+  test.each<[string, Account]>([
+    ['já na tela', bia],
+    ['que chega depois do "Calcular"', undefined],
+  ])('a Bia (%s) calcula o mesmo CEP que era da Ana: passa a ser dela', async (_, before) => {
+    auth.user = before
+    const { quote, become } = openCart()
+    localStorage.setItem('frete', JSON.stringify(FRETE_ANA))
+    act(() => quote.current.calculate(CEP))
+    await quoted(quote)
+    become(bia)
+    expect(stored().frete).toEqual({ cep: CEP, account: bia.id })
   })
 
   test('CEP novo digitado: sem conta, de ninguém; com conta, dela', async () => {

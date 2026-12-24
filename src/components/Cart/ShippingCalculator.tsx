@@ -87,10 +87,16 @@ export function ShippingCalculator({
 
   const serverError = view.status === 'error' ? CEP_ERRORS[view.erro] : undefined
   const submitting = useRef(false)
-  const { control, handleSubmit, setFocus, setError, clearErrors, getFieldState } = useForm<
-    Values,
-    Validation
-  >({
+  const {
+    control,
+    handleSubmit,
+    setFocus,
+    setError,
+    clearErrors,
+    getFieldState,
+    getValues,
+    setValue,
+  } = useForm<Values, Validation>({
     resolver,
     context: {
       submitting,
@@ -101,6 +107,17 @@ export function ShippingCalculator({
     mode: 'onBlur',
     reValidateMode: 'onBlur',
   })
+
+  // O CEP do módulo mudou sem passar pelo campo (a conta chegou depois da tela, ou entrou outra): o
+  // campo o acompanha, menos o que o cliente já digitou por cima.
+  const shownCep = useRef(quote.cep)
+  useEffect(() => {
+    const before = shownCep.current
+    shownCep.current = quote.cep
+    if (before === quote.cep || getValues('cep') !== before) return
+    setValue('cep', quote.cep)
+    clearErrors('cep')
+  }, [quote.cep, getValues, setValue, clearErrors])
 
   // O erro da rota é da resposta na tela (`view`): cada resposta com ele marca o campo, a
   // seguinte sem ele o tira (o erro de digitação, do `resolver`, não é mexido). Por
@@ -219,7 +236,7 @@ export function ShippingCalculator({
           </div>
         </div>
       ) : (
-        <form noValidate onSubmit={onSubmit}>
+        <form noValidate onSubmit={onSubmit} onChange={quote.typed}>
           <BrField
             control={control}
             name="cep"
