@@ -254,7 +254,7 @@ Enquanto o carrinho tem uma tentativa com marca de dinheiro (`isUnsettledMoney` 
 | `/checkout/anterior` | `conferindo`; reembolsada, `livre` |
 | `/checkout/pix-aberto` e `/checkout/estado` | O QR de outro Pix do carrinho não aparece (`moneyOnHold`, só pelo banco); ele não é cancelado |
 
-- **Como acaba:** sozinho, quando o Mercado Pago confirma o reembolso inteiro, ou quando o dono preenche o campo "Pedido" da tentativa. A contestada não libera sozinha.
+- **Como acaba:** sozinho, quando o Mercado Pago confirma o reembolso inteiro, ou quando o dono preenche o campo "Pedido" da tentativa (`isResolvedMoney`; vale também para a de `valor diferente`, que segue `pending`). A contestada não libera sozinha.
 - **Antes da marca:** o "Pagar" lê também as tentativas vencidas ou canceladas nas últimas 24 h (`RECENTLY_CLOSED_MS`). Aprovada lá: ganha a marca, avisa o dono e barra. Leitura que falhou: não cobra (503). O resto não muda nada.
 - **O reembolso lido aqui** grava só o detalhe na tentativa, sem aviso: foi o dono que o fez.
 

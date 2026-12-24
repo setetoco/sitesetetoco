@@ -363,6 +363,33 @@ describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
       expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'livre' })
     })
 
+    test('valor diferente ainda pendente → conferindo; com o pedido preenchido pelo dono → livre', async () => {
+      const other = await newCart()
+      const paid = await attempt(other.cart, { minutesAgo: 5 })
+      mpOrder = () => ({
+        ...APPROVED_ORDER,
+        total_amount: '118.50',
+        external_reference: paid.reference,
+      })
+      expect(await (await post({ cartID: other.cart.id })).json()).toMatchObject({
+        estado: 'comprado',
+      })
+      const { order } = await stored(paid.tx.id)
+
+      const { cart } = await newCart()
+      const { tx, reference } = await attempt(cart, { minutesAgo: 5 })
+      mpOrder = () => ({ ...APPROVED_ORDER, total_amount: '99.00', external_reference: reference })
+      expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+      expect(await stored(tx.id)).toMatchObject({
+        status: 'pending',
+        paymentIssue: 'valor diferente',
+      })
+      await payload.update({ collection: 'transactions', id: tx.id, data: { order } })
+      mpReads = []
+      expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'livre' })
+      expect(mpReads).toEqual([])
+    })
+
     test('marcada e a leitura falhou → conferindo, e no log só ids', async () => {
       const { cart } = await newCart()
       const { reference } = await closed(cart, {})

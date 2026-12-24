@@ -839,6 +839,40 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     ).toBe('pending')
   })
 
+  // O pedido preenchido pelo dono resolveu a tentativa, que segue pendente: ela não prende a cliente
+  // na Confirmação dela, nem com o checkout igual nem com ele mudado.
+  test('esta tentativa com valor diferente e o pedido preenchido pelo dono → { reference: null }, sem ler nem cancelar', async () => {
+    const { body, tx, reference } = await pendingPix()
+    const order = await payload.create({
+      collection: 'orders',
+      data: {
+        customer: owner.id,
+        amount: 11850,
+        currency: 'BRL',
+        status: 'processing',
+        items: [{ product: productID, quantity: 2, title: 'Vela', unitPrice: 5000 }],
+      },
+    })
+    await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: { paymentIssue: 'valor diferente', order: order.id },
+    })
+    mpPayment = () => ({
+      status: 'processed',
+      status_detail: 'accredited',
+      total_amount: '99.00',
+      external_reference: reference,
+    })
+    mpCancel = mpPayment
+    expect(await (await post(body)).json()).toEqual({ reference: null })
+    expect(
+      await (await post({ ...body, contact: { ...body.contact, phone: '11912345678' } })).json(),
+    ).toEqual({ reference: null })
+    expect(mpReads).toEqual([])
+    expect(mpCancels).toEqual([])
+  })
+
   test('transação já fechada (cancelada) → { reference: null }, sem ler o MP', async () => {
     const { body, tx } = await pendingPix()
     await payload.update({ collection: 'transactions', id: tx.id, data: { status: 'cancelled' } })

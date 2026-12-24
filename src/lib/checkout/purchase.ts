@@ -56,6 +56,14 @@ export const isUnsettledMoney = (tx: Pick<Transaction, 'order' | 'paymentIssue'>
   isMoneyIssue(tx.paymentIssue) && idOf(tx.order) === undefined
 
 /**
+ * A tentativa com marca de dinheiro cujo pedido o dono preencheu no painel. O "valor diferente" não
+ * encerra a tentativa: ela segue `pending`, e quem olha as abertas do carrinho pula a resolvida,
+ * senão a leitura no MP (aprovada, sem pedido criado aqui) barraria a cliente para sempre.
+ */
+export const isResolvedMoney = (tx: Pick<Transaction, 'order' | 'paymentIssue'>): boolean =>
+  isMoneyIssue(tx.paymentIssue) && idOf(tx.order) !== undefined
+
+/**
  * O carrinho tem dinheiro recebido sem pedido, ainda não reembolsado inteiro: a tela não mostra
  * outro QR dele. Só lê o banco (a tela pergunta a cada 5 s); quem cobra lê o Mercado Pago
  * (`settlePreviousAttempts`). `except`: a tentativa que a tela já acompanha.

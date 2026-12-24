@@ -2,7 +2,7 @@ import type { PayloadRequest } from 'payload'
 
 import { formatBRL } from '@/lib/locale'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
-import { isUnsettledMoney } from '@/lib/checkout/purchase'
+import { isResolvedMoney, isUnsettledMoney } from '@/lib/checkout/purchase'
 import { idOf } from '@/lib/product/stock'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { Cart, Transaction } from '@/payload-types'
@@ -369,9 +369,9 @@ export type PreviousAttempts = {
  * As tentativas do carrinho que a conferência antes de cobrar olha. As abertas: o Pix com QR
  * mostrado em qualquer idade (pago há segundos, o webhook pode não ter chegado), o cartão com o
  * desafio do 3DS mostrado e as demais com mais de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`). As mais
- * novas ficam para o `createAttempt`. As encerradas e as com dinheiro sem pedido: ver
- * `PreviousAttempts`. A mesma escolha no `settlePreviousAttempts` e na rota só de
- * leitura `/checkout/anterior` (`checkPreviousAttempts`).
+ * novas ficam para o `createAttempt`; a que o dono resolveu (`isResolvedMoney`) fica fora. As
+ * encerradas e as com dinheiro sem pedido: ver `PreviousAttempts`. A mesma escolha no
+ * `settlePreviousAttempts` e na rota só de leitura `/checkout/anterior` (`checkPreviousAttempts`).
  */
 export async function previousAttemptsOf(
   req: PayloadRequest,
@@ -387,7 +387,10 @@ export async function previousAttemptsOf(
   const recent = Date.now() - RECENTLY_CLOSED_MS
   return {
     open: all.filter(
-      (tx) => tx.status === 'pending' && (isOld(tx) || isPixShown(tx) || isChallengeShown(tx)),
+      (tx) =>
+        tx.status === 'pending' &&
+        !isResolvedMoney(tx) &&
+        (isOld(tx) || isPixShown(tx) || isChallengeShown(tx)),
     ),
     closed: all.filter(
       (tx) =>

@@ -11,7 +11,7 @@ import { lockCart } from '@/collections/Carts/lockCart'
 import { unitsByItem } from '@/lib/cart/itemUnits'
 import { ATTEMPT_CUTOFF_MS } from '@/lib/checkout/deadline'
 import { cartOfUser } from '@/lib/checkout/ownedCart'
-import { isUnsettledMoney } from '@/lib/checkout/purchase'
+import { isResolvedMoney, isUnsettledMoney } from '@/lib/checkout/purchase'
 import { idOf } from '@/lib/product/stock'
 import type { Cart, Transaction, User } from '@/payload-types'
 
@@ -119,7 +119,9 @@ export async function createAttempt(
     if (all.some((tx) => tx.status === 'succeeded')) throw new PaymentError(PURCHASED, 409)
     // Dinheiro recebido sem pedido, também o que o aviso do MP marcou depois da conferência.
     if (all.some((tx) => isUnsettledMoney(tx) && !refunded.has(tx.id))) throw unconfirmedPrevious()
-    const open = all.filter((tx) => tx.status === 'pending' || tx.status === 'processing')
+    const open = all.filter(
+      (tx) => tx.status === 'processing' || (tx.status === 'pending' && !isResolvedMoney(tx)),
+    )
     // A recusa aponta para a tentativa que a causou.
     const confirmingTx = open.find((tx) => tx.status === 'processing' || isCard(tx))
     if (confirmingTx) throw confirming(confirmingTx.mercadopago?.reference)

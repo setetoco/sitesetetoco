@@ -18,7 +18,12 @@ import { cartCharge, PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
 import { sourceContext } from '@/payments/mercadopago/history'
 import { cancelPix } from '@/payments/mercadopago/initiate/previousAttempts'
-import { amountMatches, PIX_EXPIRY_MARGIN_MS, sameReference } from '@/payments/mercadopago/settle'
+import {
+  amountMatches,
+  PIX_EXPIRY_MARGIN_MS,
+  sameReference,
+  withoutMoneyIssue,
+} from '@/payments/mercadopago/settle'
 
 /**
  * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
@@ -104,6 +109,9 @@ export async function POST(request: Request): Promise<Response> {
           { status: { equals: 'pending' } },
           { 'mercadopago.paymentMethodId': { equals: 'pix' } },
           { 'mercadopago.paymentId': { exists: true } },
+          // A de "valor diferente" que o dono resolveu (o pedido preenchido) segue pendente, mas não
+          // prende mais a cliente (`isResolvedMoney`).
+          { or: [{ order: { exists: false } }, withoutMoneyIssue] },
         ],
       },
     })
