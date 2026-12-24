@@ -9,8 +9,8 @@
 | --- | --- |
 | Etapas fechadas | 1 a 11 e 11.1, todas na `main` |
 | Última etapa fechada | 11 e 11.1, checkout e pagamento, em 21/12/2026. Com ela terminou a organização do repositório inteiro (D-0022). O que cada parte fez está no [histórico](../historico/roadmap-historico.md) |
-| Trabalho atual | Nenhum em curso. A limpeza geral da documentação e das regras de trabalho terminou em 23/12/2026 (D-0066 a D-0078), junto com a saída da regra dos 7 dias dos pacotes (D-0079). Não era uma etapa da loja |
-| Próxima etapa | 11.2, acertos. Só começa com o OK do dono |
+| Trabalho atual | 11.2, aberta em 23/12/2026 só para correções de segurança e de pagamento (pedido do dono). As pendências da [seção 11.2](pendencias.md#112--acertos) seguem abertas e esperam o OK dele |
+| Próxima etapa | O resto da 11.2, acertos. Só começa com o OK do dono |
 | No ar | Não. O que bloqueia está no [lançamento](lancamento.md) |
 
 ## Regras
@@ -60,7 +60,7 @@ A ordem é da decisão do dono de 23/12/2026; **os números das etapas não muda
 
 | Ordem | Nº | Etapa | Escopo | Estado | Pendências |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 11.2 | Acertos: defeitos pequenos e testes que enfraquecem ou travam a CI | 24 | ○ | [seção 11.2](pendencias.md#112--acertos) |
+| 1 | 11.2 | Acertos: defeitos pequenos e testes que enfraquecem ou travam a CI | 24 | ▶ | [seção 11.2](pendencias.md#112--acertos) |
 | 2 | 12 | E-mails de pedido: Resend + React Email | 24 | ○ | [seção 12](pendencias.md#12--e-mails-de-pedido) |
 | 3 | 13 | Conta do cliente | 25 | ○ | [seção 13](pendencias.md#13--conta-do-cliente) |
 | 4 | 14 | Admin: pedidos, estoque, clientes | 14, 26 | ○ | [seção 14](pendencias.md#14--admin-pedidos-estoque-clientes) |

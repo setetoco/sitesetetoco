@@ -27,9 +27,8 @@ function panelOrSignOut(path: string): boolean {
  * Para onde a conta vai depois de entrar: o `?redirect=` só se for caminho da própria loja
  * (`getSafeRedirect`), e sem o `#` (um destino `/reset-password#token=…` levaria a quem entra a
  * tela de nova senha de outra conta); senão, a página da conta. Nunca o painel nem a saída
- * (D-0052, D4): o `/admin/logout` do Payload tira a conta ao abrir, e a ida ao destino sai da
- * própria loja, que o `src/proxy.ts` deixa passar; um link de fora com esse destino tiraria a
- * cliente da conta logo depois de ela entrar. O admin vai ao painel por `destinationFor`.
+ * (D-0052, D4): a saída do painel não pergunta antes de tirar a conta. O admin vai ao painel por
+ * `destinationFor`.
  */
 export async function redirectOf(searchParams: AccountSearch): Promise<string> {
   const { redirect } = await searchParams

@@ -3,12 +3,10 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { CSP_HEADER, contentSecurityPolicy, isStrictPath } from '@/lib/csp'
 
 /**
- * - Outro site não tira a cliente da conta (D-0052, D4). O `/admin/logout` do Payload é rota
- *   pública do painel e sai sozinho ao abrir, para qualquer conta (o `/admin/logout-inactivity`
- *   leva ao login do painel, que segue o `?redirect=` até a saída): um link de fora o abriria e a
- *   cliente sairia da conta sem querer. Vindo de
- *   outro site (`Sec-Fetch-Site` diferente de `same-origin` e `none`), vai à `/logout` da loja,
- *   que pergunta antes de sair. O próprio painel, o endereço digitado e o navegador sem o
+ * - Outro site não tira a cliente da conta (D-0052, D4). As telas de saída do painel do Payload
+ *   (`/admin/logout` e `/admin/logout-inactivity`) são rotas públicas e não perguntam. Abertas a
+ *   partir de outro site (`Sec-Fetch-Site` diferente de `same-origin` e `none`), vão à `/logout` da
+ *   loja, que pergunta antes de sair. O próprio painel, o endereço digitado e o navegador sem o
  *   cabeçalho seguem como antes. A `/logout` da loja e o `POST /conta/sair` se protegem sozinhos.
  * - A CSP de cada página da loja (`src/lib/csp.ts`, passo 4.7): no checkout e na conta, a rígida,
  *   com um nonce novo a cada pedido, que vai também ao Next pelo cabeçalho do pedido (ele o põe
