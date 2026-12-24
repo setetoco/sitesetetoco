@@ -23,7 +23,7 @@ Versão: Payload 3.97.0 com Next.js 16.5.3 (`package.json`). Todos os pacotes `@
 | GraphQL | Desligada (`graphQL.disable`); a loja usa só a REST ([rotas e API](rotas-e-api.md)) |
 | Componentes do painel | `beforeLogin`, `beforeDashboard` e a tela do "esqueci a senha" (`views.forgot`) ([painel](painel-admin.md)) |
 | `serverURL` | O endereço público (`getServerSideURL`): link do "esqueci a senha" e lista `csrf` |
-| Depois do `buildConfig` | `adminOnlyDocumentLocks` (`src/access/adminOnlyDocumentLocks.ts`): as travas de edição do painel só para o admin; `adminOnlyJobStats` (`src/access/adminOnlyJobStats.ts`): a agenda da fila só para o admin; `adminOnlyPreferences` (`src/access/adminOnlyPreferences.ts`): as preferências do painel só para o admin, na coleção e em todas as rotas dela; `capRestReads` (`src/lib/http/readCaps.ts`), por último, em todas as coleções e globais: os tetos da leitura pela API ([rotas e API](rotas-e-api.md)) |
+| Depois do `buildConfig` | `adminOnlyDocumentLocks` (`src/access/adminOnlyDocumentLocks.ts`): as travas de edição do painel só para o admin; `adminOnlyJobStats` (`src/access/adminOnlyJobStats.ts`): a agenda da fila só para o admin; `adminOnlyPreferences` (`src/access/adminOnlyPreferences.ts`): as preferências do painel só para o admin, na coleção e em todas as rotas dela; `capRestReads` (`src/lib/http/readCaps.ts`), em todas as coleções e globais: os tetos da leitura pela API ([rotas e API](rotas-e-api.md)); por último, `cleanRestErrors` (`src/lib/http/cleanRestErrors.ts`), em toda rota: o erro que sobe vai limpo ao log ([segurança](../03-arquitetura/seguranca.md#segredos)) |
 | Tipos gerados | `src/payload-types.ts` (`pnpm generate:types`) |
 
 ### A fila
