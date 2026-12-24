@@ -309,6 +309,7 @@ async function applyIssue(
   const blank = payment.status_detail === undefined
   const repeated = blank && (await alreadyRead(req, transaction.id, payment.status))
   const storedDetail = transaction.mercadopago?.statusDetail
+  const asRead = storedDetail ? { equals: storedDetail } : { exists: false }
   // Só se o detalhe gravado é outro: a mesma leitura não grava de novo.
   const newDetail: Where = {
     and: [
@@ -320,11 +321,7 @@ async function applyIssue(
         ],
       },
       // Sem o detalhe, só se ninguém gravou outro depois da leitura da tentativa: o do outro vale.
-      ...(blank && storedDetail
-        ? [{ 'mercadopago.statusDetail': { equals: storedDetail } }]
-        : blank
-          ? [{ 'mercadopago.statusDetail': { exists: false } }]
-          : []),
+      ...(blank ? [{ 'mercadopago.statusDetail': asRead }] : []),
     ],
   }
   const orderID = transaction.status === 'succeeded' ? idOf(transaction.order) : undefined
@@ -343,27 +340,30 @@ async function applyIssue(
       transaction: transaction.id,
       payment: String(payment.id),
     }
+    // A tentativa a gravar, ou nada. Fechar depende só do status: a achada pela referência já chega
+    // com o detalhe novo (`recoverByReference` o grava junto com o id), e a condição do detalhe a
+    // deixaria pendente para sempre; fechada, a mesma leitura de novo não acha mais `pending`.
+    // Marcar, pelo mesmo motivo, depende da falta da marca.
+    const target: Where | null = closes
+      ? { and: [{ id: { equals: transaction.id } }, { status: { equals: 'pending' } }] }
+      : marks
+        ? {
+            and: [
+              { id: { equals: transaction.id } },
+              { status: { equals: transaction.status } },
+              withoutMoneyIssue,
+            ],
+          }
+        : repeated
+          ? null
+          : newDetail
     // O detalhe novo e o aviso ao dono juntos: se o aviso não entra na fila, nada é gravado, o
     // erro sobe e o MP reenvia (gravado sem o aviso, o reenvio não avisaria mais).
     const written = await inTransaction(req, async () => {
-      if (repeated && !closes && !marks) return null
-      // Fechar depende só do status: a tentativa achada pela referência já chega com o detalhe
-      // novo (`recoverByReference` o grava junto com o id), e a condição do detalhe a deixaria
-      // pendente para sempre. Fechada, a mesma leitura de novo não acha mais `pending`.
+      if (!target) return null
       const row = await writeAttempt(
         req,
-        closes
-          ? { and: [{ id: { equals: transaction.id } }, { status: { equals: 'pending' } }] }
-          : marks
-            ? // Achada pela referência, a tentativa já chega com o detalhe novo: vale a falta da marca.
-              {
-                and: [
-                  { id: { equals: transaction.id } },
-                  { status: { equals: transaction.status } },
-                  withoutMoneyIssue,
-                ],
-              }
-            : newDetail,
+        target,
         {
           ...(closes ? { status: 'refunded' as const } : {}),
           ...(marks ? { paymentIssue: ATTEMPT_ISSUES.approvedWithoutOrder } : {}),
