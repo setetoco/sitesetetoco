@@ -196,7 +196,7 @@ O Mercado Pago aprovou e a loja não criou pedido: a tentativa ganha a marca `pa
 | `análise longa` | Cartão ou Pix em análise há tempo demais ([conferência periódica](fila-e-avisos.md#conferência-periódica)) | Nada muda: a encerrada só com ela mostra o fim que teve, como qualquer encerrada |
 
 - As duas primeiras são marcas de dinheiro e tomam o lugar da `análise longa`, que não é (P-1160); nunca o contrário.
-- A marca é gravada numa troca só, com o evento do histórico. O alerta no log e o aviso ao dono saem só quando ela é gravada: o mesmo aviso do MP de novo não repete. A já marcada e reembolsada que volta a aprovada avisa de novo.
+- A marca é gravada numa troca só, com o evento do histórico. O alerta no log e o aviso ao dono saem só quando ela é gravada: o mesmo aviso do MP de novo não repete. A já marcada, reembolsada ou contestada, que volta a aprovada avisa de novo.
 - A de dinheiro grava junto o detalhe da aprovação (`mercadopago.statusDetail`).
 - Ela aparece no topo da tentativa no painel (`PaymentIssueAlert`), até o reembolso inteiro ou o pedido preenchido; depois fica só como registro.
 
@@ -238,7 +238,7 @@ Depois do 503 `conferindo_anterior`, a tela pergunta à rota `POST /checkout/ant
 | Resposta | Quando |
 | --- | --- |
 | `{ estado: 'comprado', reference }` | O carrinho já foi comprado (ou um aprovado virou pedido agora, ou o aviso do MP o comprou durante a leitura, também antes da leitura das tentativas): a referência da tentativa que o comprou (`purchaseReference`, `src/lib/checkout/purchase.ts`), e a tela vai à Confirmação dela |
-| `{ estado: 'conferindo' }` | Ainda há tentativa desta compra que pode cobrar (em análise, cartão pendente sem o desafio do 3DS aberto, achada pela busca ainda cobrando), ou um aprovado sem pedido aqui (também a tentativa marcada que o Mercado Pago não confirma reembolsada inteira), e na dúvida (leitura ou busca que falhou, aprovado que não foi aplicado, aprovado achado pela busca que não pôde ser lido ou aplicado, leitura sem a referência da tentativa que ainda pode cobrar, Pix pendente achado só pela busca cuja leitura falhou, aponta outra referência ou já não está pendente, tentativa sem referência): são os casos em que o "Pagar" devolve o mesmo 503, e `livre` mandaria a cliente a uma volta sem fim; a tela segue perguntando |
+| `{ estado: 'conferindo' }` | Ainda há tentativa desta compra que pode cobrar (em análise, cartão pendente sem o desafio do 3DS aberto, achada pela busca ainda cobrando), ou um aprovado sem pedido aqui (também a tentativa marcada que o Mercado Pago não confirma reembolsada inteira nem contestada), e na dúvida (leitura ou busca que falhou, aprovado que não foi aplicado, aprovado achado pela busca que não pôde ser lido ou aplicado, leitura sem a referência da tentativa que ainda pode cobrar, Pix pendente achado só pela busca cuja leitura falhou, aponta outra referência ou já não está pendente, tentativa sem referência): são os casos em que o "Pagar" devolve o mesmo 503, e `livre` mandaria a cliente a uma volta sem fim; a tela segue perguntando |
 | `{ estado: 'livre' }` | O resto. O Pix pendente (também o achado só pela busca, lido e confirmado pendente desta tentativa pela mesma leitura do "Pagar", `readFoundPix`) e o desafio aberto, o "Pagar" cancela antes de cobrar |
 
 No Mercado Pago, no máximo 1 leitura a cada 10 s por carrinho, para todos os servidores e abas (`previousRead` em `LIMITS`, a tabela dos limites; `firstInSeconds` em `src/lib/rateLimit/index.ts`). Na vez de outra leitura, responde só pelo banco: sem tentativa a conferir, `livre`; com ela, `conferindo`. As falhas vão ao log só com ids. Acesso, limite por IP e erros: [rotas e API](../../05-backend/rotas-e-api.md). A tela: [Pagamento](../../04-frontend/telas/checkout-pagamento.md#pagamento-anterior-não-confirmado).
@@ -249,14 +249,15 @@ Enquanto o carrinho tem uma tentativa com marca de dinheiro (`isUnsettledMoney` 
 
 | Onde | O que acontece |
 | --- | --- |
-| "Pagar" ou "Gerar código Pix" | Lê no Mercado Pago cada tentativa marcada, todas juntas com as outras leituras. Só o reembolso inteiro, com a referência dela, libera (`refundedOf`); aprovada, estornada em parte, contestada, busca vazia ou leitura que falhou → 503 `conferindo_anterior`, sem cancelar os outros Pix |
-| Criação da tentativa | Com o carrinho travado, a marca que chegou depois da conferência também barra (`createAttempt`) |
-| `/checkout/anterior` | `conferindo`; reembolsada, `livre` |
+| "Pagar" ou "Gerar código Pix" | Lê no Mercado Pago cada tentativa marcada, todas juntas com as outras leituras. Só o reembolso inteiro ou a contestação, com a referência dela, libera (`releasedOf`); aprovada, estornada em parte, contestação numa situação que a loja não conhece, busca vazia ou leitura que falhou → 503 `conferindo_anterior`, sem cancelar os outros Pix |
+| Criação da tentativa | Com o carrinho travado, a marca que chegou depois da conferência também barra, e a liberada que o MP voltou a aprovar nesse meio (`createAttempt`) |
+| `/checkout/anterior` | `conferindo`; reembolsada ou contestada, `livre` |
 | `/checkout/pix-aberto` e `/checkout/estado` | O QR de outro Pix do carrinho não aparece (`moneyOnHold`, só pelo banco); ele não é cancelado |
 
-- **Como acaba:** sozinho, quando o Mercado Pago confirma o reembolso inteiro, ou quando o dono preenche o campo "Pedido" da tentativa (`isResolvedMoney`; vale também para a de `valor diferente`, que segue `pending`). A contestada não libera sozinha.
-- **Antes da marca:** o "Pagar" lê também as tentativas vencidas ou canceladas nas últimas 24 h (`RECENTLY_CLOSED_MS`) e as fechadas como estornadas, em qualquer idade, em lotes de 10. Aprovada lá: ganha a marca, avisa o dono e barra. Em análise lá (pode virar paga) ou leitura que falhou: não cobra (503). O resto não muda nada.
-- **O reembolso lido aqui** grava só o detalhe na tentativa, sem aviso: foi o dono que o fez. Se outra leitura mudou o detalhe no meio, ou a gravação falhou, não libera (503).
+- **Como acaba:** sozinho, quando o Mercado Pago confirma o reembolso inteiro, ou quando o dono preenche o campo "Pedido" da tentativa (`isResolvedMoney`; vale também para a de `valor diferente`, que segue `pending`). Também quando a cliente contesta o pagamento no cartão: o dinheiro está em disputa, e ela volta a poder comprar.
+- **Se a loja ganha a disputa** e o Mercado Pago volta a aprovar, o detalhe da aprovação é gravado de novo: a cobrança nova volta a ser barrada e o dono recebe outra vez o aviso de dinheiro sem pedido, uma vez (`markAttempt`: a última leitura no histórico era a devolução ou a disputa). Quem percebe: o aviso do Mercado Pago, o "Pagar" ou a conferência periódica (120 dias). A disputa ganha que segue `charged_back` só avisa o andamento: a documentação do Mercado Pago se contradiz sobre qual detalhe é a vitória.
+- **Antes da marca:** o "Pagar" lê também as tentativas vencidas ou canceladas nas últimas 24 h (`RECENTLY_CLOSED_MS`) e as fechadas como estornadas, em qualquer idade, em lotes de 10. Aprovada lá: ganha a marca, avisa o dono e barra. Em análise lá (pode virar paga), numa situação que a loja não conhece ou leitura que falhou: não cobra (503). O resto não muda nada.
+- **O reembolso lido aqui** grava só o detalhe na tentativa, sem aviso: foi o dono que o fez. A contestação lida aqui avisa (`estorno-sem-pedido`). Se outra leitura mudou o detalhe no meio, ou a gravação falhou, não libera (503).
 
 Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como `failed` com o motivo `nao_encontrado_no_mp` (`closeNotFound`), nunca como recusa, e gera alerta no log.
 

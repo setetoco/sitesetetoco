@@ -1,7 +1,7 @@
 import type { PayloadRequest, TaskConfig, Where } from 'payload'
 
 import { cartPurchased } from '@/lib/checkout/purchase'
-import { ATTEMPT_ISSUES } from '@/lib/orderIssue'
+import { ATTEMPT_ISSUES, REFUNDED_DETAIL } from '@/lib/orderIssue'
 import { PAYMENT } from '@/lib/payment'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { revalidatePendingStock } from '@/lib/stock/stockWrite'
@@ -56,6 +56,12 @@ const RECHECK_CLOSED_MS = 7 * 24 * 60 * MIN
  */
 const RECHECK_REFUNDED_MS = 120 * 24 * 60 * MIN
 
+/**
+ * Os detalhes gravados da que tem marca de dinheiro e não está em disputa: aprovada (o dono já foi
+ * avisado) ou reembolsada inteira. Com qualquer outro, também um que a loja não conhece, está.
+ */
+const NOT_IN_DISPUTE = ['accredited', 'approved', 'partially_refunded', REFUNDED_DETAIL]
+
 /** Tentativa paga: relida por esse tempo, para pegar estorno e contestação (D-0038). */
 const RECHECK_PAID_MS = 120 * 24 * 60 * MIN
 
@@ -96,7 +102,8 @@ const PIX_LONG_REVIEW = 'ALERTA: Pix em análise no Mercado Pago há mais de 24 
  * - encerradas sem pedido nos últimos 7 dias: a aprovação tardia vira a marca "aprovado sem
  *   pedido" e o aviso (P-1129);
  * - estornadas ou contestadas sem pedido, criadas nos últimos 120 dias: a que volta a aprovada
- *   ganha a mesma marca, e a contestação que anda avisa o dono;
+ *   ganha a mesma marca, e a contestação que anda avisa o dono; também a marcada que a cliente
+ *   contestou, que está liberada e, aprovada de novo, volta a barrar;
  * - pagas nos últimos 120 dias: o estorno e a contestação marcam o pedido (D-0038).
  * As abertas primeiro: são as que seguram a cliente. A falha de uma tentativa vai ao log, só com
  * o id, e não para as outras: a rodada seguinte tenta de novo. `now`: o relógio das idades;
@@ -176,15 +183,30 @@ const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = 
     }),
   },
   {
-    // Com o pedido que o dono preencheu no painel, está resolvida.
+    // Com o pedido que o dono preencheu no painel, está resolvida. A com marca de dinheiro só é relida
+    // enquanto contestada: a cliente pode comprar, e a que volta a aprovada tem de barrar e avisar.
     name: 'refunded',
     where: (now): Where => ({
       and: [
-        { status: { equals: 'refunded' } },
+        {
+          or: [
+            { and: [{ status: { equals: 'refunded' } }, withoutMoneyIssue, withId] },
+            {
+              and: [
+                { status: { in: ['failed', 'cancelled', 'expired', 'refunded'] } },
+                {
+                  paymentIssue: {
+                    in: [ATTEMPT_ISSUES.approvedWithoutOrder, ATTEMPT_ISSUES.amountMismatch],
+                  },
+                },
+                { 'mercadopago.statusDetail': { not_in: NOT_IN_DISPUTE } },
+                { 'mercadopago.reference': { exists: true } },
+              ],
+            },
+          ],
+        },
         { paymentMethod: { equals: 'mercadopago' } },
         { order: { exists: false } },
-        withoutMoneyIssue,
-        withId,
         { createdAt: { greater_than: before(now, RECHECK_REFUNDED_MS) } },
       ],
     }),

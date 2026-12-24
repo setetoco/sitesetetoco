@@ -3079,6 +3079,114 @@ describe('aviso ao dono por e-mail e marca na tentativa (passo 2.5: P-1129, P-11
     expect(await queuedOwnerAlerts(payload)).toEqual([])
   })
 
+  test('já marcada, contestada e aprovada de novo (a loja ganhou a disputa): outro aviso de dinheiro sem pedido, uma vez só', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, { status: 'expired' })
+    await notify(id)
+    const approved = payments.get(id)
+    payments.set(id, { ...approved, status: 'charged_back', status_detail: 'in_process' })
+    await notify(id)
+    expect((await reload(tx.id)).mercadopago?.statusDetail).toBe('in_process')
+    await clearPaymentJobs(payload)
+    payments.set(id, approved!)
+    await notify(id)
+    await notify(id)
+    expect((await reload(tx.id)).mercadopago?.statusDetail).toBe('accredited')
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'aprovado-sem-pedido', transaction: tx.id, payment: id },
+    ])
+  })
+
+  test('contestada numa situação que a loja não conhece e aprovada de novo: o aviso de dinheiro sem pedido sai, uma vez só', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, { status: 'expired' })
+    await notify(id)
+    const approved = payments.get(id)
+    for (const status_detail of ['in_process', 'nova']) {
+      payments.set(id, { ...approved, status: 'charged_back', status_detail })
+      await notify(id)
+    }
+    await clearPaymentJobs(payload)
+    payments.set(id, approved!)
+    await notify(id)
+    await notify(id)
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'aprovado-sem-pedido', transaction: tx.id, payment: id },
+    ])
+  })
+
+  test('já com estorno parcial, contestada e ganha pela loja: o aviso é o de dinheiro sem pedido, uma vez só', async () => {
+    const id = nextId()
+    const partial = { status_detail: 'partially_refunded', partially_refunded: true }
+    const { tx } = await pending(id, { status: 'expired', mp: partial })
+    await notify(id)
+    const approved = payments.get(id)
+    payments.set(id, {
+      ...approved,
+      status: 'charged_back',
+      status_detail: 'in_process',
+      partially_refunded: undefined,
+    })
+    await notify(id)
+    await clearPaymentJobs(payload)
+    payments.set(id, approved!)
+    await notify(id)
+    await notify(id)
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'aprovado-sem-pedido', transaction: tx.id, payment: id },
+    ])
+  })
+
+  test('aprovada com um detalhe de contestação: não grava um detalhe que a daria por devolvida', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, { status: 'expired', mp: { status_detail: 'settled' } })
+    await notify(id)
+    await notify(id)
+    expect((await reload(tx.id)).mercadopago?.statusDetail).toBe('approved')
+    expect(await queuedOwnerAlerts(payload)).toHaveLength(1)
+  })
+
+  describe('"valor diferente" sem o id gravado, pelo aviso do MP', () => {
+    async function withoutId() {
+      const id = nextId()
+      const { tx } = await pending(id, { mp: { transaction_amount: 1 } })
+      await payload.db.updateOne({
+        collection: 'transactions',
+        where: { id: { equals: tx.id } },
+        data: { mercadopago: { paymentId: null, reference: tx.mercadopago!.reference } },
+      })
+      await notify(id)
+      await clearPaymentJobs(payload)
+      return { id, tx, approved: payments.get(id)! }
+    }
+
+    test('contestada → fecha e avisa; aprovada de novo → avisa outra vez, cada um uma vez só', async () => {
+      const { id, tx, approved } = await withoutId()
+      payments.set(id, { ...approved, status: 'charged_back', status_detail: 'in_process' })
+      await notify(id)
+      await notify(id)
+      expect((await reload(tx.id)).status).toBe('refunded')
+      payments.set(id, approved)
+      await notify(id)
+      await notify(id)
+      expect(await queuedOwnerAlerts(payload)).toEqual([
+        { kind: 'estorno-sem-pedido', transaction: tx.id, payment: id },
+        { kind: 'valor-diferente', transaction: tx.id, payment: id },
+      ])
+    })
+
+    test('reembolsada inteira → fecha com o detalhe "refunded" (o alerta do painel some), sem aviso', async () => {
+      const { id, tx, approved } = await withoutId()
+      payments.set(id, { ...approved, status: 'refunded', status_detail: 'refunded' })
+      await notify(id)
+      expect(await reload(tx.id)).toMatchObject({
+        status: 'refunded',
+        mercadopago: { statusDetail: 'refunded' },
+      })
+      expect(await queuedOwnerAlerts(payload)).toEqual([])
+    })
+  })
+
   test('já marcada e reembolsada inteira, com outro detalhe do MP: grava "refunded" (é ele que a tela e o painel leem)', async () => {
     const id = nextId()
     const { tx } = await pending(id, { status: 'expired' })

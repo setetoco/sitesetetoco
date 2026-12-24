@@ -7,7 +7,7 @@ import { PAYMENT_CHECK_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
 import { paymentCheckTask, runPaymentCheck } from '@/payments/jobs/paymentCheck'
 import { releaseStuckJobs } from '@/payments/jobs/stuckJobs'
 import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
-import { markAttempt, NOT_FOUND_IN_MP } from '@/payments/mercadopago/settle'
+import { markAttempt, NOT_FOUND_IN_MP, settlePayment } from '@/payments/mercadopago/settle'
 import type { Transaction } from '@/payload-types'
 import config from '@/payload.config'
 
@@ -709,6 +709,112 @@ describe('tentativa fechada como estornada, sem pedido (120 dias)', () => {
       ])
     },
   )
+})
+
+describe('marcada e contestada (120 dias)', () => {
+  const DAY = 24 * 60
+  async function disputed(
+    status: Transaction['status'],
+    { detail = 'in_process', ...opts }: { detail?: string; paymentId?: null } = {},
+  ) {
+    const a = await attempt({ status, card: true, ...opts })
+    await payload.update({
+      collection: 'transactions',
+      id: a.tx.id,
+      data: {
+        paymentIssue: 'aprovado sem pedido',
+        mercadopago: { ...a.tx.mercadopago, statusDetail: 'accredited' },
+      },
+    })
+    const dispute = a.payment({
+      status: 'charged_back',
+      status_detail: detail,
+      ...(opts.paymentId === null ? { transaction_amount: 51 } : {}),
+    }) as PaymentResponse
+    await settlePayment(await createLocalReq({}, payload), dispute)
+    await clearPaymentJobs(payload)
+    return { ...a, dispute }
+  }
+
+  test('numa situação que a loja não conhece: segue lida, e a que volta a aprovada avisa', async () => {
+    const { tx, paymentId, payment } = await disputed('expired', { detail: 'nova' })
+    payments.set(paymentId!, payment({ status: 'approved', status_detail: 'accredited' }))
+    await check(tx, DAY)
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'aprovado-sem-pedido', transaction: tx.id, payment: paymentId },
+    ])
+  })
+
+  test('sem o id gravado: achada pela referência, a que volta a aprovada avisa, uma vez só', async () => {
+    const { tx, dispute } = await disputed('failed', { paymentId: null })
+    const id = String(dispute.id)
+    const approved = { ...dispute, status: 'approved', status_detail: 'accredited' }
+    payments.set(id, approved)
+    found.set(tx.mercadopago!.reference!, [approved])
+    await check(tx, DAY)
+    await check(tx, DAY + 10)
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'valor-diferente', transaction: tx.id, payment: id },
+    ])
+  })
+
+  test.each(['failed', 'cancelled', 'expired', 'refunded'] as const)(
+    '%s, e o aviso do MP se perdeu: a que volta a aprovada barra de novo e avisa o dono, uma vez só',
+    async (status) => {
+      const { tx, paymentId, payment } = await disputed(status)
+      // Na recusada, só o valor diferente é dinheiro sem pedido: com o valor certo, vira pedido.
+      const amount = status === 'failed' ? { transaction_amount: 51 } : {}
+      payments.set(
+        paymentId!,
+        payment({ status: 'approved', status_detail: 'accredited', ...amount }),
+      )
+      await check(tx, 60 * DAY)
+      await check(tx, 60 * DAY + 10)
+      expect(await reload(tx.id)).toMatchObject({
+        status,
+        mercadopago: { statusDetail: 'accredited' },
+      })
+      expect(await queuedOwnerAlerts(payload)).toEqual([
+        {
+          kind: status === 'failed' ? 'valor-diferente' : 'aprovado-sem-pedido',
+          transaction: tx.id,
+          payment: paymentId,
+        },
+      ])
+      // Marcada e aprovada, já avisada: não é relida.
+      expect(reads).toEqual([paymentId])
+    },
+  )
+
+  test('ainda em disputa: nenhum aviso novo; o andamento avisa', async () => {
+    const { tx, paymentId, payment } = await disputed('expired')
+    payments.set(paymentId!, payment({ status: 'charged_back', status_detail: 'in_process' }))
+    await check(tx, DAY)
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+    payments.set(paymentId!, payment({ status: 'charged_back', status_detail: 'settled' }))
+    await check(tx, DAY + 10)
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'estorno-sem-pedido', transaction: tx.id, payment: paymentId },
+    ])
+  })
+
+  test('criada há mais de 120 dias, ou com o pedido preenchido pelo dono: não é lida', async () => {
+    const old = await disputed('expired')
+    await check(old.tx, 121 * DAY)
+    const paid = await attempt()
+    payments.set(paid.paymentId!, paid.payment({ status: 'approved', status_detail: 'accredited' }))
+    await check(paid.tx, 11)
+    const [order] = await ordersFor(paid.tx.id)
+    const resolved = await disputed('expired')
+    await payload.update({
+      collection: 'transactions',
+      id: resolved.tx.id,
+      data: { order: order!.id },
+    })
+    await check(resolved.tx, DAY)
+    expect(reads).not.toContain(old.paymentId)
+    expect(reads).not.toContain(resolved.paymentId)
+  })
 })
 
 describe('tentativa paga (120 dias)', () => {

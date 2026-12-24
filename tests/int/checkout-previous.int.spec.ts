@@ -390,6 +390,18 @@ describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
       expect(mpReads).toEqual([])
     })
 
+    test('marcada e contestada pela cliente → livre', async () => {
+      const { cart } = await newCart()
+      await closed(cart, { status: 'charged_back', status_detail: 'in_process' })
+      expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'livre' })
+    })
+
+    test('marcada e contestada, numa situação que a loja não conhece → conferindo (o "Pagar" também recusa)', async () => {
+      const { cart } = await newCart()
+      await closed(cart, { status: 'charged_back', status_detail: 'nova' })
+      expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+    })
+
     test('marcada e a leitura falhou → conferindo, e no log só ids', async () => {
       const { cart } = await newCart()
       const { reference } = await closed(cart, {})

@@ -59,3 +59,9 @@ export const HELD_MONEY_ADVICE =
  * tentativa com marca de dinheiro está resolvida, e a marca fica como registro.
  */
 export const REFUNDED_DETAIL = 'refunded'
+
+/**
+ * Os detalhes do MP na contestação (`charged_back`): em andamento e as 2 resoluções, que a
+ * documentação dele descreve de formas contrárias. Um detalhe fora desta lista não libera nada.
+ */
+export const DISPUTE_DETAILS: readonly string[] = ['in_process', 'settled', 'reimbursed']

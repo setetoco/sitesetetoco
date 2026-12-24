@@ -11,7 +11,7 @@ import { lockCart } from '@/collections/Carts/lockCart'
 import { unitsByItem } from '@/lib/cart/itemUnits'
 import { ATTEMPT_CUTOFF_MS } from '@/lib/checkout/deadline'
 import { cartOfUser } from '@/lib/checkout/ownedCart'
-import { isResolvedMoney, isUnsettledMoney } from '@/lib/checkout/purchase'
+import { isReleasedMoney, isResolvedMoney, isUnsettledMoney } from '@/lib/checkout/purchase'
 import { idOf } from '@/lib/product/stock'
 import type { Cart, Transaction, User } from '@/payload-types'
 
@@ -74,12 +74,12 @@ export async function buyerOf(req: PayloadRequest, cartID: number | string): Pro
  * marca de "em andamento") → 409 "em andamento". Pix com QR mostrado que o
  * `settlePreviousAttempts` já olhou (vencido que o MP não cancelou) não impede; um que ele
  * não viu (outra aba o criou depois da leitura) ainda pode ser pago → 409 "em andamento":
- * nunca dois Pix pagáveis. Dinheiro recebido sem pedido que não foi confirmado reembolsado → 503.
+ * nunca dois Pix pagáveis. Dinheiro recebido sem pedido que o MP não confirmou reembolsado nem contestado → 503.
  */
 export async function createAttempt(
   req: PayloadRequest,
   cartID: number | string,
-  { settled, refunded }: SettledAttempts,
+  { settled, released }: SettledAttempts,
   receivedAt: number,
   data: RequiredDataFromCollectionSlug<'transactions'>,
 ): Promise<Transaction> {
@@ -117,8 +117,11 @@ export async function createAttempt(
     // Defesa: a tentativa paga e o `purchasedAt` são gravados juntos (`settlePayment`); paga com
     // o carrinho aberto seria um estado quebrado, e na dúvida não se cobra de novo.
     if (all.some((tx) => tx.status === 'succeeded')) throw new PaymentError(PURCHASED, 409)
-    // Dinheiro recebido sem pedido, também o que o aviso do MP marcou depois da conferência.
-    if (all.some((tx) => isUnsettledMoney(tx) && !refunded.has(tx.id))) throw unconfirmedPrevious()
+    // Dinheiro recebido sem pedido, também o que o aviso do MP marcou, ou voltou a aprovar, depois da
+    // conferência: a liberada lá tem de seguir liberada no banco.
+    const held = (tx: Transaction) =>
+      isUnsettledMoney(tx) && !(released.has(tx.id) && isReleasedMoney(tx))
+    if (all.some(held)) throw unconfirmedPrevious()
     const open = all.filter(
       (tx) => tx.status === 'processing' || (tx.status === 'pending' && !isResolvedMoney(tx)),
     )

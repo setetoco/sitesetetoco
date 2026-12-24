@@ -1,6 +1,6 @@
 import type { Payload, PayloadRequest } from 'payload'
 
-import { DOUBLE_PAYMENT, isMoneyIssue, REFUNDED_DETAIL } from '@/lib/orderIssue'
+import { DISPUTE_DETAILS, DOUBLE_PAYMENT, isMoneyIssue, REFUNDED_DETAIL } from '@/lib/orderIssue'
 import { idOf } from '@/lib/product/stock'
 import type { Cart, Transaction } from '@/payload-types'
 
@@ -64,7 +64,18 @@ export const isResolvedMoney = (tx: Pick<Transaction, 'order' | 'paymentIssue'>)
   isMoneyIssue(tx.paymentIssue) && idOf(tx.order) !== undefined
 
 /**
- * O carrinho tem dinheiro recebido sem pedido, ainda não reembolsado inteiro: a tela não mostra
+ * A tentativa com marca de dinheiro cujo dinheiro já não está com a loja, pela última leitura
+ * gravada: reembolsada inteira, ou contestada pela cliente. A contestada nunca fica `pending`
+ * (quem lê a contestação a fecha), e nela o `in_process` é do Pix sendo gerado. Se o MP volta a
+ * aprovar, o detalhe gravado muda e ela barra de novo (`markAttempt`).
+ */
+export const isReleasedMoney = (tx: Pick<Transaction, 'status' | 'mercadopago'>): boolean => {
+  const detail = tx.mercadopago?.statusDetail ?? ''
+  return detail === REFUNDED_DETAIL || (tx.status !== 'pending' && DISPUTE_DETAILS.includes(detail))
+}
+
+/**
+ * O carrinho tem dinheiro recebido sem pedido, ainda com a loja (`isReleasedMoney`): a tela não mostra
  * outro QR dele. Só lê o banco (a tela pergunta a cada 5 s); quem cobra lê o Mercado Pago
  * (`settlePreviousAttempts`). `except`: a tentativa que a tela já acompanha.
  */
@@ -77,7 +88,7 @@ export async function moneyOnHold(
     collection: 'transactions',
     depth: 0,
     pagination: false,
-    select: { order: true, paymentIssue: true, mercadopago: true },
+    select: { order: true, paymentIssue: true, mercadopago: true, status: true },
     where: {
       and: [
         { cart: { equals: cartID } },
@@ -87,5 +98,5 @@ export async function moneyOnHold(
     },
     overrideAccess: true,
   })
-  return docs.some((tx) => isUnsettledMoney(tx) && tx.mercadopago?.statusDetail !== REFUNDED_DETAIL)
+  return docs.some((tx) => isUnsettledMoney(tx) && !isReleasedMoney(tx))
 }
