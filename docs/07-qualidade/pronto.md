@@ -59,7 +59,7 @@ Para não cair em ciclos de achar, corrigir e testar de novo:
 3. Tudo corrigido junto, cada item com um teste que falha antes.
 4. Um `/pronto` no PC e uma revisão final; o achado da revisão final também é corrigido antes da `main`.
 
-Nada do checkout e do pagamento fica para depois do lançamento. Exceção: os riscos aceitos (D-0076 e D-0082). Todo plano ou entrega que vai ao dono passa antes por um revisor independente.
+Nada do checkout e do pagamento fica para depois do lançamento. Exceção: os riscos aceitos (D-0076, D-0082 e D-0088). Todo plano ou entrega que vai ao dono passa antes por um revisor independente.
 
 ## Fecha uma etapa
 

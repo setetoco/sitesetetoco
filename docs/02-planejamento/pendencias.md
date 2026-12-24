@@ -13,7 +13,7 @@
 
 ## Resumo
 
-Contado em 24/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois da 1ª venda e 13 riscos aceitos. As etapas 11 e 11.1 (checkout) não têm nenhuma aberta: o que sobrou delas está na etapa que resolve.
+Contado em 24/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois da 1ª venda e 16 riscos aceitos. As etapas 11 e 11.1 (checkout) não têm nenhuma aberta: o que sobrou delas está na etapa que resolve.
 
 | Etapa | Abertas | Bloqueiam o lançamento |
 | --- | --- | --- |
@@ -29,12 +29,12 @@ Contado em 24/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 20 — Testes E2E, CI e performance | 19 | — |
 | 21 — Políticas, LGPD, trocas | 12 | P-2110, P-2111, P-2113, P-2101, P-2108, P-2109, P-2112, P-2426 |
 | 22 — Produtos reais (dono da loja) | 9 | P-2208, P-2210, P-2211 |
-| 23 — Domínio, hospedagem, nota fiscal (dono da loja) | 28 | P-2311, P-2319, P-1201, P-2312, P-2313, P-2305, P-2320, P-2407, P-1156, P-2303, P-2306, P-2315, P-2321, P-1706, P-2314, P-2316, P-2317 |
+| 23 — Domínio, hospedagem, nota fiscal (dono da loja) | 29 | P-2311, P-2319, P-1201, P-2312, P-2313, P-2305, P-2320, P-2407, P-1156, P-2303, P-2306, P-2315, P-2321, P-1706, P-2314, P-2316, P-2317 |
 | 24 — Compra real | 14 | P-2431, P-2429, P-2025, P-2427, P-2434 |
 | 25 — Lançamento | 5 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **194** | **52 itens** |
+| **Total em aberto** | **195** | **52 itens** |
 
 ## 11.2 — Acertos
 
@@ -42,7 +42,7 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 
 | ID | O que falta | Onde | Origem |
 | --- | --- | --- | --- |
-| P-2007 | Carrinho: com um CEP recusado e outro já digitado (sem "Calcular"), o "+" cota de novo o CEP recusado, e o erro dele aparece no campo com o CEP novo. Reproduzido em 23/12/2026 | `target` em `src/components/Cart/useShippingQuote.ts`, `src/components/Cart/ShippingCalculator.tsx` | `/code-review` da etapa 10 |
+| P-2007 | Carrinho: com um CEP recusado e outro já digitado (sem "Calcular"), o "+" cota de novo o CEP recusado, e o erro dele aparece no campo com o CEP novo. Reproduzido em 23/12/2026. Junto: com um erro ou "Não entregamos…" na tela, o CEP que a cliente digita logo depois do "+" sai da vista quando a recotação do CEP antigo traz opções (ele volta em "Alterar") | `target` em `src/components/Cart/useShippingQuote.ts`, `src/components/Cart/ShippingCalculator.tsx` | `/code-review` da etapa 10 |
 | P-2017 | "Desfazer" depois de ir a `/carrinho` devolve o item no fim da lista e sem foco; "Finalizar compra" que troca de link para botão deixa o foco no `<body>`. Reproduzidos em 23/12/2026 | `src/components/Cart/useCartRemoval.ts`, `CheckoutButton` em `src/components/Cart/CartSummary.tsx` | revisão 9D |
 | P-2018 | Anel de foco pode ser cortado perto da base da tela em outras páginas (o `scroll-padding-bottom` é só a barra presa) | `src/app/(app)/tokens.css` (`--altura-barra-fixa`), `src/components/Cart/CartSummary.tsx` | etapa 10, Tarefa 12b |
 | P-2020 | Tela do frete: 2 anúncios ao voltar ao carrinho com CEP guardado; preço de 3 dígitos quebra a linha "Entrega" em 320 px; com `handlingDays` 0 o resumo pula ~16 px; 2 selos somam uma linha em 320 px; margem de rolagem no rádio escondido; nome acessível do campo sem "CEP" | `src/components/Shipping/ShippingOptions.tsx`, `src/components/Cart/ShippingCalculator.tsx`, `src/components/Cart/CartSummary.tsx` | revisão final da etapa 10 |
@@ -105,7 +105,7 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 | P-1416 | Tirar do formulário do painel a opção de confirmação "Redirecionar", que nenhum formulário usa (o de contato mostra mensagem): o endereço dela não passa pela regra dos links da loja (`validateLinkUrl`), e com uma página escolhida no painel a caixa fica vazia depois do envio (antiga P-1715). Fica em `src/plugins/index.ts`, que conta como arquivo de pagamento: precisa do `/mp-review` | `formOverrides` em `src/plugins/index.ts`, `src/blocks/Form/Component.tsx`, `src/blocks/Form/publicForm.ts` | `/code-review` das camadas de dados (08/12/2026) e 5 (09/12/2026) |
 | P-1417 | A desistência não tem desfecho no painel: recusada (fora dos 7 dias) ou resolvida fora do Mercado Pago com o pedido cancelado, a cliente segue vendo "Desistência recebida" (em `orderSituation` a desistência vem antes de "Cancelado"), e o dono não pode mexer na marca, que é só do servidor. Um desfecho gravado pelo dono (aceita, recusada, concluída) com o texto da situação para a cliente | `src/lib/order/situation.ts`, `src/plugins/index.ts` | revisão da parte 5 do checkout (15/12/2026) |
 | P-2043 | Painel no celular (320 px), tela do produto: as datas de criação e mudança cobrem o status e o campo "Nome"; e a tela rola 27 px para o lado por causa do cabeçalho do Payload (caminho da página + foto da conta; sem o "Ajustar estoque" continua igual, medido em 15/12/2026) | `src/components/admin/AdminDates.tsx`, `src/app/(payload)/custom.scss` | passo 14 da parte 5, fotos |
-| P-1420 | Avisar no painel quando uma variação parar de vender por faltar a opção de um tipo do produto (apagada, na lixeira, ou tipo novo no produto). Hoje a página não a oferece, e o carrinho a mostra como "Indisponível", sem nenhum sinal para o dono (o log com os ids só sai se ela chegar ao pagamento) | `hasEveryOption` em `src/lib/product/variantLabel.ts`, `src/collections/Products/index.ts` | dono (24/12/2026) |
+| P-1420 | Avisar no painel quando uma variação parar de vender por faltar a opção de um tipo do produto (apagada, na lixeira, ou tipo novo no produto). Hoje a página não a oferece, e o carrinho a mostra como "Indisponível", sem nenhum sinal para o dono (o log com os ids só sai se ela chegar ao pagamento). Junto: a pré-visualização do painel ainda pode mostrá-la à venda quando o tipo está na lixeira | `hasEveryOption` em `src/lib/product/variantLabel.ts`, `src/collections/Products/index.ts` | dono (24/12/2026) |
 
 ## 15 — Estorno e reembolso
 
@@ -257,6 +257,7 @@ A ordem dentro da etapa está no critério dela, no [roadmap](roadmap.md#etapas-
 | P-2308 | Cloudinary: ligar na conta as duas restrições de entrega, a das transformações (só as que a loja usa) e a da imagem de fora | painel do Cloudinary | plano da parte 6, "O que fica fora" (15/12/2026) |
 | P-2309 | Prazo de guarda dos logs de acesso da hospedagem (têm IP; ver a P-2301) e dos e-mails no Resend, anotado no [mapa dos dados pessoais](../03-arquitetura/dados-pessoais.md) | hospedagem, Resend | plano da parte 6, "O que fica fora" (15/12/2026) |
 | P-2310 | Alarme de erro 5xx e de subida recusada, e deploy que volta à versão anterior quando a subida falha (a trava da subida encerra o processo com erro: `stopUnlessReady` em `src/lib/startup/readyToServe.ts`; o Next 16 sozinho seguia atendendo com 500, visto no PC na parte 6). Voltar a versão não volta o banco: a migração só acrescenta, e apagar coluna fica para a versão seguinte | hospedagem | plano da parte 6, "O que fica fora" (15/12/2026) |
+| P-2435 | Ao criar a aplicação de produção no Mercado Pago (P-2408), cadastrá-la com o produto certo, a API de Orders, e rodar nela a avaliação oficial de qualidade. A de teste está cadastrada como "Pagamentos", e nela a avaliação por order não roda | painel do Mercado Pago, "Suas integrações" | dono (24/12/2026) |
 
 ## 24 — Compra real
 
@@ -326,3 +327,6 @@ Decididos: não há nada a fazer, só saber que existem. Rever se aparecer um ca
 | P-1224 | **Aceito** (D-0082; raro, não testado). Andamento de uma contestação: conferir no painel do Mercado Pago, sem esperar um aviso novo da loja (P-2316) | `src/payments/mercadopago/settle.ts` | dono (24/12/2026) |
 | P-1225 | **Aceito** (D-0082; raro, não testado). Aviso "valor diferente": conferir no painel do Mercado Pago todos os pagamentos daquela compra e reembolsar o que for a mais | `src/payments/mercadopago/byReference.ts`, `src/payments/mercadopago/settle.ts` | dono (24/12/2026) |
 | P-1226 | **Aceito** (D-0083; raro, não testado). "Ajustar estoque" sem a confirmação da loja (a internet caiu na hora): abrir o produto de novo e conferir o estoque antes de repetir o ajuste | `src/components/admin/StockField.tsx` | dono (24/12/2026) |
+| P-1227 | **Aceito** (D-0088). A frase do pagamento para a variação que perdeu uma opção quase não é vista: a tela costuma voltar antes ao carrinho, onde a linha aparece "Indisponível". Nada é cobrado | `useCheckoutGuard` em `src/components/Checkout/useCheckoutGuard.ts` | dono (24/12/2026) |
+| P-1228 | **Aceito** (D-0088; raro). Tirar um tipo ("Cor") de um produto que já tem variações: a página não oferece mais a variação antiga, mas quem já a tem no carrinho ainda a compra. O pedido sai com o nome completo dela: enviar o que ele diz | `hasEveryOption` em `src/lib/product/variantLabel.ts` | dono (24/12/2026) |
+| P-1229 | **Aceito** (D-0088; raro). Visitante com 2 abas do carrinho fica com o CEP do último "Calcular". A Entrega confere o CEP e o frete de novo | `src/components/Cart/useShippingQuote.ts` | dono (24/12/2026) |
