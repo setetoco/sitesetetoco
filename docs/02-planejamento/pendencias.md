@@ -17,7 +17,7 @@ Contado em 24/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 
 | Etapa | Abertas | Bloqueiam o lançamento |
 | --- | --- | --- |
-| 11.2 — Acertos | 17 | — |
+| 11.2 — Acertos | 16 | — |
 | 12 — E-mails de pedido | 6 | P-1204, P-1220 |
 | 13 — Conta do cliente | 14 | P-1302, P-1182 |
 | 14 — Admin: pedidos, estoque, clientes | 14 | P-1418, P-1419 |
@@ -34,7 +34,7 @@ Contado em 24/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 5 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **196** | **52 itens** |
+| **Total em aberto** | **195** | **52 itens** |
 
 ## 11.2 — Acertos
 
@@ -52,7 +52,6 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 | P-2061 | Produto em tela baixa: a galeria presa não tem altura máxima. Em 320 × 568, o aviso do carrinho (toast) cobre o "Ver carrinho completo" | `src/components/product/ProductView.client.tsx`, `src/components/Cart/` | metade de tela da P-2014 (revisão final da etapa 9) |
 | P-2059 | Dois casos raros da compra, reproduzidos em 23/12/2026. (a) Frete com prazo mínimo maior que o máximo devolve a cliente à Entrega sem mensagem (quem recusa é o `shippingSchema` da tela): acertar a ordem no servidor, onde a resposta do Melhor Envio é lida. (b) Cartão em análise, com o carrinho mudado noutra aba, diz "o total mudou" em vez de "sendo confirmado": acertar a ordem das conferências em `initiatePayment` e em `createAttempt` | `toQuoted` em `src/lib/shipping/melhorEnvio.ts`, `src/payments/mercadopago/initiatePayment.ts`, `src/payments/mercadopago/initiate/attempt.ts` | revisão geral (23/12/2026) |
 | P-2060 | Sobras: (a) o desvio do Internet Explorer leva a uma página que não existe (`/ie-incompatible.html`, 404): tirar, e acertar o [segurança](../03-arquitetura/seguranca.md) junto; (b) a entrada do painel ainda promete "endereços" à cliente, tela que saiu (D-0065); (c) o teste que falta da P-1411: linha A na lixeira, mudar a linha B | `redirects.ts`, `src/components/BeforeLogin/index.tsx`, `src/collections/Carts/cartSubtotal.ts` | revisão geral (23/12/2026) |
-| P-2070 | Falha do banco durante o "Pagar", com um pagamento anterior a conferir: responder "estamos conferindo" (o 503 que já existe), nunca "tente de novo", com o id da tentativa no log. Nada é cobrado hoje nesse caso. Depois do último grupo de correções e antes da revisão final da 11.2 | `settlePreviousAttempts` em `src/payments/mercadopago/initiate/previousAttempts.ts`, `src/payments/mercadopago/initiatePayment.ts` | dono (24/12/2026) |
 | P-2071 | Variação sem nome legível: o carrinho mostra a linha como indisponível, a recusa do pagamento diz qual é o item, e o log leva os ids do produto e da variação. Texto novo para a cliente: OK do dono antes. Depois do último grupo de correções e antes da revisão final da 11.2 | `cartCharge` em `src/payments/mercadopago/amount.ts`, `src/lib/cart/` | dono (24/12/2026) |
 | P-2072 | A tentativa com o pedido que o dono preencheu no painel nunca volta a ficar aberta quando o pagamento dela aparece depois no Mercado Pago. Nada é cobrado a mais hoje | `recoverByReference` em `src/payments/mercadopago/settle.ts` | revisão do dinheiro sem pedido (24/12/2026) |
 | P-2051 | As clientes dos e2e (`signedInCustomer` em `tests/helpers/cartE2e.ts` e `newCustomer` em `tests/helpers/checkoutE2e.ts`) podem ficar com um papel a mais, conforme a ordem dos testes, e o e2e passar sem a regra da cliente comum. Visto na P-2050. Conferir que a cliente do e2e tem só `customer` (ou regravar os papéis depois de criar) | `tests/helpers/cartE2e.ts`, `tests/helpers/checkoutE2e.ts` | revisor da P-2050 (21/12/2026) |

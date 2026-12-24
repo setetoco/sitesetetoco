@@ -111,14 +111,14 @@ Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code
 | Pix criado sem código (a order `processing`/`in_process`, P-1106) | 200 | `status: 'in_process'`, `pixGerando: true`, a referência e o prazo, sem `pix`; a tela espera o código pelo estado da compra (`gerando` → `aguardando` com o QR) |
 | Cartão anterior ainda em cobrança, ou tentativa anterior (Pix ou cartão) em análise no Mercado Pago (`in_review`, também o Pix depois do cancelamento: pode ser aprovado) | 409 | `confirmando` |
 | Pix anterior desta compra criado sem código, que o Mercado Pago ainda gera (`pixAwaitingCode`, P-1106): ninguém o paga até o código chegar, e a API não cancela a order nesse estado. Com outra tentativa em análise junto, vale o `confirmando` | 409 | `pix_gerando` |
-| Tentativa anterior sem resposta do Mercado Pago, ou aprovada lá sem pedido aqui (também a marcada, até o reembolso inteiro), ou lida sem a referência dela (ou com outra) e ainda capaz de cobrar (nada diz que fechou; P-1106) | 503 | `conferindo_anterior` (P-1112: a tela, sem botão de pagar, pergunta à rota só de leitura `/checkout/anterior`, abaixo) |
+| Tentativa anterior sem resposta do Mercado Pago, ou que o banco falhou ao conferir ou fechar (o id dela vai ao log), ou aprovada lá sem pedido aqui (também a marcada, até o reembolso inteiro), ou lida sem a referência dela (ou com outra) e ainda capaz de cobrar (nada diz que fechou; P-1106) | 503 | `conferindo_anterior` (P-1112: a tela, sem botão de pagar, pergunta à rota só de leitura `/checkout/anterior`, abaixo) |
 | Sem o token de acesso do Mercado Pago, ou, na loja no ar, a conta do Mercado Pago não conferida (`account.ts`) | 503 | `pagamento_indisponivel` (nada foi ao MP: "tente de novo") |
 | Passou de `ATTEMPT_CUTOFF_MS` antes de criar a tentativa | 503 | — |
 | Pix anterior não pôde ser cancelado | 503 | `pix_cancelamento` |
 | Cartão anterior com o desafio do 3DS aberto não pôde ser cancelado | 503 | `desafio_cancelamento` |
 | Cartão enviado sem resposta definitiva | 502 | `confirmando` (a tela espera, nunca "tente de novo") |
 | Cartão criado no Mercado Pago e a resposta não gravada no banco (a tentativa segue `pending`, sem o id; o estado da compra a acha pela referência) | 502 | `confirmando`: aprovado ou em análise, "Seu pagamento foi recebido pelo Mercado Pago…"; recusado ou cancelado na resposta (nada cobrado), "Seu pagamento está sendo confirmado. Não pague de novo.", nunca "recebido". Com o desafio do 3DS, a resposta de sempre, com o `desafio` (a cliente o conclui) |
-| Pix sem resposta ou recusado na criação, ou erro antes do Mercado Pago | 502 | — (pode tentar de novo) |
+| Pix sem resposta ou recusado na criação, ou outro erro antes do Mercado Pago | 502 | — (pode tentar de novo) |
 
 As mensagens ficam no código, em pt-BR. O erro esperado volta como dado (`{ error: true, message }`), porque o endpoint do plugin trocaria qualquer exceção por uma mensagem genérica em inglês.
 

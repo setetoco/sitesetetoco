@@ -140,6 +140,25 @@ function unconfirmed(req: PayloadRequest, msg: string, tx: Transaction, error: u
   throw unconfirmedPrevious()
 }
 
+const DATABASE_DOWN = 'Falha do banco ao conferir a tentativa anterior'
+
+/**
+ * Roda um passo da conferência de `tx`. O banco falhou no meio: nada diz como ela ficou, e quem paga
+ * recebe "estamos conferindo" (503), nunca "tente de novo". A recusa que o passo decidiu segue.
+ */
+async function orUnconfirmed<T>(
+  req: PayloadRequest,
+  tx: Transaction,
+  step: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await step()
+  } catch (error) {
+    if (error instanceof PaymentError) throw error
+    return unconfirmed(req, DATABASE_DOWN, tx, error)
+  }
+}
+
 /**
  * Aprovado no MP e sem pedido aqui: o `settlePayment` não o aplicou (valor ou moeda
  * diferentes dos da tentativa, referência de outra transação, tentativa já cancelada, vencida
@@ -341,12 +360,13 @@ export async function purchasedOrChanged(
 /**
  * Um pagamento do carrinho virou pedido agora: os outros Pix abertos dele são cancelados "se
  * der" (ninguém paga duas vezes); o que falhar vai para o log, e a resposta é sempre 409
- * (`purchasedOrChanged`: "já comprado").
+ * (`purchasedOrChanged`: "já comprado"). `bought`: a tentativa que o comprou.
  */
 async function refusePurchased(
   req: PayloadRequest,
   cartID: number | string,
   client: MercadoPagoGateway,
+  bought: Transaction,
   otherOpenPix: Transaction[],
 ): Promise<never> {
   for (const tx of otherOpenPix) {
@@ -362,7 +382,7 @@ async function refusePurchased(
       })
     }
   }
-  throw await purchasedOrChanged(req, cartID)
+  throw await orUnconfirmed(req, bought, () => purchasedOrChanged(req, cartID))
 }
 
 /** As tentativas do carrinho que importam antes de cobrar de novo. */
@@ -812,7 +832,8 @@ export type SettledAttempts = {
  * jeito, cada um com a sua falha (algum virou pedido → 409 "já comprado"; nenhum
  * virou e houve falha → 503); sem cobrança lá ela fecha (`failed`). Na dúvida,
  * não cobra: 409 ou 503.
- * As mais novas ficam para o `createAttempt` decidir.
+ * As mais novas ficam para o `createAttempt` decidir. O banco falhou ao conferir ou fechar uma
+ * delas: 503, com o id no log, depois de aplicar as outras leituras (`orUnconfirmed`).
  * Dinheiro recebido sem pedido barra tudo (503, sem cancelar os outros Pix): a tentativa marcada
  * que o MP não confirma reembolsada por inteiro ou contestada (`releasedOf`), e a encerrada que o MP aprovou e o
  * aviso dele ainda não trouxe (lida aqui, ganha a marca e avisa o dono) ou que tem em análise. As
@@ -833,23 +854,36 @@ export async function settlePreviousAttempts(
     readHeld(client, readPayment, held),
   ])
   const released = await releasedOf(req, held, heldResults)
-  const applied: SettleResult[] = []
+  let bought: Transaction | undefined
   let unsettled = released.size < held.length
+  // A falha do banco numa leitura não para as outras: ela já foi ao log e conta como não resolvida.
+  const applyRead = async <T>(tx: Transaction, step: () => Promise<T>): Promise<T | undefined> => {
+    try {
+      return await orUnconfirmed(req, tx, step)
+    } catch {
+      unsettled = true
+      return undefined
+    }
+  }
   // Pix pago com webhook perdido vira pedido aqui; o createAttempt então recusa (409).
-  for (const r of results) {
+  for (const [i, r] of results.entries()) {
     if (r.status !== 'fulfilled') continue
-    const result = await settlePayment(req, r.value)
-    applied.push(result)
-    unsettled ||= approvedWithoutOrder(r.value, result)
+    const tx = read[i]!
+    const result = await applyRead(tx, () => settlePayment(req, r.value))
+    if (result === 'order-created') bought ??= tx
+    if (result) unsettled ||= approvedWithoutOrder(r.value, result)
   }
   // Da encerrada, só o aprovado e o que ainda pode virar pago: a pendente no MP não se cancela por
   // aqui, e o reembolso e a contestação ficam para o aviso do MP e a conferência periódica.
   for (const [i, r] of recent.results.entries()) {
     if (r.status !== 'fulfilled') continue
-    if (await mayStillCharge(req, recent.read[i]!, r.value)) unsettled = true
-    if (r.value.status !== 'approved') continue
-    const result = await settlePayment(req, r.value)
-    unsettled ||= approvedWithoutOrder(r.value, result)
+    const tx = recent.read[i]!
+    if (r.value.status !== 'approved') {
+      if (await applyRead(tx, () => mayStillCharge(req, tx, r.value))) unsettled = true
+      continue
+    }
+    const result = await applyRead(tx, () => settlePayment(req, r.value))
+    if (result) unsettled ||= approvedWithoutOrder(r.value, result)
   }
   // Pix com QR mostrado que o MP ainda tem como pendente (válido ou vencido). Só o da
   // própria transação: o de outra compra nunca é cancelado por aqui.
@@ -865,11 +899,12 @@ export async function settlePreviousAttempts(
     return []
   })
   // Pix pago com webhook perdido: o carrinho foi comprado agora.
-  if (applied.includes('order-created')) {
+  if (bought) {
     await refusePurchased(
       req,
       cartID,
       client,
+      bought,
       openPix.map((open) => open.tx),
     )
   }
@@ -929,7 +964,7 @@ export async function settlePreviousAttempts(
     return sameReference(tx, r.value) ? [tx] : []
   })
   for (const tx of openChallenges) {
-    const result = await cancelChallenge(req, client, tx)
+    const result = await orUnconfirmed(req, tx, () => cancelChallenge(req, client, tx))
     // Concluído no banco no meio e aprovado: virou pedido → "já comprado", com os Pix abertos
     // cancelados (como o Pix pago no meio); sem pedido aqui, dinheiro recebido sem pedido, nada
     // novo por cima. Os outros fins seguem: em análise → "sendo confirmado" pelo `createAttempt`
@@ -939,6 +974,7 @@ export async function settlePreviousAttempts(
         req,
         cartID,
         client,
+        tx,
         openPix.map((open) => open.tx),
       )
     }
@@ -951,7 +987,7 @@ export async function settlePreviousAttempts(
   // 503 `pix_cancelamento`, nada criado). Vencido: o MP recomenda cancelar, mas ninguém
   // o paga mais; não cancelou → segue.
   for (const [i, { tx, payment }] of openPix.entries()) {
-    const result = await cancelPix(req, client, tx, payment)
+    const result = await orUnconfirmed(req, tx, () => cancelPix(req, client, tx, payment))
     // Pago entre a leitura e o cancelamento: o carrinho foi comprado agora, e os Pix que
     // faltam não podem ficar pagáveis.
     if (result === 'paid') {
@@ -959,6 +995,7 @@ export async function settlePreviousAttempts(
         req,
         cartID,
         client,
+        tx,
         openPix.slice(i + 1).map((open) => open.tx),
       )
     }
@@ -988,7 +1025,7 @@ export async function settlePreviousAttempts(
     const approved = found.filter((p) => p.status === 'approved')
     if (approved.length) {
       const { ordered, failed, unsettled } = await settleFound(req, client, tx, approved)
-      if (ordered) throw await purchasedOrChanged(req, cartID)
+      if (ordered) throw await orUnconfirmed(req, tx, () => purchasedOrChanged(req, cartID))
       if (failed || unsettled) throw unconfirmedPrevious()
       // Nenhum pedido criado aqui e nenhuma falha: o createAttempt recusa pelo estado atual.
       continue
@@ -1013,7 +1050,7 @@ export async function settlePreviousAttempts(
       const read = await readFoundPix(req, client, tx, p)
       if (!read) throw unconfirmedPrevious()
       const unseen = { ...tx, mercadopago: { ...tx.mercadopago, paymentId: String(p.id) } }
-      const result = await cancelPix(req, client, unseen, read)
+      const result = await orUnconfirmed(req, tx, () => cancelPix(req, client, unseen, read))
       if (result === 'unsettled') throw unconfirmedPrevious()
       if (result === 'reviewing') throw confirming(reference)
       if (result === 'generating') throw pixGenerating(reference)
@@ -1023,8 +1060,11 @@ export async function settlePreviousAttempts(
     // depois da espera: fechada sem o MP ter dito nada, com o motivo próprio e o alerta
     // (`closeNotFound`; decisões do dono de 05 e 07/12/2026); senão, pagamentos que não
     // cobram: fechada como não cobrada.
-    if (found.length === 0) await closeNotFound(req, tx.id, 'novo pagamento')
-    else await updatePending(req, tx.id, { status: 'failed' })
+    await orUnconfirmed(req, tx, () =>
+      found.length === 0
+        ? closeNotFound(req, tx.id, 'novo pagamento')
+        : updatePending(req, tx.id, { status: 'failed' }),
+    )
   }
   return { settled: new Set(attempts.map((tx) => tx.id)), released }
 }

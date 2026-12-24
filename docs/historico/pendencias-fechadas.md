@@ -3,7 +3,7 @@
 > Objetivo: guardar o que foi feito, descartado ou juntado a outra pendência. · Ler antes de: entender por que algo ficou como está, ou achar um `P-xxxx` citado no código. · Fonte de verdade de: nada; em conflito, vale a documentação de regra.
 > Separado do registro em: 2026-12-23 (base: commit 03f5385). Os caminhos e os ramos citados são os da época.
 
-168 pendências. O texto é o do registro no dia em que cada uma fechou (parte riscada = já feita antes). O que falta fica em [pendências](../02-planejamento/pendencias.md).
+169 pendências. O texto é o do registro no dia em que cada uma fechou (parte riscada = já feita antes). O que falta fica em [pendências](../02-planejamento/pendencias.md).
 
 ## 11 e 11.1 — Checkout e pagamento
 
@@ -85,6 +85,12 @@
 | P-1196 | **feita** (auditoria do checkout, item 4.10, 17/12/2026): no IP, os pagamentos em curso contam pela conta e pelo IP juntos (`inFlightKey` em `src/lib/rateLimit/cardRefusals.ts`), somados às recusas do IP inteiro: os cartões em curso de outras contas no mesmo IP não barram mais ninguém. Em troca, perto do teto do IP, contas diferentes ao mesmo tempo podem passar dele por alguns (o teto da conta segue estrito). Antes: **Depois da 1ª venda** (triagem da parte 7, 17/12/2026). Quem divide o IP (operadora no celular) com 10 pagamentos com cartão em curso ao mesmo tempo recebe "pagamento em andamento" (409) sem ter pagamento seu: raro (janela de 10 min, `cardInFlight`). Conferir com tráfego real | `src/lib/rateLimit/cardRefusals.ts` | revisão do passo 8 da parte 6 (16/12/2026) |
 | P-1198 | **feita** (parte 7, passo 1, 17/12/2026): sessão vencida no Pagamento (login que saiu noutra aba ou venceu) com carrinho da conta: o `initiate` respondia 403 do plugin (`findByID` sem acesso), e a tela mostrava "Não foi possível iniciar o pagamento. Tente de novo." para sempre, sem pedir o login. Agora a guarda do `initiate` responde 401 `login` antes de tudo, e a tela leva à Entrega, que pede o login com o mesmo carrinho. Achado pelo e2e novo da sessão vencida; os testes do adaptador não viam, porque chamam o adaptador direto | `src/payments/mercadopago/initiateGuard.ts` | e2e da parte 7 (17/12/2026) |
 | P-1199 | **feita** (parte 7, passo 2, 17/12/2026, escolha do dono): na Confirmação, o `pago` aparecia antes da limpeza do carrinho comprado, e a recarga dela (`location.replace`) chegava depois: o clique em "Ver meu pedido" era engolido e o pedido piscava. Agora o `pago` espera a limpeza (até 10 s) e aparece na carga nova; o comprado descoberto com o pedido já na tela sai sem recarga (Checkout 13, em `docs/04-frontend/telas/checkout-confirmacao.md`) | `src/components/Checkout/ConfirmationView.tsx` | `test:sandbox` no PC (17/12/2026) |
+
+## 11.2 — Acertos
+
+| ID | O que era e como fechou | Onde | Origem |
+| --- | --- | --- | --- |
+| P-2070 | **feita** (24/12/2026): cada passo que confere a tentativa anterior responde 503 `conferindo_anterior` quando o banco falha (`orUnconfirmed`), com o id dela no log, e as outras leituras ainda são aplicadas. Antes: Falha do banco durante o "Pagar", com um pagamento anterior a conferir: responder "estamos conferindo" (o 503 que já existe), nunca "tente de novo", com o id da tentativa no log. Nada é cobrado hoje nesse caso. Depois do último grupo de correções e antes da revisão final da 11.2 | `settlePreviousAttempts` em `src/payments/mercadopago/initiate/previousAttempts.ts`, `src/payments/mercadopago/initiatePayment.ts` | dono (24/12/2026) |
 
 ## 12 — E-mails de pedido (e checkout, P-1207 a P-1217)
 
