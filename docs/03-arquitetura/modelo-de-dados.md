@@ -13,7 +13,7 @@ Mudou coleção ou global: rodar `pnpm generate:types` e atualizar esta página 
 | Plugin de e-commerce, com mudanças da loja | `products`, `variants`, `variantTypes`, `variantOptions`, `carts`, `orders`, `transactions`, `addresses` | O plugin cria; as mudanças estão em `ecommercePlugin` em `src/plugins/index.ts` e em `src/collections/Products/index.ts` |
 | Plugin de busca | `search` (o índice) | `productSearchPlugin` em `src/plugins/search.ts` |
 | Plugin de formulários | `forms`, `form-submissions` | `formBuilderPlugin` em `src/plugins/index.ts` |
-| Do Payload | `payload-jobs`, `payload-kv`, `payload-locked-documents`, `payload-preferences`, `payload-migrations` | Internas. `payload-jobs` é a fila do pagamento (`src/payments/jobs/`). As travas de edição (`payload-locked-documents`) são só do admin (`src/access/adminOnlyDocumentLocks.ts`) |
+| Do Payload | `payload-jobs`, `payload-kv`, `payload-locked-documents`, `payload-preferences`, `payload-migrations` | Internas. `payload-jobs` é a fila do pagamento (`src/payments/jobs/`). As travas de edição (`payload-locked-documents`) e as preferências do painel (`payload-preferences`) são só do admin (`src/access/adminOnlyDocumentLocks.ts`, `src/access/adminOnlyPreferences.ts`) |
 
 Globais: `header`, `footer`, `catalog` e `shipping`, em `src/globals/`; e `payload-jobs-stats` (a agenda da fila), do Payload.
 

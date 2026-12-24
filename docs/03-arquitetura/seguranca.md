@@ -93,7 +93,7 @@
 | Segredo do carrinho no cabeçalho, não na URL | `cartSecretFromHeader`; patch do plugin |
 | Dono do carrinho (`customer`) só pelo servidor, pelo admin ou pela própria conta logada pondo a si mesma ao criar o carrinho (a cliente logada que cria sem dono fica com o da conta: `accountCartOnCreate`, P-2050) (trocar o dono depois, só o admin; o de convidado passa para a conta só pela junção do login, com as recusas dela); outra conta ou convidado: o valor enviado é ignorado. Data da compra (`purchasedAt`) só pelo servidor e pelo admin | `ownCustomer` e `withCartServerFields` em `src/fields/cartServerFields.ts`; `accountCartOnCreate` em `src/collections/Carts/accountCartOnCreate.ts` |
 | GraphQL desligada | `graphQL.disable` em `src/payload.config.ts` |
-| Versões (rascunho e histórico) e travas de edição do painel só do admin | `readVersions` em páginas, produtos e variações; `src/access/adminOnlyDocumentLocks.ts` |
+| Versões (rascunho e histórico), travas de edição e preferências do painel só do admin | `readVersions` em páginas, produtos e variações; `src/access/adminOnlyDocumentLocks.ts`; `src/access/adminOnlyPreferences.ts` |
 
 ## Acesso
 

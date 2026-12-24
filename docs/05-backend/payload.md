@@ -23,7 +23,7 @@ Versão: Payload 3.97.0 com Next.js 16.5.3 (`package.json`). Todos os pacotes `@
 | GraphQL | Desligada (`graphQL.disable`); a loja usa só a REST ([rotas e API](rotas-e-api.md)) |
 | Componentes do painel | `beforeLogin`, `beforeDashboard` e a tela do "esqueci a senha" (`views.forgot`) ([painel](painel-admin.md)) |
 | `serverURL` | O endereço público (`getServerSideURL`): link do "esqueci a senha" e lista `csrf` |
-| Depois do `buildConfig` | `adminOnlyDocumentLocks` (`src/access/adminOnlyDocumentLocks.ts`): as travas de edição do painel só para o admin; `adminOnlyJobStats` (`src/access/adminOnlyJobStats.ts`): a agenda da fila só para o admin; `capRestReads` (`src/lib/http/readCaps.ts`), por último, em todas as coleções e globais: os tetos da leitura pela API ([rotas e API](rotas-e-api.md)) |
+| Depois do `buildConfig` | `adminOnlyDocumentLocks` (`src/access/adminOnlyDocumentLocks.ts`): as travas de edição do painel só para o admin; `adminOnlyJobStats` (`src/access/adminOnlyJobStats.ts`): a agenda da fila só para o admin; `adminOnlyPreferences` (`src/access/adminOnlyPreferences.ts`): as preferências do painel só para o admin, na coleção e em todas as rotas dela; `capRestReads` (`src/lib/http/readCaps.ts`), por último, em todas as coleções e globais: os tetos da leitura pela API ([rotas e API](rotas-e-api.md)) |
 | Tipos gerados | `src/payload-types.ts` (`pnpm generate:types`) |
 
 ### A fila
@@ -95,4 +95,4 @@ O plugin não valida preço (aceita vazio, 0 ou decimal) nem a coerência das op
 3. Conferir as pendências P-9001, P-9002 e P-1710 em [pendências](../02-planejamento/pendencias.md).
 4. `pnpm generate:types` e `pnpm generate:importmap`; depois o nível 2 do [Pronto](../07-qualidade/pronto.md).
 
-As conferências na subida param o app se o plugin mudar o que a loja envelopa: os endpoints (`guardInitiate`, `lockCartEdits`, `withoutPluginMerge`), os campos e hooks (`withCartServerFields`, `withCartSubtotal`, `hidePluginField`, `withItemSnapshot`), a coleção das travas de edição (`adminOnlyDocumentLocks`) e o global da agenda da fila (`adminOnlyJobStats`).
+As conferências na subida param o app se o plugin mudar o que a loja envelopa: os endpoints (`guardInitiate`, `lockCartEdits`, `withoutPluginMerge`), os campos e hooks (`withCartServerFields`, `withCartSubtotal`, `hidePluginField`, `withItemSnapshot`), a coleção das travas de edição (`adminOnlyDocumentLocks`), a das preferências do painel (`adminOnlyPreferences`) e o global da agenda da fila (`adminOnlyJobStats`).

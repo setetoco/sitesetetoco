@@ -21,6 +21,7 @@ import { fileURLToPath } from 'url'
 
 import { adminOnlyDocumentLocks } from '@/access/adminOnlyDocumentLocks'
 import { adminOnlyJobStats } from '@/access/adminOnlyJobStats'
+import { adminOnlyPreferences } from '@/access/adminOnlyPreferences'
 import { Categories } from '@/collections/Categories'
 import { Materials } from '@/collections/Materials'
 import { Media } from '@/collections/Media'
@@ -153,5 +154,6 @@ export default buildConfig({
 })
   .then(adminOnlyDocumentLocks)
   .then(adminOnlyJobStats)
+  .then(adminOnlyPreferences)
   // Por último: o teto das leituras vale também para o que os plugins e o Payload criaram.
   .then(capRestReads)

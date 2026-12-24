@@ -68,11 +68,12 @@ As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta e
 | `stockMovements` | Admin | Ninguém (o servidor grava, no "Ajustar estoque") | Ninguém | Ninguém | `src/collections/StockMovements.ts` |
 | `orders` | Admin ou dono | Admin (a loja cria pelo servidor) | Admin | Admin | Plugin |
 | `payload-locked-documents` (travas de edição do painel) | Admin | Admin | Admin | Admin | `src/access/adminOnlyDocumentLocks.ts` |
+| `payload-preferences` (preferências do painel) | Admin, só as próprias | Admin | Admin, só as próprias | Admin, só as próprias | `src/access/adminOnlyPreferences.ts`, na coleção e em todas as rotas dela (as da chave, `/api/payload-preferences/:key`, não passam pela regra da coleção) |
 | `payload-jobs-stats` (a agenda da fila, global) | Só o admin | — | Só o admin | — | O padrão do Payload deixaria qualquer conta logada: uma cliente adiaria a conferência periódica (`adminOnlyJobStats`) |
 | `payload-jobs` (a fila) | Ninguém pela API | Ninguém pela API | Ninguém pela API | Ninguém pela API | Padrão do Payload; só o servidor grava. Rodar a fila pela rota (`/api/payload-jobs/run` e `handle-schedules`): o admin, ou o agendador com `Authorization: Bearer <CRON_SECRET>` (`canRunJobs` em `src/payments/jobs/access.ts`, comparação de tempo constante). O padrão do Payload deixaria qualquer conta logada, a cliente também. Enfileirar e cancelar pela API: só o admin |
 | `addresses` | Admin ou dono | Qualquer conta logada, até 20 por conta (o admin sem teto) | Admin ou dono | Admin ou dono | Plugin, com `withAddressLimits` em `src/collections/Addresses.ts` |
 
-As outras coleções internas do Payload seguem o padrão dele: `payload-preferences` (cada conta só as próprias preferências do painel), `payload-kv` e `payload-migrations` (nada pela API).
+As outras coleções internas do Payload seguem o padrão dele: `payload-kv` e `payload-migrations` (nada pela API).
 
 ## Campos com acesso próprio
 
