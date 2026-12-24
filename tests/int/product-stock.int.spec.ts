@@ -18,6 +18,7 @@ import {
 
 const variant = (overrides: Partial<StockVariant> = {}): StockVariant => ({
   product: 7,
+  options: [],
   _status: 'published',
   deletedAt: null,
   priceInBRLEnabled: true,
@@ -86,52 +87,38 @@ describe('groupVariantsByProduct', () => {
     const b1 = variant({ product: 2 })
     const orphan = variant({ product: undefined as unknown as StockVariant['product'] })
 
-    const { byProduct } = groupVariantsByProduct([a1, b1, a2, orphan])
+    const byProduct = groupVariantsByProduct([a1, b1, a2, orphan])
 
     expect([...byProduct.keys()]).toEqual([1, 2])
     expect(byProduct.get(1)).toEqual([a1, a2])
     expect(byProduct.get(2)).toEqual([b1])
   })
-
-  test('só entra em inStock o produto com ao menos uma variação vendável com estoque', () => {
-    const { inStock } = groupVariantsByProduct([
-      variant({ product: 1, inventory: 0 }),
-      variant({ product: 1, inventory: 2 }),
-      variant({ product: 2, inventory: 0 }),
-      variant({ product: 3, priceInBRL: 0 }),
-      variant({ product: 4, _status: 'draft' }),
-      variant({ product: 5, deletedAt: '2026-11-01T00:00:00.000Z' }),
-    ])
-
-    expect([...inStock]).toEqual([1])
-  })
 })
 
 describe('productInStock', () => {
-  const withVariantInStock = new Set([1])
-
   test('sem variações: vale o estoque do próprio produto', () => {
-    expect(productInStock({ id: 9, enableVariants: false, inventory: 2 }, withVariantInStock)).toBe(
-      true,
-    )
-    expect(productInStock({ id: 9, enableVariants: null, inventory: 0 }, withVariantInStock)).toBe(
-      false,
-    )
-    expect(productInStock({ id: 9, inventory: null }, withVariantInStock)).toBe(false)
+    expect(productInStock({ enableVariants: false, inventory: 2 }, [])).toBe(true)
+    expect(productInStock({ enableVariants: null, inventory: 0 }, [])).toBe(false)
+    expect(productInStock({ inventory: null }, [])).toBe(false)
   })
 
   test('sem variações: variação com estoque que sobrou no banco não conta', () => {
-    expect(productInStock({ id: 1, enableVariants: false, inventory: 0 }, withVariantInStock)).toBe(
-      false,
-    )
+    expect(productInStock({ enableVariants: false, inventory: 0 }, [variant()])).toBe(false)
   })
 
-  test('com variações: vale ter ao menos uma variação com estoque, não o estoque do produto', () => {
-    expect(productInStock({ id: 1, enableVariants: true, inventory: 0 }, withVariantInStock)).toBe(
+  test('com variações: vale ter ao menos uma vendável com estoque, não o estoque do produto', () => {
+    const product = { enableVariants: true, inventory: 5 }
+    expect(productInStock(product, [variant({ inventory: 0 }), variant({ inventory: 2 })])).toBe(
       true,
     )
-    expect(productInStock({ id: 2, enableVariants: true, inventory: 5 }, withVariantInStock)).toBe(
-      false,
-    )
+    expect(productInStock(product, [])).toBe(false)
+    expect(
+      productInStock(product, [
+        variant({ inventory: 0 }),
+        variant({ priceInBRL: 0 }),
+        variant({ _status: 'draft' }),
+        variant({ deletedAt: '2026-11-01T00:00:00.000Z' }),
+      ]),
+    ).toBe(false)
   })
 })

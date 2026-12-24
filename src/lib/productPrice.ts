@@ -19,8 +19,8 @@ export function fromPriceCents(
 /**
  * "A partir de" da loja inteira (vitrine e cartões da home, catálogo), em
  * centavos: produto rascunho ou apagado, null; sem variações,
- * `fromPriceCents(product)`; com variações, o menor preço vendável entre elas (o
- * estoque não conta) e, sem nenhuma vendável, o do produto. Um produto nunca
+ * `fromPriceCents(product)`; com variações, o menor preço vendável entre as que a
+ * página oferece (`offeredVariants`; o estoque não conta) e, sem nenhuma vendável, o do produto. Um produto nunca
  * mostra dois preços; o valor cobrado sai da variação escolhida
  * (src/payments/mercadopago/amount.ts).
  */

@@ -13,6 +13,7 @@ import {
   productInStock,
   type StockVariant,
 } from '@/lib/product/stock'
+import { offeredVariants } from '@/lib/product/variantLabel'
 import { lowestPriceCents } from '@/lib/productPrice'
 import type { Product } from '@/payload-types'
 
@@ -47,7 +48,7 @@ export type ShowcaseProduct = {
   /** 1ª foto da galeria (já no Cloudinary). */
   image?: StoreImageData
   hasVariants: boolean
-  /** Sem variação: estoque > 0. Com variação: alguma variação à venda com estoque > 0. */
+  /** `productInStock`. */
   inStock: boolean
 }
 
@@ -96,12 +97,9 @@ export function pickShowcase({
   return { mode: 'picked', ids: ids.slice(0, BEST_SELLERS.limit) }
 }
 
-function toShowcaseProduct(
-  product: Product,
-  variants: StockVariant[],
-  variantInStock: Set<number>,
-): ShowcaseProduct | null {
-  const cents = lowestPriceCents(product, variants)
+function toShowcaseProduct(product: Product, variants: StockVariant[]): ShowcaseProduct | null {
+  const offered = offeredVariants(product, variants)
+  const cents = lowestPriceCents(product, offered)
   if (cents === null) return null
   const photo = product.gallery?.[0]?.image
   const category = product.categories?.find((c) => typeof c === 'object')
@@ -119,7 +117,7 @@ function toShowcaseProduct(
       ? { image: { publicId: photo.cloudinaryPublicId, alt: photo.alt } }
       : {}),
     hasVariants: product.enableVariants === true,
-    inStock: productInStock(product, variantInStock),
+    inStock: productInStock(product, offered),
   }
 }
 
@@ -148,7 +146,11 @@ export async function loadShowcase(
     }),
     payload.find({
       collection: 'products',
+      // Como o público lê, igual ao catálogo: com o acesso de admin, o tipo na lixeira sairia da
+      // lista, e a variação sem a opção dele pareceria completa (`offeredVariants`).
       where: { _status: { equals: 'published' } },
+      draft: false,
+      overrideAccess: false,
       pagination: false,
       depth: 1,
       select: {
@@ -160,12 +162,14 @@ export async function loadShowcase(
         priceInBRL: true,
         inventory: true,
         enableVariants: true,
+        variantTypes: true,
         gallery: true,
         categories: true,
         orixas: true,
       },
       populate: {
         media: { alt: true, cloudinaryPublicId: true },
+        variantTypes: {},
         categories: { title: true, icon: true },
         orixas: { title: true },
       },
@@ -173,10 +177,10 @@ export async function loadShowcase(
     findPublishedVariants(payload),
   ])
 
-  const { byProduct: variantsOf, inStock: variantInStock } = groupVariantsByProduct(variants)
+  const variantsOf = groupVariantsByProduct(variants)
   const shown = new Map<number, ShowcaseProduct>()
   for (const doc of products.docs) {
-    const item = toShowcaseProduct(doc as Product, variantsOf.get(doc.id) ?? [], variantInStock)
+    const item = toShowcaseProduct(doc as Product, variantsOf.get(doc.id) ?? [])
     if (item) shown.set(item.id, item)
   }
 

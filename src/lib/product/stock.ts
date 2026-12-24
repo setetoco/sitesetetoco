@@ -1,4 +1,4 @@
-import type { Payload } from 'payload'
+import type { Payload, PopulateType } from 'payload'
 
 import { fromPriceCents } from '@/lib/productPrice'
 import type { Product, Variant } from '@/payload-types'
@@ -6,7 +6,7 @@ import type { Product, Variant } from '@/payload-types'
 /** Os campos da variação que preço e estoque usam (o `select` de `findPublishedVariants`). */
 export type StockVariant = Pick<
   Variant,
-  'product' | '_status' | 'deletedAt' | 'priceInBRLEnabled' | 'priceInBRL' | 'inventory'
+  'product' | 'options' | '_status' | 'deletedAt' | 'priceInBRLEnabled' | 'priceInBRL' | 'inventory'
 >
 
 /**
@@ -30,53 +30,58 @@ export function isVariantInStock(variant: StockVariant): boolean {
 
 /**
  * Produto com estoque (cartões da home e do catálogo): com variações, ao menos
- * uma com estoque (`withVariantInStock` = o `inStock` de `groupVariantsByProduct`);
- * sem variações, o estoque do próprio produto.
+ * uma das que a página oferece (`offeredVariants`) com estoque; sem variações, o
+ * estoque do próprio produto.
  */
 export function productInStock(
-  product: Pick<Product, 'id' | 'enableVariants' | 'inventory'>,
-  withVariantInStock: ReadonlySet<number>,
+  product: Pick<Product, 'enableVariants' | 'inventory'>,
+  offered: readonly StockVariant[],
 ): boolean {
   return product.enableVariants === true
-    ? withVariantInStock.has(product.id)
+    ? offered.some(isVariantInStock)
     : hasStock(product.inventory)
 }
 
-/**
- * Variações por produto (na ordem recebida; sem produto ficam de fora) e os
- * produtos com ao menos uma variação com estoque (`isVariantInStock`).
- */
-export function groupVariantsByProduct<V extends StockVariant>(
-  variants: V[],
-): { byProduct: Map<number, V[]>; inStock: Set<number> } {
+/** Variações por produto, na ordem recebida; sem produto ficam de fora. */
+export function groupVariantsByProduct<V extends Pick<Variant, 'product'>>(
+  variants: readonly V[],
+): Map<number, V[]> {
   const byProduct = new Map<number, V[]>()
-  const inStock = new Set<number>()
   for (const variant of variants) {
     const id = idOf(variant.product)
     if (id === undefined) continue
     const list = byProduct.get(id) ?? []
     list.push(variant)
     byProduct.set(id, list)
-    if (isVariantInStock(variant)) inStock.add(id)
   }
-  return { byProduct, inStock }
+  return byProduct
 }
 
 /**
- * Todas as variações publicadas, como o público lê (`draft: false`,
- * `overrideAccess: false` explícitos: o rascunho nunca entra, mesmo se o acesso
- * mudar), com ou sem estoque: o preço de variação esgotada conta no "a partir de".
+ * Como ler as variações para o `offeredVariants` (src/lib/product/variantLabel.ts), como o
+ * público lê: a opção ou o tipo na lixeira chegam só como id. Do resto, só o id (`{}`).
+ */
+export const offeredVariantsQuery = {
+  depth: 2,
+  overrideAccess: false,
+  populate: { products: {}, variantOptions: { variantType: true }, variantTypes: {} },
+} satisfies { depth: number; overrideAccess: false; populate: PopulateType }
+
+/**
+ * Todas as variações publicadas, como o público lê (`draft: false` e o `overrideAccess: false` do
+ * `offeredVariantsQuery` explícitos: o rascunho nunca entra, mesmo se o acesso mudar), com ou sem
+ * estoque: o preço de variação esgotada conta no "a partir de".
  */
 export async function findPublishedVariants(payload: Payload): Promise<StockVariant[]> {
   const { docs } = await payload.find({
     collection: 'variants',
     where: { _status: { equals: 'published' } },
     draft: false,
-    overrideAccess: false,
+    ...offeredVariantsQuery,
     pagination: false,
-    depth: 0,
     select: {
       product: true,
+      options: true,
       _status: true,
       deletedAt: true,
       priceInBRLEnabled: true,

@@ -11,6 +11,7 @@ import {
   idOf,
   productInStock,
 } from '@/lib/product/stock'
+import { offeredVariants } from '@/lib/product/variantLabel'
 import { lowestPriceCents } from '@/lib/productPrice'
 import type { Product } from '@/payload-types'
 
@@ -36,6 +37,7 @@ type CatalogProduct = Pick<
   | 'priceInBRL'
   | 'inventory'
   | 'enableVariants'
+  | 'variantTypes'
   | 'gallery'
   | 'createdAt'
   | (typeof FACETS)[FacetKey]
@@ -79,6 +81,7 @@ export async function loadCatalog(payload: Payload): Promise<CatalogData> {
         priceInBRL: true,
         inventory: true,
         enableVariants: true,
+        variantTypes: true,
         gallery: true,
         categories: true,
         orixas: true,
@@ -92,6 +95,7 @@ export async function loadCatalog(payload: Payload): Promise<CatalogData> {
       // categoria, orixá, finalidade e material inteiros.
       populate: {
         media: { alt: true, cloudinaryPublicId: true },
+        variantTypes: {},
         categories: {},
         orixas: {},
         purposes: {},
@@ -123,11 +127,12 @@ export async function loadCatalog(payload: Payload): Promise<CatalogData> {
     slugOf[key] = new Map(withSlug.map(({ id, slug }) => [id, slug]))
   })
 
-  const { byProduct: variantsOf, inStock: variantInStock } = groupVariantsByProduct(variants)
+  const variantsOf = groupVariantsByProduct(variants)
 
   const items: CatalogItem[] = []
   for (const doc of products.docs as CatalogProduct[]) {
-    const cents = lowestPriceCents(doc, variantsOf.get(doc.id) ?? [])
+    const offered = offeredVariants(doc, variantsOf.get(doc.id) ?? [])
+    const cents = lowestPriceCents(doc, offered)
     if (cents === null) continue
     const terms = {} as Record<FacetKey, string[]>
     for (const key of FACET_KEYS) {
@@ -148,7 +153,7 @@ export async function loadCatalog(payload: Payload): Promise<CatalogData> {
       title: doc.title,
       cents,
       hasVariants: doc.enableVariants === true,
-      inStock: productInStock(doc, variantInStock),
+      inStock: productInStock(doc, offered),
       createdAt: doc.createdAt,
       ...(category ? { categoryTitle: category.title, categoryIcon: category.icon } : {}),
       ...(line ? { line } : {}),

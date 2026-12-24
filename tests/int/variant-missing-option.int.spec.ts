@@ -1,10 +1,14 @@
 // @vitest-environment node
+import { revalidatePath, revalidateTag } from 'next/cache'
 import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { cartFetchQuery, toCartLines } from '@/lib/cart/lines'
+import { loadCatalog } from '@/lib/catalog/load'
 import { loadProductPage } from '@/lib/product/load'
 import { defaultVariant, isAvailable, selectableChoices } from '@/lib/product/selection'
+import { productJsonLd } from '@/lib/product/seo'
+import { loadShowcase } from '@/lib/showcase'
 import config from '@/payload.config'
 import { cartCharge } from '@/payments/mercadopago/amount'
 import type { PaymentResponse } from '@/payments/mercadopago/client'
@@ -115,7 +119,7 @@ async function guide(colors: string[]) {
   }
   const [first] = made
   const cart = await cartOf({ product: id, variant: first!.variant })
-  return { slug: slug!, color, option: first!.option, variant: first!.variant, cart }
+  return { id, slug: slug!, color, option: first!.option, variant: first!.variant, cart }
 }
 
 const trash = (
@@ -191,6 +195,115 @@ describe('a página, o carrinho e o pagamento dizem o mesmo', () => {
     const cart = await cartOf({ product: id })
     expect(await sells(slug!, cart)).toEqual({ page: true, line: 'ok', payment: 'sem variação' })
   })
+})
+
+/** O que os cartões (catálogo e busca, vitrine da home), a página e o Google dizem do produto. */
+async function shown(slug: string) {
+  const page = (await loadProductPage(payload, slug, { draft: false }))!
+  const card = (await loadCatalog(payload)).items.find((item) => item.slug === slug)!
+  const showcase = (await loadShowcase(payload, new Date())).products.get(page.id)!
+  const { price, availability } = productJsonLd(page).offers
+  return {
+    catalog: [card.cents, card.inStock],
+    home: [showcase.cents, showcase.inStock],
+    page: [page.cents, isAvailable(page, defaultVariant(page))],
+    google: [Math.round(Number(price) * 100), availability === 'https://schema.org/InStock'],
+  }
+}
+const everywhere = (cents: number, inStock: boolean) => ({
+  catalog: [cents, inStock],
+  home: [cents, inStock],
+  page: [cents, inStock],
+  google: [cents, inStock],
+})
+
+describe('o cartão, a página e o Google dizem o mesmo preço e a mesma disponibilidade', () => {
+  test('a única variação sem uma opção → esgotado, no preço do produto; restaurada, volta', async () => {
+    const { slug, option } = await guide(['Branca'])
+    expect(await shown(slug)).toEqual(everywhere(4500, true))
+    await trash('variantOptions', option, now())
+    expect(await shown(slug)).toEqual(everywhere(5000, false))
+    await trash('variantOptions', option, null)
+    expect(await shown(slug)).toEqual(everywhere(4500, true))
+  })
+
+  test('o tipo na lixeira → esgotado, no preço do produto', async () => {
+    const { slug, color } = await guide(['Branca'])
+    await trash('variantTypes', color, now())
+    expect(await shown(slug)).toEqual(everywhere(5000, false))
+  })
+
+  test('uma opção apagada de vez e o tipo dela na lixeira → esgotado, no preço do produto', async () => {
+    const { slug, option, color } = await guide(['Branca'])
+    await payload.delete({ collection: 'variantOptions', id: option, trash: true, context })
+    await trash('variantTypes', color, now())
+    expect(await shown(slug)).toEqual(everywhere(5000, false))
+  })
+
+  test('a mais barata sem uma opção → o preço é o da que está à venda', async () => {
+    const { slug, option, variant } = await guide(['Branca', 'Preta'])
+    await payload.update({
+      collection: 'variants',
+      id: variant,
+      data: { priceInBRL: 1000 },
+      context,
+    })
+    expect(await shown(slug)).toEqual(everywhere(1000, true))
+    await payload.delete({ collection: 'variantOptions', id: option, trash: true, context })
+    expect(await shown(slug)).toEqual(everywhere(4500, true))
+  })
+
+  test('o tipo saiu do produto → a página não oferece a variação antiga, e o cartão também não', async () => {
+    const { id, slug, color } = await guide(['Branca'])
+    const { variantTypes } = await payload.findByID({ collection: 'products', id, depth: 0 })
+    await payload.update({
+      collection: 'products',
+      id,
+      data: { variantTypes: (variantTypes as number[]).filter((type) => type !== color) },
+      context,
+    })
+    expect(await shown(slug)).toEqual(everywhere(5000, false))
+  })
+
+  test.each(['variantOptions', 'variantTypes'] as const)(
+    '%s mudou no painel → a home e o catálogo leem de novo',
+    async (collection) => {
+      // Soltos, sem produto: apagar de vez não esbarra em quem os usa.
+      const s = stamp()
+      const type = await payload.create({
+        collection: 'variantTypes',
+        data: { name: `solto-${s}`, label: 'Solto' },
+        context,
+      })
+      const id =
+        collection === 'variantTypes'
+          ? type.id
+          : (
+              await payload.create({
+                collection,
+                data: { variantType: type.id, label: 'Solta', value: 'solta' },
+                context,
+              })
+            ).id
+      const cleared = () => {
+        const tags = vi.mocked(revalidateTag).mock.calls.map(([tag]) => tag)
+        const paths = vi.mocked(revalidatePath).mock.calls.map(([path]) => path)
+        vi.mocked(revalidateTag).mockClear()
+        vi.mocked(revalidatePath).mockClear()
+        return { tags: [...new Set(tags)].sort(), home: paths.includes('/') }
+      }
+      cleared()
+      await payload.update({
+        collection,
+        id,
+        data: { deletedAt: now() },
+        trash: true,
+      })
+      expect(cleared()).toEqual({ tags: ['catalog', 'home-showcase'], home: true })
+      await payload.delete({ collection, id, trash: true })
+      expect(cleared()).toEqual({ tags: ['catalog', 'home-showcase'], home: true })
+    },
+  )
 })
 
 test('Pix gerado antes de a opção sumir, pago depois → o pedido nasce com o nome inteiro e baixa o estoque da variação', async () => {

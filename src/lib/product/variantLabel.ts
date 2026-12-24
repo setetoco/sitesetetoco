@@ -19,6 +19,23 @@ export function hasEveryOption(
 }
 
 /**
+ * As variações que a página do produto oferece: uma opção para cada tipo (`hasEveryOption`) e nenhuma
+ * fora deles. Só elas contam no preço e na disponibilidade que a loja mostra (página, catálogo, busca,
+ * home e Google). Variações lidas com `offeredVariantsQuery` (src/lib/product/stock.ts).
+ */
+export function offeredVariants<V extends Pick<Variant, 'options'>>(
+  product: Pick<Product, 'variantTypes'>,
+  variants: readonly V[],
+): V[] {
+  return variants.filter(({ options }) => {
+    const readable = (options ?? []).flatMap((option) =>
+      typeof option === 'object' && option && typeof option.variantType === 'object' ? option : [],
+    )
+    return options?.length === product.variantTypes?.length && hasEveryOption(product, readable)
+  })
+}
+
+/**
  * O nome da variação como o carrinho o mostra ("Cor: Branca · Tamanho: Grande"), na ordem dos
  * tipos do produto, lido do banco (produto e variação podem vir sem nada populado). Para o
  * retrato da compra (decisão 4 da parte 5): gravado no item, a compra continua dizendo qual

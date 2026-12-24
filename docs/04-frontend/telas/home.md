@@ -48,6 +48,6 @@ Texto rico (`content`) e formulário (`formBlock`) também entram na home, como 
 
 ### Cartões de destaque
 
-- Cartão com produto: o link e o preço vêm dele. O "a partir de" é o do catálogo (o menor preço entre todas as variações publicadas). Produto fora do catálogo fica sem preço, nunca com o fixo do painel, que seria preço inventado.
+- Cartão com produto: o link e o preço vêm dele. O "a partir de" é o do catálogo (o menor preço entre todas as variações que a página do produto oferece). Produto fora do catálogo fica sem preço, nunca com o fixo do painel, que seria preço inventado.
 - O preço digitado no painel só vale no cartão sem produto, que é de exemplo e só aparece em desenvolvimento.
 - Cartão real sem produto (apagado ou despublicado) some.

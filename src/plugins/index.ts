@@ -1,6 +1,6 @@
 import { formBuilderPlugin } from '@payloadcms/plugin-form-builder'
 import { seoPlugin } from '@payloadcms/plugin-seo'
-import type { CollectionConfig, Plugin } from 'payload'
+import type { CollectionConfig, PayloadRequest, Plugin } from 'payload'
 import { GenerateTitle, GenerateURL } from '@payloadcms/plugin-seo/types'
 import { FixedToolbarFeature, HeadingFeature, lexicalEditor } from '@payloadcms/richtext-lexical'
 import { ecommercePlugin } from '@payloadcms/plugin-ecommerce'
@@ -20,6 +20,7 @@ import { guardCartItems, lockCartUpdate } from '@/collections/Carts/guardCartUpd
 import { ProductsCollection } from '@/collections/Products'
 import { keepRealStock } from '@/collections/Products/keepRealStock'
 import {
+  revalidateShowcase,
   revalidateShowcaseOnChange,
   revalidateShowcaseOnDelete,
 } from '@/collections/Products/revalidateShowcase'
@@ -29,7 +30,6 @@ import { customerOnlyFieldAccess } from '@/access/customerOnlyFieldAccess'
 import { withAddressLimits } from '@/collections/Addresses'
 import { isAdmin } from '@/access/isAdmin'
 import { isDocumentOwner } from '@/access/isDocumentOwner'
-import { revalidateTags } from '@/lib/cacheTags'
 import { currenciesConfig } from '@/lib/locale'
 import { ATTEMPT_ISSUES, PAYMENT_ISSUES } from '@/lib/orderIssue'
 import { contactFields, deliveryFields, shippingChargeFields } from '@/fields/checkoutData'
@@ -87,15 +87,20 @@ mercadoPagoPublicKey()
 checkTrustedIpHeaderAtStartup()
 
 /**
- * Hooks da coleção do plugin mais a revalidação do `catalog` ao salvar ou apagar: a página de
- * produto mostra rótulo e valor das opções e o rótulo dos tipos de variação, e acha a variação
- * pelo `?variacao=` (slug do valor). Tipos e opções não têm rascunho: qualquer gravação vale.
+ * Hooks da coleção do plugin mais a revalidação do catálogo e da home ao salvar ou apagar: a página
+ * de produto mostra rótulo e valor das opções e o rótulo dos tipos de variação, e acha a variação
+ * pelo `?variacao=` (slug do valor); e a opção ou o tipo na lixeira tira a variação da venda, com o
+ * preço e o "Esgotado" dos cartões (`offeredVariants`). Tipos e opções não têm rascunho: qualquer
+ * gravação vale.
  */
-const revalidateCatalog = revalidateTags('catalog')
-const withCatalogRevalidation = (hooks: CollectionConfig['hooks']): CollectionConfig['hooks'] => ({
+const revalidateStore = <T>({ doc, req: { context } }: { doc: T; req: PayloadRequest }): T => {
+  if (!context.disableRevalidate) revalidateShowcase()
+  return doc
+}
+const withStoreRevalidation = (hooks: CollectionConfig['hooks']): CollectionConfig['hooks'] => ({
   ...hooks,
-  afterChange: [...(hooks?.afterChange ?? []), revalidateCatalog],
-  afterDelete: [...(hooks?.afterDelete ?? []), revalidateCatalog],
+  afterChange: [...(hooks?.afterChange ?? []), revalidateStore],
+  afterDelete: [...(hooks?.afterDelete ?? []), revalidateStore],
 })
 
 /**
@@ -431,20 +436,19 @@ export const plugins: Plugin[] = [
       validation: () => {},
       productsCollectionOverride: ProductsCollection,
       variants: {
-        // A página de produto (cache `catalog`) mostra tipos e opções e acha a variação
-        // pelo `?variacao=`: mudar ou apagar um deles a revalida (src/collections/Products/).
+        // Mudar ou apagar um tipo ou uma opção revalida o catálogo e a home (`withStoreRevalidation`).
         // Tipos e opções: leitura pública, menos a lixeira (só do painel, P-1719).
         variantTypesCollectionOverride: ({ defaultCollection }) => ({
           ...defaultCollection,
           access: { ...defaultCollection.access, read: adminOrOutsideTrash },
-          hooks: withCatalogRevalidation(defaultCollection.hooks),
+          hooks: withStoreRevalidation(defaultCollection.hooks),
         }),
         // O valor vira o `?variacao=` da página de produto: único por tipo (src/fields/variantOptions.ts).
         variantOptionsCollectionOverride: ({ defaultCollection }) => ({
           ...defaultCollection,
           access: { ...defaultCollection.access, read: adminOrOutsideTrash },
           fields: defaultCollection.fields.map(withUniqueOptionValue),
-          hooks: withCatalogRevalidation(defaultCollection.hooks),
+          hooks: withStoreRevalidation(defaultCollection.hooks),
         }),
         variantsCollectionOverride: ({ defaultCollection }) => ({
           ...defaultCollection,

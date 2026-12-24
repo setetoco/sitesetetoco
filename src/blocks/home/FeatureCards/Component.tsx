@@ -55,7 +55,7 @@ const LOOKS: {
  * Cartões de destaque abaixo do hero (`.hero-products` de home.html,
  * L2037–2066). Cartão real aponta para um produto: o link vem dele e o preço
  * "a partir de" vem do catálogo cacheado (`getCatalog`, o mesmo da loja: o
- * `lowestPriceCents` sobre todas as variações publicadas; o produto populado
+ * `lowestPriceCents` sobre todas as variações oferecidas; o produto populado
  * traz só as 10 primeiras do join, e a mais barata pode ficar de fora). Produto
  * fora do catálogo (sem preço vendável, desativado) fica sem preço, nunca com o
  * fixo (seria preço inventado, Pronto 4). Cartão de exemplo (sem produto, preço

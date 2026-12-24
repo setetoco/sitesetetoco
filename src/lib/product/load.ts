@@ -5,7 +5,7 @@ import { getPayload, type Payload, type Where } from 'payload'
 
 import { categoryIcon } from '@/lib/categoryIcons'
 import { slugifyPt } from '@/lib/slug'
-import { idOf } from '@/lib/product/stock'
+import { idOf, offeredVariantsQuery } from '@/lib/product/stock'
 import type {
   DimensionsCm,
   GalleryPhoto,
@@ -13,7 +13,7 @@ import type {
   ProductPageData,
   VariantGroup,
 } from '@/lib/product/types'
-import { hasEveryOption } from '@/lib/product/variantLabel'
+import { offeredVariants } from '@/lib/product/variantLabel'
 import { fromPriceCents, lowestPriceCents } from '@/lib/productPrice'
 import type { Product, Variant, VariantOption } from '@/payload-types'
 
@@ -55,10 +55,11 @@ const metaImage = (
 /**
  * Lê do banco a página de produto pelo slug: o produto (só os campos que a
  * página usa), **todas** as suas variações publicadas (consulta própria, nunca
- * o join de 10 do produto) e as opções que elas usam. `null` = 404 da loja: slug
- * inexistente, apagado e, fora do modo rascunho, rascunho ou sem preço vendável
- * (`lowestPriceCents`). No modo rascunho (pré-visualização do painel) lê a
- * última versão, com acesso de admin, mesmo sem preço vendável.
+ * o join de 10 do produto) que ela oferece (`offeredVariants`) e as opções que
+ * elas usam. `null` = 404 da loja: slug inexistente, apagado e, fora do modo
+ * rascunho, rascunho ou sem preço vendável (`lowestPriceCents`). No modo rascunho
+ * (pré-visualização do painel) lê a última versão, com acesso de admin, mesmo sem
+ * preço vendável.
  */
 export async function loadProductPage(
   payload: Payload,
@@ -129,9 +130,8 @@ export async function loadProductPage(
         collection: 'variants',
         where: { and: [{ product: { equals: doc.id } }, { _status: { equals: 'published' } }] },
         draft: false,
-        overrideAccess: false,
+        ...offeredVariantsQuery,
         pagination: false,
-        depth: 0,
         sort: ['createdAt', 'id'],
         select: {
           options: true,
@@ -149,20 +149,13 @@ export async function loadProductPage(
       })
     : { docs: [] }
 
+  const offered = offeredVariants(doc, variantDocs)
   // No modo rascunho, o preço que o produto teria publicado (sem nenhum, 0).
-  const lowest = lowestPriceCents(draft ? { ...doc, _status: 'published' } : doc, variantDocs)
+  const lowest = lowestPriceCents(draft ? { ...doc, _status: 'published' } : doc, offered)
   if (lowest === null && !draft) return null
 
-  const options = await readOptions(payload, variantDocs.flatMap(optionIdsOf))
-  // A que ficou sem a opção de um tipo sai da página (`hasEveryOption`).
-  const complete = variantDocs.filter((variant) => {
-    const own = new Set(optionIdsOf(variant))
-    return hasEveryOption(
-      doc,
-      options.filter((option) => own.has(option.id)),
-    )
-  })
-  const variants: PageVariant[] = complete.map((variant) => ({
+  const options = await readOptions(payload, offered.flatMap(optionIdsOf))
+  const variants: PageVariant[] = offered.map((variant) => ({
     id: variant.id,
     optionIds: optionIdsOf(variant),
     cents: fromPriceCents(variant),
