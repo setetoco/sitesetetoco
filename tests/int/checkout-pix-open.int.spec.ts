@@ -256,13 +256,16 @@ const nextPaymentId = () => `${Date.now()}${String(++paymentSeq % 1000).padStart
  * `customer: null`, de convidado (com o segredo). O MP falso responde por esse Pix: pendente,
  * válido por 1 h, com o QR.
  */
-async function pendingPix(opts: { customer?: User | null } = {}) {
+async function pendingPix(
+  opts: { customer?: User | null; line?: { product: number; variant: number } } = {},
+) {
   const customer = opts.customer === undefined ? owner : opts.customer
+  const line = { ...(opts.line ?? { product: productID }), quantity: 2 }
   const { contact, delivery, shipping } = checkoutData()
   const cart = await payload.create({
     collection: 'carts',
     data: {
-      items: [{ product: productID, quantity: 2 }],
+      items: [line],
       currency: 'BRL',
       ...(customer ? { customer: customer.id } : {}),
     },
@@ -286,7 +289,7 @@ async function pendingPix(opts: { customer?: User | null } = {}) {
       status: 'pending',
       mercadopago: { reference, paymentId, paymentMethodId: 'pix' },
       // Retrato da compra (preço de quando o Pix foi criado): a impressão usa o preço de agora.
-      items: [{ product: productID, quantity: 2, title: 'Vela', unitPrice: 5000 }],
+      items: [{ ...line, title: 'Vela', unitPrice: 5000 }],
       delivery,
       shipping,
       // A tentativa guarda o CPF do comprador; a tela não o manda e a resposta não o traz.
@@ -295,7 +298,7 @@ async function pendingPix(opts: { customer?: User | null } = {}) {
         contact,
         delivery,
         shipping,
-        items: [{ product: productID, quantity: 2, unitCents: 5000 }],
+        items: [{ ...line, unitCents: 5000 }],
       }),
     },
   })
@@ -375,6 +378,54 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
       expect(stored.status).toBe('cancelled')
     },
   )
+
+  // Decisão do dono (24/12/2026): o Pix já gerado não muda por uma opção que sumiu do painel.
+  test('a variação perdeu a opção depois do Pix → { reference: null }, sem cancelar: ele segue pagável', async () => {
+    const context = { disableRevalidate: true }
+    const type = await payload.create({
+      collection: 'variantTypes',
+      data: { name: `cor-pix-${stamp}`, label: 'Cor' },
+      context,
+    })
+    const option = await payload.create({
+      collection: 'variantOptions',
+      data: { variantType: type.id, label: 'Branca', value: 'branca' },
+      context,
+    })
+    const sale = {
+      priceInBRLEnabled: true,
+      priceInBRL: 5000,
+      inventory: 5,
+      _status: 'published' as const,
+      ...shippingData(),
+    }
+    const product = await payload.create({
+      collection: 'products',
+      data: {
+        ...sale,
+        title: `Guia Pix aberto ${stamp}`,
+        slug: `guia-pix-aberto-${stamp}`,
+        gallery: [{ image: await fakeMedia(payload) }],
+        enableVariants: true,
+        variantTypes: [type.id],
+      },
+      context,
+    })
+    const variant = await payload.create({
+      collection: 'variants',
+      data: { ...sale, product: product.id, options: [option.id] },
+      context,
+    })
+    const { body, tx, reference } = await pendingPix({
+      line: { product: product.id, variant: variant.id },
+    })
+    expect(await (await post(body)).json()).toMatchObject({ reference })
+    await payload.delete({ collection: 'variantOptions', id: option.id, context })
+    expect(await (await post(body)).json()).toEqual({ reference: null })
+    expect(mpCancels).toEqual([])
+    const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
+    expect(stored.status).toBe('pending')
+  })
 
   // P-1171 (item 4.4 da auditoria de 17/12/2026): o carrinho é da conta, e a impressão não leva o
   // e-mail. Antes, a conta que trocou de e-mail depois do Pix tinha "outro checkout": a tela

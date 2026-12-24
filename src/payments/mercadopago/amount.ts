@@ -49,9 +49,19 @@ type CartLike = {
 }
 
 const UNAVAILABLE = 'Um item do carrinho não está mais disponível.'
-/** Texto do dono (24/12/2026): a variação escolhida perdeu o nome (a opção foi apagada no painel). */
-const optionGone = (title: string) =>
-  `A opção escolhida de "${title}" não está mais disponível. Volte ao carrinho e remova o item para continuar.`
+/**
+ * A variação escolhida perdeu a opção de um tipo (apagada ou na lixeira do painel; `hasEveryOption`).
+ * Texto do dono (24/12/2026). Classe própria: o Pix já gerado não é cancelado por isso
+ * (`/checkout/pix-aberto`).
+ */
+export class OptionGoneError extends PaymentError {
+  constructor(title: string) {
+    super(
+      `A opção escolhida de "${title}" não está mais disponível. Volte ao carrinho e remova o item para continuar.`,
+      409,
+    )
+  }
+}
 export const PURCHASED = 'Este carrinho já foi comprado.'
 
 /**
@@ -116,11 +126,11 @@ export async function cartCharge(
     // Sem o nome no retrato, a liquidação não saberia que o item tinha variação (`takeStock`).
     if (variant && !variantTitle) {
       req.payload.logger.error({
-        msg: 'Variação sem nome legível: item não vendido',
+        msg: 'Variação sem a opção de um tipo do produto: item não vendido',
         productID,
         variantID,
       })
-      throw new PaymentError(optionGone(product.title), 409)
+      throw new OptionGoneError(product.title)
     }
     charged.push({
       product: productID,

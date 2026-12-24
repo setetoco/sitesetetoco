@@ -239,7 +239,7 @@ describe('cartCharge: valor e estoque pelo banco', () => {
       })
       expect(log.mock.calls.map(([entry]) => entry)).toEqual([
         {
-          msg: 'Variação sem nome legível: item não vendido',
+          msg: 'Variação sem a opção de um tipo do produto: item não vendido',
           productID: ids.withVariants,
           variantID,
         },

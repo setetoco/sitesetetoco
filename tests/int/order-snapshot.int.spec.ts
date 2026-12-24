@@ -160,16 +160,22 @@ describe('nome da variação na compra (decisão 4)', () => {
     ])
   })
 
-  test('opção na lixeira continua no nome: a compra grava a variação inteira', async () => {
+  // Decisão do dono (24/12/2026): sem uma das opções, a variação não é vendida pela metade.
+  test('opção na lixeira: sem nome (quem cobra recusa); restaurada, o nome inteiro de novo', async () => {
     const { product, variant } = await variantProduct()
     const [, branca] = variant.options.map((o) => (typeof o === 'object' ? o.id : o))
-    await payload.update({
-      collection: 'variantOptions',
-      id: branca!,
-      data: { deletedAt: new Date().toISOString() },
-      context: { disableRevalidate: true },
-    })
+    const trash = (deletedAt: string | null) =>
+      payload.update({
+        collection: 'variantOptions',
+        id: branca!,
+        data: { deletedAt },
+        trash: true,
+        context: { disableRevalidate: true },
+      })
     const req = await createLocalReq({}, payload)
+    await trash(new Date().toISOString())
+    expect(await variantLabelOf(req, product, variant)).toBeNull()
+    await trash(null)
     expect(await variantLabelOf(req, product, variant)).toBe('Cor: Branca · Tamanho: Grande')
   })
 

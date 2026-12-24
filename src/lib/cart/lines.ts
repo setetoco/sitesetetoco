@@ -9,6 +9,7 @@ import { productHref } from '@/lib/product/href'
 import { selectableChoices, variantValue } from '@/lib/product/selection'
 import { hasStock, idOf } from '@/lib/product/stock'
 import type { VariantGroup } from '@/lib/product/types'
+import { hasEveryOption } from '@/lib/product/variantLabel'
 import type { Cart, Product, Variant, VariantOption, VariantType } from '@/payload-types'
 
 import {
@@ -62,7 +63,7 @@ export const cartFetchQuery: { depth: number; select: SelectType; populate: Popu
 }
 
 /**
- * `unavailable` = fora de venda (sem preço vendável, sem estoque ou variação sem nome) ou com
+ * `unavailable` = fora de venda (sem preço vendável, sem estoque ou variação sem uma das opções) ou com
  * quantidade que não vale (não inteira ou abaixo de 1: só sai removendo a linha);
  * `unreadable` = o produto ou a variação veio só como id (despublicado, na
  * lixeira) ou o produto foi apagado de vez.
@@ -127,6 +128,15 @@ export function photoOf(product: Product, variant: Variant | null): StoreImageDa
     }) ?? gallery[0]
   const media = objectOf(entry?.image)
   return media?.cloudinaryPublicId ? { publicId: media.cloudinaryPublicId, alt: media.alt } : null
+}
+
+/** As opções da variação que a cliente lê: a opção ou o tipo na lixeira chegam só como id. */
+function readableOptions(product: Product, variant: Variant): VariantOption[] {
+  const types = new Set((product.variantTypes ?? []).map((type) => objectOf<VariantType>(type)?.id))
+  return variant.options.flatMap((option) => {
+    const read = objectOf<VariantOption>(option)
+    return read && types.has(idOf(read.variantType)) ? [read] : []
+  })
 }
 
 /**
@@ -215,13 +225,11 @@ function toCartLine(
   const unitCents = forSaleUnitCents(product, { id: variantId, doc: variant })
   const firstCategory = objectOf(product.categories?.[0])
   const details = variant ? variantDetails(product, variant) : null
-  // A variação que perdeu todas as opções (apagadas no painel) não tem nome, e o pagamento a recusa
-  // (`cartCharge`). A opção na lixeira chega à cliente só como id: ele ainda lê o nome dela.
-  const nameless = !!variant && !variant.options.some((option) => idOf(option) !== undefined)
+  const incomplete = !!variant && !hasEveryOption(product, readableOptions(product, variant))
   return {
     ...base,
     status:
-      unitCents === null || nameless || !hasStock(stock) || !isValidQuantity(item.quantity)
+      unitCents === null || incomplete || !hasStock(stock) || !isValidQuantity(item.quantity)
         ? 'unavailable'
         : requested > stock
           ? 'overStock'

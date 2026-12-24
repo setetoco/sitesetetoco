@@ -15,7 +15,7 @@ import { safeErrorFields } from '@/lib/safeErrorFields'
 import { SHIPPING_SERVICES } from '@/lib/shipping/services'
 import { limitRoute } from '@/lib/rateLimit/route'
 import { keepPix, queueDiscardedPix } from '@/payments/jobs/otherPixTask'
-import { cartCharge, PaymentError } from '@/payments/mercadopago/amount'
+import { cartCharge, OptionGoneError, PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
 import { sourceContext } from '@/payments/mercadopago/history'
 import { cancelPix } from '@/payments/mercadopago/initiate/previousAttempts'
@@ -203,6 +203,9 @@ export async function POST(request: Request): Promise<Response> {
     try {
       items = (await cartCharge(await createLocalReq({}, payload), cart)).items
     } catch (error) {
+      // A variação perdeu uma opção no painel depois de o Pix ser gerado: ele não muda (decisão do dono,
+      // 24/12/2026). Pago, vira o pedido com o nome inteiro, da foto da tentativa.
+      if (error instanceof OptionGoneError) return none()
       // Carrinho comprado, item fora de venda ou sem estoque: não há o que reabrir, e o
       // QR antigo não fica pagável.
       if (error instanceof PaymentError && error.status < 500) return await stale()

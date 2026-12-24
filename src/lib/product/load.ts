@@ -13,8 +13,9 @@ import type {
   ProductPageData,
   VariantGroup,
 } from '@/lib/product/types'
+import { hasEveryOption } from '@/lib/product/variantLabel'
 import { fromPriceCents, lowestPriceCents } from '@/lib/productPrice'
-import type { Product, Variant } from '@/payload-types'
+import type { Product, Variant, VariantOption } from '@/payload-types'
 
 /** Texto do cadastro sem espaços nas pontas; vazio ou só espaços vira null. */
 const textOrNull = (value: unknown): string | null =>
@@ -152,9 +153,18 @@ export async function loadProductPage(
   const lowest = lowestPriceCents(draft ? { ...doc, _status: 'published' } : doc, variantDocs)
   if (lowest === null && !draft) return null
 
-  const variants: PageVariant[] = variantDocs.map((variant) => ({
+  const options = await readOptions(payload, variantDocs.flatMap(optionIdsOf))
+  // A que ficou sem a opção de um tipo sai da página (`hasEveryOption`).
+  const complete = variantDocs.filter((variant) => {
+    const own = new Set(optionIdsOf(variant))
+    return hasEveryOption(
+      doc,
+      options.filter((option) => own.has(option.id)),
+    )
+  })
+  const variants: PageVariant[] = complete.map((variant) => ({
     id: variant.id,
-    optionIds: (variant.options ?? []).flatMap((option) => idOf(option) ?? []),
+    optionIds: optionIdsOf(variant),
     cents: fromPriceCents(variant),
     inventory: variant.inventory ?? 0,
     sku: textOrNull(variant.sku),
@@ -171,7 +181,7 @@ export async function loadProductPage(
     hasVariants,
     inventory: doc.inventory ?? 0,
     sku: textOrNull(doc.sku),
-    groups: await variantGroups(payload, doc.variantTypes ?? [], variants),
+    groups: variantGroups(doc.variantTypes ?? [], options, variants),
     variants,
     gallery: (doc.gallery ?? []).flatMap((row): GalleryPhoto[] =>
       typeof row.image === 'object' && row.image.cloudinaryPublicId
@@ -201,32 +211,42 @@ export async function loadProductPage(
   }
 }
 
-/**
- * Um grupo por tipo de variação, na ordem do produto, com as opções usadas por
- * alguma variação publicada, na ordem do cadastro (a do painel, arrastável).
- * Tipo sem opção usada fica de fora.
- */
-async function variantGroups(
-  payload: Payload,
-  types: NonNullable<Product['variantTypes']>,
-  variants: PageVariant[],
-): Promise<VariantGroup[]> {
-  const used = [...new Set(variants.flatMap((variant) => variant.optionIds))]
-  if (used.length === 0) return []
-  const { docs: options } = await payload.find({
+const optionIdsOf = (variant: Pick<Variant, 'options'>): number[] =>
+  (variant.options ?? []).flatMap((option) => idOf(option) ?? [])
+
+type ReadOption = Pick<VariantOption, 'id' | 'label' | 'value' | 'variantType'>
+
+/** As opções fora da lixeira, na ordem do cadastro (a do painel, arrastável). */
+async function readOptions(payload: Payload, ids: number[]): Promise<ReadOption[]> {
+  if (ids.length === 0) return []
+  const { docs } = await payload.find({
     collection: 'variantOptions',
-    where: { id: { in: used } },
+    where: { id: { in: [...new Set(ids)] } },
     overrideAccess: false,
     pagination: false,
     depth: 0,
     sort: ['_variantOptions_options_order', 'id'],
     select: { label: true, value: true, variantType: true },
   })
+  return docs
+}
+
+/**
+ * Um grupo por tipo de variação, na ordem do produto, com as opções usadas por
+ * alguma variação publicada, na ordem do cadastro (a do painel, arrastável).
+ * Tipo sem opção usada fica de fora.
+ */
+function variantGroups(
+  types: NonNullable<Product['variantTypes']>,
+  options: ReadOption[],
+  variants: PageVariant[],
+): VariantGroup[] {
+  const used = new Set(variants.flatMap((variant) => variant.optionIds))
   return types.flatMap((type): VariantGroup[] => {
     if (typeof type !== 'object') return []
     const { id, label } = type
     const choices = options
-      .filter((option) => idOf(option.variantType) === id)
+      .filter((option) => used.has(option.id) && idOf(option.variantType) === id)
       .map((option) => ({ id: option.id, label: option.label, slug: slugifyPt(option.value) }))
     return choices.length > 0 ? [{ typeId: id, label, options: choices }] : []
   })

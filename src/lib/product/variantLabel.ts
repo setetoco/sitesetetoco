@@ -4,10 +4,26 @@ import { idOf } from '@/lib/product/stock'
 import type { Product, Variant, VariantOption, VariantType } from '@/payload-types'
 
 /**
+ * A variação tem uma opção para cada tipo do produto (Cor e Tamanho)? Sem uma delas não se sabe o que
+ * enviar, e ela não é vendida: a página não a oferece, a linha do carrinho fica "Indisponível" e o
+ * pagamento a recusa. `options`: só as que quem chama consegue ler. A apagada e a que está na lixeira
+ * faltam; restaurada, a variação volta a vender.
+ */
+export function hasEveryOption(
+  product: Pick<Product, 'variantTypes'>,
+  options: readonly Pick<VariantOption, 'variantType'>[],
+): boolean {
+  const types = (product.variantTypes ?? []).flatMap((type) => idOf(type) ?? [])
+  const filled = new Set(options.map((option) => idOf(option.variantType)))
+  return types.length > 0 && types.every((type) => filled.has(type))
+}
+
+/**
  * O nome da variação como o carrinho o mostra ("Cor: Branca · Tamanho: Grande"), na ordem dos
  * tipos do produto, lido do banco (produto e variação podem vir sem nada populado). Para o
  * retrato da compra (decisão 4 da parte 5): gravado no item, a compra continua dizendo qual
- * variação foi, mesmo se a opção mudar de nome ou for apagada. Sem opção legível: `null`.
+ * variação foi, mesmo se a opção mudar de nome ou for apagada. Falta a opção de um tipo
+ * (`hasEveryOption`): `null`, e quem cobra recusa.
  */
 export async function variantLabelOf(
   req: PayloadRequest,
@@ -23,11 +39,10 @@ export async function variantLabelOf(
     limit: optionIds.length,
     pagination: false,
     select: { label: true, variantType: true },
-    // Opção na lixeira ainda é a que a variação tem: o nome entra inteiro na compra.
-    trash: true,
     req,
   })
   const options = docs as Pick<VariantOption, 'label' | 'variantType'>[]
+  if (!hasEveryOption(product, options)) return null
   const typeOrder = (product.variantTypes ?? []).flatMap((rel) => idOf(rel) ?? [])
   const rank = (option: Pick<VariantOption, 'variantType'>) => {
     const at = typeOrder.indexOf(idOf(option.variantType) ?? -1)
