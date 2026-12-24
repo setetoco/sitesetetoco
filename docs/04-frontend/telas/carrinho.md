@@ -162,7 +162,7 @@ O módulo "Calcular entrega" fica no resumo, entre o `h2` e o Subtotal, **só no
 #### Os estados do módulo
 
 - **Digitar**: `BrField` do CEP (Formulários 8–9) com o rótulo "Calcular entrega" (ícone `mapPin`), placeholder "Seu CEP" e "Calcular" marrom (`primary`) na mesma linha. Vazio só é erro no "Calcular" ou Enter (Formulários 3).
-- **Calculando**: dois cartões falsos com as caixas do cartão de opção e a linha da dica (o resumo não pula quando a cotação chega), "Carregando…" uma vez (`LoadingAnnouncer`). Sem `aria-busy` no módulo: calaria a região viva, que mora dentro dele. Numa recotação pelos itens, a resposta anterior fica na tela até a nova chegar.
+- **Calculando**: dois cartões falsos com as caixas do cartão de opção e a linha da dica (o resumo não pula quando a cotação chega), "Carregando…" uma vez (`LoadingAnnouncer`). Sem `aria-busy` no módulo: calaria a região viva, que mora dentro dele. Digitar no campo durante o cálculo o cancela: a resposta trocaria o campo pelas opções no meio da digitação. Numa recotação pelos itens, a resposta anterior fica na tela até a nova chegar.
 - **CEP calculado**: no lugar do campo, com as mesmas caixas (nada pula), o rótulo "Entrega para" (`mapPin`) e uma caixa de 44 px com o CEP ("09010-000"), a cidade/UF embaixo (sem resposta do ViaCEP, só o CEP) e "Alterar" (nome "Alterar CEP"; volta ao campo com o CEP preenchido). Decisão do dono, no lugar da faixa única do protótipo.
 - **Opções**: abaixo.
 - **Erros**: abaixo.

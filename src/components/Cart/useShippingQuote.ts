@@ -46,8 +46,12 @@ export type ShippingQuote = {
   /** Há linha vendável para cotar (sem ela, a rota não é chamada). */
   canQuote: boolean
   calculate: (cep: string) => void
-  /** O cliente mexeu no campo: o CEP guardado que ainda não chegou à tela não vem mais. */
-  typed: () => void
+  /**
+   * O cliente mudou o CEP do campo: o guardado que ainda não chegou à tela não vem mais, e a cotação
+   * que está sendo calculada, ou que espera um item à venda, cai (a resposta trocaria o campo pelas
+   * opções no meio da digitação).
+   */
+  typed: (cep: string) => void
   choose: (servico: ShippingServiceKey) => void
   /** "Alterar": volta ao campo (o CEP fica preenchido). */
   edit: () => void
@@ -205,8 +209,11 @@ export function useShippingQuote(
       quote.retry()
     },
     choose: quote.choose,
-    typed: () => {
+    typed: (next) => {
+      // A tecla que a máscara recusa não muda nada.
+      if (next === cep) return
       if (!opened) setAsked(true)
+      if (view.status === 'loading' || view.status === 'idle') setTarget(null)
     },
     edit: () => setTarget(null),
   }

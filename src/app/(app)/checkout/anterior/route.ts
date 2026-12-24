@@ -114,7 +114,10 @@ export async function POST(request: Request): Promise<Response> {
     } catch (error) {
       // Access Token ausente ou falha fora das leituras: na dúvida, `conferindo` (o "Pagar"
       // também recusaria; a tela pergunta de novo).
-      console.error('Pagamento anterior: a conferência falhou', safeErrorFields(error))
+      console.error('Pagamento anterior: a conferência falhou', {
+        cartID: cart.id,
+        ...safeErrorFields(error),
+      })
       checked = 'conferindo'
     }
     // A liquidação daqui pôs trabalho na fila (os outros Pix do carrinho, o aviso ao dono):
@@ -123,8 +126,11 @@ export async function POST(request: Request): Promise<Response> {
     if (checked === 'comprado') return await purchased()
     return await unlessPurchased(waiting ? 'conferindo' : checked)
   } catch (error) {
-    // Banco fora: só o nome e o código do erro, nada do cliente.
-    console.error('Pagamento anterior: falhou', safeErrorFields(error))
+    // Banco fora: só o id do carrinho e o nome e o código do erro, nada do cliente.
+    console.error('Pagamento anterior: falhou', {
+      cartID: parsed.data.cartID,
+      ...safeErrorFields(error),
+    })
     return fail(503)
   }
 }

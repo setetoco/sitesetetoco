@@ -236,7 +236,7 @@ export function ShippingCalculator({
           </div>
         </div>
       ) : (
-        <form noValidate onSubmit={onSubmit} onChange={quote.typed}>
+        <form noValidate onSubmit={onSubmit} onChange={() => quote.typed(getValues('cep'))}>
           <BrField
             control={control}
             name="cep"

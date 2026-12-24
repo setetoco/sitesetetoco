@@ -926,6 +926,67 @@ describe('ShippingCalculator — guardado no aparelho e recotado', () => {
     expect(shippingLine()).toBe(`EntregaCorreios PAC ${formatBRL(1890)}`)
   })
 
+  test.each([
+    ['o CEP guardado', async () => {}],
+    ['depois do "Calcular"', () => calculate('09010000')],
+  ])(
+    'digitar outro CEP com a cotação no ar (%s) → o campo fica, com o digitado e o foco; a cotação cai',
+    async (from, start) => {
+      if (from === 'o CEP guardado') storage.setItem('frete', JSON.stringify({ cep: '09010000' }))
+      const first = deferred()
+      route.mockReturnValueOnce(first.promise).mockResolvedValue(quoteOk(SANTO_ANDRE))
+      renderPage(cartWith(vela()))
+      await screen.findByText('1 item')
+      await start()
+      await waitFor(() => expect(route).toHaveBeenCalledOnce())
+
+      const field = cepInput()
+      field.focus()
+      fireEvent.change(field, { target: { value: '20040' } })
+      await act(async () => first.release(quoteOk(SANTO_ANDRE)))
+      await settle()
+      expect(signals[0]!.aborted).toBe(true)
+      expect(options()).toHaveLength(0)
+      expect(cepInput()).toBe(field)
+      expect(field.value.replace(/\D/g, '')).toBe('20040')
+      expect(document.activeElement).toBe(field)
+      expect(announcer().textContent).toBe('')
+
+      await calculate('20040020')
+      await waitFor(() => expect(options()).toHaveLength(2))
+      expect(route.mock.calls.map(([request]) => request.cep)).toEqual(['09010000', '20040020'])
+    },
+  )
+
+  test('tecla que a máscara recusa (o 9º número) com a cotação no ar → a cotação segue', async () => {
+    storage.setItem('frete', JSON.stringify({ cep: '09010000' }))
+    const first = deferred()
+    route.mockReturnValueOnce(first.promise)
+    renderPage(cartWith(vela()))
+    await waitFor(() => expect(route).toHaveBeenCalledOnce())
+    fireEvent.change(cepInput(), { target: { value: '09010-0009' } })
+    expect(cepInput().value).toBe('09010-000')
+    await act(async () => first.release(quoteOk(SANTO_ANDRE)))
+    await waitFor(() => expect(options()).toHaveLength(2))
+  })
+
+  test('CEP guardado sem nada à venda, outro CEP digitado, e o item volta à venda → o guardado não toma o campo', async () => {
+    storage.setItem('frete', JSON.stringify({ cep: '09010000' }))
+    route.mockResolvedValue(quoteOk(SANTO_ANDRE))
+    renderPage(cartWith(vela(999)))
+    await screen.findByText('999 itens')
+    fireEvent.change(cepInput(), { target: { value: '20040' } })
+    server.mockImplementation(async (action) => {
+      if (action === 'decrement') return cartWith(vela(2))
+      throw new Error(`pedido inesperado: ${action}`)
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Diminuir quantidade' }))
+    await screen.findByText('2 itens')
+    await settle()
+    expect(cepInput().value.replace(/\D/g, '')).toBe('20040')
+    expect(route).not.toHaveBeenCalled()
+  })
+
   test('quantidade muda com cotação no ar → vale a última', async () => {
     const first = deferred()
     const second = deferred()

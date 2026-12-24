@@ -1,3 +1,4 @@
+import { type PostgresAdapter, sql } from '@payloadcms/db-postgres'
 import type { PayloadRequest } from 'payload'
 
 import { revalidateShowcase } from '@/collections/Products/revalidateShowcase'
@@ -57,6 +58,25 @@ export async function lockStock(req: PayloadRequest, ref: StockRef): Promise<num
     req,
   })
   return row ? ((row as { inventory?: number | null }).inventory ?? 0) : null
+}
+
+/**
+ * Quanto a leitura do painel espera a linha travada, com todas as esperas da fila. Menos que os 10 s da tela (`StockField`): quem
+ * desistiu não deixa um pedido no servidor segurando a linha da fila e uma conexão do banco.
+ */
+const STOCK_READ_WAIT_MS = 5_000
+
+/**
+ * `lockStock` para a leitura do painel: espera a linha no máximo `STOCK_READ_WAIT_MS`. Passou do
+ * prazo: lança, e a tela diz que não leu. Precisa da transação do `req`, que quem chama encerra.
+ */
+export async function readLockedStock(req: PayloadRequest, ref: StockRef): Promise<number | null> {
+  const adapter = req.payload.db as unknown as PostgresAdapter
+  const session = req.transactionID ? adapter.sessions?.[await req.transactionID] : undefined
+  if (!session) throw new Error('Leitura do estoque sem transação do banco')
+  // Não o `lock_timeout`: ele recomeça a cada um que prende a linha na nossa frente.
+  await session.db.execute(sql.raw(`set local statement_timeout = ${STOCK_READ_WAIT_MS}`))
+  return lockStock(req, ref)
 }
 
 /**

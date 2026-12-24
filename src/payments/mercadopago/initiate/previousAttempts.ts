@@ -751,7 +751,12 @@ export async function checkPreviousAttempts(
     }
     // Encerrada: fora o aprovado, só o que ainda pode virar pago interessa.
     if (tx.status !== 'pending') {
-      if (await mayStillCharge(req, tx, payment)) waiting = true
+      try {
+        waiting ||= await orUnconfirmed(req, tx, () => mayStillCharge(req, tx, payment))
+      } catch {
+        // O banco falhou, e já foi ao log com o id: na dúvida, espera, e as outras seguem.
+        waiting = true
+      }
       continue
     }
     // A leitura que não confirma esta tentativa e ainda pode cobrar: o "Pagar" a recusa (503).

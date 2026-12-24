@@ -125,6 +125,8 @@ export const StockField: NumberFieldClientComponent = (props) => {
   async function adjust() {
     if (!url || !valid) return
     setSending(true)
+    // O que o dono digitou durante o envio já é o próximo ajuste: fica.
+    const clearSent = () => setDelta((now) => (now === delta ? '' : now))
     try {
       const { status, inventory, error } = await stockRequest(url, ADJUST_TIMEOUT_MS, {
         method: 'POST',
@@ -138,11 +140,11 @@ export const StockField: NumberFieldClientComponent = (props) => {
       }
       if (inventory === null) throw new Error(String(status))
       show(inventory)
-      setDelta('')
+      clearSent()
       toast.success(`Estoque ajustado: agora ${inventory}.`)
     } catch {
       toast.error(UNCONFIRMED)
-      setDelta('')
+      clearSent()
       setReal(null)
       await readStock(url).then(show, showReadFailed)
     } finally {
@@ -197,6 +199,9 @@ export const StockField: NumberFieldClientComponent = (props) => {
           buttonStyle="secondary"
           size="large"
           disabled={!valid || sending || real === null}
+          // Só o `aria-disabled` (o painel já tira o clique): desligado de verdade, o botão perderia o
+          // foco para o começo da página a cada ajuste.
+          extraButtonProps={{ disabled: false }}
           onClick={() => void adjust()}
           margin={false}
         >

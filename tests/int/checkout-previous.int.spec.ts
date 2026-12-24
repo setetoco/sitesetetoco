@@ -44,6 +44,8 @@ type MpOrder = {
   total_amount?: string
   external_reference?: string
   method?: string
+  /** `false`: o Pix que o MP ainda gera, sem o código. */
+  code?: false
 }
 let mpOrder: (id: string) => MpOrder
 let mpReads: string[]
@@ -64,7 +66,11 @@ const asOrder = (id: string, o: MpOrder) => ({
         date_of_expiration: new Date(Date.now() + 60 * 60_000).toISOString(),
         payment_method:
           (o.method ?? 'pix') === 'pix'
-            ? { id: 'pix', type: 'bank_transfer', qr_code: 'copia-e-cola', qr_code_base64: 'aW1n' }
+            ? {
+                id: 'pix',
+                type: 'bank_transfer',
+                ...(o.code === false ? {} : { qr_code: 'copia-e-cola', qr_code_base64: 'aW1n' }),
+              }
             : { id: o.method, type: 'credit_card', installments: 1 },
       },
     ],
@@ -454,6 +460,64 @@ describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
       expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
     })
 
+    describe('o banco falha ao conferir a encerrada (o Pix que o MP ainda gera)', () => {
+      /** Só a leitura do histórico falha: é ela que diz se esse Pix ainda pode virar pago. */
+      const historyDown = () => {
+        const find = payload.find.bind(payload)
+        vi.spyOn(payload, 'find').mockImplementation(((options: { collection: string }) =>
+          options.collection === 'paymentEvents'
+            ? Promise.reject(new Error('conexão perdida com o segredo-do-banco'))
+            : find(options as never)) as never)
+      }
+      const GENERATING = {
+        status: 'processing',
+        status_detail: 'in_process',
+        code: false as const,
+      }
+
+      test('→ conferindo, com o id dela no log, sem a mensagem do banco', async () => {
+        const { cart } = await newCart()
+        const { tx, reference } = await closed(cart, GENERATING, false)
+        historyDown()
+        const logs = watchLogs()
+        expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+        expect(logs()).toContain(`"transactionID":${tx.id}`)
+        expect(logs()).not.toContain('segredo-do-banco')
+        expect(logs()).not.toContain(reference)
+      })
+
+      test('→ a outra tentativa, aprovada, ainda vira pedido: comprado', async () => {
+        const { cart } = await newCart()
+        const generating = await closed(cart, GENERATING, false)
+        const searched = await attempt(cart, { method: 'master', answered: false, minutesAgo: 5 })
+        mpOrder = (id) =>
+          id === generating.paymentId
+            ? { ...GENERATING, external_reference: generating.reference }
+            : {
+                ...APPROVED_ORDER,
+                total_amount: '118.50',
+                external_reference: searched.reference,
+                method: 'master',
+              }
+        // A paga só aparece na busca, que vem depois das leituras.
+        mpSearch = () => [
+          {
+            id: nextPaymentId(),
+            ...APPROVED_ORDER,
+            total_amount: '118.50',
+            external_reference: searched.reference,
+            method: 'master',
+          },
+        ]
+        historyDown()
+        watchLogs()
+        expect(await (await post({ cartID: cart.id })).json()).toEqual({
+          estado: 'comprado',
+          reference: searched.reference,
+        })
+      })
+    })
+
     test('com o carrinho comprado por outra → comprado', async () => {
       const { cart } = await newCart()
       const held = await closed(cart, {})
@@ -802,7 +866,7 @@ describe('POST /checkout/anterior: acesso', () => {
     expect(res.headers.get('Cache-Control')).toBe('no-store')
   })
 
-  test('banco fora → 503 sem cache, e no log só o nome do erro', async () => {
+  test('banco fora → 503 sem cache, e no log só o id do carrinho e o nome do erro', async () => {
     const { cart } = await newCart()
     const logs = watchLogs()
     // Só a leitura do carrinho falha (o login lê a conta antes).
@@ -816,6 +880,7 @@ describe('POST /checkout/anterior: acesso', () => {
     const res = await post({ cartID: cart.id })
     expect(res.status).toBe(503)
     expect(res.headers.get('Cache-Control')).toBe('no-store')
+    expect(logs()).toContain(`"cartID":${cart.id}`)
     expect(logs()).not.toContain(owner.email)
   })
 })

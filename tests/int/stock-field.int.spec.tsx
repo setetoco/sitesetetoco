@@ -44,8 +44,21 @@ vi.mock('@payloadcms/ui', () => ({
       ))}
     </select>
   ),
-  Button: ({ children, ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
-    <button {...rest}>{children}</button>
+  // Como o do painel: `disabled` trava também o clique, e o `extraButtonProps` vence.
+  Button: ({
+    children,
+    disabled,
+    onClick,
+    extraButtonProps,
+  }: React.ButtonHTMLAttributes<HTMLButtonElement> & { extraButtonProps?: object }) => (
+    <button
+      aria-disabled={disabled}
+      disabled={disabled}
+      onClick={disabled ? undefined : onClick}
+      {...extraButtonProps}
+    >
+      {children}
+    </button>
   ),
   toast: ui.toast,
 }))
@@ -134,6 +147,64 @@ describe('estoque no painel', () => {
     expect(ui.toast.success).toHaveBeenCalledWith('Estoque ajustado: agora 1.')
   })
 
+  test('ajustar pelo teclado: o botão trava sem perder o foco, no envio e depois', async () => {
+    ui.id = 7
+    let answer: (response: Response) => void = () => {}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, init })
+        return init?.method === 'POST'
+          ? new Promise<Response>((resolve) => (answer = resolve))
+          : Response.json({ inventory: 3 })
+      }),
+    )
+    render(<StockField {...props} />)
+    await screen.findByText('3 unidades')
+    fireEvent.change(screen.getByLabelText('Somar ou tirar (ex.: 5 ou -2)'), {
+      target: { value: '2' },
+    })
+    const button = screen.getByRole('button', { name: 'Ajustar estoque' }) as HTMLButtonElement
+    button.focus()
+    fireEvent.click(button)
+    // Travado para quem usa e para o leitor de tela, mas não desligado: desligado, o foco iria ao `body`.
+    const locked = () => [button.disabled, button.getAttribute('aria-disabled')]
+    await waitFor(() => expect(button.textContent).toBe('Ajustando…'))
+    expect(locked()).toEqual([false, 'true'])
+    fireEvent.click(button)
+    await act(async () => answer(Response.json({ inventory: 5 })))
+    await screen.findByText('5 unidades')
+    expect(button.textContent).toBe('Ajustar estoque')
+    expect(locked()).toEqual([false, 'true'])
+    expect(document.activeElement).toBe(button)
+    // O clique no botão travado não repete o ajuste.
+    fireEvent.click(button)
+    expect(calls.filter((c) => c.init?.method === 'POST')).toHaveLength(1)
+  })
+
+  test('o próximo ajuste, digitado antes de a resposta chegar, fica no campo', async () => {
+    ui.id = 7
+    let answer: (response: Response) => void = () => {}
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_: string, init?: RequestInit) =>
+        init?.method === 'POST'
+          ? new Promise<Response>((resolve) => (answer = resolve))
+          : Response.json({ inventory: 3 }),
+      ),
+    )
+    render(<StockField {...props} />)
+    await screen.findByText('3 unidades')
+    const delta = screen.getByLabelText('Somar ou tirar (ex.: 5 ou -2)') as HTMLInputElement
+    fireEvent.change(delta, { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Ajustar estoque' }))
+    await screen.findByText('Ajustando…')
+    fireEvent.change(delta, { target: { value: '-2' } })
+    await act(async () => answer(Response.json({ inventory: 8 })))
+    await screen.findByText('8 unidades')
+    expect(delta.value).toBe('-2')
+  })
+
   test('recusado (ficaria negativo): mostra o erro da loja e o número não muda', async () => {
     ui.id = 7
     render(<StockField {...props} />)
@@ -160,8 +231,7 @@ describe('estoque no painel', () => {
       throw new TypeError('Failed to fetch')
     }
     const delta = () => screen.getByLabelText('Somar ou tirar (ex.: 5 ou -2)') as HTMLInputElement
-    const adjust = () =>
-      screen.getByRole('button', { name: 'Ajustar estoque' }) as HTMLButtonElement
+    const adjust = () => screen.getByRole('button', { name: 'Ajustar estoque' })
 
     /** Pede +5 com 3 no estoque: a loja grava, e a resposta é `answer`. `reread`: a leitura depois. */
     async function adjustWith(answer: () => Response, reread?: () => Response) {
@@ -197,7 +267,7 @@ describe('estoque no painel', () => {
         await screen.findByText('8 unidades')
         expect(ui.setValue).toHaveBeenLastCalledWith(8, true)
         expect(delta().value).toBe('')
-        expect(adjust().disabled).toBe(true)
+        expect(adjust().getAttribute('aria-disabled')).toBe('true')
         expect(ui.toast.error).toHaveBeenCalledTimes(1)
         expect(calls.map((c) => c.init?.method ?? 'GET')).toEqual(['GET', 'POST', 'GET'])
       },
@@ -215,7 +285,7 @@ describe('estoque no painel', () => {
         expect(screen.queryByText('3 unidades')).toBeNull()
         expect(screen.getByText(READ_FAILED)).toBeTruthy()
         fireEvent.change(delta(), { target: { value: '5' } })
-        expect(adjust().disabled).toBe(true)
+        expect(adjust().getAttribute('aria-disabled')).toBe('true')
       },
     )
 
@@ -244,7 +314,7 @@ describe('estoque no painel', () => {
       }
       expect(ui.toast.error.mock.calls).toEqual([[UNCONFIRMED], [READ_FAILED]])
       expect(screen.getByText(READ_FAILED)).toBeTruthy()
-      expect(adjust().disabled).toBe(true)
+      expect(adjust().getAttribute('aria-disabled')).toBe('true')
     })
   })
 
@@ -256,8 +326,8 @@ describe('estoque no painel', () => {
       target: { value },
     })
     expect(
-      (screen.getByRole('button', { name: 'Ajustar estoque' }) as HTMLButtonElement).disabled,
-    ).toBe(true)
+      screen.getByRole('button', { name: 'Ajustar estoque' }).getAttribute('aria-disabled'),
+    ).toBe('true')
   })
 })
 

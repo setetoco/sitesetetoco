@@ -10,7 +10,12 @@ import { z } from 'zod'
 
 import { isAdmin } from '@/access/isAdmin'
 import { STOCK_REASONS } from '@/lib/stock/reasons'
-import { incStock, lockStock, revalidateStock, type StockCollection } from '@/lib/stock/stockWrite'
+import {
+  incStock,
+  readLockedStock,
+  revalidateStock,
+  type StockCollection,
+} from '@/lib/stock/stockWrite'
 
 /** Maior ajuste de uma vez: um número digitado errado (100000 a mais) não passa. */
 const MAX_STOCK_ADJUST = 100_000
@@ -37,8 +42,8 @@ const idOf = (raw: unknown): number | null => {
 
 /**
  * O estoque de verdade, da tabela principal (o painel mostra este, não o da versão aberta). Lido com
- * a linha travada (`lockStock`): espera a venda ou o ajuste que ainda está gravando. O painel lê de
- * novo quando a resposta do ajuste se perde, e o número de antes faria o dono repetir.
+ * a linha travada (`readLockedStock`): espera, com prazo, a venda ou o ajuste que ainda está gravando.
+ * O painel lê de novo quando a resposta do ajuste se perde, e o número de antes faria o dono repetir.
  */
 const readStock =
   (collection: StockCollection): PayloadHandler =>
@@ -48,7 +53,7 @@ const readStock =
     if (id === null) return json({ error: 'Não encontrado.' }, 404)
     const shouldCommit = await initTransaction(req)
     try {
-      const inventory = await lockStock(req, { collection, id })
+      const inventory = await readLockedStock(req, { collection, id })
       if (shouldCommit) await commitTransaction(req)
       return inventory === null ? json({ error: 'Não encontrado.' }, 404) : json({ inventory })
     } catch (error) {
