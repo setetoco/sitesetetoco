@@ -5,6 +5,7 @@ import type { SelectFieldClientComponent } from 'payload'
 
 import {
   ATTEMPT_ISSUES,
+  DISPUTE_DETAILS,
   HELD_MONEY_ADVICE,
   isMoneyIssue,
   PAYMENT_ISSUES,
@@ -22,11 +23,15 @@ const MESSAGE: Record<string, string> = {
     'Atenção: pagamento com estorno parcial. Parte do valor foi devolvida ao cliente no Mercado Pago. Confira no painel do Mercado Pago o que foi devolvido antes de enviar.',
   [PAYMENT_ISSUES.chargedBack]:
     'Atenção: pagamento contestado. O cliente contestou o pagamento no cartão. Não envie o pedido até conferir a contestação no painel do Mercado Pago.',
-  [ATTEMPT_ISSUES.approvedWithoutOrder]: `Atenção: pagamento aprovado sem pedido. O Mercado Pago aprovou esta tentativa depois de ela ter sido encerrada, e a loja não criou o pedido. Confira no painel do Mercado Pago. ${HELD_MONEY_ADVICE}`,
+  [ATTEMPT_ISSUES.approvedWithoutOrder]: `Atenção: pagamento aprovado sem pedido. O Mercado Pago aprovou esta tentativa depois de ela ter sido encerrada, ou devolveu parte do valor antes de a loja criar o pedido. Confira no painel do Mercado Pago. ${HELD_MONEY_ADVICE}`,
   [ATTEMPT_ISSUES.longReview]:
     'Atenção: cartão em análise no Mercado Pago há mais de 48 h, e o Mercado Pago não deixou cancelar. A cliente não consegue pagar este carrinho com Pix enquanto a análise não terminar. Confira no painel do Mercado Pago.',
   [ATTEMPT_ISSUES.amountMismatch]: `Atenção: pagamento com valor diferente. O Mercado Pago aprovou um valor ou moeda diferente desta tentativa, e a loja não criou o pedido. Confira no painel do Mercado Pago. ${HELD_MONEY_ADVICE}`,
 }
+
+/** O dinheiro sem pedido que a cliente contestou: ela já pode comprar. Texto do dono (24/12/2026). */
+const DISPUTED =
+  'Atenção: pagamento sem pedido contestado pela cliente. Ela pode comprar normalmente. Acompanhe a contestação no painel do Mercado Pago antes de reembolsar. Se o pagamento voltar a aprovado, a loja avisa você por e-mail.'
 
 /** O Pix em análise há mais de 24 h (item 2.9): a mesma marca, com o texto do dono. */
 const PIX_LONG_REVIEW =
@@ -51,8 +56,14 @@ export const PaymentIssueAlert: SelectFieldClientComponent = ({ path }) => {
   if (!value) return null
   if (isMoneyIssue(value) && (detail === REFUNDED_DETAIL || order)) return null
   if (value === ATTEMPT_ISSUES.longReview && status !== 'pending') return null
-  const message =
-    value === ATTEMPT_ISSUES.longReview && method === 'pix' ? PIX_LONG_REVIEW : MESSAGE[value]
+  // A mesma regra que libera a cliente (`isReleasedMoney`).
+  const disputed =
+    isMoneyIssue(value) && status !== 'pending' && DISPUTE_DETAILS.includes(detail ?? '')
+  const message = disputed
+    ? DISPUTED
+    : value === ATTEMPT_ISSUES.longReview && method === 'pix'
+      ? PIX_LONG_REVIEW
+      : MESSAGE[value]
   return (
     <Banner type="error">
       {message ?? `Atenção: ${value}. Confira no painel do Mercado Pago.`}

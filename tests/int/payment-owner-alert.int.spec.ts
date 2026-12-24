@@ -105,6 +105,13 @@ describe('o e-mail do aviso', () => {
     },
   )
 
+  // Texto do dono (24/12/2026).
+  test('estorno ou contestação sem pedido: diz quando a cliente está sem comprar e o que fazer', () => {
+    expect(OWNER_ALERTS['estorno-sem-pedido'].body).toBe(
+      'Um pagamento que não tem pedido na loja foi devolvido, inteiro ou em parte, ou a cliente o contestou no cartão. Confira a tentativa e o pagamento no painel do Mercado Pago. Se só uma parte foi devolvida, a conta da cliente pode estar sem conseguir comprar: devolva o resto no Mercado Pago, e a loja libera sozinha. Se ela contestou, pode comprar normalmente; se o pagamento voltar a aprovado, a loja avisa você de novo. Só preencha o campo "Pedido" da tentativa se existir um pedido para este pagamento.',
+    )
+  })
+
   test.each(Object.keys(OWNER_ALERTS))('cada aviso tem assunto e texto (%s)', (kind) => {
     const alert = OWNER_ALERTS[kind as keyof typeof OWNER_ALERTS]
     expect(alert.subject.length).toBeGreaterThan(5)

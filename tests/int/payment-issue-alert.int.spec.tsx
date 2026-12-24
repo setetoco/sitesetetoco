@@ -3,7 +3,12 @@ import React from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { PaymentIssueAlert } from '@/components/admin/PaymentIssueAlert'
-import { ATTEMPT_ISSUES, HELD_MONEY_ADVICE, PAYMENT_ISSUES } from '@/lib/orderIssue'
+import {
+  ATTEMPT_ISSUES,
+  DISPUTE_DETAILS,
+  HELD_MONEY_ADVICE,
+  PAYMENT_ISSUES,
+} from '@/lib/orderIssue'
 
 /** Alerta no topo do pedido pago que o Mercado Pago estornou ou contestou depois (D-0038). */
 const field = vi.hoisted(() => ({
@@ -93,6 +98,35 @@ describe('alerta da tentativa aprovada sem pedido (P-1129)', () => {
       Object.assign(field, resolved)
       expect(renderAlert(issue, 'expired').container.textContent).toBe('')
     }
+  })
+
+  // Textos do dono (24/12/2026).
+  test('aprovado sem pedido: o texto do dono vale também para o estorno parcial', () => {
+    renderAlert(ATTEMPT_ISSUES.approvedWithoutOrder, 'pending')
+    expect(screen.getByRole('alert').textContent).toBe(
+      `Atenção: pagamento aprovado sem pedido. O Mercado Pago aprovou esta tentativa depois de ela ter sido encerrada, ou devolveu parte do valor antes de a loja criar o pedido. Confira no painel do Mercado Pago. ${HELD_MONEY_ADVICE}`,
+    )
+  })
+
+  test.each(
+    [ATTEMPT_ISSUES.approvedWithoutOrder, ATTEMPT_ISSUES.amountMismatch].flatMap((issue) =>
+      DISPUTE_DETAILS.map((detail) => [issue, detail] as const),
+    ),
+  )('%s, contestada (%s): ela pode comprar, e o texto não manda reembolsar', (issue, detail) => {
+    field.detail = detail
+    renderAlert(issue, 'expired')
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Atenção: pagamento sem pedido contestado pela cliente. Ela pode comprar normalmente. Acompanhe a contestação no painel do Mercado Pago antes de reembolsar. Se o pagamento voltar a aprovado, a loja avisa você por e-mail.',
+    )
+  })
+
+  test.each([
+    ['numa situação que a loja não conhece', 'expired', 'nova'],
+    ['ainda pendente (o detalhe é do Pix sendo gerado)', 'pending', 'in_process'],
+  ])('%s: a cliente segue sem comprar, e o alerta é o de sempre', (_name, status, detail) => {
+    field.detail = detail
+    renderAlert(ATTEMPT_ISSUES.amountMismatch, status)
+    expect(screen.getByRole('alert').textContent?.endsWith(HELD_MONEY_ADVICE)).toBe(true)
   })
 
   test('valor diferente: sem pedido; conferir e reembolsar', () => {
