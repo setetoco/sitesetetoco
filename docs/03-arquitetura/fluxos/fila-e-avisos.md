@@ -74,7 +74,7 @@ A tarefa `conferirPagamentos` roda a cada 10 min (D-0037, P-1121; `runPaymentChe
 | Abertas sem id | `pending`, mais velhas que a validade do Pix e a folga |
 | Encerradas | `failed`, `cancelled`, `expired` sem marca (ou só com `análise longa`, P-1160), mudadas nos últimos 7 dias, com id ou "não encontradas" |
 | Estornadas | `refunded` sem pedido e sem marca (ou só com `análise longa`), criadas nos últimos 120 dias, com id: a contestação leva semanas. Também a encerrada com marca de dinheiro que a cliente contestou, com ou sem o id, em qualquer situação da disputa |
-| Pagas | `succeeded` dos últimos 120 dias |
+| Pagas | `succeeded` dos últimos 120 dias, e a encerrada com o "Pedido" que o dono preencheu, no mesmo prazo |
 
 | Grupo | Caso | O que acontece |
 | --- | --- | --- |

@@ -62,7 +62,7 @@ const RECHECK_REFUNDED_MS = 120 * 24 * 60 * MIN
  */
 const NOT_IN_DISPUTE = ['accredited', 'approved', 'partially_refunded', REFUNDED_DETAIL]
 
-/** Tentativa paga: relida por esse tempo, para pegar estorno e contestação (D-0038). */
+/** Tentativa com pedido: relida por esse tempo, para pegar estorno e contestação (D-0038). */
 const RECHECK_PAID_MS = 120 * 24 * 60 * MIN
 
 /**
@@ -104,7 +104,8 @@ const PIX_LONG_REVIEW = 'ALERTA: Pix em análise no Mercado Pago há mais de 24 
  * - estornadas ou contestadas sem pedido, criadas nos últimos 120 dias: a que volta a aprovada
  *   ganha a mesma marca, e a contestação que anda avisa o dono; também a marcada que a cliente
  *   contestou, que está liberada e, aprovada de novo, volta a barrar;
- * - pagas nos últimos 120 dias: o estorno e a contestação marcam o pedido (D-0038).
+ * - com pedido (pagas, ou encerradas com o pedido que o dono preencheu), criadas nos últimos 120
+ *   dias: o estorno e a contestação marcam o pedido (D-0038).
  * As abertas primeiro: são as que seguram a cliente. A falha de uma tentativa vai ao log, só com
  * o id, e não para as outras: a rodada seguinte tenta de novo. `now`: o relógio das idades;
  * `scope`: só as tentativas que batem com ele (os testes adiantam o relógio e olham só as suas).
@@ -140,6 +141,8 @@ export async function runPaymentCheck(
 }
 
 const before = (now: number, ms: number) => new Date(now - ms).toISOString()
+/** Encerradas sem virar pedido sozinhas. */
+const CLOSED: Transaction['status'][] = ['failed', 'cancelled', 'expired', 'refunded']
 const withId: Where = { 'mercadopago.paymentId': { exists: true } }
 
 /** Os grupos de tentativas da conferência, na ordem em que são lidos. */
@@ -183,7 +186,7 @@ const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = 
     }),
   },
   {
-    // Com o pedido que o dono preencheu no painel, está resolvida. A com marca de dinheiro só é relida
+    // Com o pedido que o dono preencheu no painel, é do grupo `paid`. A com marca de dinheiro só é relida
     // enquanto contestada: a cliente pode comprar, e a que volta a aprovada tem de barrar e avisar.
     name: 'refunded',
     where: (now): Where => ({
@@ -193,7 +196,7 @@ const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = 
             { and: [{ status: { equals: 'refunded' } }, withoutMoneyIssue, withId] },
             {
               and: [
-                { status: { in: ['failed', 'cancelled', 'expired', 'refunded'] } },
+                { status: { in: CLOSED } },
                 {
                   paymentIssue: {
                     in: [ATTEMPT_ISSUES.approvedWithoutOrder, ATTEMPT_ISSUES.amountMismatch],
@@ -212,12 +215,24 @@ const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = 
     }),
   },
   {
+    // Com pedido: a paga, e a encerrada cujo pedido o dono preencheu no painel (com ou sem o id do
+    // pagamento). O estorno e a contestação dela também são daquele pedido.
     name: 'paid',
     where: (now): Where => ({
       and: [
-        { status: { equals: 'succeeded' } },
+        {
+          or: [
+            { and: [{ status: { equals: 'succeeded' } }, withId] },
+            {
+              and: [
+                { status: { in: CLOSED } },
+                { order: { exists: true } },
+                { 'mercadopago.reference': { exists: true } },
+              ],
+            },
+          ],
+        },
         { paymentMethod: { equals: 'mercadopago' } },
-        withId,
         { createdAt: { greater_than: before(now, RECHECK_PAID_MS) } },
       ],
     }),

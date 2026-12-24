@@ -462,7 +462,10 @@ async function applyIssue(
       if (shouldCommit) await killTransaction(req)
       return 'already-settled'
     }
-    const marks = order?.paymentIssue !== issue
+    // Sem novidade (detalhe novo, ou a tentativa achada agora pela referência), a marca que o pedido
+    // já tem fica: com 2 tentativas do mesmo pedido, uma estornada e outra contestada, cada leitura
+    // trocaria a marca e avisaria de novo.
+    const marks = order?.paymentIssue !== issue && (!!written || recovered || !order?.paymentIssue)
     if (marks) {
       await payload.db.updateOne({
         collection: 'orders',
