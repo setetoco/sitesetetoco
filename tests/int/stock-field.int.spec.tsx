@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -103,6 +103,9 @@ describe('estoque no painel', () => {
         'Não foi possível ler o estoque. Recarregue a página.',
       ),
     )
+    // Fica na tela depois de o aviso sumir: ninguém está mais lendo.
+    expect(screen.getByText('Não foi possível ler o estoque. Recarregue a página.')).toBeTruthy()
+    expect(screen.queryByText('Lendo o estoque…')).toBeNull()
   })
 
   test('o ajuste usa os campos do painel (número e lista), com o rótulo ligado', async () => {
@@ -210,10 +213,39 @@ describe('estoque no painel', () => {
         await adjustWith(lost, reread)
         await waitFor(() => expect(ui.toast.error).toHaveBeenLastCalledWith(READ_FAILED))
         expect(screen.queryByText('3 unidades')).toBeNull()
+        expect(screen.getByText(READ_FAILED)).toBeTruthy()
         fireEvent.change(delta(), { target: { value: '5' } })
         expect(adjust().disabled).toBe(true)
       },
     )
+
+    test('a conexão trava sem dar erro: no prazo, o mesmo caminho, no ajuste e na releitura', async () => {
+      ui.id = 7
+      const stuck = (init?: RequestInit) =>
+        new Promise<Response>((_, reject) =>
+          init?.signal?.addEventListener('abort', () => reject(new Error('prazo'))),
+        )
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string, init?: RequestInit) => {
+          calls.push({ url, init })
+          return calls.length === 1 ? Response.json({ inventory: 3 }) : stuck(init)
+        }),
+      )
+      render(<StockField {...props} />)
+      await screen.findByText('3 unidades')
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        fireEvent.change(delta(), { target: { value: '5' } })
+        fireEvent.click(adjust())
+        await act(() => vi.advanceTimersByTimeAsync(60_000))
+      } finally {
+        vi.useRealTimers()
+      }
+      expect(ui.toast.error.mock.calls).toEqual([[UNCONFIRMED], [READ_FAILED]])
+      expect(screen.getByText(READ_FAILED)).toBeTruthy()
+      expect(adjust().disabled).toBe(true)
+    })
   })
 
   test.each(['', '0', '1.5'])('"%s" não é ajuste: o botão fica desligado', async (value) => {

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { type PostgresAdapter, sql } from '@payloadcms/db-postgres'
 import { revalidateTag } from 'next/cache'
 import {
   commitTransaction,
@@ -277,6 +278,14 @@ describe('salvar pela API e pelo painel nunca muda o estoque', () => {
   })
 })
 
+/** Pedidos parados numa trava da tabela dos produtos (outra suíte no mesmo banco não conta). */
+const waitingLocks = async () => {
+  const { rows } = await (payload.db as unknown as PostgresAdapter).drizzle.execute(
+    sql`select count(*)::int as n from pg_locks l join pg_stat_activity a on a.pid = l.pid where not l.granted and a.datname = current_database() and a.query ilike '%"products"%'`,
+  )
+  return (rows[0] as { n: number }).n
+}
+
 describe('"Ajustar estoque": só o admin, de uma vez, sem negativo, com histórico', () => {
   /** `as: null` é o visitante, sem login. */
   const adjust = (collection: string, id: number, body: unknown, as: User | null = admin) =>
@@ -405,6 +414,25 @@ describe('"Ajustar estoque": só o admin, de uma vez, sem negativo, com históri
     expect((await rest(`/products/${id}/estoque`, customer)).status).toBe(403)
     expect((await rest(`/products/${id}/estoque`)).status).toBe(403)
     expect((await rest('/products/999999999/estoque', admin)).status).toBe(404)
+  })
+
+  // O painel lê de novo quando a resposta do ajuste se perde: o número de antes faria o dono repetir.
+  test('ler o estoque com um ajuste ainda sendo gravado: espera, e responde o número novo', async () => {
+    const id = await product(5)
+    const req = await createLocalReq({}, payload)
+    await initTransaction(req)
+    let answered = false
+    let reading: ReturnType<typeof rest>
+    try {
+      await incStock(req, { collection: 'products', id }, 4)
+      reading = rest(`/products/${id}/estoque`, admin).finally(() => (answered = true))
+      // O sinal: a leitura parada na trava (ou já respondida, que é o defeito).
+      await vi.waitFor(async () => expect(answered || (await waitingLocks()) > 0).toBe(true), 4_000)
+    } finally {
+      await commitTransaction(req)
+    }
+    expect((await reading).json()).toEqual({ inventory: 9 })
+    expect(await stockOf('products', id)).toBe(9)
   })
 
   test('cliente não lê o histórico do estoque', async () => {

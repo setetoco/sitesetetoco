@@ -22,12 +22,40 @@ const READ_FAILED = 'Não foi possível ler o estoque. Recarregue a página.'
 /** Texto do dono (23/12/2026). */
 const UNCONFIRMED = 'Não deu para confirmar o ajuste. Confira o estoque acima antes de repetir.'
 
+/** Sem resposta nesse tempo, a conexão travou: conta como resposta perdida. */
+const READ_TIMEOUT_MS = 10_000
+const ADJUST_TIMEOUT_MS = 20_000
+
+/** A resposta da rota do estoque, com prazo também para o corpo. Corpo que não é JSON: vazio. */
+async function stockRequest(url: string, timeoutMs: number, init?: RequestInit) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const res = await fetch(url, {
+      credentials: 'include',
+      cache: 'no-store',
+      ...init,
+      signal: controller.signal,
+    })
+    const body = (await res.json().catch(() => null)) as {
+      inventory?: unknown
+      error?: string
+    } | null
+    const inventory = body?.inventory
+    return {
+      status: res.status,
+      inventory: res.ok && typeof inventory === 'number' ? inventory : null,
+      error: body?.error,
+    }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** O estoque de verdade (`GET …/estoque`). Sem resposta boa: lança. */
 async function readStock(url: string): Promise<number> {
-  const res = await fetch(url, { credentials: 'include', cache: 'no-store' })
-  if (!res.ok) throw new Error(String(res.status))
-  const { inventory } = (await res.json()) as { inventory?: unknown }
-  if (typeof inventory !== 'number') throw new Error('resposta sem o estoque')
+  const { status, inventory } = await stockRequest(url, READ_TIMEOUT_MS)
+  if (inventory === null) throw new Error(String(status))
   return inventory
 }
 
@@ -38,9 +66,9 @@ async function readStock(url: string): Promise<number> {
  * "Ajustar estoque": quanto somar ou tirar e o motivo (`POST /api/{coleção}/:id/estoque`, que
  * grava o histórico). Salvar o produto não muda o estoque (src/collections/Products/keepRealStock.ts).
  *
- * Sem a confirmação da loja (a rede caiu, erro do servidor), o ajuste pode ter sido gravado:
- * repetir somaria duas vezes. O campo esvazia e o estoque é lido de novo, para o dono conferir; sem
- * essa leitura, o número velho sai da tela e o botão fica desligado.
+ * Sem a confirmação da loja (a rede caiu ou travou, erro do servidor), o ajuste pode ter sido
+ * gravado: repetir somaria duas vezes. O campo esvazia e o estoque é lido de novo, para o dono
+ * conferir; sem essa leitura, o erro fica no lugar do número velho, e o botão, desligado.
  */
 export const StockField: NumberFieldClientComponent = (props) => {
   const { id, collectionSlug } = useDocumentInfo()
@@ -53,6 +81,7 @@ export const StockField: NumberFieldClientComponent = (props) => {
   } = useConfig()
   const url = id ? `${serverURL}${api}/${collectionSlug}/${id}/estoque` : null
   const [real, setReal] = useState<number | null>(null)
+  const [readFailed, setReadFailed] = useState(false)
   const [delta, setDelta] = useState('')
   const [reason, setReason] = useState<StockReason>('entrada')
   const [sending, setSending] = useState(false)
@@ -68,6 +97,11 @@ export const StockField: NumberFieldClientComponent = (props) => {
     [setValue],
   )
 
+  const showReadFailed = useCallback(() => {
+    setReadFailed(true)
+    toast.error(READ_FAILED)
+  }, [])
+
   useEffect(() => {
     if (!url) return
     let alive = true
@@ -76,12 +110,12 @@ export const StockField: NumberFieldClientComponent = (props) => {
         if (alive) show(inventory)
       })
       .catch(() => {
-        if (alive) toast.error(READ_FAILED)
+        if (alive) showReadFailed()
       })
     return () => {
       alive = false
     }
-  }, [url, show])
+  }, [url, show, showReadFailed])
 
   if (!url) return <NumberField {...props} />
 
@@ -92,27 +126,25 @@ export const StockField: NumberFieldClientComponent = (props) => {
     if (!url || !valid) return
     setSending(true)
     try {
-      const res = await fetch(url, {
+      const { status, inventory, error } = await stockRequest(url, ADJUST_TIMEOUT_MS, {
         method: 'POST',
-        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ delta: amount, reason }),
       })
-      const body = (await res.json().catch(() => ({}))) as { inventory?: number; error?: string }
       // Recusado pela loja: nada mudou.
-      if (res.status >= 400 && res.status < 500) {
-        toast.error(body.error ?? 'Não foi possível ajustar o estoque.')
+      if (status >= 400 && status < 500) {
+        toast.error(error ?? 'Não foi possível ajustar o estoque.')
         return
       }
-      if (!res.ok || typeof body.inventory !== 'number') throw new Error(String(res.status))
-      show(body.inventory)
+      if (inventory === null) throw new Error(String(status))
+      show(inventory)
       setDelta('')
-      toast.success(`Estoque ajustado: agora ${body.inventory}.`)
+      toast.success(`Estoque ajustado: agora ${inventory}.`)
     } catch {
       toast.error(UNCONFIRMED)
       setDelta('')
       setReal(null)
-      await readStock(url).then(show, () => toast.error(READ_FAILED))
+      await readStock(url).then(show, showReadFailed)
     } finally {
       setSending(false)
     }
@@ -122,7 +154,11 @@ export const StockField: NumberFieldClientComponent = (props) => {
     <div className="field-type" style={{ marginBottom: 'var(--base)' }}>
       <FieldLabel label="Estoque" />
       <p style={{ fontSize: '1.25rem', margin: '0 0 calc(var(--base) / 2)' }} aria-live="polite">
-        {real === null ? 'Lendo o estoque…' : `${real} ${real === 1 ? 'unidade' : 'unidades'}`}
+        {real !== null
+          ? `${real} ${real === 1 ? 'unidade' : 'unidades'}`
+          : readFailed
+            ? READ_FAILED
+            : 'Lendo o estoque…'}
       </p>
       <div
         style={{
