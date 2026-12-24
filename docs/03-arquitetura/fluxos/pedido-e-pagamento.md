@@ -184,7 +184,7 @@ stateDiagram-v2
   failed --> pending: pagamento achado depois do "não encontrado" e ainda pode cobrar
 ```
 
-A tentativa pendente cujo pagamento o MP lê estornado ou contestado fecha como `refunded`, sem pedido (`applyIssue`, P-1505); o reembolso pelo painel da loja é a etapa 15. Tentativa fechada como "não encontrada" cujo pagamento aparece depois volta a `pending`, ou ao status fechado do MP (`recoverByReference`), com alerta no log. A troca de `pending` é sempre atômica (`updatePending`): quem chega depois não regrava.
+A tentativa pendente cujo pagamento o MP lê estornado ou contestado fecha como `refunded`, sem pedido (`applyIssue`, P-1505); o reembolso pelo painel da loja é a etapa 15. Tentativa fechada como "não encontrada" cujo pagamento aparece depois volta a `pending`, ou ao status fechado do MP (`recoverByReference`), com alerta no log. Com o campo "Pedido" que o dono preencheu no painel, nunca volta a `pending`: grava o id do pagamento e segue fechada, sem segurar o carrinho. A troca de `pending` é sempre atômica (`updatePending`): quem chega depois não regrava.
 
 ### Marca de dinheiro na tentativa
 

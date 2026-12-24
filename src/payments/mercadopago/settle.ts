@@ -719,10 +719,10 @@ async function recoverByReference(
   // atrasou mais que a espera, o risco aceito em 05/12/2026): o pagamento apareceu. Numa troca
   // só, que vê também o fechamento feito depois da leitura acima: ainda pode cobrar (em
   // análise ou aprovado) → volta a `pending` (a tela mostra o estado real, nunca uma recusa);
-  // já fechado no MP → o status dele (recusado, cancelado, vencido). O alerta deixa à vista.
-  const lateStatus = NOT_CHARGING.has(payment.status ?? '')
-    ? (closedStatus(payment) ?? 'failed')
-    : ('pending' as const)
+  // já fechado no MP → o status dele (recusado, cancelado, vencido). O alerta deixa à vista. Com o
+  // pedido que o dono preencheu no painel, já está resolvida: nunca reabre, senão seguraria o carrinho.
+  const reopens = !NOT_CHARGING.has(payment.status ?? '') && idOf(transaction.order) === undefined
+  const lateStatus = reopens ? ('pending' as const) : (closedStatus(payment) ?? 'failed')
   const late = await writeAttempt(
     req,
     {
@@ -731,6 +731,8 @@ async function recoverByReference(
         { 'mercadopago.paymentId': { exists: false } },
         { status: { equals: 'failed' } },
         { 'mercadopago.statusDetail': { equals: NOT_FOUND_IN_MP } },
+        // O pedido preenchido depois da leitura acima também segura a reabertura.
+        ...(reopens ? [{ order: { exists: false } }] : []),
       ],
     },
     { mercadopago, status: lateStatus },

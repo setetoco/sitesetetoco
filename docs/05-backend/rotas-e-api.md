@@ -68,7 +68,7 @@ O servidor ainda responde:
 | `cancelado` | Cancelado |
 | `sem_cobranca` | Fechada sem resposta do Mercado Pago depois da espera; não é recusa |
 | `gerando` | Pix criado sem código, que o Mercado Pago ainda gera (P-1106); nada a pagar ainda, a tela segue consultando |
-| `conferindo` | O dinheiro pode ter entrado e a loja confere à mão (aprovado sem pedido, valor diferente: D-0045), ou o Pix pendente desta tentativa num carrinho já comprado por outra ou com dinheiro de outra ainda sem pedido; nunca a promessa do número do pedido nem "pague de novo" |
+| `conferindo` | O dinheiro pode ter entrado e a loja confere à mão (aprovado sem pedido, valor diferente: D-0045), a tentativa fechada sem cobrança tem o pedido que o dono preencheu no painel, ou o Pix pendente desta tentativa num carrinho já comprado por outra ou com dinheiro de outra ainda sem pedido; nunca a promessa do número do pedido nem "pague de novo" |
 
 ## Endpoints do Payload que a loja usa
 

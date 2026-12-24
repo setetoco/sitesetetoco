@@ -231,6 +231,8 @@ async function statusOf(
     case 'processing':
       return status('aguardando')
     case 'failed': {
+      // Com o pedido que o dono preencheu no painel: nunca "recusado" nem "tente de novo".
+      if (idOf(tx.order) !== undefined) return status('conferindo')
       // Fechada porque o MP não tinha nada dela: não é recusa (decisão do dono, 07/12/2026).
       // O código interno fica no banco e no log; a resposta pública leva só o estado.
       if (statusDetail === NOT_FOUND_IN_MP) return { estado: 'sem_cobranca' }

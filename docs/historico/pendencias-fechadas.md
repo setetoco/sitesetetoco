@@ -3,7 +3,7 @@
 > Objetivo: guardar o que foi feito, descartado ou juntado a outra pendência. · Ler antes de: entender por que algo ficou como está, ou achar um `P-xxxx` citado no código. · Fonte de verdade de: nada; em conflito, vale a documentação de regra.
 > Separado do registro em: 2026-12-23 (base: commit 03f5385). Os caminhos e os ramos citados são os da época.
 
-170 pendências. O texto é o do registro no dia em que cada uma fechou (parte riscada = já feita antes). O que falta fica em [pendências](../02-planejamento/pendencias.md).
+171 pendências. O texto é o do registro no dia em que cada uma fechou (parte riscada = já feita antes). O que falta fica em [pendências](../02-planejamento/pendencias.md).
 
 ## 11 e 11.1 — Checkout e pagamento
 
@@ -92,6 +92,7 @@
 | --- | --- | --- | --- |
 | P-2070 | **feita** (24/12/2026): cada passo que confere a tentativa anterior responde 503 `conferindo_anterior` quando o banco falha (`orUnconfirmed`), com o id dela no log, e as outras leituras ainda são aplicadas. Antes: Falha do banco durante o "Pagar", com um pagamento anterior a conferir: responder "estamos conferindo" (o 503 que já existe), nunca "tente de novo", com o id da tentativa no log. Nada é cobrado hoje nesse caso. Depois do último grupo de correções e antes da revisão final da 11.2 | `settlePreviousAttempts` em `src/payments/mercadopago/initiate/previousAttempts.ts`, `src/payments/mercadopago/initiatePayment.ts` | dono (24/12/2026) |
 | P-2071 | **feita** (24/12/2026; texto do dono): a linha fica "Indisponível" e trava "Finalizar compra", a recusa do pagamento diz o produto, e o log leva os ids. Antes: Variação sem nome legível: o carrinho mostra a linha como indisponível, a recusa do pagamento diz qual é o item, e o log leva os ids do produto e da variação. Texto novo para a cliente: OK do dono antes. Depois do último grupo de correções e antes da revisão final da 11.2 | `cartCharge` em `src/payments/mercadopago/amount.ts`, `src/lib/cart/` | dono (24/12/2026) |
+| P-2072 | **feita** (24/12/2026): com o pedido preenchido, a tentativa grava o id do pagamento e segue fechada, também se o dono o preenche no meio do aviso; a tela dela diz "conferindo", nunca "recusado". Antes: A tentativa com o pedido que o dono preencheu no painel nunca volta a ficar aberta quando o pagamento dela aparece depois no Mercado Pago. Nada é cobrado a mais hoje | `recoverByReference` em `src/payments/mercadopago/settle.ts` | revisão do dinheiro sem pedido (24/12/2026) |
 
 ## 12 — E-mails de pedido (e checkout, P-1207 a P-1217)
 

@@ -1514,6 +1514,63 @@ describe('pagamento que aparece depois de a tentativa ser fechada sem cobrança'
     })
   })
 
+  /** A fechada sem nada no MP, com o campo "Pedido" que o dono preencheu no painel. */
+  async function closedWithOrder(mp: Partial<PaymentResponse>) {
+    const paidId = nextId()
+    const { tx: paid } = await pending(paidId, { product: await product(1) })
+    await notify(paidId)
+    const order = (await reload(paid.id)).order as number
+    const { id, tx } = await closedAsNotFound(mp)
+    const link = () =>
+      payload.update({ collection: 'transactions', id: tx.id, data: { order }, depth: 0 })
+    return { id, tx, order, link }
+  }
+
+  test.each([
+    ['aprovado', { status: 'approved', status_detail: 'accredited' }],
+    ['em análise', { status: 'in_process', status_detail: 'pending_review_manual' }],
+  ])(
+    '%s, com o pedido que o dono preencheu → grava o id e segue fechada, sem outro pedido, e o alerta',
+    async (_, mp) => {
+      const { id, tx, order, link } = await closedWithOrder(mp)
+      await link()
+      const error = vi.spyOn(payload.logger, 'error')
+      expect((await notify(id)).status).toBe(200)
+      const now = await reload(tx.id)
+      expect(now).toMatchObject({
+        status: 'failed',
+        mercadopago: { paymentId: id, statusDetail: mp.status_detail },
+      })
+      expect(now.order).toBe(order)
+      expect((await ordersFor(tx.id)).totalDocs).toBe(0)
+      expect(error).toHaveBeenCalledWith({ msg: LATE, transactionID: tx.id, paymentId: id })
+    },
+  )
+
+  test('o dono preenche o pedido no meio do aviso (entre a leitura e a gravação) → segue fechada', async () => {
+    const { id, tx, link } = await closedWithOrder({
+      status: 'in_process',
+      status_detail: 'pending_review_manual',
+    })
+    const find = payload.find.bind(payload)
+    let linked = false
+    vi.spyOn(payload, 'find').mockImplementation((async (args: Parameters<typeof find>[0]) => {
+      const result = await find(args)
+      if (
+        !linked &&
+        args.collection === 'transactions' &&
+        result.docs.some((d) => d.id === tx.id)
+      ) {
+        linked = true
+        await link()
+      }
+      return result
+    }) as never)
+    await notify(id)
+    expect(linked).toBe(true)
+    expect(await reload(tx.id)).toMatchObject({ status: 'failed', mercadopago: { paymentId: id } })
+  })
+
   test('a tentativa fechada por uma recusa de verdade não reabre (só a fechada sem nada no MP)', async () => {
     const id = nextId()
     const { tx } = await pending(id, { status: 'failed' })

@@ -342,6 +342,19 @@ describe('estado a partir da transação e do pedido', () => {
     },
   )
 
+  test.each([
+    ['não encontrada no MP', NOT_FOUND_IN_MP],
+    ['aprovada no MP depois', 'accredited'],
+  ])(
+    'fechada (%s) com o pedido que o dono preencheu no painel → conferindo, nunca "recusado" nem "tente de novo"',
+    async (_, statusDetail) => {
+      const order = await paid(await attempt())
+      const { tx, reference } = await attempt({ status: 'failed', statusDetail })
+      await payload.update({ collection: 'transactions', id: tx.id, data: { order } })
+      expect(await status(reference)).toEqual({ estado: 'conferindo' })
+    },
+  )
+
   test('cartão em análise marcado "análise longa" (D-0043) → segue em análise, sem ler o MP', async () => {
     const { tx, reference } = await attempt({ method: 'card', statusDetail: 'in_review' })
     await payload.update({
