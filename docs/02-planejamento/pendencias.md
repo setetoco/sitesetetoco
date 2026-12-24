@@ -13,7 +13,7 @@
 
 ## Resumo
 
-Contado em 24/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois da 1ª venda e 12 riscos aceitos. As etapas 11 e 11.1 (checkout) não têm nenhuma aberta: o que sobrou delas está na etapa que resolve.
+Contado em 24/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois da 1ª venda e 13 riscos aceitos. As etapas 11 e 11.1 (checkout) não têm nenhuma aberta: o que sobrou delas está na etapa que resolve.
 
 | Etapa | Abertas | Bloqueiam o lançamento |
 | --- | --- | --- |
@@ -327,3 +327,4 @@ Decididos: não há nada a fazer, só saber que existem. Rever se aparecer um ca
 | P-1223 | **Aceito** (D-0082; raro, não testado). Um aviso de dinheiro sem pedido pode chegar logo depois de um reembolso. Conferir no painel do Mercado Pago: se o valor já voltou inteiro, não há nada a fazer | `src/payments/mercadopago/settle.ts` | dono (24/12/2026) |
 | P-1224 | **Aceito** (D-0082; raro, não testado). Andamento de uma contestação: conferir no painel do Mercado Pago, sem esperar um aviso novo da loja (P-2316) | `src/payments/mercadopago/settle.ts` | dono (24/12/2026) |
 | P-1225 | **Aceito** (D-0082; raro, não testado). Aviso "valor diferente": conferir no painel do Mercado Pago todos os pagamentos daquela compra e reembolsar o que for a mais | `src/payments/mercadopago/byReference.ts`, `src/payments/mercadopago/settle.ts` | dono (24/12/2026) |
+| P-1226 | **Aceito** (D-0083; raro, não testado). "Ajustar estoque" sem a confirmação da loja (a internet caiu na hora): abrir o produto de novo e conferir o estoque antes de repetir o ajuste | `src/components/admin/StockField.tsx` | dono (24/12/2026) |
