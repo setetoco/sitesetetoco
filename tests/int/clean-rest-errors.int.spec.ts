@@ -59,7 +59,16 @@ function watchLogs() {
 /** O banco cai em toda leitura e escrita, com a consulta na mensagem; a da sessão passa. */
 function failDatabase({ signedIn }: { signedIn: boolean }) {
   let session = signedIn
-  for (const method of ['findOne', 'find', 'create', 'updateOne', 'count', 'deleteOne'] as const) {
+  const methods = [
+    'findOne',
+    'find',
+    'create',
+    'updateOne',
+    'count',
+    'deleteOne',
+    'findGlobal',
+  ] as const
+  for (const method of methods) {
     const real = (payload.db[method] as (args: unknown) => unknown).bind(payload.db)
     vi.spyOn(payload.db, method as 'find').mockImplementation(((args: {
       collection: string
@@ -131,15 +140,26 @@ describe('banco fora: 500 genérico, e a consulta não vai ao log', () => {
 })
 
 describe('as recusas de sempre seguem iguais', () => {
-  test('403, 404 e validação: o mesmo status e a mesma mensagem', async () => {
+  test('403, 404 e validação: o mesmo status, com o texto para quem pediu', async () => {
     watchLogs()
-    const forbidden = await send('GET', 'transactions/1', undefined, true)
-    expect(forbidden.status).toBe(403)
-    const missing = await send('GET', 'products/2147483647')
-    expect(missing.status).toBe(404)
-    const invalid = await send('POST', 'addresses', { customer: customer.id, country: 'ZZ' }, true)
-    expect(invalid.status).toBe(400)
-    expect(JSON.stringify(await invalid.json())).toContain('ValidationError')
+    const answer = async (response: Response) => ({
+      status: response.status,
+      error: ((await response.json()) as { errors: { name?: string; message: string }[] })
+        .errors[0],
+    })
+    expect(await answer(await send('GET', 'transactions/1', undefined, true))).toEqual({
+      status: 403,
+      error: { message: 'Você não tem permissão para realizar essa ação.' },
+    })
+    expect(await answer(await send('GET', 'products/2147483647'))).toEqual({
+      status: 404,
+      error: { message: 'Não Encontrado' },
+    })
+    const address = { customer: customer.id, country: 'ZZ' }
+    expect(await answer(await send('POST', 'addresses', address, true))).toMatchObject({
+      status: 400,
+      error: { name: 'ValidationError' },
+    })
   })
 })
 
@@ -195,12 +215,39 @@ describe('cleanRestErrors', () => {
     expect(collections[2]!.endpoints).toBe(false)
   })
 
-  test('o lugar da falha fica na pilha, sem a mensagem', async () => {
-    const error = new TypeError('dado da cliente\nna 2ª linha')
-    const clean = await failure(() => Promise.reject(error))
+  test('o lugar da falha fica na pilha, sem a mensagem, mesmo que ela imite a pilha', async () => {
+    const text = 'dado da cliente\n  at Rua das Flores, 10\n    at rua (casa.ts:1:2)'
+    const error = new TypeError(text, { cause: new Error(`detalhe: ${text}`) })
+    const { stack } = (await failure(() => Promise.reject(error)))!
+    expect(stack).toContain('clean-rest-errors.int.spec.ts')
+    for (const leak of ['dado da cliente', 'Rua das Flores', 'casa.ts']) {
+      expect(stack).not.toContain(leak)
+    }
+  })
+
+  test('erro sem mensagem: o lugar segue na pilha', async () => {
+    const clean = await failure(() => Promise.reject(new Error()))
     expect(clean!.stack).toContain('clean-rest-errors.int.spec.ts')
-    expect(clean!.stack).not.toContain('dado da cliente')
-    expect(clean!.stack).not.toContain('na 2ª linha')
+  })
+
+  test('mensagem trocada depois de criada: sem pilha, porque não dá para separar o texto dela', async () => {
+    const error = new Error('dado\n  at Rua das Flores, 10')
+    error.message = 'outra'
+    expect((await failure(() => Promise.reject(error)))!.stack).not.toContain('Rua das Flores')
+  })
+
+  test.each([[null], [undefined], ['dado da cliente'], [7]])(
+    'o que não é Error (%o) vira o erro limpo da rota',
+    async (thrown) => {
+      const clean = await failure(() => Promise.reject(thrown))
+      expect(clean!.message).toBe('API: falha em get /x (a)')
+      expect(JSON.stringify({ ...clean, stack: clean!.stack })).not.toContain('dado da cliente')
+    },
+  )
+
+  test('`isPublic` num erro que não é do Payload não o faz passar', async () => {
+    const error = Object.assign(new Error('corpo do serviço'), { isPublic: true })
+    expect((await failure(() => Promise.reject(error)))!.message).not.toContain('corpo do serviço')
   })
 
   test.each([
