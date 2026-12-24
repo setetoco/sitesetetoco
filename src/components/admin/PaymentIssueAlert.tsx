@@ -3,7 +3,13 @@
 import { Banner, useField } from '@payloadcms/ui'
 import type { SelectFieldClientComponent } from 'payload'
 
-import { ATTEMPT_ISSUES, isMoneyIssue, PAYMENT_ISSUES, REFUNDED_DETAIL } from '@/lib/orderIssue'
+import {
+  ATTEMPT_ISSUES,
+  HELD_MONEY_ADVICE,
+  isMoneyIssue,
+  PAYMENT_ISSUES,
+  REFUNDED_DETAIL,
+} from '@/lib/orderIssue'
 
 /**
  * A frase de cada marca: o que houve e o que fazer com o pedido (o dono decide; reembolso
@@ -16,12 +22,10 @@ const MESSAGE: Record<string, string> = {
     'Atenção: pagamento com estorno parcial. Parte do valor foi devolvida ao cliente no Mercado Pago. Confira no painel do Mercado Pago o que foi devolvido antes de enviar.',
   [PAYMENT_ISSUES.chargedBack]:
     'Atenção: pagamento contestado. O cliente contestou o pagamento no cartão. Não envie o pedido até conferir a contestação no painel do Mercado Pago.',
-  [ATTEMPT_ISSUES.approvedWithoutOrder]:
-    'Atenção: pagamento aprovado sem pedido. O Mercado Pago aprovou esta tentativa depois de ela ter sido encerrada, e a loja não criou o pedido. A cliente está bloqueada: a conta dela não consegue comprar. Para liberar, reembolse o valor inteiro no Mercado Pago (a loja percebe sozinha) ou preencha o campo "Pedido" desta tentativa com o pedido dela. Antes, veja se ela já tem outro pedido pago.',
+  [ATTEMPT_ISSUES.approvedWithoutOrder]: `Atenção: pagamento aprovado sem pedido. O Mercado Pago aprovou esta tentativa depois de ela ter sido encerrada, e a loja não criou o pedido. Confira no painel do Mercado Pago. ${HELD_MONEY_ADVICE}`,
   [ATTEMPT_ISSUES.longReview]:
     'Atenção: cartão em análise no Mercado Pago há mais de 48 h, e o Mercado Pago não deixou cancelar. A cliente não consegue pagar este carrinho com Pix enquanto a análise não terminar. Confira no painel do Mercado Pago.',
-  [ATTEMPT_ISSUES.amountMismatch]:
-    'Atenção: pagamento com valor diferente. O Mercado Pago aprovou um valor ou moeda diferente desta tentativa, e a loja não criou o pedido. A cliente está bloqueada: a conta dela não consegue comprar. Para liberar, reembolse o valor inteiro no Mercado Pago (a loja percebe sozinha) ou preencha o campo "Pedido" desta tentativa com o pedido dela. Antes, veja se ela já tem outro pedido pago.',
+  [ATTEMPT_ISSUES.amountMismatch]: `Atenção: pagamento com valor diferente. O Mercado Pago aprovou um valor ou moeda diferente desta tentativa, e a loja não criou o pedido. Confira no painel do Mercado Pago. ${HELD_MONEY_ADVICE}`,
 }
 
 /** O Pix em análise há mais de 24 h (item 2.9): a mesma marca, com o texto do dono. */

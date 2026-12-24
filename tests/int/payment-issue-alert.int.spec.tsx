@@ -3,7 +3,7 @@ import React from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { PaymentIssueAlert } from '@/components/admin/PaymentIssueAlert'
-import { ATTEMPT_ISSUES, PAYMENT_ISSUES } from '@/lib/orderIssue'
+import { ATTEMPT_ISSUES, HELD_MONEY_ADVICE, PAYMENT_ISSUES } from '@/lib/orderIssue'
 
 /** Alerta no topo do pedido pago que o Mercado Pago estornou ou contestou depois (D-0038). */
 const field = vi.hoisted(() => ({
@@ -76,13 +76,12 @@ describe('alerta da tentativa aprovada sem pedido (P-1129)', () => {
   })
 
   test.each([ATTEMPT_ISSUES.approvedWithoutOrder, ATTEMPT_ISSUES.amountMismatch])(
-    '%s: a cliente está bloqueada, e como liberar',
+    '%s: manda conferir no Mercado Pago e termina com o texto do dono',
     (issue) => {
       renderAlert(issue)
       const text = screen.getByRole('alert').textContent
-      expect(text).toMatch(/a conta dela não consegue comprar/)
-      expect(text).toMatch(/reembolse o valor inteiro no Mercado Pago/)
-      expect(text).toMatch(/preencha o campo "Pedido" desta tentativa/)
+      expect(text).toContain('Confira no painel do Mercado Pago')
+      expect(text?.endsWith(`. ${HELD_MONEY_ADVICE}`)).toBe(true)
     },
   )
 

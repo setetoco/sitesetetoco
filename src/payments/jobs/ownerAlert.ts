@@ -2,6 +2,7 @@ import type { PayloadRequest, TaskConfig } from 'payload'
 
 import { brand } from '@/lib/brand'
 import { formatBRL } from '@/lib/locale'
+import { HELD_MONEY_ADVICE } from '@/lib/orderIssue'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 
 import { OWNER_ALERT_TASK, PAYMENT_QUEUE } from './names'
@@ -44,11 +45,11 @@ export const OWNER_ALERTS = {
   },
   'aprovado-sem-pedido': {
     subject: 'pagamento aprovado sem pedido',
-    body: 'O Mercado Pago aprovou um pagamento, mas a loja não criou pedido: a tentativa já estava encerrada, ou o pagamento não tem tentativa na loja. Confira no painel do Mercado Pago e veja se a cliente já tem outro pedido pago: se tiver, este pagamento é a mais. Se este aviso traz uma tentativa, a cliente está bloqueada: a conta dela não consegue comprar. Para liberar, reembolse o valor inteiro no Mercado Pago (a loja percebe sozinha) ou preencha o campo "Pedido" da tentativa com o pedido dela.',
+    body: `O Mercado Pago aprovou um pagamento, mas a loja não criou pedido: a tentativa já estava encerrada, ou o pagamento não tem tentativa na loja. Confira no painel do Mercado Pago. ${HELD_MONEY_ADVICE}`,
   },
   'valor-diferente': {
     subject: 'pagamento com valor diferente',
-    body: 'O Mercado Pago aprovou um pagamento com valor ou moeda diferente da tentativa. A loja não criou pedido, e a cliente está bloqueada: a conta dela não consegue comprar. Confira no painel do Mercado Pago e veja se a cliente já tem outro pedido pago. Para liberar, reembolse o valor inteiro no Mercado Pago (a loja percebe sozinha) ou preencha o campo "Pedido" da tentativa com o pedido dela.',
+    body: `O Mercado Pago aprovou um pagamento com valor ou moeda diferente da tentativa. A loja não criou pedido. Confira no painel do Mercado Pago. ${HELD_MONEY_ADVICE}`,
   },
   'total-pago-diferente': {
     subject: 'pedido com total pago diferente',

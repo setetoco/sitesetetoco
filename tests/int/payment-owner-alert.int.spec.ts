@@ -8,6 +8,7 @@ import {
   OWNER_ALERT_TASK,
   PAYMENT_QUEUE,
 } from '@/payments/jobs/names'
+import { HELD_MONEY_ADVICE } from '@/lib/orderIssue'
 import { OWNER_ALERTS, queueOwnerAlert, sendOwnerAlert } from '@/payments/jobs/ownerAlert'
 import config from '@/payload.config'
 
@@ -91,14 +92,16 @@ describe('o e-mail do aviso', () => {
     },
   )
 
+  // O final é o texto do dono (24/12/2026), igual ao do alerta do painel.
   test.each(['aprovado-sem-pedido', 'valor-diferente'] as const)(
-    'dinheiro sem pedido (%s): diz que a cliente está bloqueada, como liberar e o que conferir antes',
+    'dinheiro sem pedido (%s): manda conferir no Mercado Pago e termina com o texto do dono',
     (kind) => {
       const { body } = OWNER_ALERTS[kind]
-      expect(body).toMatch(/a conta dela não consegue comprar/)
-      expect(body).toMatch(/reembolse o valor inteiro no Mercado Pago/)
-      expect(body).toMatch(/preencha o campo "Pedido" da tentativa/)
-      expect(body).toMatch(/veja se a cliente já tem outro pedido pago/i)
+      expect(body).toContain('Confira no painel do Mercado Pago')
+      expect(body.endsWith(`. ${HELD_MONEY_ADVICE}`)).toBe(true)
+      expect(HELD_MONEY_ADVICE).toBe(
+        'A conta da cliente pode estar sem conseguir comprar. Se ela já tem outro pedido pago desta compra, este pagamento é a mais: reembolse o valor inteiro no Mercado Pago, e a loja libera sozinha. Só preencha o campo "Pedido" da tentativa se existir um pedido para este pagamento.',
+      )
     },
   )
 
