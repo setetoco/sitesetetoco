@@ -20,6 +20,7 @@ import {
   PAYMENT_ISSUES,
   type PaymentIssue,
   STOCK_ISSUE,
+  isMoneyIssue,
 } from '@/lib/orderIssue'
 import { idOf } from '@/lib/product/stock'
 import { firstInWindow } from '@/lib/rateLimit'
@@ -225,6 +226,19 @@ function paymentIssueOf(payment: PaymentResponse): PaymentIssue | undefined {
   return undefined
 }
 
+/** O detalhe a gravar de uma leitura do MP; sem ele, o status dela. */
+export const detailOf = (
+  payment: Pick<PaymentResponse, 'status' | 'status_detail'>,
+): string | undefined => payment.status_detail ?? payment.status
+
+/** Sem marca de dinheiro: nenhuma, ou só a "análise longa" (P-1160). */
+export const withoutMoneyIssue: Where = {
+  or: [
+    { paymentIssue: { exists: false } },
+    { paymentIssue: { equals: ATTEMPT_ISSUES.longReview } },
+  ],
+}
+
 /** O aviso ao dono de cada marca do pedido. */
 const ISSUE_ALERT: Record<PaymentIssue, OwnerAlertKind> = {
   [PAYMENT_ISSUES.refunded]: 'estornado',
@@ -247,7 +261,8 @@ const ISSUE_WITHOUT_ORDER =
  * - tentativa pendente estornada ou contestada: fecha como `refunded` (o carrinho não fica
  *   preso em "estamos conferindo"). Aprovada com estorno parcial: nunca vira um pedido
  *   cheio; fica pendente.
- * - outra tentativa (fechada sem pedido): o status fica.
+ * - outra tentativa (fechada sem pedido): o status fica. Aprovada com estorno parcial: ganha a
+ *   marca "aprovado sem pedido", que barra a cobrança nova do carrinho.
  * Sem pedido, o detalhe novo é gravado e o alerta vai ao log uma vez só (a tela consulta a
  * cada 5 s, e o Mercado Pago é lido no máximo a cada 10 s), ou quando a tentativa acabou de ser
  * achada pela referência (`recovered`); e a resposta é sempre `ignored` (o aprovado sem pedido
@@ -269,7 +284,7 @@ async function applyIssue(
   }
   // Sem o detalhe na leitura, vale o status dela: vazio, contaria como novo a cada rodada da
   // conferência, com um aviso ao dono em cada uma.
-  const detail = payment.status_detail ?? payment.status
+  const detail = detailOf(payment)
   // Só se o detalhe gravado é outro: a mesma leitura não grava de novo.
   const newDetail: Where = {
     and: [
@@ -286,6 +301,13 @@ async function applyIssue(
   if (orderID === undefined) {
     const closes = transaction.status === 'pending' && issue !== PAYMENT_ISSUES.partiallyRefunded
     const alerts = !closes || issue === PAYMENT_ISSUES.chargedBack
+    // Encerrada e aprovada já com estorno parcial: o resto do dinheiro segue sem pedido, e a marca
+    // barra a cobrança nova. O aviso ao dono é o deste estorno, um só.
+    const marks =
+      issue === PAYMENT_ISSUES.partiallyRefunded &&
+      transaction.status !== 'pending' &&
+      idOf(transaction.order) === undefined &&
+      !isMoneyIssue(transaction.paymentIssue)
     const alert: OwnerAlertInput = {
       kind: 'estorno-sem-pedido',
       transaction: transaction.id,
@@ -301,10 +323,21 @@ async function applyIssue(
         req,
         closes
           ? { and: [{ id: { equals: transaction.id } }, { status: { equals: 'pending' } }] }
-          : newDetail,
-        closes
-          ? { status: 'refunded', mercadopago: { statusDetail: detail } }
-          : { mercadopago: { statusDetail: detail } },
+          : marks
+            ? // Achada pela referência, a tentativa já chega com o detalhe novo: vale a falta da marca.
+              {
+                and: [
+                  { id: { equals: transaction.id } },
+                  { status: { equals: transaction.status } },
+                  withoutMoneyIssue,
+                ],
+              }
+            : newDetail,
+        {
+          ...(closes ? { status: 'refunded' as const } : {}),
+          ...(marks ? { paymentIssue: ATTEMPT_ISSUES.approvedWithoutOrder } : {}),
+          mercadopago: { statusDetail: detail },
+        },
         payment.status,
       )
       if (row && alerts) await queueOwnerAlert(req, alert)
@@ -953,15 +986,15 @@ export async function markAttempt(
           { status: { equals: transaction.status } },
           issue === ATTEMPT_ISSUES.longReview
             ? { paymentIssue: { exists: false } }
-            : {
-                or: [
-                  { paymentIssue: { exists: false } },
-                  { paymentIssue: { equals: ATTEMPT_ISSUES.longReview } },
-                ],
-              },
+            : withoutMoneyIssue,
         ],
       },
-      { paymentIssue: issue },
+      {
+        paymentIssue: issue,
+        // O detalhe da aprovação vai com a marca: um "refunded" velho (a estornada que voltou a
+        // aprovada) diria que o dinheiro já foi devolvido (`moneyOnHold`).
+        ...(isMoneyIssue(issue) ? { mercadopago: { statusDetail: detailOf(payment) } } : {}),
+      },
       payment.status,
     )
     if (written) {

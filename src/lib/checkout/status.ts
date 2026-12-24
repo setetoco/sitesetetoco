@@ -1,6 +1,6 @@
 import { createLocalReq, type Payload } from 'payload'
 
-import { cartPurchased } from '@/lib/checkout/purchase'
+import { cartPurchased, moneyOnHold } from '@/lib/checkout/purchase'
 import { refusalKindOf } from '@/lib/checkout/cardMessages'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 import { ATTEMPT_ISSUES } from '@/lib/orderIssue'
@@ -221,6 +221,11 @@ async function statusOf(
       // O carrinho já comprado por outra tentativa: nenhum QR (ninguém paga duas vezes); a fila
       // cancela este Pix (P-1106: o código pode chegar depois da compra).
       if (await txCartPurchased(payload, tx)) return status('conferindo')
+      // Outra tentativa do carrinho com dinheiro recebido sem pedido: nenhum QR até o reembolso.
+      const cartID = idOf(tx.cart)
+      if (cartID !== undefined && (await moneyOnHold(payload, cartID, tx.id))) {
+        return status('conferindo')
+      }
       return { ...status('aguardando'), pix: pendingPixOf(tx, tx.amount, last.pix) }
     }
     case 'processing':

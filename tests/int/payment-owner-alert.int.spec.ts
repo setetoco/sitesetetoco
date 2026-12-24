@@ -91,6 +91,17 @@ describe('o e-mail do aviso', () => {
     },
   )
 
+  test.each(['aprovado-sem-pedido', 'valor-diferente'] as const)(
+    'dinheiro sem pedido (%s): diz que a cliente está bloqueada, como liberar e o que conferir antes',
+    (kind) => {
+      const { body } = OWNER_ALERTS[kind]
+      expect(body).toMatch(/a conta dela não consegue comprar/)
+      expect(body).toMatch(/reembolse o valor inteiro no Mercado Pago/)
+      expect(body).toMatch(/preencha o campo "Pedido" da tentativa/)
+      expect(body).toMatch(/veja se a cliente já tem outro pedido pago/i)
+    },
+  )
+
   test.each(Object.keys(OWNER_ALERTS))('cada aviso tem assunto e texto (%s)', (kind) => {
     const alert = OWNER_ALERTS[kind as keyof typeof OWNER_ALERTS]
     expect(alert.subject.length).toBeGreaterThan(5)

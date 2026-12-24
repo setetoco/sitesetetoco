@@ -11,11 +11,20 @@ import { lockCart } from '@/collections/Carts/lockCart'
 import { unitsByItem } from '@/lib/cart/itemUnits'
 import { ATTEMPT_CUTOFF_MS } from '@/lib/checkout/deadline'
 import { cartOfUser } from '@/lib/checkout/ownedCart'
+import { isUnsettledMoney } from '@/lib/checkout/purchase'
 import { idOf } from '@/lib/product/stock'
 import type { Cart, Transaction, User } from '@/payload-types'
 
 import { PaymentError, PURCHASED } from '../amount'
-import { attemptsOf, confirming, inProgress, isCard, purchasedOrChanged } from './previousAttempts'
+import {
+  attemptsOf,
+  confirming,
+  inProgress,
+  isCard,
+  purchasedOrChanged,
+  type SettledAttempts,
+  unconfirmedPrevious,
+} from './previousAttempts'
 
 /** Compra só com conta (D-0036): sem login. Texto da D-0051, no "Entrar ou cadastrar" do topo. */
 export const LOGIN = 'Entre ou cadastre-se para finalizar a compra.'
@@ -65,12 +74,12 @@ export async function buyerOf(req: PayloadRequest, cartID: number | string): Pro
  * marca de "em andamento") → 409 "em andamento". Pix com QR mostrado que o
  * `settlePreviousAttempts` já olhou (vencido que o MP não cancelou) não impede; um que ele
  * não viu (outra aba o criou depois da leitura) ainda pode ser pago → 409 "em andamento":
- * nunca dois Pix pagáveis.
+ * nunca dois Pix pagáveis. Dinheiro recebido sem pedido que não foi confirmado reembolsado → 503.
  */
 export async function createAttempt(
   req: PayloadRequest,
   cartID: number | string,
-  settled: Set<number>,
+  { settled, refunded }: SettledAttempts,
   receivedAt: number,
   data: RequiredDataFromCollectionSlug<'transactions'>,
 ): Promise<Transaction> {
@@ -96,10 +105,21 @@ export async function createAttempt(
     if (!sameItems(items ?? [], data.items ?? [])) {
       throw await purchasedOrChanged(req, cartID)
     }
-    const open = await attemptsOf(req, cartID, ['pending', 'processing', 'succeeded'])
+    const all = await attemptsOf(req, cartID, [
+      'pending',
+      'processing',
+      'succeeded',
+      'failed',
+      'cancelled',
+      'expired',
+      'refunded',
+    ])
     // Defesa: a tentativa paga e o `purchasedAt` são gravados juntos (`settlePayment`); paga com
     // o carrinho aberto seria um estado quebrado, e na dúvida não se cobra de novo.
-    if (open.some((tx) => tx.status === 'succeeded')) throw new PaymentError(PURCHASED, 409)
+    if (all.some((tx) => tx.status === 'succeeded')) throw new PaymentError(PURCHASED, 409)
+    // Dinheiro recebido sem pedido, também o que o aviso do MP marcou depois da conferência.
+    if (all.some((tx) => isUnsettledMoney(tx) && !refunded.has(tx.id))) throw unconfirmedPrevious()
+    const open = all.filter((tx) => tx.status === 'pending' || tx.status === 'processing')
     // A recusa aponta para a tentativa que a causou.
     const confirmingTx = open.find((tx) => tx.status === 'processing' || isCard(tx))
     if (confirmingTx) throw confirming(confirmingTx.mercadopago?.reference)

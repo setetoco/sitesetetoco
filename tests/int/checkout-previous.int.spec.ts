@@ -336,6 +336,77 @@ describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
 
   // Na dúvida, `conferindo`: o "Pagar" devolveria o mesmo 503, e `livre` diria "não foi concluído"
   // e mandaria a cliente a uma volta sem fim (a tela segue perguntando).
+  describe('tentativa encerrada que o MP aprovou (dinheiro recebido sem pedido)', () => {
+    /** Encerrada, com a marca (ou sem ela: o aviso do MP não chegou), e o que o MP diz agora. */
+    async function closed(cart: Cart, mp: MpOrder, marked = true) {
+      const a = await attempt(cart, { minutesAgo: 5 })
+      await payload.update({
+        collection: 'transactions',
+        id: a.tx.id,
+        data: { status: 'expired', ...(marked ? { paymentIssue: 'aprovado sem pedido' } : {}) },
+      })
+      mpOrder = () => ({ total_amount: '118.50', external_reference: a.reference, ...mp })
+      return a
+    }
+    const APPROVED_ORDER = { status: 'processed', status_detail: 'accredited' }
+    const REFUNDED_ORDER = { status: 'refunded', status_detail: 'refunded' }
+
+    test('marcada e ainda aprovada → conferindo', async () => {
+      const { cart } = await newCart()
+      await closed(cart, APPROVED_ORDER)
+      expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+    })
+
+    test('marcada e reembolsada inteira → livre', async () => {
+      const { cart } = await newCart()
+      await closed(cart, REFUNDED_ORDER)
+      expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'livre' })
+    })
+
+    test('marcada e a leitura falhou → conferindo, e no log só ids', async () => {
+      const { cart } = await newCart()
+      const { reference } = await closed(cart, {})
+      mpOrder = () => {
+        throw new Error('fetch failed cliente@exemplo.com.br')
+      }
+      const logged = watchLogs()
+      expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+      expect(logged()).not.toContain('cliente@exemplo.com.br')
+      expect(logged()).not.toContain(reference)
+    })
+
+    test('ainda sem marca e aprovada agora → a marca, e conferindo', async () => {
+      const { cart } = await newCart()
+      const { tx } = await closed(cart, APPROVED_ORDER, false)
+      expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+      expect((await stored(tx.id)).paymentIssue).toBe('aprovado sem pedido')
+    })
+
+    test('ainda sem marca e a leitura falhou → conferindo (o "Pagar" também recusaria)', async () => {
+      const { cart } = await newCart()
+      await closed(cart, {}, false)
+      mpOrder = () => {
+        throw new Error('fetch failed')
+      }
+      expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+    })
+
+    test('com o carrinho comprado por outra → comprado', async () => {
+      const { cart } = await newCart()
+      const held = await closed(cart, {})
+      const paid = await attempt(cart, { minutesAgo: 5 })
+      mpOrder = (id) => ({
+        ...APPROVED_ORDER,
+        total_amount: '118.50',
+        external_reference: id === paid.paymentId ? paid.reference : held.reference,
+      })
+      expect(await (await post({ cartID: cart.id })).json()).toEqual({
+        estado: 'comprado',
+        reference: paid.reference,
+      })
+    })
+  })
+
   test('na dúvida → conferindo: a leitura no MP falhou (no log, só ids)', async () => {
     const { cart } = await newCart()
     const { tx, reference } = await attempt(cart, { method: 'master', minutesAgo: 5 })

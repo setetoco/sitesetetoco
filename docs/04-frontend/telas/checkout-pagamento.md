@@ -145,7 +145,7 @@ A hora do envio fica com o código do clique no `sessionStorage['checkout-envios
 
 #### Pagamento anterior não confirmado
 
-O 503 `conferindo_anterior` (P-1112), do "Gerar código Pix" ou do "Pagar": a mensagem do servidor, "Estamos conferindo seu pagamento anterior. Não pague de novo." (cor de aviso, com o foco), sem botão de pagar nem código Pix, nos dois painéis (sem o Brick no Cartão).
+O 503 `conferindo_anterior` (P-1112), do "Gerar código Pix" ou do "Pagar": a mensagem do servidor, "Estamos conferindo seu pagamento anterior. Não pague de novo. Se precisar, fale com a gente pelos contatos no fim da página." (cor de aviso, com o foco), sem botão de pagar nem código Pix, nos dois painéis (sem o Brick no Cartão).
 
 A tela pergunta à rota só de leitura `/checkout/anterior` ([o pagamento anterior](../../03-arquitetura/fluxos/pedido-e-pagamento.md#o-pagamento-anterior-checkoutanterior)) na hora e a cada 5 s por até 2 min 30 s, só com a aba à vista (`usePreviousWatch`):
 
@@ -210,7 +210,7 @@ Resumo do que está acima. Em cor de aviso fica o que não é recusa: a tentativ
 | Frete ou total mudou | A mensagem com o valor novo | Aviso | "Confirmar" | "Confirmar" |
 | Cartão em envio, visto do outro painel ou na volta | "Seu pagamento com cartão está sendo enviado. Aguarde a resposta." | Aviso | Nenhum | Nenhum |
 | Sendo confirmado | "Seu pagamento está sendo confirmado. Não pague de novo." | Aviso | Nenhum | Nenhum |
-| Pagamento anterior em conferência | "Estamos conferindo seu pagamento anterior. Não pague de novo." | Aviso | Nenhum | Nenhum |
+| Pagamento anterior em conferência | "Estamos conferindo seu pagamento anterior. Não pague de novo. Se precisar, fale com a gente pelos contatos no fim da página." | Aviso | Nenhum | Nenhum |
 | Sem notícia, ou resposta perdida do "Pagar" | "Não conseguimos confirmar se o pagamento passou. Não pague de novo." | Aviso | "Conferir" só no pagamento anterior; na resposta perdida do Cartão, nenhum | "Conferir" |
 | O "Conferir" não achou nada | "Não encontramos pagamento nesta compra. Você pode tentar de novo." | Erro | Não se aplica | O Brick de volta |
 | Sem cobrança | "Não encontramos cobrança deste pagamento. Você pode tentar de novo com o cartão ou pagar com Pix." | Aviso | "Tentar de novo"; no código que saiu da tela, "Gerar novo código" | "Tentar de novo" |

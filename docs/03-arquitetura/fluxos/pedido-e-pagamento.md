@@ -111,7 +111,7 @@ Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code
 | Pix criado sem código (a order `processing`/`in_process`, P-1106) | 200 | `status: 'in_process'`, `pixGerando: true`, a referência e o prazo, sem `pix`; a tela espera o código pelo estado da compra (`gerando` → `aguardando` com o QR) |
 | Cartão anterior ainda em cobrança, ou tentativa anterior (Pix ou cartão) em análise no Mercado Pago (`in_review`, também o Pix depois do cancelamento: pode ser aprovado) | 409 | `confirmando` |
 | Pix anterior desta compra criado sem código, que o Mercado Pago ainda gera (`pixAwaitingCode`, P-1106): ninguém o paga até o código chegar, e a API não cancela a order nesse estado. Com outra tentativa em análise junto, vale o `confirmando` | 409 | `pix_gerando` |
-| Tentativa anterior sem resposta do Mercado Pago, ou aprovada lá sem pedido aqui, ou lida sem a referência dela (ou com outra) e ainda capaz de cobrar (nada diz que fechou; P-1106) | 503 | `conferindo_anterior` (P-1112: a tela, sem botão de pagar, pergunta à rota só de leitura `/checkout/anterior`, abaixo) |
+| Tentativa anterior sem resposta do Mercado Pago, ou aprovada lá sem pedido aqui (também a marcada, até o reembolso inteiro), ou lida sem a referência dela (ou com outra) e ainda capaz de cobrar (nada diz que fechou; P-1106) | 503 | `conferindo_anterior` (P-1112: a tela, sem botão de pagar, pergunta à rota só de leitura `/checkout/anterior`, abaixo) |
 | Sem o token de acesso do Mercado Pago, ou, na loja no ar, a conta do Mercado Pago não conferida (`account.ts`) | 503 | `pagamento_indisponivel` (nada foi ao MP: "tente de novo") |
 | Passou de `ATTEMPT_CUTOFF_MS` antes de criar a tentativa | 503 | — |
 | Pix anterior não pôde ser cancelado | 503 | `pix_cancelamento` |
@@ -187,17 +187,18 @@ A tentativa pendente cujo pagamento o MP lê estornado ou contestado fecha como 
 
 ### Marca de dinheiro na tentativa
 
-O Mercado Pago aprovou e a loja não criou pedido: a tentativa ganha a marca `paymentIssue` (`ATTEMPT_ISSUES` em `src/lib/orderIssue.ts`, P-1129, D-0045). O pedido não nasce sozinho: o dono confere e reembolsa, ou combina o pedido (manual até a etapa 15).
+O Mercado Pago aprovou e a loja não criou pedido: a tentativa ganha a marca `paymentIssue` (`ATTEMPT_ISSUES` em `src/lib/orderIssue.ts`, P-1129, D-0045). O pedido não nasce sozinho: o dono confere e reembolsa, ou preenche o pedido da tentativa no painel (manual até a etapa 15). Até lá, [o carrinho não aceita cobrança nova](#dinheiro-sem-pedido-barra-a-cobrança-nova).
 
 | Marca | Quando nasce | O que a cliente vê na tela da compra |
 | --- | --- | --- |
-| `aprovado sem pedido` | A tentativa estava cancelada ou vencida | `conferindo` ("Estamos conferindo seu pagamento"), nunca "vencido", "cancelado" nem "recusado" |
+| `aprovado sem pedido` | A tentativa estava cancelada, vencida ou fechada como estornada; ou encerrada (também a recusada) e aprovada já com estorno parcial | `conferindo` ("Estamos conferindo seu pagamento"), nunca "vencido", "cancelado" nem "recusado" |
 | `valor diferente` | O valor ou a moeda não batem | O mesmo |
 | `análise longa` | Cartão ou Pix em análise há tempo demais ([conferência periódica](fila-e-avisos.md#conferência-periódica)) | Nada muda: a encerrada só com ela mostra o fim que teve, como qualquer encerrada |
 
 - As duas primeiras são marcas de dinheiro e tomam o lugar da `análise longa`, que não é (P-1160); nunca o contrário.
 - A marca é gravada numa troca só, com o evento do histórico. O alerta no log e o aviso ao dono saem só quando ela é gravada: o mesmo aviso do MP de novo não repete.
-- Ela aparece no topo da tentativa no painel (`PaymentIssueAlert`).
+- A de dinheiro grava junto o detalhe da aprovação (`mercadopago.statusDetail`).
+- Ela aparece no topo da tentativa no painel (`PaymentIssueAlert`), até o reembolso inteiro ou o pedido preenchido; depois fica só como registro.
 
 ### O que a aprovação grava
 
@@ -232,15 +233,30 @@ A origem vem de `req.context` e cada entrada a marca (`PAYMENT_SOURCES` em `hist
 
 ## O pagamento anterior (`/checkout/anterior`)
 
-Depois do 503 `conferindo_anterior`, a tela pergunta à rota `POST /checkout/anterior` (`src/app/(app)/checkout/anterior/route.ts`, P-1112, D-0015) se pode pagar. Ela só lê: nunca cobra, nunca cancela Pix. Olha as mesmas tentativas que o pagamento confere antes de cobrar (`previousAttemptsOf`) e as lê no Mercado Pago com a mesma leitura do `settlePreviousAttempts` (`checkPreviousAttempts`, em `src/payments/mercadopago/initiate/previousAttempts.ts`; sem resposta, a busca pela referência). O aprovado vira pedido só pelo `settlePayment` (nenhum caminho novo de criar pedido; o evento do histórico com a origem `estado`); o resto da leitura não grava nada (o próximo "Pagar" a aplica). Responde:
+Depois do 503 `conferindo_anterior`, a tela pergunta à rota `POST /checkout/anterior` (`src/app/(app)/checkout/anterior/route.ts`, P-1112, D-0015) se pode pagar. Ela só lê: nunca cobra, nunca cancela Pix. Olha as mesmas tentativas que o pagamento confere antes de cobrar (`previousAttemptsOf`: as abertas, as encerradas há pouco e as com dinheiro sem pedido) e as lê no Mercado Pago com a mesma leitura do `settlePreviousAttempts` (`checkPreviousAttempts`, em `src/payments/mercadopago/initiate/previousAttempts.ts`; sem resposta, a busca pela referência). O aprovado vira pedido só pelo `settlePayment` (nenhum caminho novo de criar pedido; o evento do histórico com a origem `estado`); o reembolso inteiro de uma tentativa marcada grava só o detalhe; o resto da leitura não grava nada (o próximo "Pagar" a aplica). Responde:
 
 | Resposta | Quando |
 | --- | --- |
 | `{ estado: 'comprado', reference }` | O carrinho já foi comprado (ou um aprovado virou pedido agora, ou o aviso do MP o comprou durante a leitura, também antes da leitura das tentativas): a referência da tentativa que o comprou (`purchaseReference`, `src/lib/checkout/purchase.ts`), e a tela vai à Confirmação dela |
-| `{ estado: 'conferindo' }` | Ainda há tentativa desta compra que pode cobrar (em análise, cartão pendente sem o desafio do 3DS aberto, achada pela busca ainda cobrando), ou um aprovado sem pedido aqui, e na dúvida (leitura ou busca que falhou, aprovado que não foi aplicado, aprovado achado pela busca que não pôde ser lido ou aplicado, leitura sem a referência da tentativa que ainda pode cobrar, Pix pendente achado só pela busca cuja leitura falhou, aponta outra referência ou já não está pendente, tentativa sem referência): são os casos em que o "Pagar" devolve o mesmo 503, e `livre` mandaria a cliente a uma volta sem fim; a tela segue perguntando |
+| `{ estado: 'conferindo' }` | Ainda há tentativa desta compra que pode cobrar (em análise, cartão pendente sem o desafio do 3DS aberto, achada pela busca ainda cobrando), ou um aprovado sem pedido aqui (também a tentativa marcada que o Mercado Pago não confirma reembolsada inteira), e na dúvida (leitura ou busca que falhou, aprovado que não foi aplicado, aprovado achado pela busca que não pôde ser lido ou aplicado, leitura sem a referência da tentativa que ainda pode cobrar, Pix pendente achado só pela busca cuja leitura falhou, aponta outra referência ou já não está pendente, tentativa sem referência): são os casos em que o "Pagar" devolve o mesmo 503, e `livre` mandaria a cliente a uma volta sem fim; a tela segue perguntando |
 | `{ estado: 'livre' }` | O resto. O Pix pendente (também o achado só pela busca, lido e confirmado pendente desta tentativa pela mesma leitura do "Pagar", `readFoundPix`) e o desafio aberto, o "Pagar" cancela antes de cobrar |
 
 No Mercado Pago, no máximo 1 leitura a cada 10 s por carrinho, para todos os servidores e abas (`previousRead` em `LIMITS`, a tabela dos limites; `firstInSeconds` em `src/lib/rateLimit/index.ts`). Na vez de outra leitura, responde só pelo banco: sem tentativa a conferir, `livre`; com ela, `conferindo`. As falhas vão ao log só com ids. Acesso, limite por IP e erros: [rotas e API](../../05-backend/rotas-e-api.md). A tela: [Pagamento](../../04-frontend/telas/checkout-pagamento.md#pagamento-anterior-não-confirmado).
+
+### Dinheiro sem pedido barra a cobrança nova
+
+Enquanto o carrinho tem uma tentativa com marca de dinheiro (`isUnsettledMoney` em `src/lib/checkout/purchase.ts`), nada novo é cobrado nele. Na prática a conta fica sem comprar: a loja reabre sempre o carrinho aberto dela.
+
+| Onde | O que acontece |
+| --- | --- |
+| "Pagar" ou "Gerar código Pix" | Lê no Mercado Pago cada tentativa marcada, todas juntas com as outras leituras. Só o reembolso inteiro, com a referência dela, libera (`refundedOf`); aprovada, estornada em parte, contestada, busca vazia ou leitura que falhou → 503 `conferindo_anterior`, sem cancelar os outros Pix |
+| Criação da tentativa | Com o carrinho travado, a marca que chegou depois da conferência também barra (`createAttempt`) |
+| `/checkout/anterior` | `conferindo`; reembolsada, `livre` |
+| `/checkout/pix-aberto` e `/checkout/estado` | O QR de outro Pix do carrinho não aparece (`moneyOnHold`, só pelo banco); ele não é cancelado |
+
+- **Como acaba:** sozinho, quando o Mercado Pago confirma o reembolso inteiro, ou quando o dono preenche o campo "Pedido" da tentativa. A contestada não libera sozinha.
+- **Antes da marca:** o "Pagar" lê também as tentativas vencidas ou canceladas nas últimas 24 h (`RECENTLY_CLOSED_MS`). Aprovada lá: ganha a marca, avisa o dono e barra. Leitura que falhou: não cobra (503). O resto não muda nada.
+- **O reembolso lido aqui** grava só o detalhe na tentativa, sem aviso: foi o dono que o fez.
 
 Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como `failed` com o motivo `nao_encontrado_no_mp` (`closeNotFound`), nunca como recusa, e gera alerta no log.
 
@@ -271,7 +287,7 @@ O Mercado Pago estorna (tudo ou parte) ou contesta um pagamento depois do pedido
 | `refunded`, aprovado com `partially_refunded`, `charged_back` | Paga, com pedido | Marca no pedido (`paymentIssue`: `estornado`, `estorno parcial`, `contestado`, de `PAYMENT_ISSUES`), o detalhe na tentativa com o evento do histórico, e o alerta no log (nível erro). A tentativa segue `succeeded`; o estoque não volta sozinho. A mesma leitura de novo não grava nada; o estorno parcial lido depois do total também não |
 | `refunded` ou `charged_back` | Pendente | Fecha como `refunded`, sem pedido (P-1505). O estorno, sem alerta nem aviso; a contestação, com o alerta no log e o aviso ao dono (`estorno-sem-pedido`) |
 | Aprovado com estorno parcial | Pendente | Nunca vira pedido cheio: fica pendente, com o detalhe gravado, o alerta e o aviso `estorno-sem-pedido` |
-| Qualquer um | Fechada sem pedido | O status não muda. O detalhe novo é gravado na tentativa, com o evento do histórico, e o dono é avisado (`estorno-sem-pedido`), uma vez por detalhe novo. |
+| Qualquer um | Fechada sem pedido | O status não muda. A aprovada com estorno parcial ganha a marca `aprovado sem pedido`. O detalhe novo é gravado na tentativa, com o evento do histórico, e o dono é avisado (`estorno-sem-pedido`), uma vez por detalhe novo. |
 | Aprovado de novo (a contestação que se resolveu) | Fechada como `refunded`, sem pedido | Não vira pedido: a marca `aprovado sem pedido`, o alerta e o aviso ao dono, uma vez. Com o pedido preenchido pelo dono no painel, nada |
 
 A marca aparece no topo do pedido no painel (`src/components/admin/PaymentIssueAlert.tsx`), e o dono recebe o [aviso por e-mail](fila-e-avisos.md#aviso-ao-dono-por-e-mail) uma vez por leitura nova; a Confirmação do checkout ainda mostra "pago"; Meus pedidos e a tela do pedido mostram a situação ("Pagamento devolvido", "Parte do pagamento devolvida", "Pagamento contestado").
@@ -323,6 +339,7 @@ A rota `POST /conta/desistencia` ([rotas e API](../../05-backend/rotas-e-api.md)
 | --- | --- |
 | A tentativa pendente é a marca de "em andamento"; nenhuma tentativa nova depois de `ATTEMPT_CUTOFF_MS` da chegada do pedido | `createAttempt`, `src/lib/checkout/deadline.ts` |
 | Carrinho travado ao criar a tentativa e ao liquidar | `lockCart` em `src/collections/Carts/lockCart.ts` |
+| Dinheiro recebido sem pedido barra a cobrança nova até o reembolso inteiro | `settlePreviousAttempts`, `createAttempt`, `moneyOnHold` |
 | Tentativas anteriores resolvidas antes de cobrar de novo; Pix aberto cancelado, também o que só a busca achou (a resposta da criação se perdeu: lido antes; leitura que falha ou não confirma → 503) | `settlePreviousAttempts`, `cancelPix` |
 | Pago um pagamento do carrinho, os outros Pix abertos dele cancelados pela fila, que tenta de novo se falhar | `cancelOtherPix` em `src/payments/mercadopago/otherPix.ts`, tarefa `outrosPix` em `src/payments/jobs/otherPixTask.ts` ([fila](fila-e-avisos.md#outros-pix-do-carrinho-pago)) |
 | Pix criado num carrinho comprado durante a criação: cancelado, 409 sem QR; se ficar aberto, a fila tenta de novo | `cancelPurchasedPix` em `src/payments/mercadopago/initiate/purchasedPix.ts` |

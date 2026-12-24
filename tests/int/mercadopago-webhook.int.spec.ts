@@ -2226,6 +2226,55 @@ describe('estorno, estorno parcial e contestação (P-1122, P-1505, D-0038)', ()
     expect(await orderIssue(order.id)).toBe('estornado')
   })
 
+  test.each(['cancelled', 'expired', 'failed', 'refunded'] as const)(
+    'tentativa %s que o MP lê aprovada já com estorno parcial: a marca "aprovado sem pedido", com um aviso só',
+    async (status) => {
+      const id = nextId()
+      const mp = { status: 'approved', status_detail: 'partially_refunded' }
+      const { tx } = await pending(id, { status, mp: { ...mp, partially_refunded: true } })
+      await clearPaymentJobs(payload)
+      expect(await (await notify(id)).json()).toMatchObject({ result: 'ignored' })
+      await notify(id)
+      expect(await reload(tx.id)).toMatchObject({ status, paymentIssue: 'aprovado sem pedido' })
+      expect(await queuedOwnerAlerts(payload)).toEqual([
+        { kind: 'estorno-sem-pedido', transaction: tx.id, payment: id },
+      ])
+    },
+  )
+
+  test('estorno parcial numa encerrada achada agora pela referência: a marca, e um aviso só', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, {
+      status: 'expired',
+      mp: { status: 'approved', status_detail: 'partially_refunded', partially_refunded: true },
+    })
+    await payload.db.updateOne({
+      collection: 'transactions',
+      where: { id: { equals: tx.id } },
+      data: { mercadopago: { paymentId: null, reference: tx.mercadopago!.reference } },
+    })
+    await clearPaymentJobs(payload)
+    await notify(id)
+    await notify(id)
+    expect((await reload(tx.id)).paymentIssue).toBe('aprovado sem pedido')
+    expect(await queuedOwnerAlerts(payload)).toHaveLength(1)
+  })
+
+  test('estorno parcial numa encerrada já marcada "valor diferente": a marca fica', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, {
+      status: 'expired',
+      mp: { status: 'approved', status_detail: 'partially_refunded', partially_refunded: true },
+    })
+    await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: { paymentIssue: 'valor diferente' },
+    })
+    await notify(id)
+    expect((await reload(tx.id)).paymentIssue).toBe('valor diferente')
+  })
+
   test('tentativa em liquidação (`processing`): 500, e o MP reenvia o aviso', async () => {
     const id = nextId()
     await pending(id, {
@@ -2470,7 +2519,11 @@ describe('aviso ao dono por e-mail e marca na tentativa (passo 2.5: P-1129, P-11
         depth: 0,
         limit: 1,
       })
-      expect(events.docs[0]).toMatchObject({ changes: 'paymentIssue', mpStatus: 'approved' })
+      expect(events.docs[0]).toMatchObject({
+        changes: 'mercadopago.statusDetail, paymentIssue',
+        mpStatus: 'approved',
+        statusDetail: 'accredited',
+      })
       expect(
         alertsLogged(error, 'Pagamento aprovado sem pedido: conferir e reembolsar'),
       ).toHaveLength(1)

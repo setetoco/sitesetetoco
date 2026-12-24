@@ -10,19 +10,26 @@ const field = vi.hoisted(() => ({
   value: undefined as string | undefined,
   status: undefined as string | undefined,
   method: undefined as string | undefined,
+  detail: undefined as string | undefined,
+  order: undefined as number | undefined,
 }))
 vi.mock('@payloadcms/ui', () => ({
   useField: ({ path }: { path: string }) => ({
-    value:
-      path === 'status'
-        ? field.status
-        : path === 'mercadopago.paymentMethodId'
-          ? field.method
-          : field.value,
+    value: {
+      status: field.status,
+      'mercadopago.paymentMethodId': field.method,
+      'mercadopago.statusDetail': field.detail,
+      order: field.order,
+      paymentIssue: field.value,
+    }[path],
   }),
   Banner: ({ children }: { children: React.ReactNode }) => <div role="alert">{children}</div>,
 }))
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  field.detail = undefined
+  field.order = undefined
+})
 
 const renderAlert = (value: string | undefined, status?: string, method?: string) => {
   field.value = value
@@ -66,6 +73,27 @@ describe('alerta da tentativa aprovada sem pedido (P-1129)', () => {
     const text = screen.getByRole('alert').textContent
     expect(text).toMatch(/^Atenção: pagamento aprovado sem pedido\. O Mercado Pago aprovou/)
     expect(text).toMatch(/reembolse/)
+  })
+
+  test.each([ATTEMPT_ISSUES.approvedWithoutOrder, ATTEMPT_ISSUES.amountMismatch])(
+    '%s: a cliente está bloqueada, e como liberar',
+    (issue) => {
+      renderAlert(issue)
+      const text = screen.getByRole('alert').textContent
+      expect(text).toMatch(/a conta dela não consegue comprar/)
+      expect(text).toMatch(/reembolse o valor inteiro no Mercado Pago/)
+      expect(text).toMatch(/preencha o campo "Pedido" desta tentativa/)
+    },
+  )
+
+  test.each([
+    ['reembolsada inteira', { detail: 'refunded' }],
+    ['com o pedido preenchido', { order: 41 }],
+  ])('%s: a cliente não está mais bloqueada, e o alerta some', (_name, resolved) => {
+    for (const issue of [ATTEMPT_ISSUES.approvedWithoutOrder, ATTEMPT_ISSUES.amountMismatch]) {
+      Object.assign(field, resolved)
+      expect(renderAlert(issue, 'expired').container.textContent).toBe('')
+    }
   })
 
   test('valor diferente: sem pedido; conferir e reembolsar', () => {

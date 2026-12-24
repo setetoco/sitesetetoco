@@ -3,7 +3,7 @@
 import { Banner, useField } from '@payloadcms/ui'
 import type { SelectFieldClientComponent } from 'payload'
 
-import { ATTEMPT_ISSUES, PAYMENT_ISSUES } from '@/lib/orderIssue'
+import { ATTEMPT_ISSUES, isMoneyIssue, PAYMENT_ISSUES, REFUNDED_DETAIL } from '@/lib/orderIssue'
 
 /**
  * A frase de cada marca: o que houve e o que fazer com o pedido (o dono decide; reembolso
@@ -17,11 +17,11 @@ const MESSAGE: Record<string, string> = {
   [PAYMENT_ISSUES.chargedBack]:
     'Atenção: pagamento contestado. O cliente contestou o pagamento no cartão. Não envie o pedido até conferir a contestação no painel do Mercado Pago.',
   [ATTEMPT_ISSUES.approvedWithoutOrder]:
-    'Atenção: pagamento aprovado sem pedido. O Mercado Pago aprovou esta tentativa depois de ela ter sido encerrada, e a loja não criou o pedido. Confira no painel do Mercado Pago e reembolse, ou combine o pedido com o cliente.',
+    'Atenção: pagamento aprovado sem pedido. O Mercado Pago aprovou esta tentativa depois de ela ter sido encerrada, e a loja não criou o pedido. A cliente está bloqueada: a conta dela não consegue comprar. Para liberar, reembolse o valor inteiro no Mercado Pago (a loja percebe sozinha) ou preencha o campo "Pedido" desta tentativa com o pedido dela. Antes, veja se ela já tem outro pedido pago.',
   [ATTEMPT_ISSUES.longReview]:
     'Atenção: cartão em análise no Mercado Pago há mais de 48 h, e o Mercado Pago não deixou cancelar. A cliente não consegue pagar este carrinho com Pix enquanto a análise não terminar. Confira no painel do Mercado Pago.',
   [ATTEMPT_ISSUES.amountMismatch]:
-    'Atenção: pagamento com valor diferente. O Mercado Pago aprovou um valor ou moeda diferente desta tentativa, e a loja não criou o pedido. Confira no painel do Mercado Pago e reembolse.',
+    'Atenção: pagamento com valor diferente. O Mercado Pago aprovou um valor ou moeda diferente desta tentativa, e a loja não criou o pedido. A cliente está bloqueada: a conta dela não consegue comprar. Para liberar, reembolse o valor inteiro no Mercado Pago (a loja percebe sozinha) ou preencha o campo "Pedido" desta tentativa com o pedido dela. Antes, veja se ela já tem outro pedido pago.',
 }
 
 /** O Pix em análise há mais de 24 h (item 2.9): a mesma marca, com o texto do dono. */
@@ -40,7 +40,12 @@ export const PaymentIssueAlert: SelectFieldClientComponent = ({ path }) => {
   const { value: status } = useField<string>({ path: 'status' })
   // A análise longa do Pix (item 2.9) tem o seu texto: a do cartão fala do cancelamento.
   const { value: method } = useField<string>({ path: 'mercadopago.paymentMethodId' })
+  // Dinheiro sem pedido já resolvido (reembolso inteiro, ou o pedido preenchido): a cliente não
+  // está mais bloqueada, e a marca fica como registro.
+  const { value: detail } = useField<string>({ path: 'mercadopago.statusDetail' })
+  const { value: order } = useField<unknown>({ path: 'order' })
   if (!value) return null
+  if (isMoneyIssue(value) && (detail === REFUNDED_DETAIL || order)) return null
   if (value === ATTEMPT_ISSUES.longReview && status !== 'pending') return null
   const message =
     value === ATTEMPT_ISSUES.longReview && method === 'pix' ? PIX_LONG_REVIEW : MESSAGE[value]

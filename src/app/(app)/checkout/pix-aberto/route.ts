@@ -6,6 +6,7 @@ import { MAX_DB_ID } from '@/lib/cart/rules'
 import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
 import { ownedCart } from '@/lib/checkout/ownedCart'
+import { moneyOnHold } from '@/lib/checkout/purchase'
 import { shippingHolds } from '@/lib/checkout/pendingValidity'
 import { shippingDays } from '@/lib/checkout/shippingCharge'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
@@ -43,7 +44,8 @@ export const maxDuration = 120
  * senão `{ reference: null }` (a tela segue para um pagamento novo, que confere o frete e
  * cancela este). O Pix criado sem código ainda (P-1106): com o mesmo checkout, acompanhar (é o
  * deste checkout); com o checkout mudado, `{ reference: null }` e o cancelamento só dele na fila
- * (a API não cancela a order nesse estado).
+ * (a API não cancela a order nesse estado). Com dinheiro recebido sem pedido em outra tentativa do
+ * carrinho (`moneyOnHold`): `{ reference: null }`, sem ler nem cancelar.
  * Só a conta dona do carrinho, logada (P-1152): carrinho de convidado (mesmo com o segredo), de
  * outra conta, ou sem login → 404. A impressão não leva o e-mail (P-1171): a conta que trocou
  * de e-mail reabre o mesmo Pix; o corpo não o traz. Só POST, sempre sem cache.
@@ -118,6 +120,9 @@ export async function POST(request: Request): Promise<Response> {
     ) {
       return none()
     }
+    // Outra tentativa do carrinho com dinheiro recebido sem pedido: o QR não volta (pago, seria a 2ª
+    // cobrança) nem é cancelado aqui. O pagamento novo responde "estamos conferindo".
+    if (await moneyOnHold(payload, cart.id, tx.id)) return none()
     /**
      * O Pix que não bate mais com o checkout da tela (carrinho, preço, endereço, contato ou
      * frete mudaram): cancelado no MP agora, não só deixado de lado, porque o QR

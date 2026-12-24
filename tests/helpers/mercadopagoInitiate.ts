@@ -440,8 +440,9 @@ export const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de n
 export const IN_PROGRESS =
   'Seu pagamento anterior ainda está em andamento. Aguarde um instante antes de tentar de novo.'
 export const PURCHASED = 'Este carrinho já foi comprado.'
-// Texto do dono (07/12/2026): o carrinho segue recusado, então "tente de novo" não resolve.
-const UNCONFIRMED = 'Estamos conferindo seu pagamento anterior. Não pague de novo.'
+// Texto do dono (23/12/2026): o carrinho segue recusado, então "tente de novo" não resolve.
+const UNCONFIRMED =
+  'Estamos conferindo seu pagamento anterior. Não pague de novo. Se precisar, fale com a gente pelos contatos no fim da página.'
 /**
  * O 503 da tentativa anterior não confirmada, com o `code` próprio (P-1112): a tela, sem botão de
  * pagar, consulta a rota só de leitura `/checkout/anterior`. Corpo inteiro: nada mais sai.

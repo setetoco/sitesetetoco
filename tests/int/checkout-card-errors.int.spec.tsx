@@ -201,7 +201,8 @@ describe('CardPanel — envio', () => {
   // P-1112 (opção 1 do dono): o 503 da tentativa anterior não confirmada tem código próprio; a
   // tela, sem o Brick nem botão, pergunta à rota só de leitura do pagamento anterior.
   describe('503 `conferindo_anterior` (o pagamento anterior)', () => {
-    const PREVIOUS = 'Estamos conferindo seu pagamento anterior. Não pague de novo.'
+    const PREVIOUS =
+      'Estamos conferindo seu pagamento anterior. Não pague de novo. Se precisar, fale com a gente pelos contatos no fim da página.'
     const FREE = 'O pagamento anterior não foi concluído. Você pode pagar com o cartão ou com Pix.'
     const LOST = 'Não conseguimos confirmar se o pagamento passou. Não pague de novo.'
     const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))

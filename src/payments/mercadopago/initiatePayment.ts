@@ -163,9 +163,9 @@ export const initiatePayment =
         reservation = reserved.reservation
       }
       // Depois do frete (recusado não cancela o Pix que o cliente ainda pode pagar).
-      const settled = await settlePreviousAttempts(req, data.cart.id, client)
+      const previous = await settlePreviousAttempts(req, data.cart.id, client)
 
-      const transaction = await createAttempt(req, data.cart.id, settled, receivedAt, {
+      const transaction = await createAttempt(req, data.cart.id, previous, receivedAt, {
         customer: buyer.id,
         amount: amountCents,
         currency: 'BRL',

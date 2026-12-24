@@ -96,7 +96,8 @@ export async function POST(request: Request): Promise<Response> {
 
     const req = await createLocalReq({ context: sourceContext('estado') }, payload)
     const attempts = await previousAttemptsOf(req, cart.id)
-    if (attempts.length === 0) return await unlessPurchased('livre')
+    const { open, closed, held } = attempts
+    if (open.length + closed.length + held.length === 0) return await unlessPurchased('livre')
     // Outra leitura deste carrinho há menos de 10 s: a tentativa segue a conferir.
     if (!(await firstInSeconds(payload, 'previousRead', `carrinho:${cart.id}`))) {
       return reply({ estado: 'conferindo' })

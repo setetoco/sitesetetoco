@@ -813,6 +813,32 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     expect(stored.order).toBeFalsy()
   })
 
+  test('outra tentativa do carrinho aprovada sem pedido → { reference: null }: o QR não volta, e nada é lido nem cancelado', async () => {
+    const { body, tx } = await pendingPix()
+    await payload.create({
+      collection: 'transactions',
+      data: {
+        customer: owner.id,
+        amount: 11850,
+        currency: 'BRL',
+        cart: body.cartID,
+        paymentMethod: 'mercadopago',
+        items: [{ product: productID, quantity: 2, title: 'Vela', unitPrice: 5000 }],
+        status: 'expired',
+        paymentIssue: 'aprovado sem pedido',
+        mercadopago: { reference: crypto.randomUUID(), paymentId: nextPaymentId() },
+      },
+    })
+    const res = await post(body)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ reference: null })
+    expect(mpReads).toEqual([])
+    expect(mpCancels).toEqual([])
+    expect(
+      (await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })).status,
+    ).toBe('pending')
+  })
+
   test('transação já fechada (cancelada) → { reference: null }, sem ler o MP', async () => {
     const { body, tx } = await pendingPix()
     await payload.update({ collection: 'transactions', id: tx.id, data: { status: 'cancelled' } })

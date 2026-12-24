@@ -1,7 +1,8 @@
 import type { Payload, PayloadRequest } from 'payload'
 
-import { DOUBLE_PAYMENT } from '@/lib/orderIssue'
-import type { Cart } from '@/payload-types'
+import { DOUBLE_PAYMENT, isMoneyIssue, REFUNDED_DETAIL } from '@/lib/orderIssue'
+import { idOf } from '@/lib/product/stock'
+import type { Cart, Transaction } from '@/payload-types'
 
 /**
  * A referência da tentativa que comprou o carrinho: a 1ª paga (`succeeded`) que não é pagamento em
@@ -44,4 +45,39 @@ export async function cartPurchased(
     ...(req ? { req } : {}),
   })
   return !cart || Boolean(cart.purchasedAt)
+}
+
+/**
+ * A tentativa com dinheiro recebido e sem pedido (aprovada depois de encerrada, ou com valor
+ * diferente): enquanto ela existir, o carrinho não aceita cobrança nova. Com o pedido que o dono
+ * preencheu no painel, está resolvida.
+ */
+export const isUnsettledMoney = (tx: Pick<Transaction, 'order' | 'paymentIssue'>): boolean =>
+  isMoneyIssue(tx.paymentIssue) && idOf(tx.order) === undefined
+
+/**
+ * O carrinho tem dinheiro recebido sem pedido, ainda não reembolsado inteiro: a tela não mostra
+ * outro QR dele. Só lê o banco (a tela pergunta a cada 5 s); quem cobra lê o Mercado Pago
+ * (`settlePreviousAttempts`). `except`: a tentativa que a tela já acompanha.
+ */
+export async function moneyOnHold(
+  payload: Payload,
+  cartID: number,
+  except: number,
+): Promise<boolean> {
+  const { docs } = await payload.find({
+    collection: 'transactions',
+    depth: 0,
+    pagination: false,
+    select: { order: true, paymentIssue: true, mercadopago: true },
+    where: {
+      and: [
+        { cart: { equals: cartID } },
+        { id: { not_equals: except } },
+        { paymentIssue: { exists: true } },
+      ],
+    },
+    overrideAccess: true,
+  })
+  return docs.some((tx) => isUnsettledMoney(tx) && tx.mercadopago?.statusDetail !== REFUNDED_DETAIL)
 }

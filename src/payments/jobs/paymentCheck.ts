@@ -20,6 +20,7 @@ import {
   sameReference,
   settlePayment,
   updatePending,
+  withoutMoneyIssue,
 } from '@/payments/mercadopago/settle'
 
 import { PAYMENT_CHECK_TASK, PAYMENT_QUEUE } from './names'
@@ -133,13 +134,6 @@ export async function runPaymentCheck(
 
 const before = (now: number, ms: number) => new Date(now - ms).toISOString()
 const withId: Where = { 'mercadopago.paymentId': { exists: true } }
-/** Sem marca de dinheiro: a marcada já foi avisada. A "análise longa" não é uma (P-1160). */
-const withoutMoneyMark: Where = {
-  or: [
-    { paymentIssue: { exists: false } },
-    { paymentIssue: { equals: ATTEMPT_ISSUES.longReview } },
-  ],
-}
 
 /** Os grupos de tentativas da conferência, na ordem em que são lidos. */
 const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = [
@@ -165,14 +159,15 @@ const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = 
     }),
   },
   {
-    // A "análise longa" segue lida: o cartão aprovado depois que ela fechou é dinheiro sem
-    // pedido (P-1160). A não encontrada (sem id) é buscada pela referência.
+    // Sem marca de dinheiro: a marcada já foi avisada. A "análise longa" segue lida: o cartão
+    // aprovado depois que ela fechou é dinheiro sem pedido (P-1160). A não encontrada (sem id) é
+    // buscada pela referência.
     name: 'closed',
     where: (now): Where => ({
       and: [
         { status: { in: ['failed', 'cancelled', 'expired'] } },
         { paymentMethod: { equals: 'mercadopago' } },
-        withoutMoneyMark,
+        withoutMoneyIssue,
         { updatedAt: { greater_than: before(now, RECHECK_CLOSED_MS) } },
         {
           or: [withId, { 'mercadopago.statusDetail': { equals: NOT_FOUND_IN_MP } }],
@@ -188,7 +183,7 @@ const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = 
         { status: { equals: 'refunded' } },
         { paymentMethod: { equals: 'mercadopago' } },
         { order: { exists: false } },
-        withoutMoneyMark,
+        withoutMoneyIssue,
         withId,
         { createdAt: { greater_than: before(now, RECHECK_REFUNDED_MS) } },
       ],

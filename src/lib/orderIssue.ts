@@ -38,3 +38,17 @@ export const ATTEMPT_ISSUES = {
   longReview: 'análise longa',
 } as const
 export type AttemptIssue = (typeof ATTEMPT_ISSUES)[keyof typeof ATTEMPT_ISSUES]
+
+/** Marcas de dinheiro recebido: a "análise longa" não é uma (P-1160). */
+const MONEY_ISSUES: ReadonlySet<string> = new Set([
+  ATTEMPT_ISSUES.approvedWithoutOrder,
+  ATTEMPT_ISSUES.amountMismatch,
+])
+export const isMoneyIssue = (issue: string | null | undefined): boolean =>
+  MONEY_ISSUES.has(issue ?? '')
+
+/**
+ * O detalhe do MP no reembolso inteiro (`mercadopago.statusDetail`), gravado quando a loja o lê: a
+ * tentativa com marca de dinheiro está resolvida, e a marca fica como registro.
+ */
+export const REFUNDED_DETAIL = 'refunded'

@@ -818,7 +818,8 @@ test.describe('Pagamento do checkout', () => {
   test('Cartão: 503 `conferindo_anterior` → a mensagem, sem o Brick nem botão, e a tela pergunta pelo pagamento anterior; axe 1440 e 320 px; `livre` → "Tentar de novo" traz o Brick', async ({
     page,
   }) => {
-    const PREVIOUS = 'Estamos conferindo seu pagamento anterior. Não pague de novo.'
+    const PREVIOUS =
+      'Estamos conferindo seu pagamento anterior. Não pague de novo. Se precisar, fale com a gente pelos contatos no fim da página.'
     const FREE = 'O pagamento anterior não foi concluído. Você pode pagar com o cartão ou com Pix.'
     await page.route(INITIATE, (route) =>
       route.fulfill({
@@ -1191,7 +1192,8 @@ test.describe('Pagamento do checkout', () => {
   test('Pix: 503 `conferindo_anterior` → a mensagem, sem botão; `livre` → "Tentar de novo" gera o código', async ({
     page,
   }) => {
-    const PREVIOUS = 'Estamos conferindo seu pagamento anterior. Não pague de novo.'
+    const PREVIOUS =
+      'Estamos conferindo seu pagamento anterior. Não pague de novo. Se precisar, fale com a gente pelos contatos no fim da página.'
     const FREE =
       'O pagamento anterior não foi concluído. Você pode gerar um código Pix ou pagar com o cartão.'
     let refuse = true

@@ -748,6 +748,25 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     expect(result).toEqual({ estado: 'conferindo' })
   })
 
+  test('outra tentativa do carrinho aprovada sem pedido → nenhum QR; reembolsada inteira → o QR de volta', async () => {
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: productID, quantity: 2 }], currency: 'BRL' },
+    })
+    const held = await attempt({ status: 'expired', cart: cart.id })
+    const settle = async (change: Partial<PaymentResponse>) =>
+      settlePayment(await createLocalReq({}, payload), held.payment(change) as PaymentResponse)
+    // Já lida reembolsada antes de voltar a aprovada: a marca vale mais que o detalhe velho.
+    await settle({ status: 'refunded', status_detail: 'refunded' })
+    await settle({ status: 'approved', status_detail: 'accredited' })
+    const a = await attempt({ cart: cart.id })
+    mp = () => a.payment(pixShown(new Date(a.created + 3_600_000).toISOString()))
+    clock = a.created + 11_000
+    expect(await status(a.reference)).toEqual({ estado: 'conferindo' })
+    await settle({ status: 'refunded', status_detail: 'refunded' })
+    expect(await status(a.reference)).toHaveProperty('pix')
+  })
+
   test('Pix pendente de uma tentativa sem entrega gravada (anterior ao checkout) → o QR com o valor, sem nome nem cidade', async () => {
     const a = await attempt()
     await payload.db.updateOne({

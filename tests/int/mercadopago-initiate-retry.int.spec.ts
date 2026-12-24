@@ -665,6 +665,8 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
         status: closedAs,
         mercadopago: { paymentMethodId: 'master', statusDetail: detail },
       })
+      // A cancelada há pouco é lida de novo antes de cobrar.
+      getPaid = async (id) => ({ id, status: mpStatus, status_detail: detail })
       const { result, txs } = await initiateOn(first.cart, CARD)
       expect(result).toMatchObject({ status: 'approved' })
       expect(result).not.toHaveProperty('error')
