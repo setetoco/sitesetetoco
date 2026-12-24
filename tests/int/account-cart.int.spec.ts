@@ -84,7 +84,7 @@ async function customer(roles: ('admin' | 'customer')[] = ['customer']) {
   return { id, token: token as string }
 }
 
-type Line = { product: number; quantity: number }
+type Line = { product: number; variant?: number; quantity: number }
 const cart = (items: Line[], customer?: number) =>
   payload.create({
     collection: 'carts',
@@ -494,6 +494,48 @@ describe('junção do carrinho no login (POST /conta/carrinho)', () => {
       }),
     })
     expect((await read(guest.id))?.customer).toBeNull()
+  })
+
+  test('a variação gravada num produto que não é o dela: a certa do convidado entra na linha dela, nunca somada na errada', async () => {
+    const stamp = `${startedAt.getTime()}-${++n}`
+    const type = await payload.create({
+      collection: 'variantTypes',
+      data: { name: `cor-${stamp}`, label: 'Cor' },
+    })
+    const option = await payload.create({
+      collection: 'variantOptions',
+      data: { variantType: type.id, label: 'Azul', value: `azul-${stamp}` },
+    })
+    const guide = await product()
+    await payload.update({
+      collection: 'products',
+      id: guide,
+      data: { enableVariants: true, variantTypes: [type.id] },
+      context: { disableRevalidate: true },
+    })
+    const { id: variant } = await payload.create({
+      collection: 'variants',
+      data: {
+        product: guide,
+        options: [option.id],
+        inventory: 5,
+        priceInBRLEnabled: true,
+        priceInBRL: 1500,
+        _status: 'published',
+        ...shippingData(),
+      },
+      context: { disableRevalidate: true },
+    })
+    const candle = await product()
+    const { id, token } = await customer()
+    const own = await cart([{ product: candle, variant, quantity: 1 }], id)
+    const { guest, secret } = await guestCart([{ product: guide, variant, quantity: 1 }])
+    const res = await join({ cartID: guest.id, secret }, token)
+    expect(res.status).toBe(200)
+    expect(await linesOf(own.id)).toEqual([
+      [candle, 1],
+      [guide, 1],
+    ])
   })
 
   test('falha no meio: nada muda nos dois (uma transação só)', async () => {

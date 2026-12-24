@@ -5,6 +5,7 @@ import { lockCart } from '@/collections/Carts/lockCart'
 import { idOf } from '@/lib/product/stock'
 import type { Cart, Transaction, User } from '@/payload-types'
 
+import { itemKey } from './itemUnits'
 import {
   forSaleUnitCents,
   isValidQuantity,
@@ -104,15 +105,15 @@ async function mergeLines(
   }
   const had = new Map<StockKey, number>()
   for (const line of items) had.set(keyOf(line), (had.get(keyOf(line)) ?? 0) + line.quantity)
-  // O que vem do convidado, somado por item, na ordem em que aparece.
-  const wanted = new Map<StockKey, Line>()
+  // O que vem do convidado, somado por produto e variação, na ordem em que aparece.
+  const wanted = new Map<string, Line>()
   for (const item of guestItems ?? []) {
     const guest = lineOf(item)
     if (!guest) {
       adjusted = true
       continue
     }
-    const key = keyOf(guest)
+    const key = itemKey(guest)
     const sum = wanted.get(key)
     if (sum) sum.quantity += guest.quantity
     else
@@ -120,7 +121,7 @@ async function mergeLines(
   }
   let distinct = had.size
   for (const [key, guest] of wanted) {
-    const before = had.get(key) ?? 0
+    const before = had.get(keyOf(guest)) ?? 0
     // Produto novo além do teto: fica de fora antes de consultar o estoque dele.
     if (before === 0 && distinct >= MAX_STOCK_IDS) {
       adjusted = true
@@ -131,12 +132,12 @@ async function mergeLines(
     const units = Math.min(guest.quantity, Math.max((stock ?? 0) - before, 0))
     if (units < guest.quantity) adjusted = true
     if (units === 0) continue
-    const own = items.find((line) => keyOf(line) === key)
+    const own = items.find((line) => itemKey(line) === key)
     if (own) {
       own.quantity += units
       continue
     }
-    distinct++
+    if (before === 0) distinct++
     items.push({ ...guest, quantity: units })
   }
   return { items, adjusted }
