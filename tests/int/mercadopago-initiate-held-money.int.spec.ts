@@ -4,13 +4,14 @@ import { createLocalReq } from 'payload'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { PaymentResponse } from '@/payments/mercadopago/client'
-import { settlePayment } from '@/payments/mercadopago/settle'
+import { settlePayment, updatePending } from '@/payments/mercadopago/settle'
 import type { Transaction } from '@/payload-types'
 
 import {
   age,
   APPROVED,
   CARD,
+  GENERATING,
   initiate,
   initiateOn,
   type Knobs,
@@ -204,7 +205,7 @@ describe('fim do bloqueio', () => {
   })
 
   test('reembolsada e aprovada de novo → volta a barrar (vale a leitura de agora)', async () => {
-    const { cart, answer, base } = await held()
+    const { cart, old, paymentId, answer, base } = await held()
     answer(REFUNDED)
     const second = await initiateOn(cart, PIX)
     expect(second.result).toMatchObject({ status: 'pending' })
@@ -215,8 +216,55 @@ describe('fim do bloqueio', () => {
       external_reference: open.reference!,
     })
     answer(APPROVED)
+    await clearPaymentJobs(payload)
+    expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
     expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
     expect(calls).toHaveLength(2)
+    // O dinheiro voltou a ficar sem pedido: o dono é avisado de novo, uma vez só.
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'aprovado-sem-pedido', transaction: old.id, payment: paymentId },
+    ])
+    expect((await reload(old.id)).mercadopago?.statusDetail).toBe('accredited')
+  })
+
+  test('reembolsada com outro detalhe do MP → cobra, e grava "refunded" (é ele que a tela e o painel leem)', async () => {
+    const { cart, old, answer } = await held()
+    answer({ status: 'refunded', status_detail: 'accredited' })
+    expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 'approved' })
+    expect((await reload(old.id)).mercadopago?.statusDetail).toBe('refunded')
+  })
+
+  test('outra leitura gravou uma contestação no meio → não a apaga nem libera (503)', async () => {
+    const { cart, old, answer } = await held()
+    answer(REFUNDED)
+    const read = getPaid
+    getPaid = async (id) => {
+      await payload.db.updateOne({
+        collection: 'transactions',
+        where: { id: { equals: old.id } },
+        data: { mercadopago: { statusDetail: 'in_process' } },
+      })
+      return read(id)
+    }
+    expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+    expect((await reload(old.id)).mercadopago?.statusDetail).toBe('in_process')
+  })
+
+  test('o banco falha ao gravar o reembolso lido → 503 "conferindo", nunca "tente de novo"; no log, o id da tentativa', async () => {
+    const { cart, old, answer } = await held()
+    answer(REFUNDED)
+    const updateOne = payload.db.updateOne.bind(payload.db)
+    vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+      if (args.collection === 'transactions') throw new Error('banco fora')
+      return updateOne(args)
+    })
+    const error = vi.spyOn(payload.logger, 'error')
+    const { result } = await initiateOn(cart, CARD)
+    const logged = error.mock.calls.map(([entry]) => entry)
+    vi.restoreAllMocks()
+    expect(result).toEqual(REFUSED_UNCONFIRMED)
+    expect(logged).toContainEqual(expect.objectContaining({ transactionID: old.id }))
+    expect(calls).toHaveLength(1)
   })
 
   test('o dono preencheu o pedido da tentativa no painel → cobra de novo, sem ler o MP', async () => {
@@ -257,9 +305,42 @@ describe('fim do bloqueio', () => {
     expect((await reload(old.id)).status).toBe('refunded')
   })
 
+  test('pendente em "análise longa" com o pedido preenchido, estornada → fecha, e a cliente compra de novo', async () => {
+    const order = await paidOrder()
+    const { cart, old, paymentId } = await attempt('pending', REFUNDED)
+    await setAttempt(old.id, { order, paymentIssue: 'análise longa' })
+    await settlePayment(
+      await createLocalReq({}, payload),
+      answers.get(paymentId) as PaymentResponse,
+    )
+    expect((await reload(old.id)).status).toBe('refunded')
+    expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 'approved' })
+  })
+
   test('"análise longa" não é marca de dinheiro: não barra', async () => {
     const { cart, old } = await attempt('cancelled', { status: 'cancelled', status_detail: 'x' })
     await setAttempt(old.id, { paymentIssue: 'análise longa' })
+    expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 'approved' })
+  })
+})
+
+describe('pendente aprovada já com estorno parcial', () => {
+  test.each([
+    ['Pix', 'pix'],
+    ['cartão', 'master'],
+  ])('%s → a marca e 503; com o pedido preenchido pelo dono, cobra', async (_way, method) => {
+    const order = await paidOrder()
+    const { cart, old } = await attempt('pending', { ...PARTIAL, payment_method_id: method })
+    await setAttempt(old.id, {
+      mercadopago: { ...(await reload(old.id)).mercadopago, paymentMethodId: method },
+    })
+    await age(old.id, 3)
+    expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+    expect(await reload(old.id)).toMatchObject({
+      status: 'pending',
+      paymentIssue: 'aprovado sem pedido',
+    })
+    await setAttempt(old.id, { order })
     expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 'approved' })
   })
 })
@@ -345,6 +426,112 @@ describe('tentativa vencida ou cancelada há pouco, ainda sem marca (o aviso do 
       ])
     },
   )
+
+  test('aprovada no MP, e o banco falha ao reler a tentativa → a marca e 503, nada cobrado', async () => {
+    const { cart, old } = await attempt('expired', APPROVED)
+    const findByID = payload.findByID.bind(payload)
+    let failed = false
+    vi.spyOn(payload, 'findByID').mockImplementation(((args: Parameters<typeof findByID>[0]) => {
+      if (args.collection === 'transactions' && !failed) {
+        failed = true
+        return Promise.reject(new Error('banco fora'))
+      }
+      return findByID(args)
+    }) as typeof findByID)
+    const { result } = await initiateOn(cart, CARD)
+    vi.restoreAllMocks()
+    expect(failed).toBe(true)
+    expect(result).toEqual(REFUSED_UNCONFIRMED)
+    expect(calls).toHaveLength(1)
+    expect((await reload(old.id)).paymentIssue).toBe('aprovado sem pedido')
+  })
+
+  test('em análise no MP (pode virar paga) → não cobra (503)', async () => {
+    const { cart } = await attempt('expired', { status: 'in_process', status_detail: 'in_review' })
+    expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+    expect(calls).toHaveLength(1)
+  })
+
+  test('Pix sem código, fechado pela validade, que o MP ainda gera → cobra (ninguém o paga)', async () => {
+    const { cart, old } = await attempt('pending', GENERATING)
+    // Como a conferência periódica a fecha: o MP ainda gerava o código.
+    await updatePending(
+      await createLocalReq({}, payload),
+      old.id,
+      { status: 'expired', mercadopago: { statusDetail: 'expired' } },
+      'in_process',
+    )
+    expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 'approved' })
+  })
+
+  test('Pix com o código já mostrado, fechado pela validade, que o MP lê processando sem o código → não cobra (503): pode ter sido pago no último instante', async () => {
+    const { cart, old } = await attempt('pending', GENERATING)
+    await updatePending(
+      await createLocalReq({}, payload),
+      old.id,
+      { status: 'expired', mercadopago: { statusDetail: 'expired' } },
+      'pending',
+    )
+    expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+    expect(calls).toHaveLength(1)
+  })
+
+  // A contestação leva semanas: a estornada é lida em qualquer idade, não só nas 24 h.
+  test('estornada há dias que o MP voltou a aprovar → a marca, o aviso e 503', async () => {
+    const { cart, old, paymentId } = await attempt('refunded', APPROVED)
+    await (payload.db as unknown as PostgresAdapter).drizzle.execute(
+      sql`update transactions set updated_at = now() - interval '20 days' where id = ${old.id}`,
+    )
+    expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+    expect(calls).toHaveLength(1)
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'aprovado-sem-pedido', transaction: old.id, payment: paymentId },
+    ])
+  })
+
+  test('estornada que segue estornada → cobra, sem aviso', async () => {
+    const { cart } = await attempt('refunded', REFUNDED)
+    expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 'approved' })
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+  })
+
+  test('muitas encerradas → todas lidas, no máximo 10 ao mesmo tempo', async () => {
+    const { cart, old, base } = await attempt('expired', { status: 'cancelled' })
+    const ids = [old.mercadopago!.paymentId!]
+    for (let i = 0; i < 12; i++) {
+      const { mercadopago } = await payload.create({
+        collection: 'transactions',
+        data: {
+          customer: old.customer,
+          amount: old.amount,
+          currency: 'BRL',
+          cart: cart.id,
+          paymentMethod: 'mercadopago',
+          status: 'cancelled',
+          items: old.items?.map(({ id: _id, ...item }) => item),
+          mercadopago: {
+            reference: crypto.randomUUID(),
+            paymentId: `${Date.now()}9${i}`,
+            paymentMethodId: 'pix',
+          },
+        } as never,
+      })
+      ids.push(mercadopago!.paymentId!)
+    }
+    let now = 0
+    let most = 0
+    const read = new Set<string>()
+    getPaid = async (id) => {
+      read.add(id)
+      most = Math.max(most, ++now)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      now--
+      return { ...base, id, status: 'cancelled', status_detail: 'by_collector' }
+    }
+    expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 'approved' })
+    expect(read.size).toBe(13)
+    expect(most).toBe(10)
+  })
 
   test('com outra já marcada no carrinho → também ganha a marca e o aviso', async () => {
     const { cart, old, base } = await held()

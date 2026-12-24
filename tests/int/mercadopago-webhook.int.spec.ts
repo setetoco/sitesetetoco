@@ -860,6 +860,26 @@ describe('webhook do Mercado Pago: liquidação', () => {
     )
   })
 
+  test('cancelada no meio da liquidação e o banco falha ao reler → `ignored`: sem saber do pedido, nunca "já liquidada"', async () => {
+    const id = nextId()
+    const { tx } = await pending(id)
+    const updateOne = payload.db.updateOne.bind(payload.db)
+    vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+      if (args.collection === 'transactions' && args.data.status === 'processing') {
+        await updateOne({
+          collection: 'transactions',
+          where: { id: { equals: tx.id } },
+          data: { status: 'cancelled' },
+        })
+      }
+      return updateOne(args)
+    })
+    vi.spyOn(payload, 'findByID').mockRejectedValueOnce(databaseError('57P01'))
+    const res = await notify(id)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ result: 'ignored' })
+  })
+
   test('aprovado de novo numa tentativa já paga (webhook repetido) → nada novo, nenhum erro', async () => {
     const id = nextId()
     // Produto próprio: o pedido gasta o estoque, que os outros testes contam.
@@ -2263,7 +2283,11 @@ describe('estorno, estorno parcial e contestação (P-1122, P-1505, D-0038)', ()
     })
     const error = vi.spyOn(payload.logger, 'error')
     expect(await (await notify(id)).json()).toEqual({ received: true, result: 'ignored' })
-    expect((await reload(tx.id)).status).toBe('pending')
+    // A marca põe o alerta no painel e deixa o pedido preenchido pelo dono liberar a cliente.
+    expect(await reload(tx.id)).toMatchObject({
+      status: 'pending',
+      paymentIssue: 'aprovado sem pedido',
+    })
     expect((await ordersFor(tx.id)).totalDocs).toBe(0)
     expect(await stock(productID)).toBe(before)
     expect(error).toHaveBeenCalledWith({
@@ -2345,6 +2369,57 @@ describe('estorno, estorno parcial e contestação (P-1122, P-1505, D-0038)', ()
     })
     await notify(id)
     expect((await reload(tx.id)).paymentIssue).toBe('valor diferente')
+  })
+
+  // O dono preencheu o pedido da tentativa no painel: ela segue pendente ou encerrada, e o que o MP
+  // disser depois é daquele pedido.
+  describe.each([
+    ['pending', 'valor diferente', { transaction_amount: 1 }],
+    ['expired', 'aprovado sem pedido', {}],
+  ] as const)('%s com a marca "%s" e o pedido preenchido', (status, issue, mp) => {
+    test.each([
+      ['estorno total', { status: 'refunded', status_detail: 'refunded' }, 'estornado'],
+      ['contestação', { status: 'charged_back', status_detail: 'in_process' }, 'contestado'],
+    ] as const)('%s → marca o pedido, com um aviso só', async (_name, later, mark) => {
+      const id = nextId()
+      const { tx } = await pending(id, { status, mp })
+      await notify(id)
+      expect((await reload(tx.id)).paymentIssue).toBe(issue)
+      const { order } = await paidOrder()
+      await payload.update({ collection: 'transactions', id: tx.id, data: { order: order.id } })
+      await clearPaymentJobs(payload)
+      change(id, later)
+      expect(await (await notify(id)).json()).toMatchObject({ result: 'issue-marked' })
+      await notify(id)
+      expect(await orderIssue(order.id)).toBe(mark)
+      // A pendente fecha: a conferência periódica não a relê para sempre.
+      expect((await reload(tx.id)).status).toBe(status === 'pending' ? 'refunded' : status)
+      expect(await queuedOwnerAlerts(payload)).toEqual([
+        { kind: mark, order: order.id, transaction: tx.id, payment: id },
+      ])
+    })
+  })
+
+  test('"valor diferente" sem o id gravado e o pedido preenchido, contestada → marca o pedido, com um aviso só', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, { mp: { transaction_amount: 1 } })
+    await payload.db.updateOne({
+      collection: 'transactions',
+      where: { id: { equals: tx.id } },
+      data: { mercadopago: { paymentId: null, reference: tx.mercadopago!.reference } },
+    })
+    await notify(id)
+    expect((await reload(tx.id)).paymentIssue).toBe('valor diferente')
+    const { order } = await paidOrder()
+    await payload.update({ collection: 'transactions', id: tx.id, data: { order: order.id } })
+    await clearPaymentJobs(payload)
+    change(id, { status: 'charged_back', status_detail: 'in_process' })
+    await notify(id)
+    await notify(id)
+    expect(await orderIssue(order.id)).toBe('contestado')
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'contestado', order: order.id, transaction: tx.id, payment: id },
+    ])
   })
 
   test('tentativa em liquidação (`processing`): 500, e o MP reenvia o aviso', async () => {
@@ -2895,6 +2970,14 @@ describe('aviso ao dono por e-mail e marca na tentativa (passo 2.5: P-1129, P-11
         expect((await reload(tx.id)).mercadopago?.statusDetail).toBe(detail)
       })
 
+      test('o detalhe `null` do MP conta como leitura sem o detalhe', async () => {
+        const { tx, settle } = await disputable(withOrder)
+        await settle('settled')
+        await settle(null as never)
+        expect(await alerts()).toBe(1)
+        expect((await reload(tx.id)).mercadopago?.statusDetail).toBe('settled')
+      })
+
       test('a 1ª leitura já sem o detalhe avisa uma vez; a resolução, depois, avisa de novo', async () => {
         const { settle } = await disputable(withOrder)
         await settle(undefined)
@@ -2937,6 +3020,72 @@ describe('aviso ao dono por e-mail e marca na tentativa (passo 2.5: P-1129, P-11
         expect((await reload(tx.id)).mercadopago?.statusDetail).toBe('settled')
       })
     })
+  })
+
+  test('contestada, aprovada de novo e contestada outra vez sem o detalhe: a 2ª contestação avisa', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, { status: 'cancelled' })
+    const read = async (mp: Partial<PaymentResponse>) =>
+      settlePayment(await createLocalReq({}, payload), {
+        ...payments.get(id),
+        ...mp,
+      } as PaymentResponse)
+    await read({ status: 'charged_back', status_detail: 'in_process' })
+    await read({})
+    await clearPaymentJobs(payload)
+    await read({ status: 'charged_back', status_detail: undefined })
+    await read({ status: 'charged_back', status_detail: undefined })
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'estorno-sem-pedido', transaction: tx.id, payment: id },
+    ])
+  })
+
+  test('já marcada, reembolsada e aprovada de novo: o detalhe novo e outro aviso ao dono, uma vez só', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, { status: 'expired' })
+    await notify(id)
+    const approved = payments.get(id)
+    payments.set(id, { ...approved, status: 'refunded', status_detail: 'refunded' })
+    await notify(id)
+    expect((await reload(tx.id)).mercadopago?.statusDetail).toBe('refunded')
+    await clearPaymentJobs(payload)
+    payments.set(id, approved!)
+    await notify(id)
+    await notify(id)
+    expect(await reload(tx.id)).toMatchObject({
+      paymentIssue: 'aprovado sem pedido',
+      mercadopago: { statusDetail: 'accredited' },
+    })
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'aprovado-sem-pedido', transaction: tx.id, payment: id },
+    ])
+  })
+
+  test('valor diferente com o pedido preenchido, estornada e lida aprovada de novo: nenhum aviso de "sem pedido"', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, { mp: { transaction_amount: 1 } })
+    await notify(id)
+    const order = await payload.create({
+      collection: 'orders',
+      data: { customerEmail: 'cliente@exemplo.com.br', amount: 5000, currency: 'BRL' },
+    })
+    await payload.update({ collection: 'transactions', id: tx.id, data: { order: order.id } })
+    const approved = payments.get(id)
+    payments.set(id, { ...approved, status: 'refunded', status_detail: 'refunded' })
+    await notify(id)
+    await clearPaymentJobs(payload)
+    payments.set(id, approved!)
+    await notify(id)
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+  })
+
+  test('já marcada e reembolsada inteira, com outro detalhe do MP: grava "refunded" (é ele que a tela e o painel leem)', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, { status: 'expired' })
+    await notify(id)
+    payments.set(id, { ...payments.get(id), status: 'refunded', status_detail: 'accredited' })
+    await notify(id)
+    expect((await reload(tx.id)).mercadopago?.statusDetail).toBe('refunded')
   })
 
   test('estornada que volta a aprovada, 2 avisos do MP ao mesmo tempo: uma marca, um evento e um aviso só', async () => {

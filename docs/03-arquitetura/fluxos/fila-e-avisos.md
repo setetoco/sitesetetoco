@@ -124,8 +124,8 @@ O alerta de dinheiro que pede ação do dono vai também por e-mail a todas as c
 
 O Mercado Pago pode mandar o detalhe (`status_detail`) numa leitura e não na seguinte (`applyIssue` em `src/payments/mercadopago/settle.ts`):
 
-- Se o histórico da tentativa já tem uma leitura com o mesmo status, a leitura sem o detalhe não grava nem avisa: o detalhe gravado fica.
-- Se é a 1ª, avisa uma vez. A contestação é gravada como em andamento (`in_process`, o 1º estado dela), e o detalhe `in_process` que vier depois não avisa de novo; outro detalhe (a resolução) avisa.
+- Se a última leitura no histórico da tentativa tem o mesmo status, a leitura sem o detalhe não grava nem avisa: o detalhe gravado fica.
+- Senão, avisa uma vez. A contestação é gravada como em andamento (`in_process`, o 1º estado dela), e o detalhe `in_process` que vier depois não avisa de novo; outro detalhe (a resolução) avisa.
 
 ### O aviso entra junto do que o causou
 

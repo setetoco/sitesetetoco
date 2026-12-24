@@ -3,6 +3,7 @@ import type { PayloadRequest } from 'payload'
 import { formatBRL } from '@/lib/locale'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { isResolvedMoney, isUnsettledMoney } from '@/lib/checkout/purchase'
+import { ATTEMPT_ISSUES, REFUNDED_DETAIL } from '@/lib/orderIssue'
 import { idOf } from '@/lib/product/stock'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { Cart, Transaction } from '@/payload-types'
@@ -14,7 +15,8 @@ import { pixAwaitingCode } from '../orderMapping'
 import { writeAttempt } from '../history'
 import {
   closeNotFound,
-  detailOf,
+  lastReadWas,
+  markAttempt,
   pixExpired,
   PREVIOUS_ATTEMPT_GRACE_MS,
   sameReference,
@@ -119,6 +121,8 @@ export async function attemptsOf(
     collection: 'transactions',
     depth: 0,
     pagination: false,
+    // Sem o histórico de cada uma, que ninguém usa aqui (no `createAttempt`, com o carrinho travado).
+    joins: false,
     where: { and: [{ cart: { equals: cartID } }, { status: { in: statuses } }] },
     req,
   })
@@ -359,7 +363,11 @@ async function refusePurchased(
 export type PreviousAttempts = {
   /** Abertas, a resolver no MP. */
   open: Transaction[]
-  /** Encerradas há pouco (`RECENTLY_CLOSED_MS`), sem marca: só o aprovado delas interessa. */
+  /**
+   * Encerradas sem marca que o MP pode ter aprovado sem o aviso chegar: a vencida ou cancelada há
+   * pouco (`RECENTLY_CLOSED_MS`) e a estornada em qualquer idade (a contestação leva semanas). Só o
+   * aprovado e o que ainda pode virar pago (`mayStillCharge`) interessam.
+   */
   closed: Transaction[]
   /** Com dinheiro recebido e sem pedido (`isUnsettledMoney`): barram até o reembolso inteiro. */
   held: Transaction[]
@@ -394,11 +402,12 @@ export async function previousAttemptsOf(
     ),
     closed: all.filter(
       (tx) =>
-        (tx.status === 'cancelled' || tx.status === 'expired') &&
+        (tx.status === 'refunded' ||
+          ((tx.status === 'cancelled' || tx.status === 'expired') &&
+            Date.parse(tx.updatedAt) >= recent)) &&
         answered(tx) &&
         idOf(tx.order) === undefined &&
-        !isUnsettledMoney(tx) &&
-        Date.parse(tx.updatedAt) >= recent,
+        !isUnsettledMoney(tx),
     ),
     held: all.filter(isUnsettledMoney),
   }
@@ -415,16 +424,41 @@ function readOnce(client: MercadoPagoGateway): ReadPayment {
   }
 }
 
+/** Leituras no MP por lote: um carrinho com muitas encerradas não as solta todas juntas. */
+const READS_AT_ONCE = 10
+
 /**
- * A leitura no MP das tentativas com resposta (`paymentId`), todas de uma vez (cada QR mostrado é
- * uma ida ao MP): `results[i]` é a de `read[i]`. Só lê; quem chama aplica, uma por vez.
+ * A leitura no MP das tentativas com resposta (`paymentId`), juntas, em lotes de `READS_AT_ONCE`
+ * (cada QR mostrado é uma ida ao MP): `results[i]` é a de `read[i]`. Só lê; quem chama aplica, uma
+ * por vez.
  */
 async function readAnswered(readPayment: ReadPayment, attempts: Transaction[]) {
   const read = attempts.filter(answered)
-  const results = await Promise.allSettled(
-    read.map((tx) => readPayment(tx.mercadopago!.paymentId!)),
-  )
+  const results: PromiseSettledResult<PaymentResponse>[] = []
+  for (let i = 0; i < read.length; i += READS_AT_ONCE) {
+    const batch = read.slice(i, i + READS_AT_ONCE)
+    results.push(
+      ...(await Promise.allSettled(batch.map((tx) => readPayment(tx.mercadopago!.paymentId!)))),
+    )
+  }
   return { read, results }
+}
+
+/**
+ * A encerrada aqui que o MP tem em análise: pode virar paga (o Pix pago no último instante). O Pix
+ * sem código que a loja fechou enquanto o MP ainda o gerava (a última leitura gravada), não:
+ * ninguém o paga. A leitura sozinha não os separa: o Pix com o código já mostrado, pago e de
+ * passagem por `processing`, poderia vir igual (`pixAwaitingCode`).
+ */
+async function mayStillCharge(
+  req: PayloadRequest,
+  tx: Transaction,
+  p: PaymentResponse,
+): Promise<boolean> {
+  if (p.status !== 'in_process') return false
+  const generating =
+    p.awaiting_code && (p.payment_method_id ?? tx.mercadopago?.paymentMethodId) === 'pix'
+  return !generating || !(await lastReadWas(req, tx.id, 'in_process'))
 }
 
 /**
@@ -450,9 +484,8 @@ const readHeld = (client: MercadoPagoGateway, read: ReadPayment, held: Transacti
 /**
  * Das tentativas com dinheiro sem pedido, as que o MP confirma reembolsadas por inteiro: só elas
  * deixam o carrinho cobrar de novo. O resto barra: aprovada, estornada em parte, contestada, de
- * outra tentativa, busca vazia e leitura que falhou (ao log, só com o id). Grava o detalhe do
- * reembolso, para a tela saber dele (`moneyOnHold`), sem passar pelo `settlePayment`: ele avisaria
- * o dono do reembolso que ele mesmo fez. Uma por vez, porque dividem a transação do `req`.
+ * outra tentativa, busca vazia e leitura ou gravação que falhou (ao log, só com o id). Uma por vez,
+ * porque dividem a transação do `req`.
  */
 async function refundedOf(
   req: PayloadRequest,
@@ -470,21 +503,58 @@ async function refundedOf(
       })
       continue
     }
-    const payments = result.value
-    const whole = payments.every((p) => sameReference(tx, p) && p.status === 'refunded')
-    if (payments.length === 0 || !whole) continue
-    const detail = detailOf(payments[0]!)
-    if (tx.mercadopago?.statusDetail !== detail) {
-      await writeAttempt(
-        req,
-        { id: { equals: tx.id } },
-        { mercadopago: { statusDetail: detail } },
-        payments[0]!.status,
-      )
+    try {
+      if (await confirmRefund(req, tx, result.value)) refunded.add(tx.id)
+    } catch (error) {
+      req.payload.logger.error({
+        msg: 'Dinheiro sem pedido: falha ao gravar a leitura do Mercado Pago',
+        transactionID: tx.id,
+        ...safeErrorFields(error),
+      })
     }
-    refunded.add(tx.id)
   }
   return refunded
+}
+
+/**
+ * Se o MP confirma o reembolso inteiro da tentativa. Grava o detalhe dele, para a tela e o painel
+ * saberem (`moneyOnHold`), sem passar pelo `settlePayment`: ele avisaria o dono do reembolso que ele
+ * mesmo fez. Só por cima do detalhe lido: se outra leitura gravou no meio (uma contestação), não
+ * libera, e a próxima conferência decide. A já reembolsada que o MP voltou a aprovar: o dono é
+ * avisado de novo (`markAttempt`).
+ */
+async function confirmRefund(
+  req: PayloadRequest,
+  tx: Transaction,
+  payments: PaymentResponse[],
+): Promise<boolean> {
+  if (payments.length === 0 || !payments.every((p) => sameReference(tx, p))) return false
+  const stored = tx.mercadopago?.statusDetail
+  const approved = payments.find((p) => p.status === 'approved')
+  if (approved && stored === REFUNDED_DETAIL) {
+    const mismatch = tx.paymentIssue === ATTEMPT_ISSUES.amountMismatch
+    await markAttempt(
+      req,
+      tx,
+      approved,
+      mismatch ? ATTEMPT_ISSUES.amountMismatch : ATTEMPT_ISSUES.approvedWithoutOrder,
+      mismatch ? 'valor-diferente' : 'aprovado-sem-pedido',
+    )
+  }
+  if (!payments.every((p) => p.status === 'refunded')) return false
+  if (stored === REFUNDED_DETAIL) return true
+  const written = await writeAttempt(
+    req,
+    {
+      and: [
+        { id: { equals: tx.id } },
+        { 'mercadopago.statusDetail': stored ? { equals: stored } : { exists: false } },
+      ],
+    },
+    { mercadopago: { statusDetail: REFUNDED_DETAIL } },
+    'refunded',
+  )
+  return !!written
 }
 
 /**
@@ -623,8 +693,11 @@ export async function checkPreviousAttempts(
       }
       continue
     }
-    // Encerrada: só o aprovado interessa.
-    if (tx.status !== 'pending') continue
+    // Encerrada: fora o aprovado, só o que ainda pode virar pago interessa.
+    if (tx.status !== 'pending') {
+      if (await mayStillCharge(req, tx, payment)) waiting = true
+      continue
+    }
     // A leitura que não confirma esta tentativa e ainda pode cobrar: o "Pagar" a recusa (503).
     waiting ||= unconfirmedRead(tx, payment)
     waiting ||=
@@ -707,8 +780,8 @@ export type SettledAttempts = {
  * não cobra: 409 ou 503.
  * As mais novas ficam para o `createAttempt` decidir.
  * Dinheiro recebido sem pedido barra tudo (503, sem cancelar os outros Pix): a tentativa marcada
- * que o MP não confirma reembolsada por inteiro (`refundedOf`), e a encerrada há pouco que o MP
- * aprovou e o aviso dele ainda não trouxe (lida aqui, ganha a marca e avisa o dono). Todas as
+ * que o MP não confirma reembolsada por inteiro (`refundedOf`), e a encerrada que o MP aprovou e o
+ * aviso dele ainda não trouxe (lida aqui, ganha a marca e avisa o dono) ou que tem em análise. As
  * leituras começam juntas: não somam espera.
  */
 export async function settlePreviousAttempts(
@@ -735,10 +808,12 @@ export async function settlePreviousAttempts(
     applied.push(result)
     unsettled ||= approvedWithoutOrder(r.value, result)
   }
-  // Da encerrada há pouco, só o aprovado: a pendente no MP não se cancela por aqui, e o reembolso
-  // e a contestação ficam para o aviso do MP e a conferência periódica.
-  for (const r of recent.results) {
-    if (r.status !== 'fulfilled' || r.value.status !== 'approved') continue
+  // Da encerrada, só o aprovado e o que ainda pode virar pago: a pendente no MP não se cancela por
+  // aqui, e o reembolso e a contestação ficam para o aviso do MP e a conferência periódica.
+  for (const [i, r] of recent.results.entries()) {
+    if (r.status !== 'fulfilled') continue
+    if (await mayStillCharge(req, recent.read[i]!, r.value)) unsettled = true
+    if (r.value.status !== 'approved') continue
     const result = await settlePayment(req, r.value)
     unsettled ||= approvedWithoutOrder(r.value, result)
   }

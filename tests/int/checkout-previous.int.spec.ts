@@ -418,6 +418,12 @@ describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
       expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
     })
 
+    test('ainda sem marca e em análise no MP (pode virar paga) → conferindo', async () => {
+      const { cart } = await newCart()
+      await closed(cart, { status: 'in_review', status_detail: 'in_review' }, false)
+      expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+    })
+
     test('com o carrinho comprado por outra → comprado', async () => {
       const { cart } = await newCart()
       const held = await closed(cart, {})

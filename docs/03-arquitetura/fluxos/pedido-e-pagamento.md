@@ -191,12 +191,12 @@ O Mercado Pago aprovou e a loja não criou pedido: a tentativa ganha a marca `pa
 
 | Marca | Quando nasce | O que a cliente vê na tela da compra |
 | --- | --- | --- |
-| `aprovado sem pedido` | A tentativa estava cancelada, vencida ou fechada como estornada; ou encerrada (também a recusada) e aprovada já com estorno parcial | `conferindo` ("Estamos conferindo seu pagamento"), nunca "vencido", "cancelado" nem "recusado" |
+| `aprovado sem pedido` | A tentativa estava cancelada, vencida ou fechada como estornada; ou, em qualquer status, sem pedido, foi aprovada já com estorno parcial | `conferindo` ("Estamos conferindo seu pagamento"), nunca "vencido", "cancelado" nem "recusado" |
 | `valor diferente` | O valor ou a moeda não batem | O mesmo |
 | `análise longa` | Cartão ou Pix em análise há tempo demais ([conferência periódica](fila-e-avisos.md#conferência-periódica)) | Nada muda: a encerrada só com ela mostra o fim que teve, como qualquer encerrada |
 
 - As duas primeiras são marcas de dinheiro e tomam o lugar da `análise longa`, que não é (P-1160); nunca o contrário.
-- A marca é gravada numa troca só, com o evento do histórico. O alerta no log e o aviso ao dono saem só quando ela é gravada: o mesmo aviso do MP de novo não repete.
+- A marca é gravada numa troca só, com o evento do histórico. O alerta no log e o aviso ao dono saem só quando ela é gravada: o mesmo aviso do MP de novo não repete. A já marcada e reembolsada que volta a aprovada avisa de novo.
 - A de dinheiro grava junto o detalhe da aprovação (`mercadopago.statusDetail`).
 - Ela aparece no topo da tentativa no painel (`PaymentIssueAlert`), até o reembolso inteiro ou o pedido preenchido; depois fica só como registro.
 
@@ -255,8 +255,8 @@ Enquanto o carrinho tem uma tentativa com marca de dinheiro (`isUnsettledMoney` 
 | `/checkout/pix-aberto` e `/checkout/estado` | O QR de outro Pix do carrinho não aparece (`moneyOnHold`, só pelo banco); ele não é cancelado |
 
 - **Como acaba:** sozinho, quando o Mercado Pago confirma o reembolso inteiro, ou quando o dono preenche o campo "Pedido" da tentativa (`isResolvedMoney`; vale também para a de `valor diferente`, que segue `pending`). A contestada não libera sozinha.
-- **Antes da marca:** o "Pagar" lê também as tentativas vencidas ou canceladas nas últimas 24 h (`RECENTLY_CLOSED_MS`). Aprovada lá: ganha a marca, avisa o dono e barra. Leitura que falhou: não cobra (503). O resto não muda nada.
-- **O reembolso lido aqui** grava só o detalhe na tentativa, sem aviso: foi o dono que o fez.
+- **Antes da marca:** o "Pagar" lê também as tentativas vencidas ou canceladas nas últimas 24 h (`RECENTLY_CLOSED_MS`) e as fechadas como estornadas, em qualquer idade, em lotes de 10. Aprovada lá: ganha a marca, avisa o dono e barra. Em análise lá (pode virar paga) ou leitura que falhou: não cobra (503). O resto não muda nada.
+- **O reembolso lido aqui** grava só o detalhe na tentativa, sem aviso: foi o dono que o fez. Se outra leitura mudou o detalhe no meio, ou a gravação falhou, não libera (503).
 
 Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como `failed` com o motivo `nao_encontrado_no_mp` (`closeNotFound`), nunca como recusa, e gera alerta no log.
 
@@ -284,9 +284,9 @@ O Mercado Pago estorna (tudo ou parte) ou contesta um pagamento depois do pedido
 
 | Lido no MP | Tentativa | O que acontece |
 | --- | --- | --- |
-| `refunded`, aprovado com `partially_refunded`, `charged_back` | Paga, com pedido | Marca no pedido (`paymentIssue`: `estornado`, `estorno parcial`, `contestado`, de `PAYMENT_ISSUES`), o detalhe na tentativa com o evento do histórico, e o alerta no log (nível erro). A tentativa segue `succeeded`; o estoque não volta sozinho. A mesma leitura de novo não grava nada; o estorno parcial lido depois do total também não |
+| `refunded`, aprovado com `partially_refunded`, `charged_back` | Com pedido: paga, ou com o "Pedido" que o dono preencheu | Marca no pedido (`paymentIssue`: `estornado`, `estorno parcial`, `contestado`, de `PAYMENT_ISSUES`), o detalhe na tentativa com o evento do histórico, e o alerta no log (nível erro). A tentativa segue `succeeded` (a pendente com o "Pedido" preenchido fecha como `refunded`); o estoque não volta sozinho. A mesma leitura de novo não grava nada; o estorno parcial lido depois do total também não |
 | `refunded` ou `charged_back` | Pendente | Fecha como `refunded`, sem pedido (P-1505). O estorno, sem alerta nem aviso; a contestação, com o alerta no log e o aviso ao dono (`estorno-sem-pedido`) |
-| Aprovado com estorno parcial | Pendente | Nunca vira pedido cheio: fica pendente, com o detalhe gravado, o alerta e o aviso `estorno-sem-pedido` |
+| Aprovado com estorno parcial | Pendente | Nunca vira pedido cheio: fica pendente, com a marca `aprovado sem pedido`, o detalhe gravado, o alerta e o aviso `estorno-sem-pedido` |
 | Qualquer um | Fechada sem pedido | O status não muda. A aprovada com estorno parcial ganha a marca `aprovado sem pedido`. O detalhe novo é gravado na tentativa, com o evento do histórico, e o dono é avisado (`estorno-sem-pedido`), uma vez por detalhe novo. |
 | Aprovado de novo (a contestação que se resolveu) | Fechada como `refunded`, sem pedido | Não vira pedido: a marca `aprovado sem pedido`, o alerta e o aviso ao dono, uma vez. Com o pedido preenchido pelo dono no painel, nada |
 
