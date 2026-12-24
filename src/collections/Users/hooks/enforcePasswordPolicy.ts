@@ -22,7 +22,7 @@ async function accountFor(
 ): Promise<Account | undefined> {
   const { data } = args
   if (operation === 'create') {
-    // O 1º usuário vira admin (ensureFirstUserIsAdmin).
+    // A conta do dono (ensureFirstUserIsAdmin): a regra do painel.
     const first = (await req.payload.count({ collection: 'users', req })).totalDocs === 0
     return { admin: first || hasAdmin(data.roles), email: text(data.email) }
   }

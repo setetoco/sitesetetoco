@@ -103,8 +103,7 @@ beforeAll(async () => {
         roles,
       },
     })
-  // O admin nasce antes: num banco vazio o primeiro usuário vira admin
-  // (`ensureFirstUserIsAdmin`), e o admin pula a conferência.
+  // O admin nasce antes da cliente: ele pula a conferência, ela não.
   admin = await user(['admin'])
   customer = await user(['customer'])
   expect(customer.roles).toEqual(['customer'])

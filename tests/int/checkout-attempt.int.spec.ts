@@ -61,7 +61,7 @@ beforeAll(async () => {
     })
     return { doc, token: token! }
   }
-  // O admin nasce antes: num banco vazio o primeiro usuário vira admin.
+  // O admin nasce antes da cliente.
   await payload.create({
     collection: 'users',
     data: {

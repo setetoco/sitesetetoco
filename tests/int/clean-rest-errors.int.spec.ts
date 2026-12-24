@@ -26,7 +26,7 @@ let cart: { id: number; secret: string }
 
 beforeAll(async () => {
   payload = await getPayload({ config })
-  // O admin nasce antes: num banco vazio o primeiro usuário vira admin.
+  // O admin nasce antes da cliente.
   await payload.create({
     collection: 'users',
     data: { email: `admin-${EMAIL}`, password: PASSWORD, roles: ['admin'] },

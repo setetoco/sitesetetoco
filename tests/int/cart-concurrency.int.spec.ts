@@ -40,7 +40,7 @@ beforeAll(async () => {
       },
     })
   ).id
-  // O admin nasce antes: num banco vazio o primeiro usuário vira admin.
+  // O admin nasce antes da cliente.
   const user = (roles: User['roles']) =>
     payload.create({
       collection: 'users',

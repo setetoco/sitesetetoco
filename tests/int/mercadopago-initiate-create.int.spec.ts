@@ -540,7 +540,7 @@ describe('iniciar pagamento no Mercado Pago', () => {
     })
 
     test('admin sem o papel de cliente, com o carrinho dele → 403 `conta`', async () => {
-      // `admin` só: o 1º usuário do banco já existe (a compradora), então o papel fica o pedido.
+      // `admin` só: o papel fica o pedido.
       const admin = await person(['admin'])
       expect(admin.roles).toEqual(['admin'])
       const { result, txs } = await initiateOn(await cartOf(admin.id), PIX)

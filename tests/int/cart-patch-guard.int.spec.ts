@@ -57,7 +57,7 @@ async function account(roles: ('admin' | 'customer')[] = ['customer']) {
 
 beforeAll(async () => {
   payload = await getPayload({ config })
-  // O admin nasce antes: num banco vazio o primeiro usuário vira admin.
+  // O admin nasce antes da cliente.
   admin = await account(['admin'])
   const image = await fakeMedia(payload)
   const product = async (title: string) =>

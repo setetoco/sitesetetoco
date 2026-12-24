@@ -39,7 +39,7 @@ describe('POST /api/payments/mercadopago/initiate: a logada paga com o e-mail da
 
   beforeAll(async () => {
     payload = await getPayload({ config })
-    // O admin nasce antes: num banco vazio o primeiro usuário vira admin.
+    // O admin nasce antes da cliente.
     const adminEmail = `email-conta-admin-${stamp}@exemplo.com.br`
     const admin = await payload.create({
       collection: 'users',

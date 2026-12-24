@@ -258,8 +258,7 @@ export async function signUp(payload: Payload, input: SignUpInput, now = Date.no
     const existing = await accountByEmail(payload, email)
     userID = existing?.id
     if (!existing) {
-      // Banco sem ninguém: a 1ª conta é a do dono, pela tela de 1º acesso do painel (P-2407). Um
-      // cadastro da loja ali tiraria essa tela, sem nenhum admin para entrar.
+      // A conta do dono vem antes de qualquer cadastro da loja (P-2407).
       if ((await payload.count({ collection: 'users' })).totalDocs === 0) {
         payload.logger.error({ msg: 'Conta: cadastro recusado, a loja ainda não tem o admin' })
         return

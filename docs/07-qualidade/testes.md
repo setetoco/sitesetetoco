@@ -233,4 +233,4 @@ Fixos, sem segredo: o segredo do aviso do Mercado Pago (os testes assinam o avis
 
 ## O que falta
 
-As pendências de teste e CI estão nas [pendências](../02-planejamento/pendencias.md): etapa 11.2 (P-2002, P-2051 e P-2052) e etapa 20 (as outras). As que mais aparecem numa rodada: instáveis no e2e (P-2002 no carrinho, P-2046 no checkout, P-2052 na home) e no `tests/int/shipping-calculator.int.spec.tsx` com a CPU ocupada (P-2038); cliente do e2e que nasce admin em banco vazio (P-2051); contornos de cache do e2e (P-2023); paralelo (P-2006).
+As pendências de teste e CI estão nas [pendências](../02-planejamento/pendencias.md): etapa 11.2 (P-2002, P-2051 e P-2052) e etapa 20 (as outras). As que mais aparecem numa rodada: instáveis no e2e (P-2002 no carrinho, P-2046 no checkout, P-2052 na home) e no `tests/int/shipping-calculator.int.spec.tsx` com a CPU ocupada (P-2038); papéis da cliente do e2e (P-2051); contornos de cache do e2e (P-2023); paralelo (P-2006).

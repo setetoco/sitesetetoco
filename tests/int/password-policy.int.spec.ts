@@ -119,7 +119,7 @@ describe('enforcePasswordPolicy (hook beforeOperation de Users)', () => {
     ).toEqual([{ path: 'password', message: PASSWORD_MESSAGES.tooShort(8) }])
   })
 
-  test('1º usuário (vira admin) e conta criada como admin: 15', async () => {
+  test('conta do dono e conta criada como admin: 15', async () => {
     const empty = fakeReq()
     expect(
       await problemOf(

@@ -32,7 +32,7 @@ const account = async (name: string, roles: User['roles']) => {
 
 beforeAll(async () => {
   payload = await getPayload({ config })
-  // O admin nasce antes: num banco vazio o primeiro usuário vira admin.
+  // O admin nasce antes da cliente.
   admin = await account('admin', ['admin'])
   otherAdmin = await account('outro-admin', ['admin'])
   customer = await account('cliente', ['customer'])

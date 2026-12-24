@@ -105,8 +105,8 @@ describe('carrinho: dono e data da compra só pelo servidor', () => {
     expect(saved.secret ?? null).toBeNull()
   })
 
-  // A mesma regra de quem paga (`buyerOf`): a conta com os dois papéis compra como cliente. No
-  // banco de teste vazio, a 1ª conta vira admin também (`ensureFirstUserIsAdmin`), e o e2e a usa.
+  // A mesma regra de quem paga (`buyerOf`): a conta com os dois papéis compra como cliente
+  // (P-2051: a do e2e pode ter os dois).
   test('conta cliente e admin cria sem dono → o carrinho nasce da conta dela', async () => {
     const both = await payload.create({
       collection: 'users',

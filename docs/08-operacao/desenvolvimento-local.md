@@ -18,7 +18,7 @@
 1. `pnpm install`.
 2. Criar os bancos `sitesetetoco_dev` e `sitesetetoco_test` ([banco e migrações](banco-e-migracoes.md)).
 3. Copiar o `.env.example` para o arquivo de ambiente local e preencher ([variáveis](ambiente.md)). Fazer o mesmo para o arquivo de ambiente de teste, com o banco de teste e `CLOUDINARY_FOLDER=test`.
-4. `pnpm dev` e abrir `http://localhost:3000/admin`. Em banco vazio, o primeiro usuário criado vira admin, com a senha do painel: 15 caracteres ou mais (D-0034).
+4. `pnpm dev` e abrir `http://localhost:3000/admin`. Em banco novo, criar ali a conta de admin, antes de qualquer outra, com a senha do painel: 15 caracteres ou mais (D-0034).
 
 ## Comandos
 

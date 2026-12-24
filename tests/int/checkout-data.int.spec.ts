@@ -298,7 +298,7 @@ describe('CPF do comprador (contact.cpf): só o admin lê e grava', () => {
   let admin: User
   let customer: User
   beforeAll(async () => {
-    // O admin nasce antes: num banco vazio o primeiro usuário vira admin.
+    // O admin nasce antes da cliente.
     admin = await user('admin')
     customer = await user('customer')
   })

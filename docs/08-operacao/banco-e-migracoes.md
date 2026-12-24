@@ -19,7 +19,7 @@ Por que local: a cota grátis de transferência do Neon (5 GB/mês) estourou com
 - Um papel só para `localhost`, dono dos dois bancos.
 - A extensão `pg_trgm` é criada pelo próprio adaptador ao conectar (`extensions: ['pg_trgm']` em `src/payload.config.ts`): o papel precisa de permissão para criar extensão.
 - Só no dev e nos testes: `ALTER DATABASE <banco> SET synchronous_commit = off`. Cada commit levava ~160 ms no disco da máquina do dono; com `off` uma queda pode perder os últimos milissegundos, sem corromper. Nunca na produção.
-- Banco vazio: o primeiro usuário criado vira admin (`ensureFirstUserIsAdmin`).
+- Banco novo: criar primeiro a conta do dono, pelo painel ([desenvolvimento local](desenvolvimento-local.md); na produção, P-2407).
 
 ## Schema hoje: ajuste automático
 

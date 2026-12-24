@@ -101,7 +101,7 @@ describe('teto de bytes', () => {
       const { token } = await payload.login({ collection: 'users', data: { email, password } })
       return `outro=1; payload-token=${token}`
     }
-    // Num banco vazio o 1º usuário vira admin: o admin nasce antes.
+    // O admin nasce antes da cliente.
     ADMIN.cookie = await login('admin')
     customerCookie = await login('customer')
   }, 60_000)

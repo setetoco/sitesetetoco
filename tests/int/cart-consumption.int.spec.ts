@@ -86,7 +86,7 @@ beforeAll(async () => {
   ids.vela = await product('Vela de consumo')
   ids.guia = await product('Guia de consumo')
   ids.ervas = await product('Ervas de consumo')
-  // O admin nasce antes: num banco vazio o primeiro usuário vira admin.
+  // O admin nasce antes da cliente.
   const user = (roles: User['roles']) =>
     payload.create({
       collection: 'users',

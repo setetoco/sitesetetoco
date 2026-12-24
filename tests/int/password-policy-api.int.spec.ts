@@ -48,7 +48,7 @@ const countByEmail = async (email: string) =>
 
 beforeAll(async () => {
   payload = await getPayload({ config })
-  // O admin nasce antes: num banco vazio o primeiro usuário vira admin (regra do painel).
+  // O admin nasce antes da cliente.
   adminEmail = freshEmail()
   adminId = (
     await payload.create({
@@ -114,7 +114,7 @@ describe('regra da senha pela API REST', () => {
   })
 
   test('1º admin pela tela de primeiro acesso (first-register): a regra do painel, 15', async () => {
-    // O banco de teste já tem usuários: finge o banco vazio só nas 2 leituras que decidem isso,
+    // Finge um banco novo só nas 2 leituras que decidem isso,
     // a do Payload (existe alguém?) e a da regra (contagem). Se o Payload um dia criar o 1º
     // usuário sem o `req` de fora (Local API), a regra seria pulada e isto reprova.
     const exists = vi.spyOn(payload.db, 'findOne').mockResolvedValueOnce(null)

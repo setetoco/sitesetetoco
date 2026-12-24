@@ -19,7 +19,7 @@ As regras ficam em `src/access/`: `isAdmin` é a única conferência de "é o do
 
 A loja tem um só admin, a conta do dono; ninguém é promovido de cliente a admin (D-0035). É decisão, não trava de código: o campo `roles` aceita `admin` quando quem grava é o admin. Por isso a promoção fica proibida: uma conta de cliente pode ter senha de 8 a 14 caracteres, e a regra da senha só confere a senha que é definida, não a que já existe ([segurança](seguranca.md)).
 
-O 1º admin nasce no banco vazio: o primeiro usuário criado vira admin (`ensureFirstUserIsAdmin` em `src/collections/Users/hooks/ensureFirstUserIsAdmin.ts`, que conta os usuários na transação do cadastro). O caminho é a tela de primeiro acesso do painel (`/admin/create-first-user`), e a senha segue a regra do painel (15 caracteres). O cadastro da loja (`/conta/cadastro`) nunca cria admin (o hook pula o cadastro público, `context.publicSignup`) e, no banco vazio, não cria conta nenhuma (`signUp` em `src/lib/auth/account.ts`). Mesmo assim a produção ganha o admin com a loja ainda fechada ([P-2407](../02-planejamento/pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja)).
+A conta do dono é a primeira de cada banco e nasce pela tela de primeiro acesso do painel, com a senha do painel (15 caracteres; `ensureFirstUserIsAdmin` em `src/collections/Users/hooks/ensureFirstUserIsAdmin.ts`). O cadastro da loja (`/conta/cadastro`) nunca cria admin (`signUp` em `src/lib/auth/account.ts`). Na produção, criar a conta do dono com a loja ainda fechada, antes de qualquer outra, e conferir que o primeiro acesso não cria mais ninguém ([P-2407](../02-planejamento/pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja)).
 
 ## O que a cliente pode e não pode
 

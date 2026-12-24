@@ -10,7 +10,7 @@ Endereço: `/admin` (`src/app/(payload)/admin/`). Só entra quem tem o papel `ad
 | Regra | Onde |
 | --- | --- |
 | Um só admin, a conta do dono. Promover cliente a admin não acontece (D-0035) | [Decisões](../10-decisoes/README.md) |
-| 1º acesso: com o banco sem nenhum usuário, o `/admin` abre a tela de primeiro acesso do Payload; a conta criada ali vira admin | `ensureFirstUserIsAdmin` em `src/collections/Users/hooks/ensureFirstUserIsAdmin.ts`; na produção, com a loja ainda fechada (P-2407 em [pendências](../02-planejamento/pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja)) |
+| 1º acesso: criar a conta do dono pela tela de primeiro acesso do `/admin`, antes de qualquer outra conta | `ensureFirstUserIsAdmin` em `src/collections/Users/hooks/ensureFirstUserIsAdmin.ts`; na produção, com a loja ainda fechada (P-2407 em [pendências](../02-planejamento/pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja)) |
 | Senha do painel com no mínimo 15 caracteres (D-0034), conferida no servidor, também no 1º acesso. Vale só para senha nova: a antiga, mais curta, o dono troca. Verificação em 2 etapas ainda não há (P-1705) | Regra completa em [segurança](../03-arquitetura/seguranca.md) |
 | Só o admin lê e muda o campo de papéis (`roles`) | [Controle de acesso](../03-arquitetura/controle-de-acesso.md) |
 

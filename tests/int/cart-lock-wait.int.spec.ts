@@ -56,7 +56,7 @@ beforeAll(async () => {
     })
     return { created, email }
   }
-  // O admin nasce antes: num banco vazio o primeiro usuário vira admin.
+  // O admin nasce antes da cliente.
   adminToken = await loginOf((await user(['admin'])).email)
   const { created, email } = await user(['customer'])
   customer = created

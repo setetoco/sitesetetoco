@@ -69,7 +69,7 @@ const expectExpiredCookie = (res: Response) => {
 
 beforeAll(async () => {
   payload = await getPayload({ config })
-  // Banco nunca vazio: o 1º usuário de um banco vazio vira admin.
+  // O admin nasce antes da cliente.
   await payload.create({
     collection: 'users',
     data: {

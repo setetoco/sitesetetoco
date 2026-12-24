@@ -102,7 +102,7 @@ beforeAll(async () => {
       data: { label: `Cor ${stamp}`, name: `cor-leituras-${stamp}` },
     })
   ).id
-  // Num banco vazio o 1º usuário vira admin: o admin nasce antes.
+  // O admin nasce antes da cliente.
   const adminEmail = `admin-leituras-${stamp}@exemplo.com.br`
   await payload.create({
     collection: 'users',

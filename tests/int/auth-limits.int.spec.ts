@@ -57,7 +57,7 @@ beforeAll(async () => {
   // Os limites ligados (o setup dos testes os desliga).
   vi.stubEnv('RATE_LIMITS_OFF', '0')
   payload = await getPayload({ config })
-  // O admin nasce antes: num banco vazio o primeiro usuário vira admin.
+  // O admin nasce antes da cliente.
   await payload.create({
     collection: 'users',
     data: {

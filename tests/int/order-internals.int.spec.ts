@@ -60,7 +60,7 @@ async function rest(path: string, email?: string, init: RequestInit = {}) {
 
 beforeAll(async () => {
   payload = await getPayload({ config })
-  // O admin nasce antes: num banco vazio o primeiro usuário vira admin.
+  // O admin nasce antes da cliente.
   admin = await user('admin')
   customer = await user('customer')
   // Como a liquidação grava: Local API, sem conferir acesso.

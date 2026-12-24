@@ -117,7 +117,7 @@ beforeAll(async () => {
     products.push(product.id)
   }
   const email = `limites-${stamp}@exemplo.com.br`
-  // Num banco vazio o 1º usuário vira admin: o admin nasce antes.
+  // O admin nasce antes da cliente.
   await payload.create({
     collection: 'users',
     data: {

@@ -128,7 +128,7 @@ const account = (email: string) =>
 
 beforeAll(async () => {
   payload = await getPayload({ config })
-  // Banco nunca vazio: o 1º usuário de um banco vazio vira admin (o cadastro público não).
+  // O admin nasce antes da cliente.
   await payload.create({
     collection: 'users',
     data: {
@@ -210,7 +210,7 @@ describe('cadastro (POST /conta/cadastro)', () => {
     expect((await login(email, 'nova-senha-789')).status).toBe(200)
   })
 
-  test('banco sem nenhum usuário: o cadastro não cria a conta (a 1ª é a do admin, no painel)', async () => {
+  test('antes da conta do dono: o cadastro da loja não cria a conta (P-2407)', async () => {
     const email = freshEmail()
     catchMail()
     vi.spyOn(payload, 'count').mockResolvedValue({ totalDocs: 0 })

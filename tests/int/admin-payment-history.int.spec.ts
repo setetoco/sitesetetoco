@@ -77,7 +77,7 @@ const attemptData = (owner: User) => ({
 
 beforeAll(async () => {
   payload = await getPayload({ config })
-  // O admin nasce antes: num banco vazio o primeiro usuário vira admin.
+  // O admin nasce antes da cliente.
   admin = await user('admin')
   customer = await user('customer')
   // Criar e mudar a tentativa grava um evento cada (src/payments/mercadopago/history.ts).

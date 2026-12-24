@@ -20,7 +20,7 @@ let n = 0
 
 beforeAll(async () => {
   payload = await getPayload({ config })
-  // O admin nasce antes: num banco vazio o primeiro usuário vira admin.
+  // O admin nasce antes da cliente.
   await account(['admin'])
 })
 afterAll(() => deleteDocsCreatedSince(startedAt))
