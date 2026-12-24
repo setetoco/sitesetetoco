@@ -110,6 +110,8 @@ export async function cartCharge(
     const stock = (variant ?? product).inventory ?? 0
     inventory.set(stockKeyOf({ product: productID, variant: variantID }), stock)
     const variantTitle = variant ? await variantLabelOf(req, product, variant) : null
+    // Sem o nome no retrato, a liquidação não saberia que o item tinha variação (`takeStock`).
+    if (variant && !variantTitle) throw new PaymentError(UNAVAILABLE, 409)
     charged.push({
       product: productID,
       ...(variantID ? { variant: variantID } : {}),

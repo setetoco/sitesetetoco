@@ -1048,6 +1048,77 @@ describe('webhook do Mercado Pago: último item no estoque', () => {
     expect(await stock(second)).toBe(4)
   })
 
+  /** Uma compra de 1 variação (10 em estoque) de um produto com `inventory` próprio, ainda sem o aviso. */
+  async function variantSale(inventory: number) {
+    const stamp = `${Date.now()}-${inventory}`
+    const own = await product(inventory)
+    const type = await payload.create({
+      collection: 'variantTypes',
+      data: { name: `cor-${stamp}`, label: 'Cor' },
+    })
+    const option = await payload.create({
+      collection: 'variantOptions',
+      data: { variantType: type.id, label: 'Verde', value: `verde-${stamp}` },
+    })
+    await payload.update({
+      collection: 'products',
+      id: own,
+      data: { enableVariants: true, variantTypes: [type.id] },
+    })
+    const variant = await payload.create({
+      collection: 'variants',
+      data: {
+        product: own,
+        options: [option.id],
+        inventory: 10,
+        priceInBRLEnabled: true,
+        priceInBRL: 5000,
+        _status: 'published',
+        ...shippingData(),
+      },
+    })
+    const line = { product: own, variant: variant.id, quantity: 1 }
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { items: [line], currency: 'BRL' },
+    })
+    const id = nextId()
+    const { tx } = await pending(id, { product: own, cart })
+    await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: {
+        items: [{ ...line, title: 'Guia', variantTitle: 'Cor: Verde', unitPrice: 5000 }],
+      },
+    })
+    return { id, tx, own, variant }
+  }
+
+  test('variação que ainda existe → pedido normal, e baixa a variação, não o produto', async () => {
+    const { id, tx, own, variant } = await variantSale(50)
+    expect(await (await notify(id)).json()).toMatchObject({ result: 'order-created' })
+    expect((await ordersFor(tx.id)).docs[0]!.stockIssue ?? null).toBeNull()
+    const after = await payload.findByID({ collection: 'variants', id: variant.id, depth: 0 })
+    expect(after.inventory).toBe(9)
+    expect(await stock(own)).toBe(50)
+  })
+
+  test.each([
+    ['com estoque próprio gravado no produto', 50],
+    ['sem estoque próprio no produto', 0],
+  ])(
+    'variação apagada de vez antes da aprovação (%s) → pedido "sem estoque — reembolsar", sem baixar o estoque do produto',
+    async (_name, inventory) => {
+      const { id, tx, own, variant } = await variantSale(inventory)
+      await payload.delete({ collection: 'variants', id: variant.id })
+      expect(await (await notify(id)).json()).toMatchObject({ result: 'order-created' })
+      const [order] = (await ordersFor(tx.id)).docs
+      expect(order!.stockIssue).toBe('sem estoque — reembolsar')
+      expect(order!.items?.[0]?.variantTitle).toBe('Cor: Verde')
+      expect(await stock(own)).toBe(inventory)
+    },
+  )
+
   test('pedido com 2 itens e só um sem estoque → nenhuma baixa parcial', async () => {
     const plenty = await product(5)
     const lone = await product(0)

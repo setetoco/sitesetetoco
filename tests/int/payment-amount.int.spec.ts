@@ -1,5 +1,5 @@
 import { createLocalReq, getPayload, type Payload, type PayloadRequest } from 'payload'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import { PURCHASED_CART } from '@/components/Cart/purchasedCart'
 import { idOf } from '@/lib/product/stock'
@@ -203,6 +203,16 @@ describe('cartCharge: valor e estoque pelo banco', () => {
       await cart([{ product: ids.withVariants, variant: ids.variant, quantity: 1 }]),
     )
     expect(r.totalCents).toBe(4500)
+  })
+
+  // Sem o nome gravado na compra, a loja não saberia, depois, que o item tinha variação.
+  test('variação sem nenhuma opção legível não é vendida', async () => {
+    const own = await cart([{ product: ids.withVariants, variant: ids.variant, quantity: 1 }])
+    vi.spyOn(req.payload, 'find').mockResolvedValueOnce({ docs: [] } as never)
+    await expect(cartCharge(req, own)).rejects.toMatchObject({
+      status: 409,
+      message: 'Um item do carrinho não está mais disponível.',
+    })
   })
 
   test('quantidade acima do estoque da variante reprova', async () => {

@@ -104,7 +104,7 @@ Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code
 | Anti-robô recusou | 403 | `turnstile` |
 | Outra tentativa do carrinho em andamento (a tentativa pendente é a marca, D-0049) | 409 | `em_andamento` |
 | Total dos produtos mudou | 409 | `total_mudou` |
-| Item fora de venda ou sem estoque | 409 | — |
+| Item fora de venda ou sem estoque, ou variação sem nome legível | 409 | — |
 | Frete: item não cotável, serviço sumiu, preço ou prazo mudou, cidade não bate com o CEP, Melhor Envio fora | 409, 409, 409, 400, 503 | `itens`, `frete_indisponivel`, `frete_mudou`, `endereco_cep`, `frete_fora` |
 | Carrinho já comprado | 409 | — |
 | Carrinho comprado durante a criação do Pix pela própria tentativa (o aviso do MP liquidou antes de a criação voltar) | 200 | `status: 'approved'` (a tela vai à Confirmação; nada é cancelado) |
@@ -273,7 +273,7 @@ Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como
 
 | Caso | O que acontece | Marca no pedido |
 | --- | --- | --- |
-| Faltou estoque | Desfaz as baixas daquele pedido | `STOCK_ISSUE` (`sem estoque — reembolsar`) |
+| Faltou estoque, ou a variação da compra foi apagada de vez antes da aprovação (o retrato do item tem o nome dela, `variantTitle`) | Desfaz as baixas daquele pedido; o estoque do produto não paga pela variação | `STOCK_ISSUE` (`sem estoque — reembolsar`) |
 | Carrinho já comprado (outro pagamento dele virou pedido antes) | Não mexe em carrinho nem em estoque | `DOUBLE_PAYMENT` (`pagamento em dobro — reembolsar`) |
 
 As marcas ficam em `src/lib/orderIssue.ts` e aparecem no topo do pedido no painel (`src/components/admin/StockIssueAlert.tsx`). Os dois casos vão ao log no nível erro, com texto fixo (P-1139), e ao dono por e-mail ([aviso ao dono](fila-e-avisos.md#aviso-ao-dono-por-e-mail)). O reembolso é manual até a etapa 15.

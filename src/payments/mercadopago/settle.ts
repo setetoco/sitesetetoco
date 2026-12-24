@@ -1202,7 +1202,12 @@ async function firstPurchase(
   return first && { order: idOf(first.order), paymentId: first.mercadopago?.paymentId ?? undefined }
 }
 
-type StockItem = { product?: number; variant?: number; quantity: number }
+type StockItem = {
+  product?: number
+  variant?: number
+  variantTitle?: string | null
+  quantity: number
+}
 
 /**
  * Baixa o estoque de todos os itens ou de nenhum. Cada baixa é um único
@@ -1211,6 +1216,8 @@ type StockItem = { product?: number; variant?: number; quantity: number }
  * dois, e a última versão do item (a que o painel abre) recebe o número novo. Sempre na
  * ordem (coleção, id): dois pedidos com os mesmos itens travam as linhas na
  * mesma sequência e não entram em deadlock no Postgres.
+ * O item que tinha variação na compra (o nome dela está no retrato) e chega sem ela, porque foi
+ * apagada de vez, conta como sem estoque: nunca baixa o do produto no lugar dela.
  */
 async function takeStock(req: PayloadRequest, unordered: StockItem[]): Promise<boolean> {
   const items = [...unordered].sort((a, b) => {
@@ -1223,8 +1230,11 @@ async function takeStock(req: PayloadRequest, unordered: StockItem[]): Promise<b
   for (const item of items) {
     const collection = item.variant ? 'variants' : 'products'
     const id = item.variant ?? item.product
+    const variantGone = item.variant === undefined && !!item.variantTitle
     const ok =
-      id !== undefined && (await incStock(req, { collection, id }, -item.quantity)) !== null
+      id !== undefined &&
+      !variantGone &&
+      (await incStock(req, { collection, id }, -item.quantity)) !== null
     if (!ok) {
       // Devolve o que já baixou (soma: sem piso).
       for (const t of taken) await incStock(req, { collection: t.collection, id: t.id }, t.quantity)
