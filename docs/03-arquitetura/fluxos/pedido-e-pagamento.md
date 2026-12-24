@@ -104,7 +104,8 @@ Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code
 | Anti-robô recusou | 403 | `turnstile` |
 | Outra tentativa do carrinho em andamento (a tentativa pendente é a marca, D-0049) | 409 | `em_andamento` |
 | Total dos produtos mudou | 409 | `total_mudou` |
-| Item fora de venda ou sem estoque, ou variação sem nome legível | 409 | — |
+| Item fora de venda ou sem estoque | 409 | — |
+| Variação sem nome legível (as opções dela foram apagadas no painel): "A opção escolhida de "Guia" não está mais disponível. Volte ao carrinho e remova o item para continuar." (texto do dono, 24/12/2026), com o nome do produto; os ids do produto e da variação vão ao log | 409 | — |
 | Frete: item não cotável, serviço sumiu, preço ou prazo mudou, cidade não bate com o CEP, Melhor Envio fora | 409, 409, 409, 400, 503 | `itens`, `frete_indisponivel`, `frete_mudou`, `endereco_cep`, `frete_fora` |
 | Carrinho já comprado | 409 | — |
 | Carrinho comprado durante a criação do Pix pela própria tentativa (o aviso do MP liquidou antes de a criação voltar) | 200 | `status: 'approved'` (a tela vai à Confirmação; nada é cancelado) |

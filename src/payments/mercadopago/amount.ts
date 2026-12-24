@@ -49,6 +49,9 @@ type CartLike = {
 }
 
 const UNAVAILABLE = 'Um item do carrinho não está mais disponível.'
+/** Texto do dono (24/12/2026): a variação escolhida perdeu o nome (a opção foi apagada no painel). */
+const optionGone = (title: string) =>
+  `A opção escolhida de "${title}" não está mais disponível. Volte ao carrinho e remova o item para continuar.`
 export const PURCHASED = 'Este carrinho já foi comprado.'
 
 /**
@@ -111,7 +114,14 @@ export async function cartCharge(
     inventory.set(stockKeyOf({ product: productID, variant: variantID }), stock)
     const variantTitle = variant ? await variantLabelOf(req, product, variant) : null
     // Sem o nome no retrato, a liquidação não saberia que o item tinha variação (`takeStock`).
-    if (variant && !variantTitle) throw new PaymentError(UNAVAILABLE, 409)
+    if (variant && !variantTitle) {
+      req.payload.logger.error({
+        msg: 'Variação sem nome legível: item não vendido',
+        productID,
+        variantID,
+      })
+      throw new PaymentError(optionGone(product.title), 409)
+    }
     charged.push({
       product: productID,
       ...(variantID ? { variant: variantID } : {}),

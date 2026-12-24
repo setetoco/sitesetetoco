@@ -62,7 +62,7 @@ export const cartFetchQuery: { depth: number; select: SelectType; populate: Popu
 }
 
 /**
- * `unavailable` = fora de venda (sem preço vendável ou sem estoque) ou com
+ * `unavailable` = fora de venda (sem preço vendável, sem estoque ou variação sem nome) ou com
  * quantidade que não vale (não inteira ou abaixo de 1: só sai removendo a linha);
  * `unreadable` = o produto ou a variação veio só como id (despublicado, na
  * lixeira) ou o produto foi apagado de vez.
@@ -215,10 +215,13 @@ function toCartLine(
   const unitCents = forSaleUnitCents(product, { id: variantId, doc: variant })
   const firstCategory = objectOf(product.categories?.[0])
   const details = variant ? variantDetails(product, variant) : null
+  // A variação que perdeu todas as opções (apagadas no painel) não tem nome, e o pagamento a recusa
+  // (`cartCharge`). A opção na lixeira chega à cliente só como id: ele ainda lê o nome dela.
+  const nameless = !!variant && !variant.options.some((option) => idOf(option) !== undefined)
   return {
     ...base,
     status:
-      unitCents === null || !hasStock(stock) || !isValidQuantity(item.quantity)
+      unitCents === null || nameless || !hasStock(stock) || !isValidQuantity(item.quantity)
         ? 'unavailable'
         : requested > stock
           ? 'overStock'

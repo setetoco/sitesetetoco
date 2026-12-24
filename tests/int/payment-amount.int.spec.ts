@@ -31,6 +31,7 @@ const ids = {} as {
   variant5: number
   variantsOff: number
   variantOff: number
+  type: number
 }
 
 beforeAll(async () => {
@@ -71,6 +72,7 @@ beforeAll(async () => {
     collection: 'variantTypes',
     data: { name: `cor-${startedAt.getTime()}`, label: 'Cor' },
   })
+  ids.type = type.id
   const option = await payload.create({
     collection: 'variantOptions',
     data: { variantType: type.id, label: 'Azul', value: 'azul' },
@@ -206,13 +208,45 @@ describe('cartCharge: valor e estoque pelo banco', () => {
   })
 
   // Sem o nome gravado na compra, a loja não saberia, depois, que o item tinha variação.
-  test('variação sem nenhuma opção legível não é vendida', async () => {
-    const own = await cart([{ product: ids.withVariants, variant: ids.variant, quantity: 1 }])
-    vi.spyOn(req.payload, 'find').mockResolvedValueOnce({ docs: [] } as never)
-    await expect(cartCharge(req, own)).rejects.toMatchObject({
-      status: 409,
-      message: 'Um item do carrinho não está mais disponível.',
+  test('variação cuja opção foi apagada no painel (sem nome) não é vendida: a recusa diz o produto, e o log leva os ids', async () => {
+    const option = await payload.create({
+      collection: 'variantOptions',
+      data: { variantType: ids.type, label: 'Roxa', value: 'roxa' },
     })
+    const { id: variantID } = await payload.create({
+      collection: 'variants',
+      data: {
+        product: ids.withVariants,
+        options: [option.id],
+        inventory: 5,
+        priceInBRLEnabled: true,
+        priceInBRL: 4500,
+        _status: 'published',
+        ...shippingData(),
+      },
+    })
+    const own = await cart([
+      { product: ids.simple, quantity: 1 },
+      { product: ids.withVariants, variant: variantID, quantity: 1 },
+    ])
+    await payload.delete({ collection: 'variantOptions', id: option.id })
+    const log = vi.spyOn(payload.logger, 'error')
+    try {
+      await expect(cartCharge(req, own)).rejects.toMatchObject({
+        status: 409,
+        message:
+          'A opção escolhida de "Guia" não está mais disponível. Volte ao carrinho e remova o item para continuar.',
+      })
+      expect(log.mock.calls.map(([entry]) => entry)).toEqual([
+        {
+          msg: 'Variação sem nome legível: item não vendido',
+          productID: ids.withVariants,
+          variantID,
+        },
+      ])
+    } finally {
+      log.mockRestore()
+    }
   })
 
   test('quantidade acima do estoque da variante reprova', async () => {

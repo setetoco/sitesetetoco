@@ -212,6 +212,22 @@ describe('toCartLines', () => {
       })
     })
 
+    // O pagamento não vende a variação sem nome (`cartCharge`): a linha trava antes, com o selo.
+    test('variação que perdeu todas as opções (apagadas): indisponível, fora do subtotal e trava', () => {
+      const lines = toCartLines(
+        cartOf(item({ product: withVariants(), variant: variant({ options: [] }) })),
+      )
+      expect(lines[0]).toMatchObject({ status: 'unavailable', title: 'Vela de sete dias' })
+      expect(cartSummary(lines)).toMatchObject({ subtotalCents: 0, canCheckout: false })
+    })
+
+    test('opções que o navegador não lê (na lixeira, só o id): segue à venda, como no pagamento', () => {
+      const other = lineOf(
+        cartOf(item({ product: withVariants(), variant: variant({ options: [11, 21] }) })),
+      )
+      expect(other.status).toBe('ok')
+    })
+
     test('foto da opção da variação na galeria; sem ela, a primeira', () => {
       expect(line().photo).toEqual({ publicId: 'vela-branca', alt: 'Foto 52' })
       const preta = { ...branca, id: 12, label: 'Preta', value: 'preta' }
@@ -487,6 +503,7 @@ describe('cartFetchQuery no banco', () => {
   const setPublicId = (cloudinaryPublicId: string | null) =>
     payload.db.updateOne({ collection: 'media', id: photo, data: { cloudinaryPublicId } })
   let cartId: number
+  let optionIds: number[]
   let photo: number
 
   beforeAll(async () => {
@@ -516,6 +533,7 @@ describe('cartFetchQuery no banco', () => {
         })
       ).id
     const [white, big] = [await option(color.id, 'Branca'), await option(size.id, 'Grande')]
+    optionIds = [white, big]
     const productId = (
       await payload.create({
         collection: 'products',
@@ -579,6 +597,42 @@ describe('cartFetchQuery no banco', () => {
       lineCents: 3980,
       max: 3,
     })
+  })
+
+  test('a opção na lixeira não trava a linha; apagadas todas, ela fica indisponível', async () => {
+    // Com o acesso da cliente, como a loja lê: a opção na lixeira chega só como id.
+    const user = await payload.create({
+      collection: 'users',
+      data: {
+        email: `linhas-${stamp}@exemplo.com.br`,
+        password: 'senha-de-teste',
+        roles: ['customer'],
+      },
+    })
+    await payload.update({ collection: 'carts', id: cartId, data: { customer: user.id } })
+    const line = async () =>
+      toCartLines(
+        await payload.findByID({
+          collection: 'carts',
+          id: cartId,
+          ...cartFetchQuery,
+          overrideAccess: false,
+          user,
+        }),
+      )[0]
+    for (const id of optionIds) {
+      await payload.update({
+        collection: 'variantOptions',
+        id,
+        data: { deletedAt: new Date().toISOString() },
+        context,
+      })
+    }
+    expect((await line())!.status).toBe('ok')
+    for (const id of optionIds) {
+      await payload.delete({ collection: 'variantOptions', id, trash: true, context })
+    }
+    expect((await line())!.status).toBe('unavailable')
   })
 
   // Sem o `purchasedAt` no pedido, o navegador nunca sabe que o carrinho já foi comprado

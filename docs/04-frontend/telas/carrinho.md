@@ -89,7 +89,7 @@ Preço, estoque e subtotal: `toCartLines`/`cartSummary` (`src/lib/cart/lines.ts`
 - **Acima do estoque** (o estoque caiu depois de adicionar): "Só N disponíveis. Diminua a quantidade para somar ao total." ("Só 1 disponível."; texto do dono, 07/12/2026; N = o estoque inteiro do item). O "−" funciona, 1 por vez; o "+" trava.
   - Sem lugar (o estoque todo em outra linha do mesmo item, com qualquer quantidade, porque diminuir nunca a põe no total; decisão do dono, 07/12/2026): "Este item já está em outra linha do carrinho. Remova esta linha."
   - Fica fora do subtotal (como a "Indisponível" e como na cotação do frete, Carrinho 13) até a quantidade caber no estoque, e trava "Finalizar compra" (decisão do dono, 03/12/2026: o Subtotal e o Total somam só o que dá para comprar agora).
-- **"Indisponível"** (sem preço vendável, sem estoque ou quantidade inválida): selo em texto com borda tracejada (Componentes 5), sem preço e sem `− n +`, só "Remover"; fora do subtotal.
+- **"Indisponível"** (sem preço vendável, sem estoque, quantidade inválida ou variação que perdeu o nome, com todas as opções apagadas no painel): selo em texto com borda tracejada (Componentes 5), sem preço e sem `− n +`, só "Remover"; fora do subtotal.
 - **"Produto indisponível"** (o navegador não lê o produto ou a variação: despublicado, na lixeira ou apagado; o plugin devolve só o id): o nome é esse texto, sem link, com a foto substituta e só "Remover". Nunca some calada.
 
 ### Carrinho 6: ação em andamento
