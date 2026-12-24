@@ -175,7 +175,8 @@ beforeEach(() => {
   sessionStorage.setItem(
     'checkout',
     JSON.stringify({
-      version: 2,
+      version: 3,
+      account: 9,
       email: 'maria@exemplo.com',
       contact: CONTACT,
       delivery: DELIVERY,

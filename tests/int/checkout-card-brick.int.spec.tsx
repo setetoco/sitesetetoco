@@ -34,6 +34,9 @@ import { checkout, CONTACT, CPF, EMAIL, VELA } from '../helpers/paymentStep'
 vi.mock('@/components/Checkout/useCheckoutGuard', async () => ({
   useCheckoutGuard: (await import('../helpers/cardPanelFakes')).useFakeCheckoutGuard,
 }))
+vi.mock('@/providers/Auth', () => ({
+  useAuth: () => ({ user: { id: 9, email: 'cliente@exemplo.com.br' }, setUser: vi.fn() }),
+}))
 vi.mock('@payloadcms/plugin-ecommerce/client/react', async () => ({
   useCart: (await import('../helpers/cardPanelFakes')).useFakeCart,
 }))
@@ -119,7 +122,8 @@ describe('CardPanel — o Brick montado', () => {
     sessionStorage.setItem(
       'checkout',
       JSON.stringify({
-        version: 2,
+        version: 3,
+        account: 9,
         email: EMAIL,
         contact: CONTACT,
         delivery: DELIVERY,

@@ -415,15 +415,48 @@ test.describe('Entrega sem conta: o bloco da conta', () => {
     await expect(cartSummary(page)).toContainText('R$ 32,90')
   }
 
-  test('entrar: o carrinho vai para a conta e a Entrega segue com o e-mail dela', async ({
-    page,
-  }) => {
-    await guestAtDelivery(page)
+  /** Uma conta nova entra pelo bloco da conta. Devolve o e-mail dela. */
+  async function signInAtGate(page: Page): Promise<string> {
     const { email, password } = await newCustomer()
     await gate(page).getByLabel('E-mail', { exact: true }).fill(email)
     await gate(page).getByLabel('Senha', { exact: true }).fill(password)
     await gate(page).getByRole('button', { name: 'Entrar', exact: true }).click()
-    await expectDeliveryWithAccount(page, email)
+    return email
+  }
+
+  test('entrar: o carrinho vai para a conta e a Entrega segue com o e-mail dela', async ({
+    page,
+  }) => {
+    await guestAtDelivery(page)
+    await expectDeliveryWithAccount(page, await signInAtGate(page))
+  })
+
+  test('a sessão vence sem o "Sair" e outra conta entra: a Entrega abre sem nada da anterior', async ({
+    page,
+  }) => {
+    await rioWithPacInCart(page)
+    await cartToDelivery(page)
+    await expectRioAddress(page)
+    await submitValidDelivery(page)
+    await page.context().clearCookies()
+    // O carrinho era da conta: sem a sessão, a loja descarta a chave dele nesta carga. No dev, a
+    // tela que a viu ao montar espera por ela (`useCartState`): o "Adicionar" vai na seguinte.
+    await page.goto(base)
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('cart'))).toBeNull()
+
+    await guestAtDelivery(page)
+    // Sem conta, os dados ficam na aba (a mesma conta que voltasse os teria), fora da tela.
+    expect(await allStorage(page)).toContain(BUYER.street)
+    await expectDeliveryWithAccount(page, await signInAtGate(page))
+    for (const label of ['Nome completo', 'Celular / WhatsApp', 'Comece pelo CEP']) {
+      await expect(field(page, label), label).toHaveValue('')
+    }
+    // Sem CEP, o endereço fica escondido.
+    await expect(field(page, 'Rua / Avenida')).toHaveCount(0)
+    const kept = await allStorage(page)
+    for (const value of [BUYER.name, BUYER.phone, BUYER.street, RIO.cep]) {
+      expect(kept).not.toContain(value)
+    }
   })
 
   test('criar conta pelo código: o carrinho vai para a conta nova e a Entrega segue', async ({
@@ -524,7 +557,8 @@ test.describe('Entrega do checkout', () => {
 
     const stored = await page.evaluate(() => sessionStorage.getItem('checkout'))
     expect(JSON.parse(stored ?? 'null')).toEqual({
-      version: 2,
+      version: 3,
+      account: expect.any(Number),
       email,
       contact: { name: BUYER.name, phone: BUYER.phone },
       delivery: {

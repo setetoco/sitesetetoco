@@ -3,6 +3,8 @@
 import { useCallback } from 'react'
 
 import { reloadTo, rememberJoinNotice, useJoinGuestCart } from '@/components/Cart/useJoinGuestCart'
+import { claimSavedShipping } from '@/components/Cart/useShippingQuote'
+import { forgetCheckoutOfOthers } from '@/components/Checkout/CheckoutState'
 import type { User } from '@/payload-types'
 
 import { destinationFor } from './destination'
@@ -13,6 +15,9 @@ import { destinationFor } from './destination'
  * (`CartJoinWatch`) e a página abre inteira em `redirect`, para o provider do carrinho montar de
  * novo com a conta. A junção que lança conta como falha: a conta já entrou, e a página segue.
  * O admin só segue para o destino.
+ *
+ * Antes de tudo, os dados da Entrega que outra conta deixou neste aparelho saem (a sessão dela
+ * venceu, sem o "Sair"): valem só para a conta que os digitou.
  */
 export function useFinishSignIn(): (
   user: Pick<User, 'id' | 'roles'>,
@@ -21,6 +26,8 @@ export function useFinishSignIn(): (
   const joinGuestCart = useJoinGuestCart()
   return useCallback(
     async (user, redirect) => {
+      forgetCheckoutOfOthers(user.id)
+      claimSavedShipping(user.id)
       // O admin não compra (`buyerOf`): o carrinho do aparelho fica como está.
       if (user.roles?.includes('admin')) return reloadTo(destinationFor(user, redirect))
       const result = await joinGuestCart(user.id).catch(() => ({ status: 'failed' as const }))

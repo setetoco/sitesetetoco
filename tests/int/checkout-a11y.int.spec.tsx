@@ -173,7 +173,8 @@ describe('checkout sem JavaScript (spec "Telas" 18)', () => {
     sessionStorage.setItem(
       'checkout',
       JSON.stringify({
-        version: 2,
+        version: 3,
+        account: 9,
         email: 'maria@exemplo.com',
         contact: { name: 'Maria da Silva', phone: '11987654321' },
         delivery: {

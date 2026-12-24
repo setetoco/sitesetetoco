@@ -12,11 +12,13 @@ import { readSaved } from '@/components/Cart/useShippingQuote'
  * se o carrinho cotou outro CEP depois (ela voltou e trocou lá), vale o CEP novo do carrinho, como
  * o frete escolhido lá, e o endereço do CEP antigo sai do rascunho; o resto fica. O mesmo CEP que
  * ela digitou aqui, cotado depois no carrinho, não muda nada (o endereço fica).
+ *
+ * É da conta que o digitou (`account`): sem conta não há rascunho, e o de outra conta sai.
  */
 const KEY = 'checkout_entrega'
 
 /** Versão do formato gravado: mudou o formato, sobe o número, e o gravado antes é descartado. */
-const VERSION = 2
+const VERSION = 3
 
 /** Os campos do rascunho; o "Sem número" vai junto, como o `S/N` no Número. */
 const DRAFT_FIELDS = [
@@ -43,6 +45,7 @@ const CEP_FIELDS = ['postalCode', 'street', 'district', 'city', 'state'] as cons
 const text = z.string().max(300).optional()
 const draftSchema = z.object({
   version: z.literal(VERSION),
+  account: z.number(),
   /** O CEP do carrinho (`localStorage['frete']`) quando o rascunho foi gravado; sem ele, `null`. */
   cartCep: z.string().max(8).nullable(),
   values: z.object(
@@ -50,15 +53,19 @@ const draftSchema = z.object({
   ),
 })
 
-/** O rascunho guardado. Formato velho ou quebrado: apaga e não há rascunho. Bloqueado: nenhum. */
-export function readDeliveryDraft(): DeliveryDraft | null {
+/**
+ * O rascunho guardado da conta `account`. De outra conta, formato velho ou quebrado: apaga e não há
+ * rascunho. Sem conta (a sessão venceu) ou bloqueado: nenhum, sem apagar.
+ */
+export function readDeliveryDraft(account: number | null): DeliveryDraft | null {
+  if (account === null) return null
   try {
     const raw = sessionStorage.getItem(KEY)
     if (raw === null) return null
     const parsed = draftSchema.safeParse(JSON.parse(raw))
-    if (parsed.success) {
+    if (parsed.success && parsed.data.account === account) {
       const { cartCep, values } = parsed.data
-      const now = cartCepNow()
+      const now = cartCepNow(account)
       // O carrinho não mudou, ou cotou o mesmo CEP que ela digitou aqui: o endereço é dele.
       if (cartCep === now || (now !== null && values.postalCode?.replace(/\D/g, '') === now)) {
         return values
@@ -75,7 +82,11 @@ export function readDeliveryDraft(): DeliveryDraft | null {
 }
 
 /** Grava os campos do rascunho, um a um (nunca o objeto do formulário inteiro, que tem o CPF). */
-export function writeDeliveryDraft(values: Partial<Record<string, unknown>>): void {
+export function writeDeliveryDraft(
+  account: number | null,
+  values: Partial<Record<string, unknown>>,
+): void {
+  if (account === null) return
   const draft: DeliveryDraft = {}
   for (const name of DRAFT_FIELDS) {
     const value = values[name]
@@ -84,15 +95,15 @@ export function writeDeliveryDraft(values: Partial<Record<string, unknown>>): vo
   try {
     sessionStorage.setItem(
       KEY,
-      JSON.stringify({ version: VERSION, cartCep: cartCepNow(), values: draft }),
+      JSON.stringify({ version: VERSION, account, cartCep: cartCepNow(account), values: draft }),
     )
   } catch {
     // bloqueado ou cheio: sem rascunho, o formulário segue
   }
 }
 
-/** O CEP que o carrinho guardou agora (só números), ou `null`. */
-const cartCepNow = () => readSaved()?.cep ?? null
+/** O CEP que o carrinho guardou agora para a conta (só números), ou `null`. */
+const cartCepNow = (account: number) => readSaved(account)?.cep ?? null
 
 export function forgetDeliveryDraft(): void {
   try {

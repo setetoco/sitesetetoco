@@ -30,13 +30,15 @@ O CPF nunca é gravado no navegador: fica só na memória da página.
 | Dado | Onde | Quando sai |
 | --- | --- | --- |
 | Id e segredo do carrinho | `localStorage` (`cart`, `cart_secret`, do plugin) | "Sair" e compra paga |
-| CEP do frete e o serviço escolhido, nunca o preço | `localStorage` (`frete`) | "Sair" |
+| CEP do frete, o serviço escolhido (nunca o preço) e a conta de quem é o CEP | `localStorage` (`frete`) | "Sair", ou outra conta entrar |
 | Carrinho de convidado que não entrou na conta: id e segredo, a conta e a data da 1ª falha | `localStorage` (`cart_join_pending`) | "Sair"; não vale depois de 24 horas |
 | Resumo das últimas 50 compras, nunca a referência | `localStorage` (`checkout_forgotten_carts`) | Fica |
-| Dados do checkout: e-mail, nome, celular, a entrega, o frete visto | `sessionStorage` (`checkout`) | "Sair", compra paga ou fechar a aba |
-| Rascunho da Entrega: nome, celular, CEP, endereço, destinatário, referência; nunca o e-mail | `sessionStorage` (`checkout_entrega`) | "Sair", compra paga ou fechar a aba |
+| Dados do checkout: a conta, e-mail, nome, celular, a entrega, o frete visto | `sessionStorage` (`checkout`) | "Sair", outra conta entrar, compra paga ou fechar a aba |
+| Rascunho da Entrega: a conta, nome, celular, CEP, endereço, destinatário, referência; nunca o e-mail | `sessionStorage` (`checkout_entrega`) | "Sair", outra conta entrar, compra paga ou fechar a aba |
 | Código e hora dos últimos 20 cliques em "Pagar" | `sessionStorage` (`checkout-envios`) | Fechar a aba |
 | Os 2 avisos do carrinho (juntado e já comprado) | `sessionStorage` (`cart_join_notice`, `cart_purchased_notice`) | Ao aparecer, ou fechar a aba |
+
+Os dados da Entrega são da conta que os digitou: sem conta (a sessão venceu), ficam guardados sem aparecer, menos o CEP do frete no carrinho; a mesma conta que volta os recupera, e outra que entra os apaga (`useFinishSignIn`, `src/components/Account/useFinishSignIn.ts`). O CEP digitado sem conta passa à conta que entrar.
 
 O "Sair" é o `useSignOut` (`src/components/Account/useSignOut.ts`). O cookie de login está em [segurança](seguranca.md#conta-e-senha). O que o Mercado Pago e o Turnstile gravam por conta própria falta conferir (P-2104).
 

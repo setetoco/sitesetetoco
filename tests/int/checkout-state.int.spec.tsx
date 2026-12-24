@@ -83,7 +83,8 @@ const SHIPPING = {
 
 /** O que a Entrega grava ao continuar (tudo menos o CPF). */
 const STORED = {
-  version: 2,
+  version: 3,
+  account: 9,
   email: EMAIL,
   contact: CONTACT,
   delivery: DELIVERY,
@@ -174,7 +175,8 @@ describe('useCheckoutState', () => {
     act(() => result.current.save(partial))
     expect(storedRaw()).not.toContain(CPF)
     expect(JSON.parse(storedRaw()!)).toEqual({
-      version: 2,
+      version: 3,
+      account: 9,
       email: null,
       contact: null,
       delivery: null,

@@ -28,7 +28,10 @@ export const useFakeCart = () => plugin
 
 export const router = { push: vi.fn(), replace: vi.fn() }
 export const useFakeRouter = () => router
-export const auth = { setUser: vi.fn() }
+export const auth = {
+  user: { id: 9, email: 'cliente@exemplo.com.br' },
+  setUser: vi.fn(),
+}
 export const useFakeAuth = () => auth
 
 /** O que uma tentativa do Turnstile dá: o token, ou por que não há um. */

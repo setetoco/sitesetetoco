@@ -86,6 +86,7 @@ As idas de 2 a 4 são por `router.replace`.
   - O frete marcado não entra no rascunho: continua vindo do estado, senão do carrinho (Checkout 7).
 - **Entrega já enviada**: o CEP, o endereço e o frete vêm juntos do estado (o que ela enviou e conferiu), mesmo que o carrinho cote outro CEP depois: nunca um CEP de um lugar e o frete de outro.
 - O rascunho sai com o estado: na compra paga (`clear`, Checkout 13) e na saída da conta.
+- **De uma conta só**: o estado (também o CPF em memória) e o rascunho guardam a conta que os digitou. Enquanto não se sabe a conta, a tela espera. Sem conta (a sessão venceu sem o "Sair"), nada aparece e nada se apaga: a mesma conta que entra de novo continua de onde parou. Outra conta que entra os apaga. Quando cada dado sai: [dados pessoais](../../03-arquitetura/dados-pessoais.md#no-aparelho-da-cliente).
 
 ### Checkout 14: foco
 

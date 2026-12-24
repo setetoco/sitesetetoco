@@ -310,7 +310,7 @@ export function setupDeliveryTests({
   router,
   guard,
 }: {
-  auth: { user: { email: string } | null | undefined }
+  auth: { user: { id: number; email?: string } | undefined }
   router: { push: Mock; replace: Mock }
   guard: { status: 'checking' | 'ready' }
 }): void {
@@ -320,7 +320,7 @@ export function setupDeliveryTests({
     vi.stubGlobal('localStorage', local)
     vi.stubGlobal('ResizeObserver', NoResizeObserver)
     vi.stubGlobal('fetch', fakeFetch)
-    auth.user = null
+    auth.user = { id: 9 }
   })
 
   afterEach(() => {

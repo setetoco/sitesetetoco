@@ -188,6 +188,8 @@ export function DeliveryStep() {
                   <AccountGate redirect="/checkout/entrega" />
                 ) : (
                   <DeliveryForm
+                    // Outra conta: outro formulário, sem o que a anterior digitou.
+                    key={user?.id}
                     lines={lines}
                     onStaleItems={reread}
                     onShippingChange={setShipping}

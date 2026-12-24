@@ -55,7 +55,10 @@ import {
 } from '../helpers/checkoutDelivery'
 
 /** O cliente da conta: `undefined` enquanto carrega, `null` sem login. */
-const auth = vi.hoisted(() => ({ user: null as { email: string } | null | undefined }))
+// O formulário só monta com login (D-0036). Sem o e-mail da conta, o campo dele se testa à mão.
+const auth = vi.hoisted(() => ({
+  user: { id: 9 } as { id: number; email?: string } | undefined,
+}))
 vi.mock('@/providers/Auth', () => ({ useAuth: () => auth }))
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
@@ -278,7 +281,8 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     sessionStorage.setItem(
       'checkout',
       JSON.stringify({
-        version: 2,
+        version: 3,
+        account: 9,
         email: EMAIL,
         contact: CONTACT,
         delivery: DELIVERY,

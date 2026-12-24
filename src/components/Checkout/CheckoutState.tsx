@@ -11,8 +11,9 @@ import {
   type CheckoutDelivery,
 } from '@/lib/checkout/contract'
 import { SHIPPING_SERVICES, type ShippingServiceKey } from '@/lib/shipping/services'
+import { useAuth } from '@/providers/Auth'
 
-import { forgetDeliveryDraft } from './DeliveryForm/deliveryDraft'
+import { forgetDeliveryDraft, readDeliveryDraft } from './DeliveryForm/deliveryDraft'
 
 /** O que o cliente preencheu na Entrega e o Pagamento usa (spec, "Telas" 14). */
 export type CheckoutData = {
@@ -63,7 +64,10 @@ type CheckoutShipping = {
 type FocusField = 'cpf' | { field: 'postalCode'; message: string }
 
 type CheckoutState = CheckoutData & {
-  /** `false` no servidor e na hidratação: o `sessionStorage` ainda não foi lido. */
+  /**
+   * `false` no servidor, na hidratação e enquanto não se sabe a conta: o `sessionStorage` ainda
+   * não foi lido.
+   */
   hydrated: boolean
   save: (partial: Partial<CheckoutData>) => void
   /**
@@ -93,7 +97,7 @@ const KEY = 'checkout'
  * Versão do formato gravado: mudou o formato, sobe o número, e o que estava
  * gravado com outro é descartado na leitura.
  */
-const VERSION = 2
+const VERSION = 3
 
 /** O mesmo frete: serviço, valor e prazo vistos (a marca `confirmMessage` não conta). */
 export const sameShipping = (a: CheckoutShipping | null, b: CheckoutShipping | null) =>
@@ -140,6 +144,7 @@ const productsConfirmSchema = z.object({
  */
 const storedSchema = z.object({
   version: z.literal(VERSION),
+  account: z.number(),
   email: z.string().nullable(),
   contact: contactSchema.nullable(),
   delivery: deliverySchema.nullable(),
@@ -148,17 +153,17 @@ const storedSchema = z.object({
 })
 
 /**
- * O que está no `sessionStorage`. Formato velho ou corrompido: apaga a chave e
- * começa vazio. `sessionStorage` bloqueado (lança): vazio, o checkout segue só em
+ * O que está no `sessionStorage` da conta `account`. De outra conta, formato velho ou corrompido:
+ * apaga a chave e começa vazio. `sessionStorage` bloqueado (lança): vazio, o checkout segue só em
  * memória.
  */
-function readStored(): Partial<CheckoutData> {
+function readStored(account: number): Partial<CheckoutData> {
   try {
     const raw = sessionStorage.getItem(KEY)
     if (raw === null) return {}
     const parsed = storedSchema.safeParse(JSON.parse(raw))
-    if (parsed.success) {
-      const { version: _version, ...data } = parsed.data
+    if (parsed.success && parsed.data.account === account) {
+      const { version: _version, account: _account, ...data } = parsed.data
       return data
     }
   } catch {
@@ -172,12 +177,16 @@ function readStored(): Partial<CheckoutData> {
  * Grava tudo menos o CPF: os campos um a um, nunca o objeto inteiro, e do
  * contato, do endereço e do frete só os campos do contrato.
  */
-function writeStored({ email, contact, delivery, shipping, productsConfirm }: CheckoutData) {
+function writeStored(
+  account: number,
+  { email, contact, delivery, shipping, productsConfirm }: CheckoutData,
+) {
   try {
     sessionStorage.setItem(
       KEY,
       JSON.stringify({
         version: VERSION,
+        account,
         email,
         contact: knownFields(contactSchema, contact),
         delivery: knownFields(deliverySchema, delivery),
@@ -199,6 +208,15 @@ export const forgetStoredCheckout = () => {
   forgetDeliveryDraft()
 }
 
+/**
+ * A conta `account` entrou neste aparelho (`useFinishSignIn`): o que outra deixou nesta aba, sem
+ * passar pelo "Sair", sai. Ler já descarta o que não é dela.
+ */
+export function forgetCheckoutOfOthers(account: number): void {
+  readStored(account)
+  readDeliveryDraft(account)
+}
+
 function removeStored() {
   try {
     sessionStorage.removeItem(KEY)
@@ -207,16 +225,33 @@ function removeStored() {
   }
 }
 
+/** A conta de agora: `undefined` enquanto confere, `null` sem conta (`useAuth`). */
+type AccountID = number | null | undefined
+
 /**
- * O estado de um provider. `read` lê o `sessionStorage` na primeira vez (no
- * navegador, depois da hidratação, ou num `save` que vier antes) e devolve sempre
- * o mesmo objeto até a próxima mudança; no servidor não há estado (`null`).
+ * O estado de um provider, de uma conta por vez (`owner`). `read` lê o `sessionStorage` na
+ * primeira vez de cada conta (no navegador, depois da hidratação, ou num `save` que vier antes) e
+ * devolve sempre o mesmo objeto até a próxima mudança; no servidor não há estado (`null`).
+ *
+ * Sem conta (a sessão venceu), o estado é vazio e nada se guarda, mas o da última conta fica: a
+ * mesma conta que entra de novo o recupera. Outra conta que entra o apaga, com o rascunho e o CPF
+ * em memória. O `latest` e o `save` de um pedido da conta anterior, atrasado, não veem nem mudam
+ * o da conta de agora.
  */
 function createCheckoutStore() {
   let data: CheckoutData | null = null
+  let owner: number | null = null
   let focus: FocusField | null = null
   const listeners = new Set<() => void>()
-  const read = () => (data ??= { ...EMPTY, ...readStored() })
+  const open = (account: number) => {
+    if (data !== null && owner === account) return data
+    owner = account
+    forgetCheckoutOfOthers(account)
+    data = { ...EMPTY, ...readStored(account) }
+    return data
+  }
+  const isOf = (account: AccountID): account is number =>
+    typeof account === 'number' && (owner === null || owner === account)
   const set = (next: CheckoutData) => {
     data = next
     listeners.forEach((listener) => listener())
@@ -226,15 +261,18 @@ function createCheckoutStore() {
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
-    read,
+    read: (account: AccountID) =>
+      account === undefined ? null : account === null ? EMPTY : open(account),
     readOnServer: () => null,
-    save: (partial: Partial<CheckoutData>) => {
+    latest: (account: AccountID) => (isOf(account) ? open(account) : EMPTY),
+    save: (account: AccountID, partial: Partial<CheckoutData>) => {
+      if (!isOf(account)) return
       // A chave passada sem valor (`undefined`) vale como vazia: fora do JSON gravado,
       // ela faria o F5 descartar a Entrega inteira.
       const given = Object.fromEntries(
         Object.entries(partial).map(([key, value]) => [key, value ?? null]),
       ) as Partial<CheckoutData>
-      const before = read()
+      const before = open(account)
       const next: CheckoutData = { ...before, ...given }
       // O mesmo frete gravado de novo (a Entrega depois do F5) segue sem confirmação: a marca
       // fica. Só um frete diferente, ou o "Confirmar" (`confirmMessage` posto, vazio), a tira.
@@ -248,7 +286,7 @@ function createCheckoutStore() {
         next.shipping = { ...next.shipping, confirmMessage: mark }
       }
       set(next)
-      writeStored(next)
+      writeStored(account, next)
     },
     // A compra paga (`forgetPurchasedCart`): o estado e o rascunho da Entrega saem.
     clear: () => {
@@ -280,23 +318,34 @@ const CheckoutStateContext = createContext<CheckoutState | null>(null)
  *
  * O HTML do servidor e a hidratação nascem vazios (`hydrated` falso, sem
  * diferença entre servidor e navegador); o `sessionStorage` é lido logo depois.
+ *
+ * O estado é da conta logada (`useAuth`): o de outra conta nunca aparece (`createCheckoutStore`).
  */
 export function CheckoutStateProvider({ children }: { children: ReactNode }) {
   const [store] = useState(createCheckoutStore)
-  const data = useSyncExternalStore(store.subscribe, store.read, store.readOnServer)
+  const user = useAuth().user
+  const account = user ? user.id : user
+  const data = useSyncExternalStore(store.subscribe, () => store.read(account), store.readOnServer)
 
+  // Os mesmos enquanto a conta é a mesma: são dependência de efeito (o Pix aberto, no Pagamento).
+  const ofAccount = useMemo(
+    () => ({
+      save: (partial: Partial<CheckoutData>) => store.save(account, partial),
+      readLatest: () => store.latest(account),
+    }),
+    [store, account],
+  )
   const value = useMemo(
     () => ({
       ...(data ?? EMPTY),
       hydrated: data !== null,
-      save: store.save,
-      readLatest: store.read,
+      ...ofAccount,
       clear: store.clear,
       requestFocus: store.requestFocus,
       takeFocusRequest: store.takeFocusRequest,
       peekFocusRequest: store.peekFocusRequest,
     }),
-    [data, store],
+    [data, store, ofAccount],
   )
 
   return <CheckoutStateContext value={value}>{children}</CheckoutStateContext>

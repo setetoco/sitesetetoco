@@ -44,7 +44,10 @@ import {
 } from '../helpers/checkoutDelivery'
 
 /** O cliente da conta: `undefined` enquanto carrega, `null` sem login. */
-const auth = vi.hoisted(() => ({ user: null as { email: string } | null | undefined }))
+// O formulário só monta com login (D-0036). Sem o e-mail da conta, o campo dele se testa à mão.
+const auth = vi.hoisted(() => ({
+  user: { id: 9 } as { id: number; email?: string } | undefined,
+}))
 vi.mock('@/providers/Auth', () => ({ useAuth: () => auth }))
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
@@ -170,7 +173,7 @@ describe('DeliveryForm: onRestored (13D1)', () => {
   // A tela de verdade (a `DeliveryStep` com este formulário e o resumo): só a guarda é falsa.
   test('na tela: o frete salvo volta ao resumo sem anúncio do Total; a troca do cliente é anunciada', async () => {
     // A tela só mostra o formulário com a conta (D-0036).
-    auth.user = { email: ACCOUNT_EMAIL }
+    auth.user = { id: 9, email: ACCOUNT_EMAIL }
     guard.lines = LINES
     local.setItem('frete', JSON.stringify({ cep: DELIVERY.postalCode, servico: 'sedex' }))
     route.mockResolvedValue(quoteOk(BOTH))
@@ -281,7 +284,7 @@ describe('DeliveryForm: rascunho da Entrega (auditoria 2.8)', () => {
   })
 
   test('F5 com login: o e-mail da conta, que chega antes de o rascunho ser lido, não o apaga', () => {
-    auth.user = { email: ACCOUNT_EMAIL }
+    auth.user = { id: 9, email: ACCOUNT_EMAIL }
     render(page())
     change('Nome completo', 'Joana Souza')
     cleanup()
@@ -318,7 +321,8 @@ describe('DeliveryForm: rascunho da Entrega (auditoria 2.8)', () => {
     sessionStorage.setItem(
       'checkout',
       JSON.stringify({
-        version: 2,
+        version: 3,
+        account: 9,
         email: EMAIL,
         contact: CONTACT,
         delivery: DELIVERY,

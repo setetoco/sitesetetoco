@@ -51,6 +51,9 @@ vi.mock('@/components/Checkout/api', async (importOriginal) => ({
  * O painel do Pix (14B1) monta com o Pix marcado: o carrinho do plugin, o roteador e o
  * Turnstile são falsos aqui (o painel é testado em `checkout-pix-{generate,errors,wait}.int.spec.tsx`).
  */
+vi.mock('@/providers/Auth', () => ({
+  useAuth: () => ({ user: { id: 9, email: 'cliente@exemplo.com.br' }, setUser: vi.fn() }),
+}))
 vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
   useCart: () => ({ cart: { id: 42 }, refreshCart: async () => undefined }),
 }))
@@ -106,7 +109,8 @@ function deliverySaved(change: { delivery?: CheckoutDelivery; shipping?: object 
   sessionStorage.setItem(
     'checkout',
     JSON.stringify({
-      version: 2,
+      version: 3,
+      account: 9,
       email: 'maria@exemplo.com',
       contact: CONTACT,
       delivery: DELIVERY,

@@ -41,7 +41,10 @@ import {
 } from '../helpers/checkoutDelivery'
 
 /** O cliente da conta: `undefined` enquanto carrega, `null` sem login. */
-const auth = vi.hoisted(() => ({ user: null as { email: string } | null | undefined }))
+// O formulário só monta com login (D-0036). Sem o e-mail da conta, o campo dele se testa à mão.
+const auth = vi.hoisted(() => ({
+  user: { id: 9 } as { id: number; email?: string } | undefined,
+}))
 vi.mock('@/providers/Auth', () => ({ useAuth: () => auth }))
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }))
@@ -158,7 +161,8 @@ describe('DeliveryForm: valores iniciais (spec "Telas" 14)', () => {
     sessionStorage.setItem(
       'checkout',
       JSON.stringify({
-        version: 2,
+        version: 3,
+        account: 9,
         email: EMAIL,
         contact: CONTACT,
         delivery: DELIVERY,
@@ -193,7 +197,8 @@ describe('DeliveryForm: valores iniciais (spec "Telas" 14)', () => {
     sessionStorage.setItem(
       'checkout',
       JSON.stringify({
-        version: 2,
+        version: 3,
+        account: 9,
         email: EMAIL,
         contact: CONTACT,
         delivery: DELIVERY,
@@ -574,7 +579,7 @@ describe('DeliveryForm: envio válido', () => {
 
 describe('DeliveryForm: cliente logado', () => {
   test('e-mail da conta, só leitura e dito na ajuda (vence o do estado)', async () => {
-    auth.user = { email: ACCOUNT_EMAIL }
+    auth.user = { id: 9, email: ACCOUNT_EMAIL }
     const { rerender } = render(shop(false))
     act(() => checkout.save({ email: EMAIL }))
     rerender(shop())
@@ -599,20 +604,21 @@ describe('DeliveryForm: cliente logado', () => {
     auth.user = undefined
     const { rerender } = render(page())
     expect(field('E-mail').readOnly).toBe(false)
-    auth.user = { email: ACCOUNT_EMAIL }
+    auth.user = { id: 9, email: ACCOUNT_EMAIL }
     rerender(page())
     expect(field('E-mail').value).toBe(ACCOUNT_EMAIL)
     expect(field('E-mail').readOnly).toBe(true)
   })
 
   test('o login chega depois, com outro e-mail já no estado: o da conta troca o do estado e vai no envio', async () => {
-    auth.user = undefined
     const { rerender } = render(shop(false))
     act(() => checkout.save({ email: EMAIL }))
+    auth.user = undefined
     rerender(shop())
-    expect(field('E-mail').value).toBe(EMAIL)
+    // Até se saber a conta, o e-mail do estado (que é de uma conta) não aparece.
+    expect(field('E-mail').value).toBe('')
     expect(field('E-mail').readOnly).toBe(false)
-    auth.user = { email: ACCOUNT_EMAIL }
+    auth.user = { id: 9, email: ACCOUNT_EMAIL }
     rerender(shop())
     expect(field('E-mail').value).toBe(ACCOUNT_EMAIL)
     expect(field('E-mail').readOnly).toBe(true)
@@ -634,7 +640,7 @@ describe('DeliveryForm: convidada que digita o e-mail e faz login', () => {
     change('E-mail', 'digitado@exemplo.com.br')
     expect(field('E-mail').value).toBe('digitado@exemplo.com.br')
 
-    auth.user = { email: ACCOUNT_EMAIL }
+    auth.user = { id: 9, email: ACCOUNT_EMAIL }
     rerender(shop())
     expect(field('E-mail').value).toBe(ACCOUNT_EMAIL)
     expect(field('E-mail').readOnly).toBe(true)

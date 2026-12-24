@@ -147,7 +147,8 @@ async function openPayment(page: Page, { manyLines = false } = {}) {
   const email = await guideInCartPage(page)
   if (manyLines) await addSimpleLines(page)
   await page.evaluate(
-    (buyer) => {
+    async (buyer) => {
+      const me = (await (await fetch('/api/users/me')).json()) as { user: { id: number } }
       const shipping = {
         service: 'pac',
         seenCents: 2490,
@@ -155,7 +156,10 @@ async function openPayment(page: Page, { manyLines = false } = {}) {
         maxDays: 7,
         chegaAte: '2026-01-01',
       }
-      sessionStorage.setItem('checkout', JSON.stringify({ version: 2, ...buyer, shipping }))
+      sessionStorage.setItem(
+        'checkout',
+        JSON.stringify({ version: 3, account: me.user.id, ...buyer, shipping }),
+      )
     },
     { ...BUYER, email },
   )

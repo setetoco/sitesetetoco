@@ -25,7 +25,7 @@ vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
   useEcommerce: () => ({ clearSession: shell.clearSession }),
 }))
 
-const CHECKOUT = JSON.stringify({ version: 2, email: 'ana@exemplo.com.br' })
+const CHECKOUT = JSON.stringify({ version: 3, account: 9, email: 'ana@exemplo.com.br' })
 const FRETE = JSON.stringify({ cep: '20040020', servico: 'pac' })
 /** Uma junção do carrinho que falhou: o id e o segredo do carrinho de convidado (P-1163). */
 const PENDING = JSON.stringify([

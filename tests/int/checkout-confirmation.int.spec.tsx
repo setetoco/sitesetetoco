@@ -36,6 +36,9 @@ vi.mock('@/components/Checkout/api', async (importOriginal) => ({
   fetchCheckoutStatus: status,
 }))
 
+vi.mock('@/providers/Auth', () => ({
+  useAuth: () => ({ user: { id: 9, email: 'cliente@exemplo.com.br' }, setUser: vi.fn() }),
+}))
 // O carrinho do provider falso do plugin (como em tests/int/cart-page.int.spec.tsx): a
 // Confirmação lê nele se o carrinho do navegador é o comprado.
 vi.mock('@payloadcms/plugin-ecommerce/client/react', async () => ({
@@ -918,7 +921,8 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
   /** O e-mail que a Entrega deixou no estado do checkout (fictício). */
   const EMAIL = 'cliente@exemplo.com'
   const CHECKOUT = JSON.stringify({
-    version: 2,
+    version: 3,
+    account: 9,
     email: EMAIL,
     contact: null,
     delivery: null,

@@ -138,7 +138,9 @@ export function DeliveryForm({
   const router = useRouter()
   const checkout = useCheckoutState()
   const { hydrated, save, takeFocusRequest } = checkout
-  const accountEmail = useAuth().user?.email ?? undefined
+  const account = useAuth().user ?? null
+  const accountID = account?.id ?? null
+  const accountEmail = account?.email
   const rejectedCepRef = useRef<{ cep: string; message: string } | null>(null)
   const {
     control,
@@ -193,17 +195,17 @@ export function DeliveryForm({
       subscribe({
         formState: { values: true },
         callback: ({ values }) => {
-          if (startedRef.current) writeDeliveryDraft(values)
+          if (startedRef.current) writeDeliveryDraft(accountID, values)
         },
       }),
-    [subscribe],
+    [subscribe, accountID],
   )
   useEffect(() => {
     if (!hydrated || startedRef.current) return
     startedRef.current = true
-    const draft = readDeliveryDraft()
+    const draft = readDeliveryDraft(accountID)
     // O rascunho é o mais novo: vence o estado (o campo que ela apagou fica vazio).
-    const start = { ...startValues(checkout, accountEmail), ...draft }
+    const start = { ...startValues(checkout, account), ...draft }
     for (const name of FIELD_ORDER) {
       const value = start[name]
       if (value && !getValues(name)) setValue(name, value)
@@ -216,9 +218,9 @@ export function DeliveryForm({
       : (checkout.delivery?.postalCode ?? null)
     openingCepRef.current = getValues('postalCode')
     // O serviço do estado, senão o do carrinho: o hook só o marca se vier na cotação.
-    const service = checkout.shipping?.service ?? readSaved()?.servico
+    const service = checkout.shipping?.service ?? readSaved(accountID)?.servico
     if (service) choose(service)
-  }, [hydrated, checkout, accountEmail, getValues, setValue, choose])
+  }, [hydrated, checkout, account, accountID, getValues, setValue, choose])
 
   // O e-mail da conta, quando o login chegar (pode ser depois da 1ª renderização).
   useEffect(() => {

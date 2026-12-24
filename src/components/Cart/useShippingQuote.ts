@@ -8,11 +8,16 @@ import {
 } from '@/components/Shipping/useShippingQuoteFor'
 import type { CartLineData } from '@/lib/cart/lines'
 import type { ShippingServiceKey } from '@/lib/shipping/services'
+import { useAuth } from '@/providers/Auth'
 
-/** O que o aparelho guarda (dado funcional, só no navegador do cliente): o CEP e o serviço, nunca o preço. */
+/**
+ * O que o aparelho guarda (dado funcional, só no navegador do cliente): o CEP e o serviço, nunca o
+ * preço, e a conta de quem é o CEP. Sem conta, é o que um visitante digitou: vira da conta que
+ * entrar (`claimSavedShipping`).
+ */
 const STORAGE_KEY = 'frete'
 
-type Saved = { cep: string; servico?: ShippingServiceKey }
+type Saved = { cep: string; servico?: ShippingServiceKey; account?: number }
 
 /** O CEP e o serviço guardados saem do aparelho (a conta saiu: `useSignOut`). */
 export function forgetSavedShipping() {
@@ -45,15 +50,24 @@ export type ShippingQuote = {
   edit: () => void
 }
 
-/** O CEP e o serviço que o aparelho guardou; inválido ou bloqueado → `null`. A Entrega também lê. */
-export function readSaved(): Saved | null {
+/**
+ * O CEP e o serviço que o aparelho guardou, para a conta `account` (`null`: sem conta, ou ainda não
+ * se sabe). O de outra conta, inválido ou bloqueado → `null`. A Entrega também lê.
+ */
+export function readSaved(account: number | null): Saved | null {
   try {
     if (typeof window === 'undefined') return null
     const value: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null')
     if (typeof value !== 'object' || value === null) return null
-    const { cep, servico } = value as Record<string, unknown>
+    const { cep, servico, account: owner } = value as Record<string, unknown>
     if (typeof cep !== 'string' || !/^\d{8}$/.test(cep)) return null
-    return typeof servico === 'string' ? { cep, servico: servico as ShippingServiceKey } : { cep }
+    if (owner !== undefined && typeof owner !== 'number') return null
+    if (account !== null && owner !== undefined && owner !== account) return null
+    return {
+      cep,
+      ...(typeof servico === 'string' ? { servico: servico as ShippingServiceKey } : {}),
+      ...(owner === undefined ? {} : { account: owner }),
+    }
   } catch {
     return null
   }
@@ -68,18 +82,35 @@ function writeSaved(saved: Saved): void {
 }
 
 /**
+ * A conta `account` entrou neste aparelho: o CEP sem dona passa a ser dela, e o de outra conta (que
+ * não passou pelo "Sair") sai.
+ */
+export function claimSavedShipping(account: number): void {
+  const saved = readSaved(account)
+  if (!saved) forgetSavedShipping()
+  else if (saved.account === undefined) writeSaved({ ...saved, account })
+}
+
+/**
  * Cotação do frete do carrinho: a casca do `useShippingQuoteFor` (a cotação, a
  * recotação pelos itens e a resposta velha que nunca vence) que liga o CEP ao
  * campo e ao aparelho. Guarda o CEP e o serviço escolhido no
  * `localStorage['frete']` (leitura e escrita em `try/catch`) a cada resposta e a
  * cada escolha, e recota o CEP guardado na volta ao carrinho. "Calcular" sempre
  * cota de novo; outro CEP não herda a escolha do anterior.
+ *
+ * O CEP guardado é da conta que o digitou, também quando a cotação dele se repete sem conta (a
+ * sessão venceu) ou antes de se saber a conta; só um CEP novo troca a dona. Chegou a conta e o CEP
+ * é de outra: o campo volta vazio, e o CEP sai do aparelho.
  */
 export function useShippingQuote(
   lines: CartLineData[],
   { onStaleItems }: { onStaleItems?: () => Promise<void> } = {},
 ): ShippingQuote {
-  const [saved] = useState(readSaved)
+  const account = useAuth().user?.id ?? null
+  const [saved] = useState(() => readSaved(account))
+  /** A conta de quem é o CEP da tela; `null` = digitado sem conta. */
+  const [owner, setOwner] = useState(saved?.account ?? null)
   /** O CEP em cotação; `null` = o campo. */
   const [target, setTarget] = useState<string | null>(saved?.cep ?? null)
   const [cep, setCep] = useState(saved?.cep ?? '')
@@ -90,12 +121,26 @@ export function useShippingQuote(
     onStaleItems,
   })
   const { view, servico } = quote
+  // Ajuste no desenho (padrão do React para estado que segue outro valor).
+  if (account !== null && owner !== null && owner !== account) {
+    setOwner(null)
+    setTarget(null)
+    setCep('')
+  }
 
+  useEffect(() => {
+    if (account !== null) claimSavedShipping(account)
+  }, [account])
   // Cada resposta com opções e cada escolha: o aparelho guarda o CEP e a escolha que vale.
   useEffect(() => {
-    if (view.status === 'ready')
-      writeSaved(servico ? { cep: view.cep, servico } : { cep: view.cep })
-  }, [view, servico])
+    if (view.status !== 'ready') return
+    const savedFor = owner ?? account
+    writeSaved({
+      cep: view.cep,
+      ...(servico ? { servico } : {}),
+      ...(savedFor === null ? {} : { account: savedFor }),
+    })
+  }, [view, servico, owner, account])
 
   const options = view.status === 'ready' ? view.body.opcoes : []
   const chosen = options.find((option) => option.servico === servico)
@@ -116,7 +161,10 @@ export function useShippingQuote(
     canQuote: quote.canQuote,
     calculate: (next) => {
       // Outro CEP não herda a escolha do anterior.
-      if (next !== cep) quote.choose(null)
+      if (next !== cep) {
+        quote.choose(null)
+        setOwner(account)
+      }
       setCep(next)
       setAsked(true)
       setTarget(next)

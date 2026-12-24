@@ -198,6 +198,7 @@ Abaixo do campo, com ícone + texto.
 #### O que fica no aparelho e quando recota
 
 - `localStorage['frete']` guarda o CEP e o serviço, **nunca o preço** (leitura e escrita em `try/catch`; sem armazenamento, só não lembra). O preço mostrado é sempre o da última cotação do servidor.
+- O CEP é da conta que o digitou (só um CEP novo troca a dona): outra conta que entra não o recebe, e ele sai do aparelho. O digitado sem conta passa à conta que entrar (`claimSavedShipping`).
 - Na volta ao carrinho, recota com o CEP guardado; itens à venda mudaram → recota 400 ms depois da última mudança, cancelando a anterior.
 - A rota recusa os itens (400 `itens`: um saiu de venda ou do estoque depois que a página leu o carrinho; P-1118): o carrinho e o estoque são lidos de novo (`reread` do `useCartActions`, na fila das ações, que ficam ocupadas enquanto ela roda; uma vez por CEP, tentativa e itens: outro CEP relê de novo; P-1189), sem mostrar o erro, e a cotação sai sozinha com as linhas de agora. Se nada mudou, "Não foi possível calcular o frete agora…", e "Tentar de novo" relê outra vez. O mesmo vale para a Entrega do checkout (a releitura vem da guarda).
 - Outro CEP não herda a escolha; o serviço que some na nova cotação deixa de ser a escolha.

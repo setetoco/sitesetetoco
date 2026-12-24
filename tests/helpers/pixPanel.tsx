@@ -171,7 +171,8 @@ export function setupPixPanel() {
     sessionStorage.setItem(
       'checkout',
       JSON.stringify({
-        version: 2,
+        version: 3,
+        account: 9,
         email: EMAIL,
         contact: CONTACT,
         delivery: DELIVERY,

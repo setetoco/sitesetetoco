@@ -164,14 +164,18 @@ const checkedOption = (firstOptionId: string) =>
 /**
  * De onde cada campo nasce ("Alterar" e F5, spec "Telas" 14): o estado do
  * checkout (o CPF só se ainda estiver em memória) e o e-mail da conta, que
- * vence. Sem CEP no estado, o do carrinho (`localStorage['frete']`, só leitura).
+ * vence. Sem CEP no estado, o que o carrinho guardou para a conta (`localStorage['frete']`, só
+ * leitura).
  */
-const startValues = (data: CheckoutData, accountEmail: string | undefined): Partial<Values> => ({
+const startValues = (
+  data: CheckoutData,
+  account: { id: number; email: string } | null,
+): Partial<Values> => ({
   ...data.contact,
   ...data.delivery,
-  email: accountEmail ?? data.email ?? undefined,
+  email: account?.email ?? data.email ?? undefined,
   cpf: data.cpf ?? undefined,
-  postalCode: data.delivery?.postalCode ?? readSaved()?.cep,
+  postalCode: data.delivery?.postalCode ?? readSaved(account?.id ?? null)?.cep,
 })
 
 export {
