@@ -735,7 +735,7 @@ export type PreviousCheck = 'comprado' | 'conferindo' | 'livre'
  * - `conferindo`: ainda há tentativa desta compra que pode cobrar (em análise, cartão pendente sem
  *   o desafio do 3DS aberto, achada pela busca ainda cobrando) ou dinheiro recebido sem pedido aqui
  *   (`approvedWithoutOrder`, ou a tentativa marcada que o MP não confirma fora da loja, `allGaveBack`:
- *   o "Pagar" daria o mesmo 503);
+ *   o "Pagar" daria o mesmo 503), ou encerradas demais para ler (`MAX_CLOSED_READS`);
  *   Na dúvida também `conferindo` (leitura ou busca que falhou, aprovado que não foi aplicado,
  *   aprovado achado pela busca que não pôde ser lido ou aplicado, leitura que não confirma a
  *   tentativa e ainda pode cobrar, Pix pendente achado só pela busca cuja leitura falhou ou não o
