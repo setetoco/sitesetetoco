@@ -3,6 +3,7 @@ import { type PostgresAdapter, sql } from '@payloadcms/db-postgres'
 import { createLocalReq } from 'payload'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { settleByReference } from '@/payments/mercadopago/byReference'
 import type { PaymentResponse } from '@/payments/mercadopago/client'
 import {
   checkPreviousAttempts,
@@ -561,6 +562,67 @@ describe('marcada "valor diferente" sem o id gravado (achada pela referência)',
       expect(logged.mock.calls.map(([entry]) => (entry as { msg?: string }).msg)).not.toContain(
         'Dinheiro sem pedido: falha ao gravar a leitura do Mercado Pago',
       )
+    })
+  })
+
+  // A conferência periódica acha 2 pagamentos: o aprovado de outro valor marca a tentativa, e o que tem
+  // o valor dela não pode ficar com ela: a loja deixaria de olhar o primeiro.
+  describe('com outro pagamento, do valor certo, na mesma referência', () => {
+    async function checked(right: Partial<PaymentResponse>) {
+      const { cart, old, found } = await withoutId()
+      await setAttempt(old.id, { paymentIssue: null })
+      const wrong = found(`${Date.now()}1`, APPROVED)
+      const other = found(`${Date.now()}2`, { ...right, transaction_amount: old.amount! / 100 })
+      const list = [wrong, other]
+      search = async () => list
+      getPaid = async (id) => list.find((p) => p.id === id)!
+      await settleByReference(
+        await createLocalReq({}, payload),
+        fakeGateway(),
+        await reload(old.id),
+        { now: Date.now(), via: 'conferência periódica' },
+      )
+      return { cart, old, wrong, other }
+    }
+
+    test.each([
+      ['recusado', REFUSED],
+      ['cancelado', CANCELLED],
+      ['reembolsado inteiro', REFUNDED],
+    ] as const)(
+      '%s → barra enquanto o outro está aprovado; reembolsado inteiro, cobra',
+      async (_name, right) => {
+        const { cart, old, wrong } = await checked(right)
+        const after = await reload(old.id)
+        expect(after.paymentIssue).toBe('valor diferente')
+        expect(after.mercadopago?.paymentId ?? null).toBeNull()
+        expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+        expect(calls).toHaveLength(1)
+        Object.assign(wrong, REFUNDED)
+        expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 'approved' })
+        expect((await reload(old.id)).mercadopago?.statusDetail).toBe('refunded')
+      },
+    )
+
+    test.each([
+      ['contestado', DISPUTED],
+      ['estornado em parte', PARTIAL],
+      ['ainda pendente', PIX_PENDING],
+      ['em análise', { status: 'in_process', status_detail: 'in_review' }],
+    ] as const)('%s → barra enquanto o outro está aprovado', async (_name, right) => {
+      const { cart, old } = await checked(right)
+      expect((await reload(old.id)).mercadopago?.paymentId ?? null).toBeNull()
+      expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+      expect(calls).toHaveLength(1)
+    })
+
+    test('aprovado → vira o pedido, com o id dele', async () => {
+      const { cart, old, other } = await checked(APPROVED)
+      const after = await reload(old.id)
+      expect(after).toMatchObject({ status: 'succeeded', mercadopago: { paymentId: other.id } })
+      expect(after.order).toEqual(expect.any(Number))
+      expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 409 })
+      expect(calls).toHaveLength(1)
     })
   })
 

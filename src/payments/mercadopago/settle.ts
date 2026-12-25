@@ -11,6 +11,7 @@ import {
 import { lockCart } from '@/collections/Carts/lockCart'
 import { itemKey, unitsByItem } from '@/lib/cart/itemUnits'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
+import { isUnsettledMoney } from '@/lib/checkout/purchase'
 import { PAYMENT, PIX_EXPIRY_MARGIN_MS } from '@/lib/payment'
 import {
   ATTEMPT_ISSUES,
@@ -647,7 +648,8 @@ const AMOUNT_MISMATCH = Symbol('valor diferente')
  * O initiatePayment criou o pagamento no MP mas não recebeu a resposta (rede,
  * tempo esgotado): a transação ficou `pending` sem `paymentId`. Acha pela
  * referência da tentativa (`external_reference`) e, se o valor bate, grava o id
- * (com o meio de pagamento e o detalhe do status) para o resto do fluxo.
+ * (com o meio de pagamento e o detalhe do status) para o resto do fluxo. Na que já tem dinheiro sem
+ * pedido, só o aprovado inteiro grava o id.
  */
 async function recoverByReference(
   req: PayloadRequest,
@@ -703,6 +705,13 @@ async function recoverByReference(
       })
     }
     return AMOUNT_MISMATCH
+  }
+  // Já com dinheiro sem pedido, de outro pagamento desta referência: só o aprovado inteiro fica com a
+  // tentativa, porque vira o pedido. Com o id de outro gravado, a loja só leria ele (`paymentsOf`) e não
+  // saberia mais se o dinheiro do primeiro voltou. O estorno e a contestação seguem sem gravar o id.
+  if (isUnsettledMoney(transaction)) {
+    if (paymentIssueOf(payment)) return transaction
+    if (payment.status !== 'approved') return undefined
   }
   // Grava só o id, o meio de pagamento e o detalhe do status, e só se ninguém gravou o
   // id antes: regravar a linha inteira desfaria o que o initiatePayment ou outro webhook
