@@ -35,6 +35,45 @@ export function offeredVariants<V extends Pick<Variant, 'options'>>(
   })
 }
 
+type ReadOption = Pick<VariantOption, 'id' | 'label' | 'variantType'>
+
+/**
+ * As opções das variações, lidas do banco numa consulta só, cada uma com o tipo dela: a apagada e a
+ * que está na lixeira não vêm.
+ */
+export async function readOptions(
+  req: PayloadRequest,
+  variants: readonly Pick<Variant, 'options'>[],
+): Promise<ReadOption[]> {
+  const ids = [
+    ...new Set(variants.flatMap(({ options }) => (options ?? []).flatMap((o) => idOf(o) ?? []))),
+  ]
+  if (ids.length === 0) return []
+  const { docs } = await req.payload.find({
+    collection: 'variantOptions',
+    where: { id: { in: ids } },
+    depth: 1,
+    limit: ids.length,
+    pagination: false,
+    select: { label: true, variantType: true },
+    req,
+  })
+  return docs as ReadOption[]
+}
+
+/** A variação tem uma opção para cada tipo do produto (`hasEveryOption`), entre as de `readOptions`? */
+export function isComplete(
+  product: Pick<Product, 'variantTypes'>,
+  variant: Pick<Variant, 'options'>,
+  read: readonly ReadOption[],
+): boolean {
+  const own = new Set((variant.options ?? []).map((option) => idOf(option)))
+  return hasEveryOption(
+    product,
+    read.filter((option) => own.has(option.id)),
+  )
+}
+
 /**
  * O nome da variação como o carrinho o mostra ("Cor: Branca · Tamanho: Grande"), na ordem dos
  * tipos do produto, lido do banco (produto e variação podem vir sem nada populado). Para o
@@ -47,18 +86,7 @@ export async function variantLabelOf(
   product: Pick<Product, 'variantTypes'>,
   variant: Pick<Variant, 'options'>,
 ): Promise<string | null> {
-  const optionIds = (variant.options ?? []).flatMap((option) => idOf(option) ?? [])
-  if (optionIds.length === 0) return null
-  const { docs } = await req.payload.find({
-    collection: 'variantOptions',
-    where: { id: { in: optionIds } },
-    depth: 1,
-    limit: optionIds.length,
-    pagination: false,
-    select: { label: true, variantType: true },
-    req,
-  })
-  const options = docs as Pick<VariantOption, 'label' | 'variantType'>[]
+  const options = await readOptions(req, [variant])
   if (!hasEveryOption(product, options)) return null
   const typeOrder = (product.variantTypes ?? []).flatMap((rel) => idOf(rel) ?? [])
   const rank = (option: Pick<VariantOption, 'variantType'>) => {

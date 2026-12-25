@@ -41,7 +41,7 @@ sequenceDiagram
 | --- | --- |
 | Uma ação por vez na página (duas juntas criariam dois carrinhos ou perderiam item) | Fila em `src/components/Cart/useCartActions.ts` |
 | Quantidade inteira, de 1 para cima | `isValidQuantity` em `src/lib/cart/rules.ts` |
-| Só confere o que subiu: a venda, por produto + variação (a variação de um produto não vale em outro); o estoque, pelo total do item de estoque (variação, senão produto) | `guardCartStock` em `src/collections/Carts/guardCartStock.ts`, `unitsByItem`, `totalsByStockKey` |
+| Só confere o que subiu: a venda, por produto + variação (a variação de um produto não vale em outro, e a que perdeu a opção de um tipo do produto não entra: `hasEveryOption`, a mesma regra da página e do pagamento); o estoque, pelo total do item de estoque (variação, senão produto) | `guardCartStock` em `src/collections/Carts/guardCartStock.ts`, `unitsByItem`, `totalsByStockKey` |
 | Preço vendável: produto à venda; com variações, a variação escolhida, à venda e deste produto | `forSaleUnitCents` em `src/lib/cart/rules.ts` |
 | Edição trava a linha do carrinho até o commit, para não desfazer um pagamento que tirou itens no meio | `lockCartEdits` em `src/collections/Carts/lockCartEdits.ts` |
 | A espera pela trava tem prazo nas escritas do cliente; passou, 409 e nada muda (P-1728): [quem espera, e quanto](#espera-pela-trava) | `takeCartTurn` em `src/collections/Carts/cartQueue.ts`, `lockCartForClient` e `CART_LOCK_WAIT_MS` em `src/collections/Carts/lockCart.ts` |
@@ -85,7 +85,7 @@ Logo depois do login, o navegador manda o carrinho de convidado do aparelho (id 
 | Carrinho de convidado com tentativa que ainda pode cobrar (`pending`, `processing`, `failed`) ou paga (`succeeded`), ou já comprado | Não junta: 409; nada muda; a tela segue com o carrinho da conta |
 | Id ou segredo que não casam, ou carrinho que já é de uma conta | 404, a mesma resposta para todos; nada muda |
 | Conta sem carrinho aberto (o comprado não conta) | O de convidado passa para a conta, com as mesmas regras do estoque e da venda abaixo, e o segredo sai (P-1145) |
-| Conta com carrinho aberto (o mais novo) | As linhas somam (mesmo produto e variação, `itemKey`). O que a conta já tinha nunca diminui (só sai a linha que não vale, sem produto ou com quantidade inválida); o que vem do convidado para no estoque, fica de fora se não está à venda e não abre produto além de 50 (o que não entra não ocupa lugar). A resposta diz `adjusted` quando algo não entrou inteiro ou uma linha saiu. O de convidado é apagado, ou só esvaziado se tem tentativas encerradas (histórico) |
+| Conta com carrinho aberto (o mais novo) | As linhas somam (mesmo produto e variação, `itemKey`). O que a conta já tinha nunca diminui (só sai a linha que não vale, sem produto ou com quantidade inválida); o que vem do convidado para no estoque, fica de fora se não está à venda (também a variação que perdeu a opção de um tipo) e não abre produto além de 50 (o que não entra não ocupa lugar). A resposta diz `adjusted` quando algo não entrou inteiro ou uma linha saiu. O de convidado é apagado, ou só esvaziado se tem tentativas encerradas (histórico) |
 
 Depois da junção, o navegador esquece o carrinho do aparelho e recarrega a página: o provider monta de novo e lê só o carrinho da conta. O `onLogin` do plugin não é usado (ele faria as junções dele, que não recusam nada).
 

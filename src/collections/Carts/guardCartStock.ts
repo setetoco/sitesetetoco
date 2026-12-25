@@ -17,6 +17,7 @@ import {
   totalsByStockKey,
 } from '@/lib/cart/rules'
 import { idOf } from '@/lib/product/stock'
+import { isComplete, readOptions } from '@/lib/product/variantLabel'
 import type { Product, Variant } from '@/payload-types'
 
 const OVER_STOCK = 'Quantidade acima do estoque disponível.'
@@ -25,8 +26,8 @@ const BAD_QUANTITY = 'Quantidade inválida.'
 
 type Line = { product: unknown; variant?: unknown; quantity?: number | null }
 type Priced = '_status' | 'deletedAt' | 'priceInBRLEnabled' | 'priceInBRL' | 'inventory'
-type StockProduct = Pick<Product, 'id' | Priced | 'enableVariants'>
-type StockVariant = Pick<Variant, 'id' | Priced | 'product'>
+type StockProduct = Pick<Product, 'id' | Priced | 'enableVariants' | 'variantTypes'>
+type StockVariant = Pick<Variant, 'id' | Priced | 'product' | 'options'>
 
 /**
  * Os documentos dos ids pedidos, numa consulta só, na transação do `req`: o publicado e fora da
@@ -67,13 +68,13 @@ const withUnits = (lines: readonly Line[]) =>
  * Estoque conferido quando o cliente mexe no carrinho pela API (`add-item`,
  * quantidade, `POST /api/carts`), só no que **subiu** em relação ao `originalDoc`
  * (diminuir ou remover sempre passa). O par produto + variação que sobe precisa estar à
- * venda, pela regra do pagamento (`forSaleUnitCents`): pelo par, porque a variação de um
- * produto não vale em outro. O estoque dele se confere pelo total do item de estoque
- * (variação, senão produto), somando as linhas iguais. Antes disso, toda linha
- * gravada precisa de quantidade inteira, de 1 para cima (`isValidQuantity`), suba ou
- * desça, e linha nova sem produto não entra. No máximo `MAX_STOCK_IDS` produtos diferentes: o carrinho não ganha outro
- * além disso (`CART_FULL`). Recusa com 400 em pt-BR, e o provider do navegador mantém o
- * carrinho como estava.
+ * venda, pela regra do pagamento (`forSaleUnitCents`, e a variação com uma opção para cada tipo,
+ * `isComplete`): pelo par, porque a variação de um produto não vale em outro. O estoque dele se
+ * confere pelo total do item de estoque (variação, senão produto), somando as linhas iguais. Antes
+ * disso, toda linha gravada precisa de quantidade inteira, de 1 para cima (`isValidQuantity`), suba
+ * ou desça, e linha nova sem produto não entra. No máximo `MAX_STOCK_IDS` produtos diferentes: o
+ * carrinho não ganha outro além disso (`CART_FULL`). Recusa com 400 em pt-BR, e o provider do
+ * navegador mantém o carrinho como estava.
  *
  * Pula a Local API (seed e scripts: `createLocalReq` grava `payloadAPI 'local'`; os
  * endpoints do plugin repassam o `req` HTTP; a junção do login, src/lib/cart/mergeGuestCart.ts,
@@ -116,24 +117,29 @@ export const guardCartStock: CollectionBeforeChangeHook = async ({ data, origina
   })
   if (raisedLines.length === 0) return data
 
-  // Uma depois da outra: as duas usam a conexão da transação do `req`.
+  // Uma depois da outra: todas usam a conexão da transação do `req`.
   const products = await byId<StockProduct>(
     req,
     'products',
     raisedLines.map((line) => line.product),
-    { ...priced, inventory: true, enableVariants: true },
+    { ...priced, inventory: true, enableVariants: true, variantTypes: true },
   )
   const variants = await byId<StockVariant>(
     req,
     'variants',
     raisedLines.flatMap((line) => line.variant ?? []),
-    { ...priced, inventory: true, product: true },
+    { ...priced, inventory: true, product: true, options: true },
   )
+  const options = await readOptions(req, [...variants.values()])
   const stock = new Map<StockKey, number>()
   for (const { key, product: productID, variant: variantID } of raisedLines) {
     const product = products.get(productID)
     const variant = variantID ? (variants.get(variantID) ?? null) : null
-    if (!product || forSaleUnitCents(product, { id: variantID, doc: variant }) === null) {
+    if (
+      !product ||
+      forSaleUnitCents(product, { id: variantID, doc: variant }) === null ||
+      (variant && !isComplete(product, variant, options))
+    ) {
       throw new APIError(UNAVAILABLE, 400)
     }
     stock.set(key, (variant ?? product).inventory ?? 0)

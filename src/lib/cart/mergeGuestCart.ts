@@ -3,6 +3,7 @@ import { createLocalReq, type Payload, type PayloadRequest } from 'payload'
 
 import { lockCart } from '@/collections/Carts/lockCart'
 import { idOf } from '@/lib/product/stock'
+import { isComplete, readOptions } from '@/lib/product/variantLabel'
 import type { Cart, Transaction, User } from '@/payload-types'
 
 import { itemKey } from './itemUnits'
@@ -47,7 +48,7 @@ const keyOf = (line: Line): StockKey =>
 
 /**
  * Quantas unidades do item a conta pode ter depois da junção, ou `null` se o item não está à
- * venda (a regra do pagamento, `forSaleUnitCents`).
+ * venda (a regra do pagamento: `forSaleUnitCents`, e a variação com uma opção para cada tipo).
  */
 async function stockOf(req: PayloadRequest, line: Line): Promise<number | null> {
   const select = {
@@ -61,7 +62,7 @@ async function stockOf(req: PayloadRequest, line: Line): Promise<number | null> 
     collection: 'products',
     id: line.product,
     depth: 0,
-    select: { ...select, enableVariants: true },
+    select: { ...select, enableVariants: true, variantTypes: true },
     req,
     disableErrors: true,
   })
@@ -70,7 +71,7 @@ async function stockOf(req: PayloadRequest, line: Line): Promise<number | null> 
         collection: 'variants',
         id: line.variant,
         depth: 0,
-        select: { ...select, product: true },
+        select: { ...select, product: true, options: true },
         req,
         disableErrors: true,
       })
@@ -80,6 +81,7 @@ async function stockOf(req: PayloadRequest, line: Line): Promise<number | null> 
     forSaleUnitCents(product, { id: line.variant ?? undefined, doc: variant }) === null
   )
     return null
+  if (variant && !isComplete(product, variant, await readOptions(req, [variant]))) return null
   return (variant ?? product).inventory ?? 0
 }
 

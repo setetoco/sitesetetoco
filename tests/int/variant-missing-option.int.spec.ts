@@ -3,7 +3,9 @@ import { revalidatePath, revalidateTag } from 'next/cache'
 import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { CART_ITEMS_LOCKED } from '@/collections/Carts/lockCartEdits'
 import { cartFetchQuery, toCartLines } from '@/lib/cart/lines'
+import { mergeGuestCart } from '@/lib/cart/mergeGuestCart'
 import { loadCatalog } from '@/lib/catalog/load'
 import { loadProductPage } from '@/lib/product/load'
 import { defaultVariant, isAvailable, selectableChoices } from '@/lib/product/selection'
@@ -117,9 +119,17 @@ async function guide(colors: string[]) {
     })
     made.push({ option: own, variant: variant.id })
   }
-  const [first] = made
+  const [first, ...rest] = made
   const cart = await cartOf({ product: id, variant: first!.variant })
-  return { id, slug: slug!, color, option: first!.option, variant: first!.variant, cart }
+  return {
+    id,
+    slug: slug!,
+    color,
+    option: first!.option,
+    variant: first!.variant,
+    others: rest.map(({ variant }) => variant),
+    cart,
+  }
 }
 
 const trash = (
@@ -194,6 +204,124 @@ describe('a página, o carrinho e o pagamento dizem o mesmo', () => {
     const { id, slug } = await product({})
     const cart = await cartOf({ product: id })
     expect(await sells(slug!, cart)).toEqual({ page: true, line: 'ok', payment: 'sem variação' })
+  })
+})
+
+const UNAVAILABLE = 'Este produto não está disponível.'
+type Item = { product: number; variant?: number; quantity: number }
+const itemsOf = async (id: number) =>
+  ((await payload.findByID({ collection: 'carts', id, depth: 0 })).items ?? []).map(
+    ({ variant, quantity }) => [variant ?? null, quantity],
+  )
+/** As linhas gravadas como as rotas de item da API as gravam, com a cliente logada: `ok`, ou a recusa. */
+async function saveItems(id: number, items: Item[]) {
+  const context = { [CART_ITEMS_LOCKED]: true }
+  const req = await createLocalReq({ user: customer, context }, payload)
+  req.payloadAPI = 'REST'
+  return payload.update({ collection: 'carts', id, data: { items }, req }).then(
+    () => 'ok',
+    (error: Error) => error.message,
+  )
+}
+const emptyCart = async () =>
+  (
+    await payload.create({
+      collection: 'carts',
+      data: { customer: customer.id, currency: 'BRL', items: [] },
+    })
+  ).id
+
+describe('pôr no carrinho: a mesma regra', () => {
+  test.each(['variantOptions', 'variantTypes'] as const)(
+    '%s na lixeira → recusa, nada gravado; restaurado, entra',
+    async (collection) => {
+      const { id, variant, option, color } = await guide(['Branca'])
+      const cart = await emptyCart()
+      const items = [{ product: id, variant, quantity: 1 }]
+      const gone = collection === 'variantOptions' ? option : color
+      await trash(collection, gone, now())
+      expect(await saveItems(cart, items)).toBe(UNAVAILABLE)
+      expect(await itemsOf(cart)).toEqual([])
+      await trash(collection, gone, null)
+      expect(await saveItems(cart, items)).toBe('ok')
+      expect(await itemsOf(cart)).toEqual([[variant, 1]])
+    },
+  )
+
+  test('a opção apagada, junto da variação completa do mesmo produto → recusa; só a completa entra', async () => {
+    const { id, variant, option, others } = await guide(['Branca', 'Preta'])
+    await payload.delete({ collection: 'variantOptions', id: option, trash: true, context })
+    const cart = await emptyCart()
+    const full = { product: id, variant: others[0]!, quantity: 1 }
+    expect(await saveItems(cart, [full, { product: id, variant, quantity: 1 }])).toBe(UNAVAILABLE)
+    expect(await itemsOf(cart)).toEqual([])
+    expect(await saveItems(cart, [full])).toBe('ok')
+  })
+
+  test('já no carrinho → não aumenta, mas diminui, e não prende as outras linhas', async () => {
+    const { id, variant, option, others } = await guide(['Branca', 'Preta'])
+    const cart = await emptyCart()
+    const line = (quantity: number) => ({ product: id, variant, quantity })
+    const full = { product: id, variant: others[0]!, quantity: 1 }
+    expect(await saveItems(cart, [line(2)])).toBe('ok')
+    await trash('variantOptions', option, now())
+    expect(await saveItems(cart, [line(3)])).toBe(UNAVAILABLE)
+    expect(await itemsOf(cart)).toEqual([[variant, 2]])
+    expect(await saveItems(cart, [line(2), full])).toBe('ok')
+    expect(await saveItems(cart, [line(1), full])).toBe('ok')
+    expect(await saveItems(cart, [full])).toBe('ok')
+    expect(await itemsOf(cart)).toEqual([[others[0], 1]])
+  })
+})
+
+describe('juntar o carrinho no login: a mesma regra', () => {
+  /** Uma conta nova e o carrinho de convidado, com o segredo dele. */
+  async function guest(items: Item[], accountItems?: Item[]) {
+    const user = await payload.create({
+      collection: 'users',
+      data: {
+        email: `juncao-${stamp()}@exemplo.com.br`,
+        password: 'senha-de-teste',
+        roles: ['customer'],
+      },
+    })
+    if (accountItems)
+      await payload.create({
+        collection: 'carts',
+        data: { customer: user.id, currency: 'BRL', items: accountItems },
+      })
+    const { id } = await payload.create({ collection: 'carts', data: { currency: 'BRL', items } })
+    const stored = await payload.db.findOne<Cart>({
+      collection: 'carts',
+      where: { id: { equals: id } },
+    })
+    return () => mergeGuestCart(payload, user, id, stored!.secret!)
+  }
+
+  test.each(['variantOptions', 'variantTypes'] as const)(
+    '%s na lixeira → a variação fica de fora, a completa entra, e a resposta avisa',
+    async (collection) => {
+      const { id, variant, option, color } = await guide(['Branca'])
+      const other = await guide(['Azul'])
+      const join = await guest([
+        { product: id, variant, quantity: 1 },
+        { product: other.id, variant: other.variant, quantity: 1 },
+      ])
+      await trash(collection, collection === 'variantOptions' ? option : color, now())
+      const result = await join()
+      expect(result).toMatchObject({ status: 'ok', adjusted: true })
+      expect(await itemsOf((result as { cartID: number }).cartID)).toEqual([[other.variant, 1]])
+    },
+  )
+
+  test('já no carrinho da conta → fica como estava, sem somar a do convidado', async () => {
+    const { id, variant, option } = await guide(['Branca'])
+    const line = { product: id, variant, quantity: 1 }
+    const join = await guest([line], [line])
+    await trash('variantOptions', option, now())
+    const result = await join()
+    expect(result).toMatchObject({ status: 'ok', adjusted: true })
+    expect(await itemsOf((result as { cartID: number }).cartID)).toEqual([[variant, 1]])
   })
 })
 
