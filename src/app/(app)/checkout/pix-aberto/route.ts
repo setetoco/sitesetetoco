@@ -161,9 +161,14 @@ export async function POST(request: Request): Promise<Response> {
         tx,
         read,
       )
-      // Pago no instante do cancelamento (virou pedido, ou aprovado sem pedido aqui) ou em
-      // análise: nada a pagar de novo; a Confirmação diz o que houve.
-      if (result === 'paid' || result === 'unsettled' || result === 'reviewing') {
+      // Pago no instante do cancelamento (virou pedido, ou aprovado sem pedido aqui), em análise ou
+      // numa situação que a loja não conhece: nada a pagar de novo; a Confirmação diz o que houve.
+      if (
+        result === 'paid' ||
+        result === 'unsettled' ||
+        result === 'reviewing' ||
+        result === 'unknown'
+      ) {
         return follow(reference)
       }
       // Ainda sendo gerado (P-1106): a API não o cancela agora, e a Confirmação mostraria o

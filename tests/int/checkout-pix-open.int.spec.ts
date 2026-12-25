@@ -707,6 +707,14 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     )
   })
 
+  test('o cancelamento responde numa situação que a loja não conhece → acompanhar: o "Pagar" também esperaria', async () => {
+    const { body, reference } = await pendingPix()
+    mpCancel = (id) => ({ ...mpPayment(id), status: 'novo_status', status_detail: 'novo' })
+    expect(
+      await (await post({ ...body, contact: { ...body.contact, phone: '11912345678' } })).json(),
+    ).toEqual({ reference, acompanhar: true })
+  })
+
   /** O Pix como o MP o lê criado sem código ainda (order `processing`/`in_process`, P-1106). */
   const generating =
     (pix: typeof mpPayment) =>
