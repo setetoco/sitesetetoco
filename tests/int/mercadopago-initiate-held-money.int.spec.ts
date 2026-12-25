@@ -18,6 +18,7 @@ import {
   age,
   APPROVED,
   CARD,
+  databaseError,
   fakeGateway,
   GENERATING,
   initiate,
@@ -1002,6 +1003,17 @@ describe('tentativa vencida ou cancelada há pouco, ainda sem marca (o aviso do 
       },
     })
 
+  /** Passa do limite de leituras (D-0090). */
+  const closeTooMany = async (tx: Transaction) => {
+    for (let i = 0; i < 31; i++) await closed(tx)
+  }
+  /** O que a rota do pagamento anterior responde à tela. */
+  const askRoute = async (cartID: number) => {
+    const req = await createLocalReq({}, payload)
+    return checkPreviousAttempts(req, fakeGateway(), await previousAttemptsOf(req, cartID))
+  }
+  const BOUGHT = { error: true, status: 409, message: PURCHASED }
+
   // O limite de leituras por vez (D-0090).
   test('30 encerradas → todas lidas, e cobra; 31 → só a aberta é lida: 503 "conferindo", ou o pedido dela', async () => {
     const { cart, old, base } = await attempt('expired', { status: 'cancelled' })
@@ -1009,12 +1021,8 @@ describe('tentativa vencida ou cancelada há pouco, ainda sem marca (o aviso do 
     for (let i = 0; i < 29; i++) await close()
     getPaid = async (id) => ({ ...base, id, status: 'cancelled', status_detail: 'by_collector' })
     const reads = () => events.filter((e) => e.startsWith('get:')).length
-    const check = async () => {
-      const req = await createLocalReq({}, payload)
-      return checkPreviousAttempts(req, fakeGateway(), await previousAttemptsOf(req, cart.id))
-    }
     events = []
-    expect(await check()).toBe('livre')
+    expect(await askRoute(cart.id)).toBe('livre')
     expect(reads()).toBe(30)
     events = []
     const second = await initiateOn(cart, PIX)
@@ -1031,7 +1039,7 @@ describe('tentativa vencida ou cancelada há pouco, ainda sem marca (o aviso do 
       return { ...base, id, external_reference: reference!, ...mp }
     }
     events = []
-    expect(await check()).toBe('conferindo')
+    expect(await askRoute(cart.id)).toBe('conferindo')
     const error = vi.spyOn(payload.logger, 'error')
     expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
     // Nem cancelado: a cliente ainda pode pagá-lo.
@@ -1044,27 +1052,90 @@ describe('tentativa vencida ou cancelada há pouco, ainda sem marca (o aviso do 
     })
     // Pago, com o aviso do MP perdido: vira o pedido na hora.
     mp = APPROVED
-    expect((await initiateOn(cart, CARD)).result).toEqual({
-      error: true,
-      status: 409,
-      message: PURCHASED,
-    })
+    expect((await initiateOn(cart, CARD)).result).toEqual(BOUGHT)
     expect((await reload(open.id)).status).toBe('succeeded')
     expect(calls).toHaveLength(2)
   })
 
   test('31 encerradas: a aberta paga → a rota do pagamento anterior responde "comprado"', async () => {
     const { cart, old } = await attempt('pending', APPROVED)
-    for (let i = 0; i < 31; i++) await closed(old)
-    const req = await createLocalReq({}, payload)
-    const attempts = await previousAttemptsOf(req, cart.id)
-    expect(await checkPreviousAttempts(req, fakeGateway(), attempts)).toBe('comprado')
+    await closeTooMany(old)
+    expect(await askRoute(cart.id)).toBe('comprado')
     expect((await reload(old.id)).status).toBe('succeeded')
+  })
+
+  test('31 encerradas e uma aberta sem o id do pagamento: o "Pagar" recusa sem a buscar, e a rota do pagamento anterior a acha paga', async () => {
+    const { cart, old, base, paymentId } = await attempt('pending', APPROVED)
+    await setAttempt(old.id, { mercadopago: { ...old.mercadopago, paymentId: null } })
+    await age(old.id, 3)
+    await closeTooMany(old)
+    const searches: string[] = []
+    search = async (reference) => {
+      searches.push(reference)
+      return [{ ...base, ...APPROVED, id: paymentId }]
+    }
+    expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+    expect(searches).toEqual([])
+    expect(calls).toHaveLength(1)
+    expect((await reload(old.id)).status).toBe('pending')
+    expect(await askRoute(cart.id)).toBe('comprado')
+    expect(searches).toEqual([old.mercadopago!.reference])
+    expect((await reload(old.id)).status).toBe('succeeded')
+  })
+
+  test('31 encerradas e a leitura de uma aberta falhou: "conferindo", nada cobrado; a outra aberta, paga, vira o pedido', async () => {
+    const { cart, old, base } = await attempt('pending', new Error('fetch failed'))
+    await closeTooMany(old)
+    expect(await askRoute(cart.id)).toBe('conferindo')
+    expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+    const { id, mercadopago } = await sibling(old, 'pending')
+    answers.set(mercadopago!.paymentId!, {
+      ...base,
+      ...APPROVED,
+      id: mercadopago!.paymentId!,
+      external_reference: mercadopago!.reference!,
+    })
+    expect((await initiateOn(cart, CARD)).result).toEqual(BOUGHT)
+    expect(calls).toHaveLength(1)
+    expect((await reload(id)).status).toBe('succeeded')
+    expect((await reload(old.id)).status).toBe('pending')
+  })
+
+  test('31 encerradas e o banco falha ao aplicar a aberta paga: "conferindo", nunca "tente de novo"; na vez seguinte, o pedido', async () => {
+    const { cart, old } = await attempt('pending', APPROVED)
+    await closeTooMany(old)
+    const bankDown = () =>
+      vi.spyOn(payload.db, 'beginTransaction').mockRejectedValueOnce(databaseError('57P01'))
+    bankDown()
+    expect(await askRoute(cart.id)).toBe('conferindo')
+    bankDown()
+    expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+    expect((await reload(old.id)).status).toBe('pending')
+    expect((await initiateOn(cart, CARD)).result).toEqual(BOUGHT)
+    expect((await reload(old.id)).status).toBe('succeeded')
+    expect(calls).toHaveLength(1)
+  })
+
+  test('31 encerradas e uma aberta paga: vira o pedido, e o outro Pix aberto é cancelado', async () => {
+    const { cart, old, base } = await attempt('pending', APPROVED)
+    const { id, mercadopago } = await sibling(old, 'pending')
+    answers.set(mercadopago!.paymentId!, {
+      ...base,
+      id: mercadopago!.paymentId!,
+      external_reference: mercadopago!.reference!,
+    })
+    await closeTooMany(old)
+    expect((await initiateOn(cart, CARD)).result).toEqual(BOUGHT)
+    expect(events.filter((e) => e.startsWith('cancel'))).toEqual([
+      `cancel:${mercadopago!.paymentId}`,
+    ])
+    expect((await reload(id)).status).toBe('cancelled')
+    expect(calls).toHaveLength(1)
   })
 
   test('31 encerradas e dinheiro sem pedido: o reembolso segue lido e gravado, e o limite ainda barra', async () => {
     const { cart, old, answer } = await held()
-    for (let i = 0; i < 31; i++) await closed(old)
+    await closeTooMany(old)
     answer(REFUNDED)
     expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
     expect((await reload(old.id)).mercadopago?.statusDetail).toBe('refunded')
