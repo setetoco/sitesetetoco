@@ -221,7 +221,7 @@ async function statusOf(
       // O carrinho já comprado por outra tentativa: nenhum QR (ninguém paga duas vezes); a fila
       // cancela este Pix (P-1106: o código pode chegar depois da compra).
       if (await txCartPurchased(payload, tx)) return status('conferindo')
-      // Outra tentativa do carrinho com dinheiro recebido sem pedido: nenhum QR até o reembolso.
+      // Outra tentativa do carrinho com dinheiro recebido sem pedido: nenhum QR (`moneyOnHold`).
       const cartID = idOf(tx.cart)
       if (cartID !== undefined && (await moneyOnHold(payload, cartID, tx.id))) {
         return status('conferindo')

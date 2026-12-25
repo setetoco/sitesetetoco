@@ -256,6 +256,12 @@ describe('estoque do carrinho conferido no servidor', () => {
       expect(await lines(cart)).toEqual([{ ...right(), quantity: 2 }])
     })
 
+    test('já gravada: soma no estoque da variação', async () => {
+      const cart = await storedCart([{ ...wrong(), quantity: 2 }])
+      await expect(addItem(cart, right(), 2)).rejects.toMatchObject(refusedWith(OVER_STOCK))
+      expect(await lines(cart)).toEqual([{ ...wrong(), quantity: 2 }])
+    })
+
     test('já gravada: não prende a certa, e diminuir passa', async () => {
       const cart = await storedCart([{ ...wrong(), quantity: 2 }])
       await addItem(cart, right(), 1)

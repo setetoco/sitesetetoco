@@ -780,6 +780,25 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     expect(await status(a.reference)).toHaveProperty('pix')
   })
 
+  test('outra tentativa aprovada sem pedido, com o pedido que o dono preencheu no painel → o QR aparece', async () => {
+    const order = await paid(await attempt())
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: productID, quantity: 2 }], currency: 'BRL' },
+    })
+    const held = await attempt({ status: 'expired', cart: cart.id })
+    await settlePayment(
+      await createLocalReq({}, payload),
+      held.payment({ status: 'approved', status_detail: 'accredited' }) as PaymentResponse,
+    )
+    const a = await attempt({ cart: cart.id })
+    mp = () => a.payment(pixShown(new Date(a.created + 3_600_000).toISOString()))
+    clock = a.created + 11_000
+    expect(await status(a.reference)).toEqual({ estado: 'conferindo' })
+    await payload.update({ collection: 'transactions', id: held.tx.id, data: { order } })
+    expect(await status(a.reference)).toHaveProperty('pix')
+  })
+
   test('outra tentativa marcada e contestada pela cliente → o QR aparece; a loja ganha e ela volta a aprovada → some de novo', async () => {
     const cart = await payload.create({
       collection: 'carts',

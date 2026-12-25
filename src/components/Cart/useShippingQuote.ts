@@ -58,7 +58,8 @@ export type ShippingQuote = {
 }
 
 /**
- * O CEP e o serviço que o aparelho guardou, para a conta `account` (`null`: sem conta). O de outra conta, inválido ou bloqueado → `null`. A Entrega também lê.
+ * O CEP e o serviço que o aparelho guardou. Com a conta `account`, o de outra conta → `null`; com
+ * `null`, o de qualquer conta (quem chama decide). Inválido ou bloqueado → `null`. A Entrega também lê.
  */
 export function readSaved(account: number | null): Saved | null {
   try {
@@ -161,9 +162,9 @@ export function useShippingQuote(
   // Cada resposta com opções e cada escolha: o aparelho guarda o CEP e a escolha que vale.
   useEffect(() => {
     if (view.status !== 'ready') return
-    // O "Calcular" grava o CEP para a conta de agora. A recotação e a escolha só atualizam o que está
-    // guardado, sem mudar a dona, ou trocam outro CEP da mesma dona. Sem dona, não trocam: noutra
-    // aba, a conta pode ter saído (o CEP também), e quem está lá pode ser outra pessoa.
+    // O "Calcular" grava o CEP novo para a conta de agora. A recotação e a escolha só atualizam o
+    // que está guardado, sem mudar a dona, ou trocam outro CEP da mesma dona. Sem dona, não trocam:
+    // noutra aba, a conta pode ter saído (o CEP também), e quem está lá pode ser outra pessoa.
     const kept = readSaved(null)
     const asking = calculated.current === view.cep
     const same = kept?.cep === view.cep

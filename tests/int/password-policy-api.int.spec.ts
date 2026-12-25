@@ -113,10 +113,9 @@ describe('regra da senha pela API REST', () => {
     )
   })
 
-  test('1º admin pela tela de primeiro acesso (first-register): a regra do painel, 15', async () => {
-    // Finge um banco novo só nas 2 leituras que decidem isso,
-    // a do Payload (existe alguém?) e a da regra (contagem). Se o Payload um dia criar o 1º
-    // usuário sem o `req` de fora (Local API), a regra seria pulada e isto reprova.
+  test('conta do dono pela tela do painel: a regra do painel, 15', async () => {
+    // Finge as 2 leituras que decidem isso, a do Payload e a da regra. Se o Payload um dia criar
+    // essa conta sem o `req` de fora (Local API), a regra seria pulada e isto reprova.
     const exists = vi.spyOn(payload.db, 'findOne').mockResolvedValueOnce(null)
     const count = vi.spyOn(payload, 'count').mockResolvedValueOnce({ totalDocs: 0 })
     onTestFinished(() => {

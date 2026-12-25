@@ -41,6 +41,15 @@ const stamp = () => `${startedAt.getTime()}-${++seq}`
 beforeAll(async () => {
   payload = await getPayload({ config })
   photo = await fakeMedia(payload)
+  // O admin nasce antes da cliente: ele pula a conferência do carrinho, ela não.
+  await payload.create({
+    collection: 'users',
+    data: {
+      email: `opcao-admin-${stamp()}@exemplo.com.br`,
+      password: 'senha-de-teste',
+      roles: ['admin'],
+    },
+  })
   customer = await payload.create({
     collection: 'users',
     data: {
@@ -49,6 +58,7 @@ beforeAll(async () => {
       roles: ['customer'],
     },
   })
+  expect(customer.roles).toEqual(['customer'])
 })
 beforeEach(() => clearPaymentJobs(payload))
 afterAll(() => deleteDocsCreatedSince(startedAt))

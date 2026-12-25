@@ -36,8 +36,8 @@ vi.mock('@/payments/jobs/kick', () => ({ kickPaymentQueue: vi.fn() }))
 
 /**
  * Dinheiro recebido sem pedido (a tentativa marcada "aprovado sem pedido" ou "valor diferente"):
- * o carrinho não aceita cobrança nova até o Mercado Pago confirmar o reembolso inteiro, ou até o
- * dono preencher o pedido da tentativa no painel.
+ * o carrinho não aceita cobrança nova até o Mercado Pago confirmar o reembolso inteiro ou a
+ * contestação do pagamento único, ou até o dono preencher o pedido da tentativa no painel.
  */
 
 let calls: Knobs['calls']
@@ -229,6 +229,19 @@ describe('marcada e contestada', () => {
       paymentIssue: 'aprovado sem pedido',
       mercadopago: { statusDetail: stored },
     })
+    expect(await queuedOwnerAlerts(payload)).toEqual([alert(after, 'estorno-sem-pedido')])
+  })
+
+  test('o aviso ao dono não entra na fila → 503, sem gravar a contestação; no "Pagar" seguinte, os dois', async () => {
+    const { cart, old, answer } = await held()
+    answer(disputed('in_process'))
+    vi.spyOn(payload.jobs, 'queue').mockRejectedValueOnce(new Error('banco fora'))
+    expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+    expect((await reload(old.id)).mercadopago?.statusDetail).toBe('accredited')
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+    expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 'approved' })
+    const after = await reload(old.id)
+    expect(after.mercadopago?.statusDetail).toBe('in_process')
     expect(await queuedOwnerAlerts(payload)).toEqual([alert(after, 'estorno-sem-pedido')])
   })
 
@@ -430,6 +443,37 @@ describe('fim do bloqueio', () => {
     const { cart, old } = await attempt('cancelled', { status: 'cancelled', status_detail: 'x' })
     await setAttempt(old.id, { paymentIssue: 'análise longa' })
     expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 'approved' })
+  })
+})
+
+describe('2 avisos do MP ao mesmo tempo → 1 aviso só ao dono', () => {
+  test.each([
+    ['encerrada, aprovada já com estorno parcial', false, 'estorno-sem-pedido', PARTIAL],
+    ['já marcada e reembolsada, aprovada de novo', true, 'aprovado-sem-pedido', APPROVED],
+  ] as const)('%s', async (_name, returned, kind, mp) => {
+    const { old, paymentId, base } = returned ? await held() : await attempt('expired', PARTIAL)
+    const settle = async (change: Partial<PaymentResponse>) =>
+      settlePayment(await createLocalReq({}, payload), { ...base, ...change })
+    if (returned) await settle(REFUNDED)
+    await clearPaymentJobs(payload)
+    // As 2 leituras antes da 1ª gravação: a 1ª espera a 2ª chegar nela.
+    const updateOne = payload.db.updateOne.bind(payload.db)
+    let both = () => {}
+    const arrived = new Promise<void>((resolve) => (both = resolve))
+    let writes = 0
+    vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+      if (args.collection === 'transactions') {
+        if (++writes === 2) both()
+        await arrived
+      }
+      return updateOne(args)
+    })
+    await Promise.all([settle(mp), settle(mp)])
+    expect(writes).toBeGreaterThanOrEqual(2)
+    expect((await reload(old.id)).paymentIssue).toBe('aprovado sem pedido')
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind, transaction: old.id, payment: paymentId },
+    ])
   })
 })
 
@@ -742,6 +786,20 @@ describe('marcada "valor diferente" sem o id gravado (achada pela referência)',
       },
     )
 
+    test('contestado, com o pedido que o dono já preencheu → o pedido ganha a marca', async () => {
+      const order = await paidOrder()
+      const { old, found } = await withoutId()
+      await setAttempt(old.id, { order })
+      const other = found(`${Date.now()}7`, { ...DISPUTED, transaction_amount: old.amount! / 100 })
+      await settlePayment(await createLocalReq({}, payload), other)
+      const { paymentIssue } = await payload.findByID({
+        collection: 'orders',
+        id: order,
+        depth: 0,
+      })
+      expect(paymentIssue).toBe('contestado')
+    })
+
     test('aprovado → vira o pedido, com o id dele', async () => {
       const { cart, old, other } = await checked(APPROVED)
       const after = await reload(old.id)
@@ -954,6 +1012,15 @@ describe('tentativa vencida ou cancelada há pouco, ainda sem marca (o aviso do 
     expect(events).toContain(`get:${paymentId}`)
     expect(events.filter((e) => e.startsWith('cancel'))).toEqual([])
     expect(await queuedOwnerAlerts(payload)).toEqual([])
+  })
+
+  test('encerrada há quase 24 h e aprovada no MP → não cobra (503)', async () => {
+    const { cart, old } = await attempt('expired', APPROVED)
+    await (payload.db as unknown as PostgresAdapter).drizzle.execute(
+      sql`update transactions set updated_at = now() - interval '23 hours' where id = ${old.id}`,
+    )
+    expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+    expect(calls).toHaveLength(1)
   })
 
   test('encerrada há mais de 24 h → não é lida (a conferência periódica cuida dela)', async () => {

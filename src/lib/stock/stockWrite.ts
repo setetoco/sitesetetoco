@@ -61,8 +61,9 @@ export async function lockStock(req: PayloadRequest, ref: StockRef): Promise<num
 }
 
 /**
- * Quanto a leitura do painel espera a linha travada, com todas as esperas da fila. Menos que os 10 s da tela (`StockField`): quem
- * desistiu não deixa um pedido no servidor segurando a linha da fila e uma conexão do banco.
+ * Quanto a leitura do painel espera a linha travada, com todas as esperas da fila. Menos que os 10 s
+ * da tela (`StockField`): quem desistiu não deixa um pedido no servidor segurando a linha da fila e
+ * uma conexão do banco.
  */
 const STOCK_READ_WAIT_MS = 5_000
 

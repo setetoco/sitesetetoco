@@ -26,6 +26,7 @@ import {
 
 import { fakeQuoteRoute, quoteOk } from '../helpers/fakeQuoteRoute'
 import { memoryStorage } from '../helpers/memoryStorage'
+import { settle } from '../helpers/settle'
 import { CONTACT, CPF, DELIVERY, LINES, PAC, PAULISTA } from '../helpers/checkoutDelivery'
 
 /**
@@ -245,10 +246,11 @@ describe('estado do checkout e rascunho', () => {
     expect(stored()).toEqual(NOTHING)
   })
 
-  test('a Entrega de outra conta abre sem nada da anterior, nem o CEP e o serviço do carrinho', () => {
+  test('a Entrega de outra conta abre sem nada da anterior, nem o CEP e o serviço do carrinho', async () => {
     leftByAna()
     auth.user = bia
     render(<DeliveryForm lines={LINES} />, { wrapper })
+    await settle()
     const value = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value
     expect(value('Nome completo')).toBe('')
     expect(value('Comece pelo CEP')).toBe('')
@@ -268,11 +270,12 @@ describe('CEP do frete no carrinho (useShippingQuote)', () => {
   const quoted = (quote: { current: ReturnType<typeof useShippingQuote> }) =>
     waitFor(() => expect(quote.current.view.status).toBe('ready'))
 
-  test('outra conta: o campo vazio, nada cotado, e o CEP da anterior sai do aparelho', () => {
+  test('outra conta: o campo vazio, nada cotado, e o CEP da anterior sai do aparelho', async () => {
     leftByAna()
     auth.user = bia
     const { quote } = openCart()
     expect(quote.current).toMatchObject({ cep: '', servico: null, view: { status: 'idle' } })
+    await settle()
     expect(route).not.toHaveBeenCalled()
     expect(stored().frete).toBeNull()
   })
@@ -290,13 +293,14 @@ describe('CEP do frete no carrinho (useShippingQuote)', () => {
   const cepField = () => screen.getByLabelText('Calcular entrega') as HTMLInputElement
   const chosen = () => screen.findByRole('radio', { checked: true })
 
-  test('enquanto não se sabe a conta, nada é mostrado nem cotado; é outra: o campo segue vazio', () => {
+  test('enquanto não se sabe a conta, nada é mostrado nem cotado; é outra: o campo segue vazio', async () => {
     leftByAna()
     auth.user = undefined
     const { become } = showCart()
     expect(cepField().value).toBe('')
     expect(stored().frete).toEqual(FRETE_ANA)
     become(bia)
+    await settle()
     expect(cepField().value).toBe('')
     expect(route).not.toHaveBeenCalled()
     expect(stored().frete).toBeNull()

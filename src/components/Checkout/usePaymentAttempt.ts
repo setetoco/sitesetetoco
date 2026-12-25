@@ -296,7 +296,7 @@ export function usePaymentAttempt({
         return { kind: 'refused', step: 'generating', message }
       case 'previous':
         // O pagamento anterior não confirmado (P-1112): nada cobrado agora; a tela pergunta à rota
-        // só de leitura do pagamento anterior, sem botão de pagar, com a mensagem do servidor.
+        // do pagamento anterior, sem botão de pagar, com a mensagem do servidor.
         watch.awaitPrevious(cartID, message)
         return { kind: 'refused', step: 'previous', message }
       case 'lost':

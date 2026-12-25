@@ -48,9 +48,9 @@ export async function cartPurchased(
 }
 
 /**
- * A tentativa com dinheiro recebido e sem pedido (aprovada depois de encerrada, ou com valor
- * diferente): enquanto ela existir, o carrinho não aceita cobrança nova. Com o pedido que o dono
- * preencheu no painel, está resolvida.
+ * A tentativa com dinheiro recebido e sem pedido (aprovada depois de encerrada, já com
+ * estorno parcial, ou com valor diferente): enquanto ela existir, o carrinho não aceita cobrança
+ * nova. Com o pedido que o dono preencheu no painel, está resolvida.
  */
 export const isUnsettledMoney = (tx: Pick<Transaction, 'order' | 'paymentIssue'>): boolean =>
   isMoneyIssue(tx.paymentIssue) && idOf(tx.order) === undefined
@@ -66,8 +66,9 @@ export const isResolvedMoney = (tx: Pick<Transaction, 'order' | 'paymentIssue'>)
 /**
  * A tentativa com marca de dinheiro cujo dinheiro já não está com a loja, pela última leitura
  * gravada: reembolsada inteira, ou contestada pela cliente. A contestada nunca fica `pending`
- * (quem lê a contestação a fecha), e nela o `in_process` é do Pix sendo gerado. Se o MP volta a
- * aprovar, o detalhe gravado muda e ela barra de novo (`markAttempt`).
+ * (quem lê a contestação a fecha): numa pendente, o `in_process` é do Pix sendo gerado. Se o MP volta
+ * a aprovar, o detalhe gravado muda e ela barra de novo (`markAttempt`). É só o que a tela e o painel
+ * sabem; quem cobra lê todos os pagamentos da tentativa no MP (`allGaveBack`).
  */
 export const isReleasedMoney = (tx: Pick<Transaction, 'status' | 'mercadopago'>): boolean => {
   const detail = tx.mercadopago?.statusDetail ?? ''

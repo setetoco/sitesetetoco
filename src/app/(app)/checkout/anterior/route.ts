@@ -31,7 +31,8 @@ export const maxDuration = 120
 /**
  * O pagamento anterior (P-1112, opção 1 do dono): `POST /checkout/anterior` com `{ cartID }`,
  * depois do 503 `conferindo_anterior` do pagamento ("Estamos conferindo seu pagamento anterior").
- * Só lê: nunca cobra, nunca cancela Pix. Responde `CheckoutPrevious`:
+ * Nunca cobra nem cancela Pix; grava só o que o Mercado Pago confirma (`checkPreviousAttempts`).
+ * Responde `CheckoutPrevious`:
  * - o carrinho já comprado → `{ estado: 'comprado', reference }`, a tentativa que o comprou (a tela
  *   vai à Confirmação dela);
  * - senão, as tentativas que o pagamento confere antes de cobrar (`previousAttemptsOf`) lidas no
@@ -47,7 +48,8 @@ export const maxDuration = 120
  * sem tentativa a conferir nem à espera, `livre`; com ela, `conferindo` (a tela pergunta de novo em 5 s).
  * Mesmo acesso das rotas irmãs: só a conta dona do carrinho, logada (P-1152); carrinho de
  * convidado (mesmo com o segredo), de outra conta, ou sem login → 404. De outro site
- * (`fromForeignSite`: a rota grava só com o cookie) → 403. Corpo inválido → 400. Banco fora → 503. Só POST, sempre sem cache. No log, só ids.
+ * (`fromForeignSite`: a rota grava só com o cookie) → 403. Corpo inválido → 400. Banco fora → 503.
+ * Só POST, sempre sem cache. No log, só ids.
  */
 
 const requestSchema = z.object({

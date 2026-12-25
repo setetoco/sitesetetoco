@@ -226,7 +226,7 @@ async function readOptions(payload: Payload, ids: number[]): Promise<ReadOption[
 
 /**
  * Um grupo por tipo de variação, na ordem do produto, com as opções usadas por
- * alguma variação publicada, na ordem do cadastro (a do painel, arrastável).
+ * alguma variação oferecida, na ordem do cadastro (a do painel, arrastável).
  * Tipo sem opção usada fica de fora.
  */
 function variantGroups(

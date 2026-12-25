@@ -243,6 +243,37 @@ describe('ao abrir a transação de uma leitura → a outra, paga, ainda vira pe
     expect((await reload(paid.id)).status).toBe('succeeded')
   })
 
+  test.each([
+    ['aprovada', APPROVED],
+    [
+      'estornada, com o pedido que o dono preencheu',
+      { status: 'refunded', status_detail: 'refunded' },
+    ],
+  ])('a tentativa %s', async (_name, mp) => {
+    const { cart, old } = await recentPix(PIX_PENDING)
+    const paid = await reload(old.id)
+    const broken = await sibling(paid, 'pending')
+    if (mp !== APPROVED) {
+      const other = await recentPix(PIX_PENDING)
+      answers([await reload(other.old.id), APPROVED])
+      await initiateOn(other.cart, CARD)
+      await payload.update({
+        collection: 'transactions',
+        id: broken.id,
+        data: { order: (await reload(other.old.id)).order },
+      })
+    }
+    answers([paid, APPROVED], [broken, mp])
+    beginFailsOnce()
+    const logError = vi.spyOn(payload.logger, 'error')
+    const { result } = await initiateOn(cart, CARD)
+    const logged = logError.mock.calls.map(([entry]) => entry)
+    vi.restoreAllMocks()
+    expect(logged).toContainEqual(expect.objectContaining({ transactionID: broken.id }))
+    expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+    expect((await reload(paid.id)).status).toBe('succeeded')
+  })
+
   test('dois aprovados achados pela busca, e o 1º falha', async () => {
     const { cart, old } = await unanswered()
     const ids = [`${Date.now()}33`, `${Date.now()}34`]

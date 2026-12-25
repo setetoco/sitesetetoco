@@ -3,7 +3,7 @@ import type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical
 import type { IconName } from '@/components/ui/icon'
 import type { StoreImageData } from '@/lib/imageUsages'
 
-/** Opção de variação que a página oferece (só as usadas por variação publicada). */
+/** Opção de variação que a página oferece (só as usadas por variação oferecida). */
 export type VariantChoice = {
   id: number
   label: string
@@ -49,7 +49,7 @@ export type ProductPageData = {
   inventory: number
   sku: string | null
   groups: VariantGroup[]
-  /** Todas as variações publicadas, na ordem do cadastro. */
+  /** As variações oferecidas (`offeredVariants`), na ordem do cadastro. */
   variants: PageVariant[]
   gallery: GalleryPhoto[]
   /** 1ª categoria do produto. */
