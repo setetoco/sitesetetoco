@@ -593,6 +593,16 @@ describe('carrinho comprado durante a criação do Pix (P-1155)', () => {
     ).toBe('cancelled')
   })
 
+  test('o cancelamento responde numa situação que a loja não conhece: 409 "já comprado", e a fila tenta de novo', async () => {
+    purchasedDuringCreate()
+    cancelPaid = async (id) => ({ id, status: 'novo_status' })
+    const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
+    expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+    expect(await queuedOtherPix(payload)).toEqual([
+      { cart: txs[0]!.cart as number, paid: txs[0]!.id },
+    ])
+  })
+
   test('o banco falha ao aplicar o cancelamento: 409 "já comprado" mesmo assim e o erro vai ao log', async () => {
     purchasedDuringCreate()
     const updateOne = payload.db.updateOne.bind(payload.db)

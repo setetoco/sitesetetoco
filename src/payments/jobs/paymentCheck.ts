@@ -57,8 +57,9 @@ const RECHECK_CLOSED_MS = 7 * 24 * 60 * MIN
 const RECHECK_REFUNDED_MS = 120 * 24 * 60 * MIN
 
 /**
- * Os detalhes gravados da que tem marca de dinheiro e não está em disputa: aprovada (o dono já foi
- * avisado) ou reembolsada inteira. Com qualquer outro, também um que a loja não conhece, está.
+ * Os detalhes gravados da que tem marca de dinheiro e não está em disputa: aprovada, também com
+ * estorno parcial (o dono já foi avisado), ou reembolsada inteira. Com qualquer outro, também um
+ * que a loja não conhece, está.
  */
 const NOT_IN_DISPUTE = ['accredited', 'approved', 'partially_refunded', REFUNDED_DETAIL]
 

@@ -62,7 +62,7 @@ const UNCONFIRMED =
   'Estamos conferindo seu pagamento anterior. Não pague de novo. Se precisar, fale com a gente pelos contatos no fim da página.'
 /**
  * O `code` do 503 da tentativa anterior não confirmada (P-1112): a tela fica sem botão de pagar e
- * consulta a rota só de leitura `POST /checkout/anterior` até saber se pode pagar.
+ * consulta a rota `POST /checkout/anterior` até saber se pode pagar.
  */
 const PREVIOUS_UNCONFIRMED = 'conferindo_anterior'
 export const unconfirmedPrevious = () =>
@@ -73,6 +73,13 @@ const SWITCH_FAILED =
 /** Pode cobrar: fora de `NOT_CHARGING`. Pix pendente só cobra se o cliente pagar o QR. */
 const charging = (p: PaymentSearchResult) =>
   !NOT_CHARGING.has(p.status ?? '') && !(p.status === 'pending' && p.payment_method_id === 'pix')
+
+/**
+ * Em análise no MP, ou numa situação que a loja não conhece (também sem nenhuma): pode virar pago.
+ * Fora daqui, o aprovado, que é liquidado, e o pendente, que se cancela.
+ */
+const undecided = (p: Pick<PaymentResponse, 'status'>): boolean =>
+  p.status !== 'approved' && p.status !== 'pending' && !NOT_CHARGING.has(p.status ?? '')
 
 /**
  * A leitura do pagamento gravado na tentativa não confirma que ele é dela (sem a referência,
@@ -181,19 +188,19 @@ const approvedWithoutOrder = (
  * transação fecha `cancelled`). O MP recusou ou não respondeu: lê o Pix de novo,
  * porque o cliente pode tê-lo pago agora mesmo; pago → vira pedido (`paid`). Devolve
  * como o Pix ficou (`open`: continua pendente ou a leitura falhou; `reviewing`: em análise
- * no MP, `in_review`, e pode virar pago; `unsettled`: aprovado no MP e sem pedido aqui,
- * `approvedWithoutOrder`; `generating`: criado sem código ainda, `pixAwaitingCode`, que a API
- * não cancela e que ninguém paga até o código chegar, P-1106); quem chama decide o que isso
- * impede. Sabido sendo gerado (`known`), nem tenta cancelar.
- * O que fica aberto vai ao log aqui (`logOpenPix`), com `known`, a última leitura que quem chama
- * já tinha, quando a de agora falhou. O Pix sendo gerado não é alerta: vai como aviso.
+ * no MP, `in_review`, e pode virar pago; `unknown`: numa situação que a loja não conhece, que
+ * também pode; `unsettled`: aprovado no MP e sem pedido aqui, `approvedWithoutOrder`; `generating`:
+ * criado sem código ainda, `pixAwaitingCode`, que a API não cancela e que ninguém paga até o código
+ * chegar, P-1106); quem chama decide o que isso impede. Sabido sendo gerado (`known`), nem tenta
+ * cancelar. O que fica aberto vai ao log aqui (`logOpenPix`), com `known`, a última leitura que
+ * quem chama já tinha, quando a de agora falhou. O Pix sendo gerado não é alerta: vai como aviso.
  */
 export async function cancelPix(
   req: PayloadRequest,
   client: MercadoPagoGateway,
   tx: Transaction,
   known?: PaymentResponse,
-): Promise<'cancelled' | 'paid' | 'unsettled' | 'reviewing' | 'open' | 'generating'> {
+): Promise<'cancelled' | 'paid' | 'unsettled' | 'reviewing' | 'unknown' | 'open' | 'generating'> {
   if (known && pixAwaitingCode(known, tx.mercadopago)) return logGenerating(req, tx)
   const paymentId = tx.mercadopago!.paymentId!
   let payment: PaymentResponse | undefined
@@ -234,7 +241,8 @@ export async function cancelPix(
     if (pixAwaitingCode(payment, tx.mercadopago)) return logGenerating(req, tx)
   }
   logOpenPix(req, tx, payment ?? known)
-  return payment?.status === 'in_process' ? 'reviewing' : 'open'
+  if (payment?.status === 'in_process') return 'reviewing'
+  return payment && undecided(payment) ? 'unknown' : 'open'
 }
 
 /** O Pix sendo gerado que não se cancela agora: aviso, só com o id da tentativa (P-1106). */
@@ -310,11 +318,12 @@ const PIX_IN_REVIEW =
  * ainda pagável (pendente e dentro da validade, ou sem leitura que diga o contrário) → o
  * alerta, nível erro (o cliente pode pagar um QR que a loja quis cancelar; numa tentativa do meio
  * da fila, que a repete, nível aviso: `logFailure`); em análise no MP
- * (`in_review`) → o alerta dele, nível erro (pode virar pago); vencido ou fechado por outro
+ * (`in_review`) ou numa situação que a loja não conhece → o alerta dele, nível erro (pode virar pago);
+ * vencido ou fechado por outro
  * motivo → o aviso (ninguém o paga mais).
  */
 function logOpenPix(req: PayloadRequest, tx: Transaction, payment?: PaymentResponse): void {
-  if (payment?.status === 'in_process') {
+  if (payment && undecided(payment)) {
     req.payload.logger.error({ msg: PIX_IN_REVIEW, transactionID: tx.id })
     return
   }
@@ -406,7 +415,7 @@ export type PreviousAttempts = {
  * desafio do 3DS mostrado e as demais com mais de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`). As mais
  * novas ficam para o `createAttempt`; a que o dono resolveu (`isResolvedMoney`) fica fora. As
  * encerradas e as com dinheiro sem pedido: ver `PreviousAttempts`. A mesma escolha no
- * `settlePreviousAttempts` e na rota só de leitura `/checkout/anterior` (`checkPreviousAttempts`).
+ * `settlePreviousAttempts` e na rota `/checkout/anterior` (`checkPreviousAttempts`).
  */
 export async function previousAttemptsOf(
   req: PayloadRequest,
@@ -484,8 +493,7 @@ async function mayStillCharge(
   tx: Transaction,
   p: PaymentResponse,
 ): Promise<boolean> {
-  const status = p.status ?? ''
-  if (status === 'approved' || status === 'pending' || NOT_CHARGING.has(status)) return false
+  if (!undecided(p)) return false
   const generating =
     p.awaiting_code && (p.payment_method_id ?? tx.mercadopago?.paymentMethodId) === 'pix'
   return !generating || (await lastRead(req, tx.id)) !== 'in_process'
@@ -507,13 +515,13 @@ async function paymentsOf(
   return Promise.all(found.map((p) => read(String(p.id))))
 }
 
-/** A leitura, no MP, das tentativas com dinheiro sem pedido. Só lê; `releasedOf` conclui. */
+/** A leitura, no MP, das tentativas com dinheiro sem pedido. Só lê; `releasedOf` conclui e grava. */
 const readHeld = (client: MercadoPagoGateway, read: ReadPayment, held: Transaction[]) =>
   Promise.allSettled(held.map((tx) => paymentsOf(client, read, tx)))
 
 /**
- * Das tentativas com dinheiro sem pedido, as que o MP confirma reembolsadas por inteiro ou
- * contestadas: só elas deixam o carrinho cobrar de novo. O resto barra: aprovada, estornada em
+ * Das tentativas com dinheiro sem pedido, as que o MP confirma fora da loja
+ * (`allGaveBack`): só elas deixam o carrinho cobrar de novo. O resto barra: aprovada, estornada em
  * parte, contestação numa situação desconhecida, de outra tentativa, busca vazia e leitura ou
  * gravação que falhou (ao log, só com o id). Uma por vez, porque dividem a transação do `req`.
  */
@@ -705,19 +713,19 @@ async function readFoundPix(
   return undefined
 }
 
-/** O que a rota só de leitura `/checkout/anterior` responde (P-1112). */
+/** O que a rota `/checkout/anterior` responde (P-1112). */
 export type PreviousCheck = 'comprado' | 'conferindo' | 'livre'
 
 /**
- * A conferência só de leitura das tentativas anteriores (`previousAttemptsOf`), para a rota
+ * A conferência das tentativas anteriores (`previousAttemptsOf`) que não cobra nem cancela, para a rota
  * `/checkout/anterior` (P-1112, opção 1 do dono): a mesma leitura do `settlePreviousAttempts`
- * (`readAnswered`; sem resposta, a busca pela referência), sem cancelar nada nem cobrar. O
- * aprovado lido é aplicado só pelo `settlePayment` (o mesmo caminho do webhook: nenhum caminho novo
- * de criar pedido); o resto da leitura não muda nada (o próximo "Pagar" a aplica). Responde:
+ * (`readAnswered`; sem resposta, a busca pela referência). Grava só o aprovado, pelo `settlePayment`
+ * (o mesmo caminho do webhook: nenhum caminho novo de criar pedido), e o que o MP confirma do
+ * dinheiro sem pedido (`releasedOf`); o resto fica para o próximo "Pagar". Responde:
  * - `comprado`: um aprovado virou pedido agora (o carrinho foi comprado);
  * - `conferindo`: ainda há tentativa desta compra que pode cobrar (em análise, cartão pendente sem
  *   o desafio do 3DS aberto, achada pela busca ainda cobrando) ou dinheiro recebido sem pedido aqui
- *   (`approvedWithoutOrder`, ou a tentativa marcada que o MP não confirma reembolsada nem contestada:
+ *   (`approvedWithoutOrder`, ou a tentativa marcada que o MP não confirma fora da loja, `allGaveBack`:
  *   o "Pagar" daria o mesmo 503);
  *   Na dúvida também `conferindo` (leitura ou busca que falhou, aprovado que não foi aplicado,
  *   aprovado achado pela busca que não pôde ser lido ou aplicado, leitura que não confirma a
@@ -840,7 +848,7 @@ export type SettledAttempts = {
   /** As com dinheiro sem pedido que o MP confirmou agora fora da loja (`releasedOf`). */
   released: ReadonlySet<number>
   /**
-   * Uma tentativa anterior do carrinho, de preferência a que só o `createAttempt` julga (`waiting`): se
+   * Uma tentativa aberta do carrinho, de preferência a que só o `createAttempt` julga (`waiting`): se
    * ele falhar, "estamos conferindo". Sem nenhuma, não há o que conferir.
    */
   earlier?: Transaction
@@ -850,8 +858,8 @@ export type SettledAttempts = {
  * Antes de cobrar de novo o mesmo carrinho, resolve no MP as tentativas
  * `pending`: Pix com QR mostrado em qualquer idade (pago há segundos, o webhook
  * pode não ter chegado) e as demais com mais de 2 min. Com `paymentId` (cartão
- * sem notícia do webhook ou Pix com QR mostrado) → lê os pagamentos no MP todos
- * de uma vez e aplica um por um como o webhook faria (aprovado vira pedido,
+ * sem notícia do webhook ou Pix com QR mostrado) → lê os pagamentos no MP
+ * juntos (em lotes de `READS_AT_ONCE`) e aplica um por um como o webhook faria (aprovado vira pedido,
  * recusado fecha; leitura que falhou → 503 depois de aplicar as outras, ou 409
  * se uma delas virou pedido, e aí os outros Pix pendentes do carrinho são
  * cancelados "se der"; aprovado que não virou pedido, `approvedWithoutOrder` →
@@ -866,8 +874,8 @@ export type SettledAttempts = {
  * As mais novas ficam para o `createAttempt` decidir (`waiting`). O banco falhou ao listar, conferir
  * ou fechar uma delas: 503, com o id no log, depois de aplicar as outras leituras (`orUnconfirmed`).
  * Dinheiro recebido sem pedido barra tudo (503, sem cancelar os outros Pix): a tentativa marcada
- * que o MP não confirma reembolsada por inteiro ou contestada (`releasedOf`), e a encerrada que o MP aprovou e o
- * aviso dele ainda não trouxe (lida aqui, ganha a marca e avisa o dono) ou que tem em análise. As
+ * que o MP não confirma fora da loja (`releasedOf`), e a encerrada que o MP aprovou e o aviso dele
+ * ainda não trouxe (lida aqui, ganha a marca e avisa o dono) ou que ainda pode virar paga. As
  * leituras começam juntas: não somam espera.
  */
 export async function settlePreviousAttempts(
@@ -962,7 +970,7 @@ export async function settlePreviousAttempts(
   }
   // Pix ou cartão aprovado no MP e sem pedido aqui: a tentativa nova é recusada, sem "já
   // comprado" e sem cancelar os outros Pix abertos (pago um deles, ele vira o pedido do
-  // carrinho). Até o MP confirmar o reembolso inteiro ou a contestação, ou o dono preencher o pedido,
+  // carrinho). Até o MP confirmar que o dinheiro saiu da loja, ou o dono preencher o pedido,
   // toda tentativa nova deste carrinho recebe o mesmo 503. É o lado seguro (na dúvida, não
   // cobra), e o aviso ao dono diz como liberar.
   if (unsettled) throw unconfirmedPrevious()
@@ -981,14 +989,14 @@ export async function settlePreviousAttempts(
     throw unconfirmedPrevious()
   }
   // Pix ou cartão em análise no MP (`in_review`; no sandbox, o Pix pago no instante do
-  // cancelamento): pode virar pago. É espera: "sendo confirmado", nada novo cobrado. O Pix
-  // desta compra sendo gerado (sem código ainda) também é espera, com o texto dele; a análise
-  // pesa mais (pode virar pago).
+  // cancelamento), ou numa situação que a loja não conhece: pode virar pago. É espera: "sendo
+  // confirmado", nada novo cobrado. O Pix desta compra sendo gerado (sem código ainda) também é
+  // espera, com o texto dele; a análise pesa mais (pode virar pago).
   const ongoingAt = (generating: boolean) =>
     results.findIndex(
       (r, i) =>
         r.status === 'fulfilled' &&
-        r.value.status === 'in_process' &&
+        undecided(r.value) &&
         sameReference(read[i]!, r.value) &&
         pixAwaitingCode(r.value, read[i]!.mercadopago) === generating,
     )
@@ -1044,7 +1052,7 @@ export async function settlePreviousAttempts(
     // (o carrinho não foi comprado) nem cobrança nova por cima.
     if (result === 'unsettled') throw unconfirmedPrevious()
     // Em análise no cancelamento: pode virar pago, vencido ou não. Espera.
-    if (result === 'reviewing') throw confirming(tx.mercadopago?.reference)
+    if (result === 'reviewing' || result === 'unknown') throw confirming(tx.mercadopago?.reference)
     // Voltou a ser gerado no meio (o MP refez o código): espera, como na leitura.
     if (result === 'generating') throw pixGenerating(tx.mercadopago?.reference)
     if (result === 'open' && !pixExpired(payment)) {
@@ -1093,7 +1101,7 @@ export async function settlePreviousAttempts(
       const unseen = { ...tx, mercadopago: { ...tx.mercadopago, paymentId: String(p.id) } }
       const result = await orUnconfirmed(req, tx, () => cancelPix(req, client, unseen, read))
       if (result === 'unsettled') throw unconfirmedPrevious()
-      if (result === 'reviewing') throw confirming(reference)
+      if (result === 'reviewing' || result === 'unknown') throw confirming(reference)
       if (result === 'generating') throw pixGenerating(reference)
     }
     // Troca atômica: se o webhook chegou antes, não fecha; o createAttempt decide pelo

@@ -93,6 +93,35 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
   })
 
+  // Na dúvida, não cobra: a situação que a loja não conhece conta como ainda cobrando.
+  test.each([
+    ['numa situação que a loja não conhece', { status: 'novo_status' }],
+    ['sem a situação', { status: undefined }],
+  ])('antigo lido %s → 409 "sendo confirmado", nada cancelado nem cobrado', async (_name, mp) => {
+    const { cart, old, paymentId } = await recentPix(mp)
+    events = []
+    const { result, txs } = await initiateOn(cart, CARD)
+    expect(result).toEqual(refusedConfirming(old.mercadopago!.reference!))
+    expect(events).toEqual([`get:${paymentId}`])
+    expect(calls).toHaveLength(1)
+    expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+  })
+
+  test('o cancelamento responde numa situação que a loja não conhece, com o Pix já vencido → 409 "sendo confirmado", nada cobrado', async () => {
+    const { cart, old, paymentId } = await recentPix(pixExpiredFor(10 * 60_000))
+    cancelPaid = async (id) => ({ ...(await getPaid(id)), status: 'novo_status' })
+    const error = vi.spyOn(payload.logger, 'error')
+    events = []
+    const { result } = await initiateOn(cart, CARD)
+    expect(error).toHaveBeenCalledWith({
+      msg: 'ALERTA: Pix em análise no Mercado Pago depois do cancelamento: pode ser aprovado',
+      transactionID: old.id,
+    })
+    expect(result).toEqual(refusedConfirming(old.mercadopago!.reference!))
+    expect(events).toEqual([`get:${paymentId}`, `cancel:${paymentId}`])
+    expect(calls).toHaveLength(1)
+  })
+
   test('o cancelamento responde em análise, mesmo com o Pix já vencido → 409 "sendo confirmado", nada cobrado', async () => {
     const { cart, old, paymentId } = await recentPix(pixExpiredFor(10 * 60_000))
     cancelPaid = async (id) => ({ ...(await getPaid(id)), ...IN_REVIEW })

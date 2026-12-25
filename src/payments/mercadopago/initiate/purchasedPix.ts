@@ -83,7 +83,14 @@ export async function cancelPurchasedPix(
       req,
     })
     const result = await cancelPix(req, client, tx, created)
-    if (result !== 'open' && result !== 'unsettled' && result !== 'generating') return
+    if (
+      result !== 'open' &&
+      result !== 'unknown' &&
+      result !== 'unsettled' &&
+      result !== 'generating'
+    ) {
+      return
+    }
   } catch (error) {
     payload.logger.error({
       msg: 'Falha ao cancelar o Pix de um carrinho já comprado',

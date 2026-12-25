@@ -74,7 +74,8 @@ export async function buyerOf(req: PayloadRequest, cartID: number | string): Pro
  * marca de "em andamento") → 409 "em andamento". Pix com QR mostrado que o
  * `settlePreviousAttempts` já olhou (vencido que o MP não cancelou) não impede; um que ele
  * não viu (outra aba o criou depois da leitura) ainda pode ser pago → 409 "em andamento":
- * nunca dois Pix pagáveis. Dinheiro recebido sem pedido que o MP não confirmou reembolsado nem contestado → 503.
+ * nunca dois Pix pagáveis. Dinheiro recebido sem pedido que o MP não confirmou fora da loja
+ * (`releasedOf`) → 503.
  */
 export async function createAttempt(
   req: PayloadRequest,

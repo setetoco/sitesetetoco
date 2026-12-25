@@ -100,7 +100,7 @@ async function cancelOne(
     if (stillDiscarded && !(await stillDiscarded())) return
     const result = await cancelPix(req, client, tx, read)
     // Ficou aberto no MP (o alerta já foi ao log): a falha faz a fila tentar de novo.
-    if (result === 'open') throw new Error(PIX_STILL_OPEN)
+    if (result === 'open' || result === 'unknown') throw new Error(PIX_STILL_OPEN)
     if (result === 'generating') return 'generating'
     return
   }

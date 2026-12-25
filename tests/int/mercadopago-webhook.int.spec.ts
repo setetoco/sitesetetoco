@@ -1841,6 +1841,17 @@ describe('pago um pagamento do carrinho, os outros Pix abertos dele são cancela
     expect(queueError).toEqual(RETRY)
   })
 
+  test('o cancelamento responde numa situação que a loja não conhece: a fila tenta de novo', async () => {
+    const a = nextId()
+    const b = nextId()
+    const { cart } = await pending(a, { pix: true })
+    const { tx: txB } = await pending(b, { pix: true, cart, mp: PIX_PENDING })
+    cancelPaid = async (id) => ({ ...payments.get(id), status: 'novo_status' }) as never
+    await notifyThenQueue(a)
+    expect((await reload(txB.id)).status).toBe('pending')
+    expect(queueError).toEqual(RETRY)
+  })
+
   // P-1157 (item 3.4 da auditoria): a fila repete a tarefa até 5 vezes; o alerta (nível erro)
   // só na última. Nas do meio, o mesmo registro em nível aviso.
   test('numa tentativa do meio da fila, o Pix que segue pagável vai ao log como aviso, não como alerta', async () => {

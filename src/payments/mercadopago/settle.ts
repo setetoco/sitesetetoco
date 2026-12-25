@@ -71,8 +71,8 @@ export async function settlePayment(
     return 'ignored'
   }
   const found = docs.length > 0 ? docs[0] : await recoverByReference(req, payment)
-  // A tentativa da referência com valor diferente: já marcada e avisada (`recoverByReference`).
-  if (found === AMOUNT_MISMATCH) return 'ignored'
+  // Aprovado que não vira pedido, já marcado e avisado (`recoverByReference`).
+  if (found === ALREADY_MARKED) return 'ignored'
   const transaction = found
   if (!transaction) {
     // Sem tentativa livre: nenhuma transação com a referência dele, ou a que existe já é
@@ -300,18 +300,19 @@ export const ISSUE_WITHOUT_ORDER =
  * - tentativa com pedido (paga, ou com o pedido que o dono preencheu no painel): grava a marca no
  *   pedido (`paymentIssue`) e o detalhe na tentativa, com o evento do histórico, numa transação do
  *   banco; o alerta vai ao log. O estoque não volta sozinho: o dono decide (etapa 15).
- * - tentativa pendente estornada ou contestada, com ou sem pedido: fecha como `refunded` (o carrinho não fica
- *   preso em "estamos conferindo").
+ * - tentativa pendente estornada ou contestada, com ou sem pedido: fecha como `refunded` (o carrinho
+ *   não fica preso em "estamos conferindo"). Sem pedido, só a contestação alerta.
  * - tentativa fechada sem pedido: o status fica.
  * - aprovada com estorno parcial, pendente ou fechada, sem pedido: nunca vira um pedido cheio; o
  *   status fica, e ela ganha a marca "aprovado sem pedido", que barra a cobrança nova do carrinho.
  * Sem pedido, o detalhe novo é gravado e o alerta vai ao log uma vez só (a tela consulta a
  * cada 5 s, e o Mercado Pago é lido no máximo a cada 10 s), ou quando a tentativa acabou de ser
- * achada pela referência (`recovered`); e a resposta é sempre `ignored` (o aprovado sem pedido
- * segue barrando nova cobrança). Gravação por troca condicional: a mesma leitura de novo, ou
- * dois avisos ao mesmo tempo, não gravam nem avisam 2 vezes (`already-settled`). A tentativa
- * pendente que virou paga no meio (outra liquidação ganhou) é relida e marcada; a que está
- * `processing` (liquidação em curso) lança: o webhook responde 500 e o MP reenvia.
+ * achada pela referência (`recovered`); e, fora a pendente que fecha, a resposta é sempre `ignored`
+ * (o aprovado sem pedido segue barrando nova cobrança). Gravação por troca condicional: a mesma
+ * leitura de novo, ou dois avisos ao mesmo tempo, não gravam nem avisam 2 vezes
+ * (`already-settled`). A tentativa pendente que virou paga no meio (outra liquidação ganhou) é
+ * relida e marcada; a que está `processing` (liquidação em curso) lança: o webhook responde 500 e o
+ * MP reenvia.
  */
 async function applyIssue(
   req: PayloadRequest,
@@ -425,7 +426,7 @@ async function applyIssue(
       // o aviso vai aqui, fora da gravação (a falha só vai ao log).
       if (!written) await queueOwnerAlert(req, alert)
     }
-    // Sem pedido, nunca `already-settled`: quem chama o leria como "tem pedido" e o aprovado
+    // Fora a que fecha, nunca `already-settled`: quem chama o leria como "tem pedido" e o aprovado
     // estornado em parte deixaria cobrar o carrinho de novo (`approvedWithoutOrder`).
     if (!closes) return 'ignored'
     return written ? 'refunded' : 'already-settled'
@@ -640,8 +641,8 @@ export function amountMatches(transaction: Transaction, payment: PaymentResponse
 const MISMATCH_FOUND_BY_SEARCH =
   'Pagamento do MP com valor diferente da transação: paymentId não gravado'
 
-/** A tentativa da referência existe, mas o pagamento aprovado não tem o valor dela. */
-const AMOUNT_MISMATCH = Symbol('valor diferente')
+/** O aprovado não vira o pedido da tentativa da referência, e ela já foi marcada e avisada. */
+const ALREADY_MARKED = Symbol('já marcada')
 
 /**
  * O initiatePayment criou o pagamento no MP mas não recebeu a resposta (rede,
@@ -653,7 +654,7 @@ const AMOUNT_MISMATCH = Symbol('valor diferente')
 async function recoverByReference(
   req: PayloadRequest,
   payment: PaymentResponse,
-): Promise<Transaction | typeof AMOUNT_MISMATCH | undefined> {
+): Promise<Transaction | typeof ALREADY_MARKED | undefined> {
   const { payload } = req
   const reference = payment.external_reference
   if (!reference) return undefined // `equals: undefined` acharia transações sem referência
@@ -703,7 +704,7 @@ async function recoverByReference(
         transactionID: transaction.id,
       })
     }
-    return AMOUNT_MISMATCH
+    return ALREADY_MARKED
   }
   // Com dinheiro sem pedido de outro pagamento desta referência (o de valor diferente), só entra o
   // aprovado inteiro que ainda vira o pedido. Com o id ou o detalhe de qualquer outro, a loja deixaria
@@ -786,7 +787,7 @@ async function recoverByReference(
     if (recovered.status === 'failed' && idOf(recovered.order) !== undefined) alertLate()
     return asWritten(recovered)
   }
-  // O initiatePayment gravou o id nesse meio-tempo: lê de novo por ele.
+  // O initiatePayment gravou o id nesse meio-tempo (lê de novo por ele), ou `noOtherMoney` barrou.
   const saved = await findByPaymentId(req, paymentId)
   if (saved.length > 0) return saved.length === 1 ? saved[0] : undefined
   // Aprovado que não vira pedido, numa tentativa cujo outro pagamento já tinha voltado inteiro: há de
@@ -803,7 +804,7 @@ async function recoverByReference(
       paymentId,
       transactionID: transaction.id,
     })
-    return AMOUNT_MISMATCH
+    return ALREADY_MARKED
   }
   return undefined
 }
@@ -1095,9 +1096,10 @@ async function approve(
  * Grava a marca da tentativa que o MP aprovou sem virar pedido (P-1129, D-0045), com o evento
  * do histórico e o aviso ao dono, numa transação do banco; a troca só vale se ela ainda não tem
  * marca e segue no status lido: o 2º aviso do mesmo pagamento não grava nem avisa de novo
- * (false), e quem chama vai ao log só quando gravou. A já marcada, reembolsada ou
- * contestada, que volta a aprovada grava e avisa de novo: o dinheiro está outra vez sem pedido. O aviso que não entra na fila desfaz a
- * marca e o erro sobe: o MP reenvia (com a marca sem o aviso, o reenvio não avisaria mais).
+ * (false), e quem chama vai ao log só quando gravou. A já marcada, reembolsada ou contestada, que
+ * volta a aprovada grava e avisa de novo: o dinheiro está outra vez sem pedido. O aviso que não
+ * entra na fila desfaz a marca e o erro sobe: o MP reenvia (com a marca sem o aviso, o reenvio não
+ * avisaria mais).
  * A "análise longa" não é marca de dinheiro: uma marca de dinheiro (aprovado sem pedido, valor
  * diferente) toma o lugar dela, com o aviso (P-1160). O contrário não: a de dinheiro fica.
  */
