@@ -56,6 +56,8 @@ export async function readOptions(
     limit: ids.length,
     pagination: false,
     select: { label: true, variantType: true },
+    // Quem chama já decide pela regra da venda; nada disto vai ao navegador.
+    overrideAccess: true,
     req,
   })
   return docs as ReadOption[]

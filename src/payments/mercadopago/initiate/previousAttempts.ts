@@ -546,28 +546,28 @@ async function releasedOf(
   return released
 }
 
-/** A leitura diz que o dinheiro não está com a loja: reembolso inteiro, ou contestação conhecida. */
-const gaveBack = (p: PaymentResponse): boolean =>
-  p.status === 'refunded' ||
-  (p.status === 'charged_back' && DISPUTE_DETAILS.includes(detailOf(p) ?? ''))
+/** O MP recusou ou cancelou: nunca cobrou, e não cobra mais. */
+const neverCharged = (p: PaymentResponse): boolean =>
+  p.status === 'rejected' || p.status === 'cancelled'
 
 /** O reembolso do valor inteiro dito por completo: a situação e o detalhe, sem a marca de parcial. */
 const refundedWhole = (p: PaymentResponse): boolean =>
   p.status === 'refunded' && p.status_detail === REFUNDED_DETAIL && !p.partially_refunded
 
-/** O MP recusou ou cancelou: nunca cobrou, e não cobra mais. */
-const neverCharged = (p: PaymentResponse): boolean =>
-  p.status === 'rejected' || p.status === 'cancelled'
+/** O pagamento único que não está com a loja: reembolsado, ou contestado numa situação conhecida. */
+const gaveBack = (p: PaymentResponse): boolean =>
+  (p.status === 'refunded' && !p.partially_refunded) ||
+  (p.status === 'charged_back' && DISPUTE_DETAILS.includes(detailOf(p) ?? ''))
 
 /**
- * Se nenhum dos pagamentos da tentativa deixou dinheiro com a loja. O recusado e o cancelado não
- * contam, nem liberam sozinhos; ao lado deles, só o reembolso do valor inteiro libera, nunca a
- * contestação (decisão do dono, 24/12/2026).
+ * Se nenhum dos pagamentos da tentativa deixou dinheiro com a loja. Com mais de um na mesma
+ * referência, só o reembolso do valor inteiro libera, nunca a contestação; o recusado e o cancelado
+ * não contam, nem liberam sozinhos (decisões do dono, 24/12/2026).
  */
 const allGaveBack = (payments: PaymentResponse[]): boolean => {
+  if (payments.length === 1) return gaveBack(payments[0]!)
   const charged = payments.filter((p) => !neverCharged(p))
-  const isBack = charged.length < payments.length ? refundedWhole : gaveBack
-  return charged.length > 0 && charged.every(isBack)
+  return charged.length > 0 && charged.every(refundedWhole)
 }
 
 /**
@@ -600,7 +600,7 @@ async function confirmReleased(
   if (!allGaveBack(payments)) return false
   const dispute = payments.find((p) => p.status === 'charged_back')
   const stored = tx.mercadopago?.statusDetail
-  const read = dispute ?? payments.find(gaveBack)!
+  const read = dispute ?? payments.find((p) => !neverCharged(p))!
   const detail = detailOf(read)
   const closes = tx.status === 'pending'
   // Sem o detalhe, a contestação já gravada fica como está.

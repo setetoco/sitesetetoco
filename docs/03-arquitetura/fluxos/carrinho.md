@@ -41,7 +41,7 @@ sequenceDiagram
 | --- | --- |
 | Uma ação por vez na página (duas juntas criariam dois carrinhos ou perderiam item) | Fila em `src/components/Cart/useCartActions.ts` |
 | Quantidade inteira, de 1 para cima | `isValidQuantity` em `src/lib/cart/rules.ts` |
-| Só confere o que subiu: a venda, por produto + variação (a variação de um produto não vale em outro, e a que perdeu a opção de um tipo do produto não entra: `hasEveryOption`, a mesma regra da página e do pagamento); o estoque, pelo total do item de estoque (variação, senão produto) | `guardCartStock` em `src/collections/Carts/guardCartStock.ts`, `unitsByItem`, `totalsByStockKey` |
+| Só confere o que subiu: a venda, por produto + variação (a variação de um produto não vale em outro, e a que perdeu a opção de um tipo do produto não entra: `hasEveryOption`, a mesma regra do pagamento); o estoque, pelo total do item de estoque (variação, senão produto) | `guardCartStock` em `src/collections/Carts/guardCartStock.ts`, `unitsByItem`, `totalsByStockKey` |
 | Preço vendável: produto à venda; com variações, a variação escolhida, à venda e deste produto | `forSaleUnitCents` em `src/lib/cart/rules.ts` |
 | Edição trava a linha do carrinho até o commit, para não desfazer um pagamento que tirou itens no meio | `lockCartEdits` em `src/collections/Carts/lockCartEdits.ts` |
 | A espera pela trava tem prazo nas escritas do cliente; passou, 409 e nada muda (P-1728): [quem espera, e quanto](#espera-pela-trava) | `takeCartTurn` em `src/collections/Carts/cartQueue.ts`, `lockCartForClient` e `CART_LOCK_WAIT_MS` em `src/collections/Carts/lockCart.ts` |

@@ -174,6 +174,7 @@ describe('tentativa marcada: nada novo é cobrado no carrinho', () => {
   test.each([
     ['ainda aprovada', APPROVED],
     ['reembolsada em parte', PARTIAL],
+    ['reembolsada, com a marca de parcial', { ...REFUNDED, partially_refunded: true }],
     [
       'contestada, numa situação que a loja não conhece',
       { status: 'charged_back', status_detail: 'nova' },
@@ -478,12 +479,21 @@ describe('marcada "valor diferente" sem o id gravado (achada pela referência)',
   test.each([
     ['pending', 'todos reembolsados → cobra', [REFUNDED, REFUNDED], true],
     ['pending', 'um ainda aprovado → 503', [REFUNDED, APPROVED], false],
-    ['pending', 'um contestado, outro reembolsado → cobra', [DISPUTED, REFUNDED], true],
+    ['pending', 'um contestado, outro reembolsado → 503', [DISPUTED, REFUNDED], false],
+    ['pending', 'os dois contestados → 503', [DISPUTED, DISPUTED], false],
+    ['pending', 'um só, contestado → cobra', [DISPUTED], true],
     ['pending', 'busca vazia → 503', [], false],
     // Encerrada, só a marca barra: a conferência das abertas não a olha.
     ['failed', 'todos reembolsados → cobra', [REFUNDED, REFUNDED], true],
     ['failed', 'um ainda aprovado → 503', [REFUNDED, APPROVED], false],
-    ['failed', 'um contestado, outro reembolsado → cobra', [DISPUTED, REFUNDED], true],
+    ['failed', 'um contestado, outro reembolsado → 503', [DISPUTED, REFUNDED], false],
+    ['failed', 'um só, contestado → cobra', [DISPUTED], true],
+    [
+      'pending',
+      'dois reembolsados, um sem o detalhe → 503',
+      [REFUNDED, { status: 'refunded' }],
+      false,
+    ],
     ['failed', 'busca vazia → 503', [], false],
   ] as const)('%s, %s', async (status, _name, states, charges) => {
     const { cart, found } = await withoutId(status)
@@ -496,7 +506,7 @@ describe('marcada "valor diferente" sem o id gravado (achada pela referência)',
     expect(calls).toHaveLength(charges ? 2 : 1)
   })
 
-  // O recusado e o cancelado nunca cobraram. Ao lado deles, só o reembolso do valor inteiro libera.
+  // O recusado e o cancelado nunca cobraram: não contam, e o outro precisa ter voltado inteiro.
   describe('com um recusado ou cancelado na mesma referência', () => {
     /** O que a tela (`/checkout/anterior`) e o "Pagar" respondem, nesta ordem. */
     async function answersTo(
@@ -533,7 +543,8 @@ describe('marcada "valor diferente" sem o id gravado (achada pela referência)',
     })
 
     test.each([
-      ['nenhum reembolsado', []],
+      ['ausente (só o recusado)', []],
+      ['cancelado, nenhum reembolsado', [CANCELLED]],
       ['aprovado', [APPROVED]],
       ['reembolsado em parte', [PARTIAL]],
       [
