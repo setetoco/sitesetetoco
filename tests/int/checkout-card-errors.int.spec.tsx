@@ -202,7 +202,7 @@ describe('CardPanel — envio', () => {
   })
 
   // P-1112 (opção 1 do dono): o 503 da tentativa anterior não confirmada tem código próprio; a
-  // tela, sem o Brick nem botão, pergunta à rota só de leitura do pagamento anterior.
+  // tela, sem o Brick nem botão, pergunta à rota do pagamento anterior.
   describe('503 `conferindo_anterior` (o pagamento anterior)', () => {
     const PREVIOUS =
       'Estamos conferindo seu pagamento anterior. Não pague de novo. Se precisar, fale com a gente pelos contatos no fim da página.'

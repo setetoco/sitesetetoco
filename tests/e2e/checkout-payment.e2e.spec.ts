@@ -818,7 +818,7 @@ test.describe('Pagamento do checkout', () => {
   })
 
   // P-1112 (opção 1 do dono): o 503 da tentativa anterior não confirmada; a tela pergunta à rota
-  // só de leitura `/checkout/anterior`, sem o Brick nem botão de pagar.
+  // `/checkout/anterior`, sem o Brick nem botão de pagar.
   test('Cartão: 503 `conferindo_anterior` → a mensagem, sem o Brick nem botão, e a tela pergunta pelo pagamento anterior; axe 1440 e 320 px; `livre` → "Tentar de novo" traz o Brick', async ({
     page,
   }) => {

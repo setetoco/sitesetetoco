@@ -822,7 +822,7 @@ describe('PixPanel — respostas de erro', () => {
 })
 
 // P-1112 (opção 1 do dono): o 503 da tentativa anterior não confirmada tem código próprio; a tela,
-// sem botão de gerar, pergunta à rota só de leitura do pagamento anterior.
+// sem botão de gerar, pergunta à rota do pagamento anterior.
 describe('PixPanel — 503 `conferindo_anterior` (o pagamento anterior)', () => {
   const PREVIOUS =
     'Estamos conferindo seu pagamento anterior. Não pague de novo. Se precisar, fale com a gente pelos contatos no fim da página.'

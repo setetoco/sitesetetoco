@@ -42,6 +42,7 @@
 | P-2415 **L** | Chave Pix cadastrada na conta de produção | 24 |
 | P-2409 **L** | Parcelamento vendedor (sem juros para o cliente) até 3x ligado na conta real (decisão do dono, D-0019). Sem ele, o cliente paga juros numa compra anunciada "sem juros" (no teste, provado em 05/12/2026) | 24 |
 | P-2429 **L** | Medir quanto a busca do Mercado Pago demora a achar um pagamento | [24](pendencias.md#24--compra-real) |
+| P-1508 **L** | O "Pedido" preenchido pelo dono fecha o carrinho daquela compra | [15](pendencias.md#15--estorno-e-reembolso) |
 | P-2434 **L** | Resposta do suporte do Mercado Pago sobre a contestação ganha pela loja | [24](pendencias.md#24--compra-real) |
 
 ### Produtos e envio
@@ -63,7 +64,7 @@
 | P-1201 **L** | E-mail saindo do domínio da loja e chegando na caixa de entrada | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
 | P-1204 **L** | E-mail que confirma a compra | [12](pendencias.md#12--e-mails-de-pedido) |
 | P-1220 **L** | E-mail ao dono a cada pedido pago | [12](pendencias.md#12--e-mails-de-pedido) |
-| P-1914 **L** | E-mail ao dono quando a loja não consegue conferir um pagamento anterior e a cliente fica sem comprar (só esta parte bloqueia) | [19](pendencias.md#19--sentry-e-posthog) |
+| P-1914 **L** | E-mail ao dono quando a loja não consegue conferir um pagamento anterior e a cliente fica sem comprar, e um jeito de liberá-la (só esta parte bloqueia) | [19](pendencias.md#19--sentry-e-posthog) |
 | P-2109 **L** | Canal de atendimento e formulário de contato que chega ao dono | [21](pendencias.md#21--políticas-lgpd-trocas) |
 | P-2316 **L** | Guia do dono | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
 

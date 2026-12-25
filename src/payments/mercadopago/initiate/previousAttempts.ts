@@ -98,6 +98,12 @@ const unconfirmedRead = (tx: Transaction, p: PaymentResponse) =>
  */
 const RECENTLY_CLOSED_MS = 24 * 60 * 60_000
 
+/**
+ * Encerradas lidas por vez, no máximo (D-0090). Acima disso, nada é lido nem cobrado ("estamos
+ * conferindo") até as antigas saírem da janela de `RECENTLY_CLOSED_MS`.
+ */
+const MAX_CLOSED_READS = 30
+
 const isOld = (tx: Transaction) =>
   Date.now() - Date.parse(tx.createdAt) >= PREVIOUS_ATTEMPT_GRACE_MS
 /** O MP respondeu à tentativa: tem `paymentId`. */
@@ -570,7 +576,7 @@ const gaveBack = (p: PaymentResponse): boolean =>
 /**
  * Se nenhum dos pagamentos da tentativa deixou dinheiro com a loja. Com mais de um na mesma
  * referência, só o reembolso do valor inteiro libera, nunca a contestação; o recusado e o cancelado
- * não contam, nem liberam sozinhos (decisões do dono, 24/12/2026).
+ * não contam, nem liberam sozinhos (D-0089).
  */
 const allGaveBack = (payments: PaymentResponse[]): boolean => {
   if (payments.length === 1) return gaveBack(payments[0]!)
@@ -742,6 +748,7 @@ export async function checkPreviousAttempts(
   client: MercadoPagoGateway,
   { open: attempts, closed, held }: PreviousAttempts,
 ): Promise<PreviousCheck> {
+  if (closed.length > MAX_CLOSED_READS) return 'conferindo'
   let purchased = false
   const readPayment = readOnce(client)
   const [{ read, results }, heldResults] = await Promise.all([
@@ -894,6 +901,14 @@ export async function settlePreviousAttempts(
     throw unconfirmedPrevious()
   })
   const { open: attempts, closed, held, waiting } = listed
+  if (closed.length > MAX_CLOSED_READS) {
+    req.payload.logger.warn({
+      msg: 'Tentativas encerradas demais no carrinho: nada lido nem cobrado',
+      cartID,
+      closed: closed.length,
+    })
+    throw unconfirmedPrevious()
+  }
   // Tudo o que foi lido é aplicado mesmo que outra leitura tenha falhado: um Pix pago
   // vira pedido agora, e aí "já comprado" é a resposta certa, não 503.
   const readPayment = readOnce(client)

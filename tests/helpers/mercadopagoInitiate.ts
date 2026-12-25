@@ -445,7 +445,7 @@ const UNCONFIRMED =
   'Estamos conferindo seu pagamento anterior. Não pague de novo. Se precisar, fale com a gente pelos contatos no fim da página.'
 /**
  * O 503 da tentativa anterior não confirmada, com o `code` próprio (P-1112): a tela, sem botão de
- * pagar, consulta a rota só de leitura `/checkout/anterior`. Corpo inteiro: nada mais sai.
+ * pagar, consulta a rota `/checkout/anterior`. Corpo inteiro: nada mais sai.
  */
 export const REFUSED_UNCONFIRMED = {
   error: true,

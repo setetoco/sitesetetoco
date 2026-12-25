@@ -982,6 +982,50 @@ describe('tentativa vencida ou cancelada há pouco, ainda sem marca (o aviso do 
     expect(most).toBe(10)
   })
 
+  // O limite de leituras por vez (D-0090).
+  test('30 encerradas → todas lidas, e cobra; 31 → 503 "conferindo", sem ler nem cobrar', async () => {
+    const { cart, old, base } = await attempt('expired', { status: 'cancelled' })
+    const close = () =>
+      payload.db.create({
+        collection: 'transactions',
+        data: {
+          customer: old.customer,
+          amount: old.amount,
+          currency: 'BRL',
+          cart: cart.id,
+          paymentMethod: 'mercadopago',
+          status: 'cancelled',
+          mercadopago: {
+            reference: crypto.randomUUID(),
+            paymentId: crypto.randomUUID(),
+            paymentMethodId: 'pix',
+          },
+        },
+      })
+    for (let i = 0; i < 29; i++) await close()
+    getPaid = async (id) => ({ ...base, id, status: 'cancelled', status_detail: 'by_collector' })
+    const reads = () => events.filter((e) => e.startsWith('get:')).length
+    const check = async () => {
+      const req = await createLocalReq({}, payload)
+      return checkPreviousAttempts(req, fakeGateway(), await previousAttemptsOf(req, cart.id))
+    }
+    events = []
+    expect(await check()).toBe('livre')
+    expect(reads()).toBe(30)
+    await close()
+    events = []
+    expect(await check()).toBe('conferindo')
+    const warn = vi.spyOn(payload.logger, 'warn')
+    expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+    expect(reads()).toBe(0)
+    expect(calls).toHaveLength(1)
+    expect(warn).toHaveBeenCalledWith({
+      msg: 'Tentativas encerradas demais no carrinho: nada lido nem cobrado',
+      cartID: cart.id,
+      closed: 31,
+    })
+  })
+
   test('com outra já marcada no carrinho → também ganha a marca e o aviso', async () => {
     const { cart, old, base } = await held()
     const late = await sibling(old, 'expired')

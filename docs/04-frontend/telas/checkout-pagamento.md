@@ -148,7 +148,7 @@ A hora do envio fica com o código do clique no `sessionStorage['checkout-envios
 
 O 503 `conferindo_anterior` (P-1112), do "Gerar código Pix" ou do "Pagar": a mensagem do servidor, "Estamos conferindo seu pagamento anterior. Não pague de novo. Se precisar, fale com a gente pelos contatos no fim da página." (cor de aviso, com o foco), sem botão de pagar nem código Pix, nos dois painéis (sem o Brick no Cartão).
 
-A tela pergunta à rota só de leitura `/checkout/anterior` ([o pagamento anterior](../../03-arquitetura/fluxos/pedido-e-pagamento.md#o-pagamento-anterior-checkoutanterior)) na hora e a cada 5 s por até 2 min 30 s, só com a aba à vista (`usePreviousWatch`):
+A tela pergunta à rota `/checkout/anterior` ([o pagamento anterior](../../03-arquitetura/fluxos/pedido-e-pagamento.md#o-pagamento-anterior-checkoutanterior)) na hora e a cada 5 s por até 2 min 30 s, só com a aba à vista (`usePreviousWatch`):
 
 - `comprado` → a Confirmação da tentativa que comprou o carrinho;
 - `livre` → "O pagamento anterior não foi concluído. Você pode pagar com o cartão ou com Pix." no Cartão e "O pagamento anterior não foi concluído. Você pode gerar um código Pix ou pagar com o cartão." no Pix (os textos do dono de 07/12/2026; cor de aviso, anunciado sem mexer no foco) e o botão de pagar de volta ("Tentar de novo": no Cartão traz o Brick; no Pix gera);

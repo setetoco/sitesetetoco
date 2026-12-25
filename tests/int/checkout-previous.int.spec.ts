@@ -21,7 +21,7 @@ vi.mock('@/payments/jobs/kick', () => ({ kickPaymentQueue: kick }))
 
 /**
  * P-1112 (opção 1 do dono): depois do 503 `conferindo_anterior` do pagamento, a tela consulta a
- * rota só de leitura `POST /checkout/anterior`. Ela responde `comprado` (com a referência da
+ * rota `POST /checkout/anterior`. Ela responde `comprado` (com a referência da
  * tentativa que comprou o carrinho), `conferindo` (ainda há tentativa que pode cobrar, e na dúvida:
  * os casos em que o "Pagar" daria o mesmo 503) ou `livre` (o resto). Nunca cancela nem cobra; o
  * aprovado vira pedido só pelo `settlePayment`. No MP, 1 leitura a cada 10 s por carrinho.
