@@ -100,7 +100,8 @@ const RECENTLY_CLOSED_MS = 24 * 60 * 60_000
 
 /**
  * Encerradas lidas por vez, no máximo (D-0090). Acima disso, nada é lido nem cobrado ("estamos
- * conferindo") até as antigas saírem da janela de `RECENTLY_CLOSED_MS`.
+ * conferindo") até as vencidas e canceladas saírem da janela de `RECENTLY_CLOSED_MS`; a estornada
+ * conta em qualquer idade.
  */
 const MAX_CLOSED_READS = 30
 

@@ -1012,13 +1012,17 @@ describe('tentativa vencida ou cancelada há pouco, ainda sem marca (o aviso do 
     events = []
     expect(await check()).toBe('livre')
     expect(reads()).toBe(30)
+    events = []
+    expect((await initiateOn(cart, PIX)).result).toMatchObject({ status: 'pending' })
+    expect(reads()).toBe(30)
+    expect(calls).toHaveLength(2)
     await close()
     events = []
     expect(await check()).toBe('conferindo')
     const warn = vi.spyOn(payload.logger, 'warn')
     expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
     expect(reads()).toBe(0)
-    expect(calls).toHaveLength(1)
+    expect(calls).toHaveLength(2)
     expect(warn).toHaveBeenCalledWith({
       msg: 'Tentativas encerradas demais no carrinho: nada lido nem cobrado',
       cartID: cart.id,
