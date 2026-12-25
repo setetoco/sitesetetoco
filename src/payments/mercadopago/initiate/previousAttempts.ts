@@ -3,7 +3,7 @@ import type { PayloadRequest } from 'payload'
 import { formatBRL } from '@/lib/locale'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { isResolvedMoney, isUnsettledMoney } from '@/lib/checkout/purchase'
-import { ATTEMPT_ISSUES, DISPUTE_DETAILS } from '@/lib/orderIssue'
+import { ATTEMPT_ISSUES, DISPUTE_DETAILS, REFUNDED_DETAIL } from '@/lib/orderIssue'
 import { idOf } from '@/lib/product/stock'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { Cart, Transaction } from '@/payload-types'
@@ -551,8 +551,27 @@ const gaveBack = (p: PaymentResponse): boolean =>
   p.status === 'refunded' ||
   (p.status === 'charged_back' && DISPUTE_DETAILS.includes(detailOf(p) ?? ''))
 
+/** O reembolso do valor inteiro dito por completo: a situação e o detalhe, sem a marca de parcial. */
+const refundedWhole = (p: PaymentResponse): boolean =>
+  p.status === 'refunded' && p.status_detail === REFUNDED_DETAIL && !p.partially_refunded
+
+/** O MP recusou ou cancelou: nunca cobrou, e não cobra mais. */
+const neverCharged = (p: PaymentResponse): boolean =>
+  p.status === 'rejected' || p.status === 'cancelled'
+
 /**
- * Se o MP confirma que o dinheiro da tentativa não está com a loja (`gaveBack`). Grava o detalhe, e
+ * Se nenhum dos pagamentos da tentativa deixou dinheiro com a loja. O recusado e o cancelado não
+ * contam, nem liberam sozinhos; ao lado deles, só o reembolso do valor inteiro libera, nunca a
+ * contestação (decisão do dono, 24/12/2026).
+ */
+const allGaveBack = (payments: PaymentResponse[]): boolean => {
+  const charged = payments.filter((p) => !neverCharged(p))
+  const isBack = charged.length < payments.length ? refundedWhole : gaveBack
+  return charged.length > 0 && charged.every(isBack)
+}
+
+/**
+ * Se o MP confirma que o dinheiro da tentativa não está com a loja (`allGaveBack`). Grava o detalhe, e
  * fecha a pendente, para a tela, a conferência periódica e o `createAttempt` saberem
  * (`isReleasedMoney`), sem passar pelo `settlePayment`: ele avisaria o dono do reembolso que ele
  * mesmo fez. Da contestação ele é avisado, junto da gravação. Só por cima do que foi lido: se outra
@@ -578,10 +597,10 @@ async function confirmReleased(
     }
     return false
   }
-  if (!payments.every(gaveBack)) return false
+  if (!allGaveBack(payments)) return false
   const dispute = payments.find((p) => p.status === 'charged_back')
   const stored = tx.mercadopago?.statusDetail
-  const read = dispute ?? payments[0]!
+  const read = dispute ?? payments.find(gaveBack)!
   const detail = detailOf(read)
   const closes = tx.status === 'pending'
   // Sem o detalhe, a contestação já gravada fica como está.

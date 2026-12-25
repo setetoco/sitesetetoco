@@ -65,6 +65,9 @@ beforeEach(async () => {
 
 const REFUNDED = { status: 'refunded', status_detail: 'refunded' }
 const DISPUTED = { status: 'charged_back', status_detail: 'in_process' }
+/** Nunca cobraram: ao lado de um devolvido, não seguram a cliente. */
+const REFUSED = { status: 'rejected', status_detail: 'cc_rejected_other_reason' }
+const CANCELLED = { status: 'cancelled', status_detail: 'by_collector' }
 const PARTIAL = { ...APPROVED, status_detail: 'partially_refunded', partially_refunded: true }
 
 const reload = (id: number) => payload.findByID({ collection: 'transactions', id, depth: 0 })
@@ -490,6 +493,75 @@ describe('marcada "valor diferente" sem o id gravado (achada pela referência)',
     if (charges) expect(result).toMatchObject({ status: 'approved' })
     else expect(result).toEqual(REFUSED_UNCONFIRMED)
     expect(calls).toHaveLength(charges ? 2 : 1)
+  })
+
+  // O recusado e o cancelado nunca cobraram. Ao lado deles, só o reembolso do valor inteiro libera.
+  describe('com um recusado ou cancelado na mesma referência', () => {
+    /** O que a tela (`/checkout/anterior`) e o "Pagar" respondem, nesta ordem. */
+    async function answersTo(
+      states: readonly Partial<PaymentResponse>[],
+      status?: Transaction['status'],
+    ) {
+      const { cart, old, found } = await withoutId(status)
+      const list = states.map((s, i) => found(`${Date.now()}${i}`, s))
+      search = async () => list
+      getPaid = async (id) => list.find((p) => p.id === id)!
+      await clearPaymentJobs(payload)
+      const req = await createLocalReq({}, payload)
+      const attempts = await previousAttemptsOf(req, cart.id)
+      const screen = await checkPreviousAttempts(req, fakeGateway(), attempts)
+      const seen = await reload(old.id)
+      const { result } = await initiateOn(cart, CARD)
+      return { screen, seen, result }
+    }
+
+    test.each([
+      ['recusado, pendente', REFUSED, 'pending'],
+      ['cancelado, pendente', CANCELLED, 'pending'],
+      ['recusado, encerrada', REFUSED, 'failed'],
+    ] as const)('%s, e o outro reembolsado inteiro → cobra', async (_name, unpaid, status) => {
+      const { screen, seen, result } = await answersTo([unpaid, REFUNDED], status)
+      expect(screen).toBe('livre')
+      // O detalhe gravado é o do reembolso, nunca o do recusado: é ele que a tela e o painel leem.
+      expect(seen).toMatchObject({
+        status: status === 'pending' ? 'refunded' : status,
+        mercadopago: { statusDetail: 'refunded' },
+      })
+      expect(result).toMatchObject({ status: 'approved' })
+      expect(await queuedOwnerAlerts(payload)).toEqual([])
+    })
+
+    test.each([
+      ['nenhum reembolsado', []],
+      ['aprovado', [APPROVED]],
+      ['reembolsado em parte', [PARTIAL]],
+      [
+        'dado como reembolsado, com a marca de parcial',
+        [{ ...REFUNDED, partially_refunded: true }],
+      ],
+      ['contestado, em andamento', [DISPUTED]],
+      ['contestado, liquidado', [{ ...DISPUTED, status_detail: 'settled' }]],
+      ['contestado, devolvido', [{ ...DISPUTED, status_detail: 'reimbursed' }]],
+      ['reembolsado, sem o detalhe', [{ status: 'refunded' }]],
+      ['reembolsado, com outro detalhe', [{ ...REFUNDED, status_detail: 'accredited' }]],
+      ['reembolsado, sem a referência', [{ ...REFUNDED, external_reference: undefined }]],
+      ['sem a situação', [{ status_detail: 'refunded' }]],
+      ['numa situação desconhecida', [{ status: 'nova', status_detail: 'refunded' }]],
+      ['ainda pendente', [PIX_PENDING]],
+      ['em análise', [{ status: 'in_process', status_detail: 'in_review' }]],
+      ['reembolsado inteiro, e um terceiro contestado', [REFUNDED, DISPUTED]],
+      ['reembolsado inteiro, e um terceiro aprovado', [REFUNDED, APPROVED]],
+    ] as const)('o outro %s → 503', async (_name, others) => {
+      const logged = vi.spyOn(payload.logger, 'error')
+      const { screen, result } = await answersTo([REFUSED, ...others])
+      expect(screen).toBe('conferindo')
+      expect(result).toEqual(REFUSED_UNCONFIRMED)
+      expect(calls).toHaveLength(1)
+      // Barra pela regra, não por uma falha no caminho.
+      expect(logged.mock.calls.map(([entry]) => (entry as { msg?: string }).msg)).not.toContain(
+        'Dinheiro sem pedido: falha ao gravar a leitura do Mercado Pago',
+      )
+    })
   })
 
   test('contestada, vista só pela tela (`/checkout/anterior`), e aprovada de novo → fecha na hora, e o dono recebe os 2 avisos', async () => {
