@@ -3,6 +3,7 @@ import { type PostgresAdapter, sql } from '@payloadcms/db-postgres'
 import { createLocalReq } from 'payload'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { PURCHASED } from '@/payments/mercadopago/amount'
 import { settleByReference } from '@/payments/mercadopago/byReference'
 import type { PaymentResponse } from '@/payments/mercadopago/client'
 import {
@@ -982,26 +983,29 @@ describe('tentativa vencida ou cancelada há pouco, ainda sem marca (o aviso do 
     expect(most).toBe(10)
   })
 
-  // O limite de leituras por vez (D-0090).
-  test('30 encerradas → todas lidas, e cobra; 31 → 503 "conferindo", sem ler nem cobrar', async () => {
-    const { cart, old, base } = await attempt('expired', { status: 'cancelled' })
-    const close = () =>
-      payload.db.create({
-        collection: 'transactions',
-        data: {
-          customer: old.customer,
-          amount: old.amount,
-          currency: 'BRL',
-          cart: cart.id,
-          paymentMethod: 'mercadopago',
-          status: 'cancelled',
-          mercadopago: {
-            reference: crypto.randomUUID(),
-            paymentId: crypto.randomUUID(),
-            paymentMethodId: 'pix',
-          },
+  /** Um Pix cancelado agora há pouco, do mesmo carrinho. */
+  const closed = ({ customer, amount, cart }: Transaction) =>
+    payload.db.create({
+      collection: 'transactions',
+      data: {
+        customer,
+        amount,
+        currency: 'BRL',
+        cart,
+        paymentMethod: 'mercadopago',
+        status: 'cancelled',
+        mercadopago: {
+          reference: crypto.randomUUID(),
+          paymentId: crypto.randomUUID(),
+          paymentMethodId: 'pix',
         },
-      })
+      },
+    })
+
+  // O limite de leituras por vez (D-0090).
+  test('30 encerradas → todas lidas, e cobra; 31 → só a aberta é lida: 503 "conferindo", ou o pedido dela', async () => {
+    const { cart, old, base } = await attempt('expired', { status: 'cancelled' })
+    const close = () => closed(old)
     for (let i = 0; i < 29; i++) await close()
     getPaid = async (id) => ({ ...base, id, status: 'cancelled', status_detail: 'by_collector' })
     const reads = () => events.filter((e) => e.startsWith('get:')).length
@@ -1013,21 +1017,58 @@ describe('tentativa vencida ou cancelada há pouco, ainda sem marca (o aviso do 
     expect(await check()).toBe('livre')
     expect(reads()).toBe(30)
     events = []
-    expect((await initiateOn(cart, PIX)).result).toMatchObject({ status: 'pending' })
+    const second = await initiateOn(cart, PIX)
+    expect(second.result).toMatchObject({ status: 'pending' })
     expect(reads()).toBe(30)
     expect(calls).toHaveLength(2)
     await close()
+    // O Pix novo, aberto: o único que se lê daqui em diante.
+    const open = second.txs.find((tx) => tx.status === 'pending')!
+    const { paymentId, reference } = open.mercadopago!
+    let mp: Partial<PaymentResponse> = PIX_PENDING
+    getPaid = async (id) => {
+      expect(id).toBe(paymentId)
+      return { ...base, id, external_reference: reference!, ...mp }
+    }
     events = []
     expect(await check()).toBe('conferindo')
-    const warn = vi.spyOn(payload.logger, 'warn')
+    const error = vi.spyOn(payload.logger, 'error')
     expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
-    expect(reads()).toBe(0)
+    // Nem cancelado: a cliente ainda pode pagá-lo.
+    expect(events).toEqual([`get:${paymentId}`, `get:${paymentId}`])
     expect(calls).toHaveLength(2)
-    expect(warn).toHaveBeenCalledWith({
-      msg: 'Tentativas encerradas demais no carrinho: nada lido nem cobrado',
+    expect(error).toHaveBeenCalledWith({
+      msg: 'Tentativas encerradas demais no carrinho: não lidas, nada cobrado',
       cartID: cart.id,
       closed: 31,
     })
+    // Pago, com o aviso do MP perdido: vira o pedido na hora.
+    mp = APPROVED
+    expect((await initiateOn(cart, CARD)).result).toEqual({
+      error: true,
+      status: 409,
+      message: PURCHASED,
+    })
+    expect((await reload(open.id)).status).toBe('succeeded')
+    expect(calls).toHaveLength(2)
+  })
+
+  test('31 encerradas: a aberta paga → a rota do pagamento anterior responde "comprado"', async () => {
+    const { cart, old } = await attempt('pending', APPROVED)
+    for (let i = 0; i < 31; i++) await closed(old)
+    const req = await createLocalReq({}, payload)
+    const attempts = await previousAttemptsOf(req, cart.id)
+    expect(await checkPreviousAttempts(req, fakeGateway(), attempts)).toBe('comprado')
+    expect((await reload(old.id)).status).toBe('succeeded')
+  })
+
+  test('31 encerradas e dinheiro sem pedido: o reembolso segue lido e gravado, e o limite ainda barra', async () => {
+    const { cart, old, answer } = await held()
+    for (let i = 0; i < 31; i++) await closed(old)
+    answer(REFUNDED)
+    expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+    expect((await reload(old.id)).mercadopago?.statusDetail).toBe('refunded')
+    expect(calls).toHaveLength(1)
   })
 
   test('com outra já marcada no carrinho → também ganha a marca e o aviso', async () => {

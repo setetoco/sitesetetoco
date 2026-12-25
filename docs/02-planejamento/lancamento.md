@@ -86,6 +86,7 @@
 | ID | O que precisa estar pronto | Etapa |
 | --- | --- | --- |
 | P-1183 **L** | Troca de senha ou de e-mail que nenhuma outra gravação desfaz | [17](pendencias.md#17--segurança) |
+| P-1733 **L** | A conferência do pagamento anterior reaproveita a última leitura da tentativa encerrada | [17](pendencias.md#17--segurança) |
 | P-1182 **L** | Link "Não fui eu" no aviso de e-mail trocado | [13](pendencias.md#13--conta-do-cliente) |
 | P-2417 **L** | Chaves reais do Turnstile, criadas só para o domínio da loja (P-1721) e presentes já no build (P-2305). A subida da loja no ar recusa a chave de teste da Cloudflare (`src/lib/startup/readyToServe.ts`) | 23 |
 | P-2025 **L** | Compra conferida num celular de verdade e no Safari | [24](pendencias.md#24--compra-real) |

@@ -103,7 +103,7 @@ Cada etapa futura ganha, quando começar, um arquivo só, `docs/02-planejamento/
 | 13 | Conta completa: endereço salvo no checkout e as sobras do template fora (entrar, criar conta, Minha conta e Meus pedidos já foram refeitos na 11) | Nenhuma tela do template na conta; endereço salvo e escolhido no checkout |
 | 14 | O dono opera pedidos e estoque pelo painel (entrega, frete e contato no pedido, "Ajustar estoque" e o alerta da desistência já existem, da 11) | O dono marca enviado e entregue com o código de rastreio, e a cliente o vê no e-mail e em Meus pedidos; painel todo em português, preço com vírgula, desistência com desfecho |
 | 15 | Reembolso pela loja | Desistência e pedidos "sem estoque", "pagamento em dobro", "aprovado sem pedido" e "valor diferente" reembolsáveis sem ir ao painel do Mercado Pago |
-| 17 | Superfície pública protegida (limite por IP, cabeçalhos, CSP e anti-robô já existem, da 11) | 2 etapas no painel; a P-1183 fechada; `/security-review` limpo. O que depende da hospedagem é da 23: esta etapa não a espera |
+| 17 | Superfície pública protegida (limite por IP, cabeçalhos, CSP e anti-robô já existem, da 11) | 2 etapas no painel; a P-1183 e a P-1733 fechadas; `/security-review` limpo. O que depende da hospedagem é da 23: esta etapa não a espera |
 | 21 | Loja legal | Textos das políticas, dos Termos e da ajuda aprovados, e a parte de código pronta. Publicar é da 22 |
 | 19 | Erros e funil visíveis | Sentry com os alertas da seção; PostHog com o funil, sem dado que revele a religião da cliente |
 | 18 | Loja encontrável | Sitemap, JSON-LD completo (o que é "completo" se define ao começar, P-1802), imagem OG |

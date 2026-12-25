@@ -99,11 +99,13 @@ const unconfirmedRead = (tx: Transaction, p: PaymentResponse) =>
 const RECENTLY_CLOSED_MS = 24 * 60 * 60_000
 
 /**
- * Encerradas lidas por vez, no máximo (D-0090). Acima disso, nada é lido nem cobrado ("estamos
- * conferindo") até as vencidas e canceladas saírem da janela de `RECENTLY_CLOSED_MS`; a estornada
- * conta em qualquer idade.
+ * Encerradas lidas por vez, no máximo (D-0090). Acima disso, nenhuma delas é lida e nada novo é
+ * cobrado ("estamos conferindo"), até as vencidas e canceladas saírem da janela de
+ * `RECENTLY_CLOSED_MS`; a estornada conta em qualquer idade. As abertas e as com dinheiro sem pedido
+ * seguem lidas.
  */
 const MAX_CLOSED_READS = 30
+const tooManyClosed = (closed: Transaction[]) => closed.length > MAX_CLOSED_READS
 
 const isOld = (tx: Transaction) =>
   Date.now() - Date.parse(tx.createdAt) >= PREVIOUS_ATTEMPT_GRACE_MS
@@ -749,14 +751,14 @@ export async function checkPreviousAttempts(
   client: MercadoPagoGateway,
   { open: attempts, closed, held }: PreviousAttempts,
 ): Promise<PreviousCheck> {
-  if (closed.length > MAX_CLOSED_READS) return 'conferindo'
   let purchased = false
   const readPayment = readOnce(client)
   const [{ read, results }, heldResults] = await Promise.all([
-    readAnswered(readPayment, [...attempts, ...closed]),
+    readAnswered(readPayment, tooManyClosed(closed) ? attempts : [...attempts, ...closed]),
     readHeld(client, readPayment, held),
   ])
-  let waiting = (await releasedOf(req, held, heldResults)).size < held.length
+  let waiting =
+    (await releasedOf(req, held, heldResults)).size < held.length || tooManyClosed(closed)
   for (const [i, r] of results.entries()) {
     const tx = read[i]!
     if (r.status !== 'fulfilled') {
@@ -883,8 +885,8 @@ export type SettledAttempts = {
  * ou fechar uma delas: 503, com o id no log, depois de aplicar as outras leituras (`orUnconfirmed`).
  * Dinheiro recebido sem pedido barra tudo (503, sem cancelar os outros Pix): a tentativa marcada
  * que o MP não confirma fora da loja (`releasedOf`), e a encerrada que o MP aprovou e o aviso dele
- * ainda não trouxe (lida aqui, ganha a marca e avisa o dono) ou que ainda pode virar paga. As
- * leituras começam juntas: não somam espera.
+ * ainda não trouxe (lida aqui, ganha a marca e avisa o dono) ou que ainda pode virar paga, e
+ * encerradas demais para ler (`MAX_CLOSED_READS`). As leituras começam juntas: não somam espera.
  */
 export async function settlePreviousAttempts(
   req: PayloadRequest,
@@ -902,25 +904,25 @@ export async function settlePreviousAttempts(
     throw unconfirmedPrevious()
   })
   const { open: attempts, closed, held, waiting } = listed
-  if (closed.length > MAX_CLOSED_READS) {
-    req.payload.logger.warn({
-      msg: 'Tentativas encerradas demais no carrinho: nada lido nem cobrado',
+  const tooMany = tooManyClosed(closed)
+  if (tooMany) {
+    req.payload.logger.error({
+      msg: 'Tentativas encerradas demais no carrinho: não lidas, nada cobrado',
       cartID,
       closed: closed.length,
     })
-    throw unconfirmedPrevious()
   }
   // Tudo o que foi lido é aplicado mesmo que outra leitura tenha falhado: um Pix pago
   // vira pedido agora, e aí "já comprado" é a resposta certa, não 503.
   const readPayment = readOnce(client)
   const [{ read, results }, recent, heldResults] = await Promise.all([
     readAnswered(readPayment, attempts),
-    readAnswered(readPayment, closed),
+    readAnswered(readPayment, tooMany ? [] : closed),
     readHeld(client, readPayment, held),
   ])
   const released = await releasedOf(req, held, heldResults)
   let bought: Transaction | undefined
-  let unsettled = released.size < held.length
+  let unsettled = tooMany || released.size < held.length
   // A falha do banco numa leitura não para as outras: ela já foi ao log e conta como não resolvida.
   const applyRead = async <T>(tx: Transaction, step: () => Promise<T>): Promise<T | undefined> => {
     try {

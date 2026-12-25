@@ -23,7 +23,7 @@ Contado em 24/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 14 — Admin: pedidos, estoque, clientes | 15 | P-1418, P-1419 |
 | 15 — Estorno e reembolso | 8 | P-1508 |
 | 16 — Migrações do banco | 3 | P-1601 |
-| 17 — Segurança | 7 | P-1183 |
+| 17 — Segurança | 8 | P-1183, P-1733 |
 | 18 — SEO técnico | 3 | — |
 | 19 — Sentry e PostHog | 12 | P-1914 |
 | 20 — Testes E2E, CI e performance | 19 | — |
@@ -34,7 +34,7 @@ Contado em 24/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 5 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **196** | **53 itens** |
+| **Total em aberto** | **197** | **54 itens** |
 
 ## 11.2 — Acertos
 
@@ -143,6 +143,7 @@ A 1ª migração nasce do schema inteiro (`migrate:create`, D-0029): não há co
 | P-1726 | O destino do login do painel precisa da mesma conferência que o da loja já tem (`redirectOf`). Fazer no proxy, ou trocar a tela de saída do Payload por uma que pergunta | `src/proxy.ts` ou `admin.components.views` | revisão da correção do proxy, parte 7 (17/12/2026) |
 | P-1727 | **em parte** (17/12/2026: a trava da conta de teste não repete mais a chave no erro). Falta, na loja: a subida confere só espaço nas pontas das chaves; uma com espaço ou quebra de linha no meio passa, e o serviço dela falha com a loja aberta (no Mercado Pago, o pagamento para e o dono é avisado). Recusar na subida | `isMissing` em `src/lib/startup/readyToServe.ts`, `requiredEnv` em `src/lib/envKey.ts` | revisão do `/pronto` da parte 7 (17/12/2026) |
 | P-1732 | O registro de erros que o Payload e os plugins fazem por conta própria deve sair limpo, como já sai o das rotas da `/api` (`cleanRestErrors`): só o nome, o código e o lugar da falha, sem dado de cliente. Fazer num lugar só, no registrador de log da loja, com teste | `src/payload.config.ts`, `src/lib/safeErrorFields.ts` | revisão da etapa 11.2 (23/12/2026) |
+| P-1733 **L** | **Bloqueia a abertura** (dono, 24/12/2026). Na conferência do pagamento anterior, reaproveitar por alguns minutos a última leitura da tentativa encerrada. O "Pagar" lê sempre de novo antes de cobrar | `src/payments/mercadopago/initiate/previousAttempts.ts` | `/code-review`; dono (24/12/2026) |
 
 ## 18 — SEO técnico
 
@@ -157,7 +158,7 @@ A 1ª migração nasce do schema inteiro (`migrate:create`, D-0029): não há co
 | ID | O que falta | Onde | Origem |
 | --- | --- | --- | --- |
 | P-1913 | Antes de ligar Sentry e PostHog: OK do dono para os pacotes; liberar os dois na CSP (hoje o navegador os bloquearia); tirar do que vai a eles o dado que revele a religião da cliente; e o aviso de cookies, se o PostHog precisar (P-2104) | `src/lib/csp.ts`, [dados pessoais](../03-arquitetura/dados-pessoais.md) | revisão geral (23/12/2026) |
-| P-1914 **L** | **Bloqueia só esta parte** (dono, 24/12/2026): o e-mail ao dono, uma vez, quando a loja não consegue conferir um pagamento anterior (o Mercado Pago não responde sobre ele, ou responde algo que a loja não conhece) e por isso a cliente fica sem comprar, e um jeito de o dono liberá-la quando o Mercado Pago não acha mais um pagamento já reembolsado inteiro. O resto não bloqueia. Alertas que hoje só vão ao log: listar todos pelo código e decidir, um por um, quais vão ao Sentry ou ao e-mail do dono. Já vistos: aviso ao dono que falhou de vez; Pix sem código que passou da validade; desafio do 3DS sem endereço; CEP de origem nunca salvo (ninguém consegue calcular o frete); webhook sem chave secreta; tentativa fechada por busca vazia; Pix de carrinho já comprado que não entrou na fila; pagamento que aparece depois de a tentativa fechar; `paymentId` duplicado; pagamento que aponta outra transação; tentativa anterior não confirmada (P-1210); outro Pix em análise; divergência achada por busca não aprovada. E o aviso de bloqueio da CSP: fazer ou descartar | `src/payments/`, `quoteCart` em `src/lib/shipping/quote.ts` | revisão geral (23/12/2026) |
+| P-1914 **L** | **Bloqueia só esta parte** (dono, 24/12/2026): o e-mail ao dono, uma vez, quando a loja não consegue conferir um pagamento anterior (o Mercado Pago não responde sobre ele, ou responde algo que a loja não conhece, ou há encerradas demais para ler, D-0090) e por isso a cliente fica sem comprar, e um jeito de o dono liberá-la quando o Mercado Pago não acha mais um pagamento já reembolsado inteiro. O resto não bloqueia. Alertas que hoje só vão ao log: listar todos pelo código e decidir, um por um, quais vão ao Sentry ou ao e-mail do dono. Já vistos: aviso ao dono que falhou de vez; Pix sem código que passou da validade; desafio do 3DS sem endereço; CEP de origem nunca salvo (ninguém consegue calcular o frete); webhook sem chave secreta; tentativa fechada por busca vazia; Pix de carrinho já comprado que não entrou na fila; pagamento que aparece depois de a tentativa fechar; `paymentId` duplicado; pagamento que aponta outra transação; tentativa anterior não confirmada (P-1210); outro Pix em análise; divergência achada por busca não aprovada. E o aviso de bloqueio da CSP: fazer ou descartar | `src/payments/`, `quoteCart` em `src/lib/shipping/quote.ts` | revisão geral (23/12/2026) |
 | P-1902 | Alerta quando o Melhor Envio parar de cotar: token recusado ("Melhor Envio: token recusado"; o do sandbox vence em 13/11/2027) ou o serviço inteiro fora do ar. Sem frete não há venda | `src/lib/shipping/melhorEnvio.ts` | etapa 10 |
 | P-1905 | Eventos do funil (entrega, pagamento, pago) e alerta quando o Turnstile ou o Mercado Pago caírem ("Turnstile: siteverify …", "Falha ao criar pagamento no Mercado Pago") | `src/lib/turnstile.ts`, `src/payments/mercadopago/initiatePayment.ts` | etapa 11 |
 | P-1906 | O alerta do Turnstile conta também os avisos "recusado (timeout-or-duplicate)" (muitos seguidos = tela reenviando o mesmo token) | `src/lib/turnstile.ts` | `/code-review` da G2 (03/12/2026) |
