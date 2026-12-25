@@ -73,11 +73,12 @@ export async function POST(request: Request): Promise<Response> {
   }
   const parsed = requestSchema.safeParse(body)
   if (!parsed.success) return fail(400)
+  const { cartID } = parsed.data
 
   try {
     const payload = await getPayload({ config: configPromise })
     if (fromForeignSite(payload, request)) return fail(403)
-    const cart = await ownedCart(payload, request.headers, parsed.data.cartID)
+    const cart = await ownedCart(payload, request.headers, cartID)
     if (!cart) return fail(404)
 
     /** O carrinho comprado: a Confirmação da tentativa que o comprou. Sem ela, nada a esperar. */
@@ -130,7 +131,7 @@ export async function POST(request: Request): Promise<Response> {
   } catch (error) {
     // Banco fora: só o id do carrinho e o nome e o código do erro, nada do cliente.
     console.error('Pagamento anterior: falhou', {
-      cartID: parsed.data.cartID,
+      cartID,
       ...safeErrorFields(error),
     })
     return fail(503)
