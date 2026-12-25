@@ -1084,10 +1084,13 @@ describe('tentativa vencida ou cancelada há pouco, ainda sem marca (o aviso do 
   })
 
   test('31 encerradas e a leitura de uma aberta falhou: "conferindo", nada cobrado; a outra aberta, paga, vira o pedido', async () => {
-    const { cart, old, base } = await attempt('pending', new Error('fetch failed'))
+    const { cart, old, base, paymentId } = await attempt('pending', new Error('fetch failed'))
     await closeTooMany(old)
+    events = []
     expect(await askRoute(cart.id)).toBe('conferindo')
+    expect(events).toEqual([`get:${paymentId}`])
     expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+    expect(events).toEqual([`get:${paymentId}`, `get:${paymentId}`])
     const { id, mercadopago } = await sibling(old, 'pending')
     answers.set(mercadopago!.paymentId!, {
       ...base,
