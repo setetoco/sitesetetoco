@@ -9,7 +9,8 @@ import {
   checkPreviousAttempts,
   previousAttemptsOf,
 } from '@/payments/mercadopago/initiate/previousAttempts'
-import { settlePayment, updatePending } from '@/payments/mercadopago/settle'
+import { closeNotFound, settlePayment, updatePending } from '@/payments/mercadopago/settle'
+import { moneyOnHold } from '@/lib/checkout/purchase'
 import type { Transaction } from '@/payload-types'
 
 import {
@@ -587,13 +588,14 @@ describe('marcada "valor diferente" sem o id gravado (achada pela referência)',
       const list = [wrong, other]
       search = async () => list
       getPaid = async (id) => list.find((p) => p.id === id)!
-      await settleByReference(
-        await createLocalReq({}, payload),
-        fakeGateway(),
-        await reload(old.id),
-        { now: Date.now(), via: 'conferência periódica' },
-      )
-      return { cart, old, wrong, other }
+      await clearPaymentJobs(payload)
+      const check = async () =>
+        settleByReference(await createLocalReq({}, payload), fakeGateway(), await reload(old.id), {
+          now: Date.now(),
+          via: 'conferência periódica',
+        })
+      await check()
+      return { cart, old, wrong, other, check }
     }
 
     test.each([
@@ -626,6 +628,119 @@ describe('marcada "valor diferente" sem o id gravado (achada pela referência)',
       expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
       expect(calls).toHaveLength(1)
     })
+
+    test.each([
+      ['contestado', DISPUTED],
+      ['reembolsado inteiro', REFUNDED],
+      ['estornado em parte', PARTIAL],
+    ] as const)(
+      '%s → o alerta e o bloqueio do outro ficam, e o dono é avisado uma vez, não a cada conferência',
+      async (_name, right) => {
+        const { cart, old, wrong, check } = await checked(right)
+        await check()
+        await check()
+        const after = await reload(old.id)
+        expect(after).toMatchObject({
+          status: 'pending',
+          paymentIssue: 'valor diferente',
+          mercadopago: { statusDetail: 'accredited' },
+        })
+        expect(await moneyOnHold(payload, cart.id, 0)).toBe(true)
+        expect(await queuedOwnerAlerts(payload)).toEqual([
+          { kind: 'valor-diferente', transaction: old.id, payment: String(wrong.id) },
+        ])
+      },
+    )
+
+    test('aprovado com a tentativa já encerrada: não vira pedido, e a loja segue lendo os dois', async () => {
+      const { cart, old, wrong, other } = await checked(DISPUTED)
+      await setAttempt(old.id, { status: 'refunded' })
+      Object.assign(other, APPROVED)
+      expect(await settlePayment(await createLocalReq({}, payload), other)).toBe('ignored')
+      expect((await reload(old.id)).mercadopago?.paymentId ?? null).toBeNull()
+      Object.assign(other, REFUNDED)
+      expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+      Object.assign(wrong, REFUNDED)
+      expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 'approved' })
+    })
+
+    test('aprovado depois de o outro ser reembolsado inteiro → barra de novo também o QR, com um aviso, e sem ficar com a tentativa', async () => {
+      const { cart, old, wrong, other } = await checked(REFUSED)
+      const settle = async (p: PaymentResponse) =>
+        settlePayment(await createLocalReq({}, payload), p)
+      Object.assign(wrong, REFUNDED)
+      await settle(wrong)
+      // O recusado lido de novo não é dinheiro: segue liberada.
+      await settle(other)
+      expect(await moneyOnHold(payload, cart.id, 0)).toBe(false)
+      await clearPaymentJobs(payload)
+      Object.assign(other, APPROVED)
+      expect(await settle(other)).toBe('ignored')
+      expect(await settle(other)).toBe('ignored')
+      expect(await moneyOnHold(payload, cart.id, 0)).toBe(true)
+      expect((await reload(old.id)).mercadopago?.paymentId ?? null).toBeNull()
+      expect(await queuedOwnerAlerts(payload)).toEqual([
+        { kind: 'valor-diferente', transaction: old.id, payment: String(other.id) },
+      ])
+      expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+    })
+
+    test('aprovado, com o outro contestado → o "Pagar" barra, e as conferências não repetem o aviso', async () => {
+      const { cart, wrong, other, check } = await checked(REFUSED)
+      Object.assign(wrong, DISPUTED)
+      Object.assign(other, APPROVED)
+      await settlePayment(await createLocalReq({}, payload), wrong)
+      await clearPaymentJobs(payload)
+      await check()
+      await check()
+      await check()
+      expect(await queuedOwnerAlerts(payload)).toEqual([])
+      expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+    })
+
+    test.each([
+      ['recusado', REFUSED],
+      ['reembolsado inteiro', REFUNDED],
+    ] as const)(
+      '%s, com a tentativa marcada fechada por uma busca vazia → não fica com ela',
+      async (_name, right) => {
+        const { old, other } = await checked(right)
+        await closeNotFound(await createLocalReq({}, payload), old.id, 'conferência periódica')
+        expect((await reload(old.id)).mercadopago?.statusDetail).toBe('nao_encontrado_no_mp')
+        expect(await settlePayment(await createLocalReq({}, payload), other)).toBe('ignored')
+        expect((await reload(old.id)).mercadopago?.paymentId ?? null).toBeNull()
+      },
+    )
+
+    test.each([
+      ['recusado', REFUSED],
+      ['reembolsado inteiro', REFUNDED],
+    ] as const)(
+      'o aviso do %s chega junto do que marca a tentativa → não fica com ela',
+      async (_name, right) => {
+        const { old, found } = await withoutId()
+        await setAttempt(old.id, { paymentIssue: null })
+        const find = payload.find.bind(payload)
+        let marked = false
+        vi.spyOn(payload, 'find').mockImplementation((async (args: Parameters<typeof find>[0]) => {
+          const read = await find(args)
+          // Lida ainda sem a marca; o outro aviso a grava antes da gravação deste.
+          if (!marked && JSON.stringify(args.where ?? {}).includes('mercadopago.reference')) {
+            marked = true
+            await payload.db.updateOne({
+              collection: 'transactions',
+              where: { id: { equals: old.id } },
+              data: { paymentIssue: 'valor diferente' },
+            })
+          }
+          return read
+        }) as typeof payload.find)
+        const paid = found(`${Date.now()}9`, { ...right, transaction_amount: old.amount! / 100 })
+        expect(await settlePayment(await createLocalReq({}, payload), paid)).toBe('ignored')
+        expect(marked).toBe(true)
+        expect((await reload(old.id)).mercadopago?.paymentId ?? null).toBeNull()
+      },
+    )
 
     test('aprovado → vira o pedido, com o id dele', async () => {
       const { cart, old, other } = await checked(APPROVED)

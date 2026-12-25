@@ -11,7 +11,6 @@ import {
 import { lockCart } from '@/collections/Carts/lockCart'
 import { itemKey, unitsByItem } from '@/lib/cart/itemUnits'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
-import { isUnsettledMoney } from '@/lib/checkout/purchase'
 import { PAYMENT, PIX_EXPIRY_MARGIN_MS } from '@/lib/payment'
 import {
   ATTEMPT_ISSUES,
@@ -649,7 +648,7 @@ const AMOUNT_MISMATCH = Symbol('valor diferente')
  * tempo esgotado): a transação ficou `pending` sem `paymentId`. Acha pela
  * referência da tentativa (`external_reference`) e, se o valor bate, grava o id
  * (com o meio de pagamento e o detalhe do status) para o resto do fluxo. Na que já tem dinheiro sem
- * pedido, só o aprovado inteiro grava o id.
+ * pedido, só o aprovado inteiro que ainda vira o pedido.
  */
 async function recoverByReference(
   req: PayloadRequest,
@@ -706,12 +705,17 @@ async function recoverByReference(
     }
     return AMOUNT_MISMATCH
   }
-  // Já com dinheiro sem pedido, de outro pagamento desta referência: só o aprovado inteiro fica com a
-  // tentativa, porque vira o pedido. Com o id de outro gravado, a loja só leria ele (`paymentsOf`) e não
-  // saberia mais se o dinheiro do primeiro voltou. O estorno e a contestação seguem sem gravar o id.
-  if (isUnsettledMoney(transaction)) {
-    if (paymentIssueOf(payment)) return transaction
-    if (payment.status !== 'approved') return undefined
+  // Com dinheiro sem pedido de outro pagamento desta referência (o de valor diferente), só entra o
+  // aprovado inteiro que ainda vira o pedido. Com o id ou o detalhe de qualquer outro, a loja deixaria
+  // de ler o primeiro (`paymentsOf`) e de avisar dele. Na própria gravação: vale também a marca que
+  // outro aviso pôs depois da leitura acima.
+  const approvedWhole = payment.status === 'approved' && !payment.partially_refunded
+  const noOtherMoney: Where = {
+    or: [
+      withoutMoneyIssue,
+      { order: { exists: true } },
+      ...(approvedWhole ? [{ status: { in: ['pending', 'failed'] } }] : []),
+    ],
   }
   // Grava só o id, o meio de pagamento e o detalhe do status, e só se ninguém gravou o
   // id antes: regravar a linha inteira desfaria o que o initiatePayment ou outro webhook
@@ -739,6 +743,7 @@ async function recoverByReference(
         { 'mercadopago.paymentId': { exists: false } },
         { status: { equals: 'failed' } },
         { 'mercadopago.statusDetail': { equals: NOT_FOUND_IN_MP } },
+        noOtherMoney,
         // O pedido preenchido depois da leitura acima também segura a reabertura.
         ...(reopens ? [{ order: { exists: false } }] : []),
       ],
@@ -766,7 +771,13 @@ async function recoverByReference(
   }
   const recovered = await writeAttempt(
     req,
-    { and: [{ id: { equals: transaction.id } }, { 'mercadopago.paymentId': { exists: false } }] },
+    {
+      and: [
+        { id: { equals: transaction.id } },
+        { 'mercadopago.paymentId': { exists: false } },
+        noOtherMoney,
+      ],
+    },
     { mercadopago },
     payment.status,
   )
@@ -777,7 +788,24 @@ async function recoverByReference(
   }
   // O initiatePayment gravou o id nesse meio-tempo: lê de novo por ele.
   const saved = await findByPaymentId(req, paymentId)
-  return saved.length === 1 ? saved[0] : undefined
+  if (saved.length > 0) return saved.length === 1 ? saved[0] : undefined
+  // Aprovado que não vira pedido, numa tentativa cujo outro pagamento já tinha voltado inteiro: há de
+  // novo dinheiro sem pedido, e o detalhe da aprovação volta a barrar também o QR (`moneyOnHold`).
+  // Com o outro contestado, não: as 2 leituras trocariam o detalhe e avisariam a cada conferência.
+  if (
+    approvedWhole &&
+    transaction.paymentIssue === ATTEMPT_ISSUES.amountMismatch &&
+    transaction.mercadopago?.statusDetail === REFUNDED_DETAIL &&
+    (await markAttempt(req, transaction, payment, ATTEMPT_ISSUES.amountMismatch, 'valor-diferente'))
+  ) {
+    payload.logger.error({
+      msg: APPROVED_WITHOUT_ORDER,
+      paymentId,
+      transactionID: transaction.id,
+    })
+    return AMOUNT_MISMATCH
+  }
+  return undefined
 }
 
 /** Alerta de dinheiro: aprovado no MP, sem pedido aqui. */
