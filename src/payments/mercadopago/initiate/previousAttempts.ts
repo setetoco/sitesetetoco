@@ -101,8 +101,8 @@ const RECENTLY_CLOSED_MS = 24 * 60 * 60_000
 /**
  * Encerradas lidas por vez, no máximo (D-0090). Acima disso, nenhuma delas é lida e nada novo é
  * cobrado ("estamos conferindo"), até as vencidas e canceladas saírem da janela de
- * `RECENTLY_CLOSED_MS`; a estornada conta em qualquer idade. As abertas e as com dinheiro sem pedido
- * seguem lidas.
+ * `RECENTLY_CLOSED_MS`; a estornada conta em qualquer idade. As abertas com o id do pagamento e as
+ * com dinheiro sem pedido seguem lidas; a aberta sem o id, só a rota `/checkout/anterior` busca.
  */
 const MAX_CLOSED_READS = 30
 const tooManyClosed = (closed: Transaction[]) => closed.length > MAX_CLOSED_READS
