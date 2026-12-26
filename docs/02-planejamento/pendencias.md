@@ -13,11 +13,11 @@
 
 ## Resumo
 
-Contado em 25/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois da 1ª venda e 16 riscos aceitos. As etapas 11 e 11.1 (checkout) não têm nenhuma aberta: o que sobrou delas está na etapa que resolve.
+Contado em 26/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois da 1ª venda e 15 riscos aceitos. As etapas 11 e 11.1 (checkout) não têm nenhuma aberta: o que sobrou delas está na etapa que resolve.
 
 | Etapa | Abertas | Bloqueiam o lançamento |
 | --- | --- | --- |
-| 11.2 — Acertos | 14 | — |
+| 11.2 — Acertos | 15 | — |
 | 12 — E-mails de pedido | 6 | P-1204, P-1220 |
 | 13 — Conta do cliente | 14 | P-1302, P-1182 |
 | 14 — Admin: pedidos, estoque, clientes | 15 | P-1418, P-1419 |
@@ -34,7 +34,7 @@ Contado em 25/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 5 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **198** | **55 itens** |
+| **Total em aberto** | **199** | **55 itens** |
 
 ## 11.2 — Acertos
 
@@ -55,6 +55,7 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 | P-2051 | As clientes dos e2e (`signedInCustomer` em `tests/helpers/cartE2e.ts` e `newCustomer` em `tests/helpers/checkoutE2e.ts`) podem ficar com um papel a mais, conforme a ordem dos testes, e o e2e passar sem a regra da cliente comum. Visto na P-2050. Conferir que a cliente do e2e tem só `customer` (ou regravar os papéis depois de criar) | `tests/helpers/cartE2e.ts`, `tests/helpers/checkoutE2e.ts` | revisor da P-2050 (21/12/2026) |
 | P-2052 | Instável no `test:e2e` da home: "axe na página inteira › com um submenu aberto (1440 px)" reprovou por contraste dos links do submenu na CI (21/12/2026, num ramo que só mudava doc e `settings.json`) e passou na repetição, mas instável também reprova a CI. Causa provável: o axe mede no meio da abertura do `MegaMenu` (animação de entrada). Usar o `waitForFiniteAnimations` também na home; vale para a gaveta e a paleta | `tests/e2e/home.e2e.spec.ts`, `waitForFiniteAnimations` em `tests/helpers/checkoutE2e.ts` | CI do ramo `claude/project-thread-1dqzms` (9e30860, liga o Context7 no `.claude/settings.json`; fora da `main`, espera o dono decidir se entra) |
 | P-2068 | Instável no `test:e2e` do catálogo: "ordenar "Menor preço" e ir à página 2 pelo teclado" reprovou na CI (23/12/2026, na `main`, num commit só de documento e skill) e passou na repetição. O teste conferiu o foco em "Menor preço", apertou Enter e a loja ordenou por "Maior preço", a opção seguinte. Causa não achada: pode ser o teste, que aperta a tecla com a lista ainda abrindo, ou o seletor da loja, que escolheria a opção errada para quem usa o teclado. Não descartar o defeito antes de reproduzir | `tests/e2e/catalog.e2e.spec.ts`, o seletor "Ordenar por" | CI da `main` (a8ddff6d) |
+| P-1226 | Repetir o mesmo ajuste de estoque não pode contar duas vezes. **Antes da etapa 12** (dono, 26/12/2026; D-0092). Quando acontece: a confirmação do ajuste se perde (a internet caiu, a loja demorou) e, naquele instante, ele ainda espera a vez atrás de outra gravação do mesmo produto, como uma venda. A tela lê o estoque de novo, essa leitura pode passar na frente dele e mostrar o número sem ele; o dono repete, e os dois contam. Medido em 26/12/2026, com 1 gravação em curso, o ajuste na fila e a leitura atrás dele: a leitura passou na frente em 6 de 300 vezes com a máquina ocupada, e em 0 de 300 com ela livre (o Postgres não garante quem pega a linha). O mesmo vale para o ajuste que ainda não chegou à loja. Enquanto isso, sem a confirmação: esperar um pouco, recarregar a página e ver o Histórico do estoque antes de repetir. Falta também o teste que repete o mesmo ajuste e confere que ele conta uma vez só | `src/components/admin/StockField.tsx`, `adjustStock` em `src/collections/Products/stockEndpoints.ts`, `src/lib/stock/stockWrite.ts` | dono (24 e 26/12/2026) |
 | P-2002 | Instáveis do carrinho, em observação. "Produto despublicado" falhou em 09 e 17/12/2026; a causa de 17/12, a 1ª compilação de `/busca/sugestoes`, já é aquecida no `globalSetup`. No mini-carrinho, em 17/12/2026, o aviso "Item adicionado ao carrinho." não apareceu em 5 s depois do clique, com o `next dev` gravando o cache em disco perto dali (causa provável, não provada; antiga P-2047). Falta ligar `trace: 'retain-on-first-failure'` no `cart.e2e.spec.ts`, como no `checkout.e2e.spec.ts`: hoje só a repetição, que passa, é gravada. Se um deles voltar, ler o trace antes de mexer e pôr registro de tempo no servidor só na falha | `tests/e2e/cart.e2e.spec.ts`, `playwright.config.ts` (`failOnFlakyTests`) | etapa 9; atualização dos pacotes (17/12/2026) |
 
 ## 12 — E-mails de pedido
@@ -329,7 +330,6 @@ Decididos: não há nada a fazer, só saber que existem. Rever se aparecer um ca
 | P-1223 | **Aceito** (D-0082; raro, não testado). Um aviso de dinheiro sem pedido pode chegar logo depois de um reembolso. Conferir no painel do Mercado Pago: se o valor já voltou inteiro, não há nada a fazer | `src/payments/mercadopago/settle.ts` | dono (24/12/2026) |
 | P-1224 | **Aceito** (D-0082; raro, não testado). Andamento de uma contestação: conferir no painel do Mercado Pago, sem esperar um aviso novo da loja (P-2316) | `src/payments/mercadopago/settle.ts` | dono (24/12/2026) |
 | P-1225 | **Aceito** (D-0082; raro, não testado). Aviso "valor diferente": conferir no painel do Mercado Pago todos os pagamentos daquela compra e reembolsar inteiro o que for a mais. Se a cliente seguir sem comprar depois do reembolso, ou se o painel ou o e-mail disser que ela pode comprar e ela não conseguir, procurar outro pagamento da mesma compra em contestação ou devolvido só em parte (D-0089) | `src/payments/mercadopago/byReference.ts`, `src/payments/mercadopago/settle.ts` | dono (24/12/2026) |
-| P-1226 | **Aceito** (D-0083; raro, não testado). "Ajustar estoque" sem a confirmação da loja (a internet caiu na hora): abrir o produto de novo e conferir o estoque antes de repetir o ajuste | `src/components/admin/StockField.tsx` | dono (24/12/2026) |
 | P-1227 | **Aceito** (D-0088). A frase do pagamento para a variação que perdeu uma opção quase não é vista: a tela costuma voltar antes ao carrinho, onde a linha aparece "Indisponível". Nada é cobrado | `useCheckoutGuard` em `src/components/Checkout/useCheckoutGuard.ts` | dono (24/12/2026) |
 | P-1228 | **Aceito** (D-0088; raro). Tirar um tipo ("Cor") de um produto que já tem variações: a página não oferece mais a variação antiga, mas quem já a tem no carrinho ainda a compra. O pedido sai com o nome completo dela: enviar o que ele diz | `hasEveryOption` em `src/lib/product/variantLabel.ts` | dono (24/12/2026) |
 | P-1229 | **Aceito** (D-0088; raro). Visitante com 2 abas do carrinho fica com o CEP do último "Calcular". A Entrega confere o CEP e o frete de novo | `src/components/Cart/useShippingQuote.ts` | dono (24/12/2026) |

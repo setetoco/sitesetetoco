@@ -436,12 +436,13 @@ describe('"Ajustar estoque": só o admin, de uma vez, sem negativo, com históri
   })
 
   // As duas conexões prendem a linha juntas (`for share`), e a leitura espera uma e depois a outra.
-  // Em fila não serve: quando a 1ª solta, o Postgres não garante quem pega a linha, e a leitura às vezes
-  // passa na frente e responde.
+  // Com um ajuste na frente dela na fila não serve: quando a 1ª solta, o Postgres não garante quem pega a
+  // linha, e a leitura às vezes passa na frente e responde. O ajuste espera atrás dela.
   test('ler o estoque com a linha presa por um e depois por outro: o prazo é um só, menor que os 10 s da tela', async () => {
     const id = await product(5)
     const pool = (payload.db as unknown as PostgresAdapter).pool
     const [first, second] = [await pool.connect(), await pool.connect()]
+    let adjusting: ReturnType<typeof adjust> | undefined
     try {
       for (const holder of [first, second]) {
         await holder.query('begin')
@@ -450,6 +451,8 @@ describe('"Ajustar estoque": só o admin, de uma vez, sem negativo, com históri
       const started = Date.now()
       const reading = rest(`/products/${id}/estoque`, admin)
       await vi.waitFor(async () => expect(await waitingLocks()).toBe(1), 4_000)
+      adjusting = adjust('products', id, { delta: 4, reason: 'entrada' })
+      await vi.waitFor(async () => expect(await waitingLocks()).toBe(2), 4_000)
       // O 1º solta no meio da espera, e a leitura passa a esperar o 2º: não recomeça a contar.
       await new Promise((resolve) => setTimeout(resolve, 2_500))
       await first.query('rollback')
@@ -457,14 +460,17 @@ describe('"Ajustar estoque": só o admin, de uma vez, sem negativo, com históri
       expect(read.status).toBe(500)
       expect(read.text).not.toContain('inventory')
       expect(Date.now() - started).toBeLessThan(6_500)
-      expect(await waitingLocks()).toBe(0)
+      // A leitura saiu da fila; o ajuste segue nela.
+      await vi.waitFor(async () => expect(await waitingLocks()).toBe(1), 1_000)
     } finally {
       await first.query('rollback')
       await second.query('rollback')
       first.release()
       second.release()
+      await adjusting
     }
-    expect((await rest(`/products/${id}/estoque`, admin)).json()).toEqual({ inventory: 5 })
+    expect((await adjusting)?.json()).toEqual({ inventory: 9 })
+    expect((await rest(`/products/${id}/estoque`, admin)).json()).toEqual({ inventory: 9 })
   }, 15_000)
 
   test('cliente não lê o histórico do estoque', async () => {
