@@ -201,6 +201,27 @@ describe('arquivos do Claude Code', () => {
     expect(invented(ours)).toEqual([])
   })
 
+  test('o manual de cada chefe tem as seções em ordem e tabelas inteiras', () => {
+    const broken = CHIEF_MANUALS.flatMap((file) => {
+      if (!existsSync(path.join(ROOT, file))) return [`${file}: não existe`]
+      const lines = read(file).split('\n')
+      const sections = lines.flatMap((line) => /^## (\d+)\. /.exec(line)?.[1] ?? [])
+      const inOrder = sections.every((n, i) => Number(n) === i + 1)
+      const cells = (line: string): number => line.split('|').length
+      const ragged = lines.filter(
+        (line, i) =>
+          line.startsWith('|') &&
+          lines[i - 1]?.startsWith('|') &&
+          cells(line) !== cells(lines[i - 1]),
+      )
+      return [
+        ...(sections.length >= 4 && inOrder ? [] : [`${file}: seções ${sections.join(', ')}`]),
+        ...ragged.map((line) => `${file}: ${line.slice(0, 40)}`),
+      ]
+    })
+    expect(broken).toEqual([])
+  })
+
   test('o manual do chefe de qualidade cita todo agente da tabela do AGENTS.md', () => {
     const manual = '.claude/skills/chefe-qualidade/SKILL.md'
     const cited = existsSync(path.join(ROOT, manual)) ? inBackticks(read(manual)) : []
