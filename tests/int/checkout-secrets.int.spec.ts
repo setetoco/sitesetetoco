@@ -92,8 +92,8 @@ function logsPassedAround(source: string, file?: string): string[] {
 const PERSONAL = /cpf|email|phone|contact|delivery|payer|(?:req|parsed)\??\.data/i
 /**
  * A referência da tentativa (`mercadopago.reference`, a `external_reference` do MP, o
- * `ref` da rota do estado): é a chave de `/checkout/estado?ref=` e de
- * `/checkout/confirmacao/<ref>`, que mostram primeiro nome, cidade/UF, itens e total.
+ * `ref` da rota do estado): o endereço de `/checkout/estado?ref=` e de
+ * `/checkout/confirmacao/<ref>`, que mostram à dona primeiro nome, cidade/UF, itens e total.
  * Nos logs, a tentativa é o `transactionID` e o pagamento é o `paymentId`.
  */
 const ACCESS_KEY = /reference|\bref\b/i

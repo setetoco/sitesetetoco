@@ -17,7 +17,7 @@ import type { Cart } from '@/payload-types'
 
 import { fetchOpenPix, type InitiateOutcome } from './api'
 import { CardAlert } from './CardAlert'
-import { openConfirmation } from './openConfirmation'
+import { openConfirmation, reopenConfirmation } from './openConfirmation'
 import {
   CARD_SENDING,
   CONFIRMING_WAIT_MS,
@@ -166,7 +166,8 @@ const confirmUntil = () => new Date(Date.now() + CONFIRMING_WAIT_MS).toISOString
  * - `pago`/`em_analise`/`conferindo` → `paid` (a Confirmação diz o que houve);
  * - `aguardando`/`gerando` → segue esperando (o código deste Pix ainda vem, P-1106);
  * - `expirado`/`cancelado`/`recusado`/`sem_cobranca` → `ended` com o estado;
- * - 400/404 (referência que o servidor não conhece) → `lost`.
+ * - 400/404 (referência que o servidor não conhece) → `lost`;
+ * - 401 (a conta saiu) → a Confirmação numa carga nova, que pede o login e volta à compra.
  * No `until`, a última consulta: o Pix pago no último instante vai ao `paid`; expirado,
  * cancelado, recusado ou sem cobrança, ao `ended` com o estado; qualquer outra resposta, ou nenhuma,
  * ao `ended` sem estado (`null`: o prazo passou).
@@ -178,6 +179,7 @@ function usePaymentWatch(
     paid: (reference: string) => void
     ended: (state: keyof typeof ENDED | null, refusal?: RefusalKind) => void
     lost: () => void
+    signedOut: (reference: string) => void
   },
 ) {
   useStatusWatch(watch, round, {
@@ -206,6 +208,7 @@ function usePaymentWatch(
       )
     },
     lost: on.lost,
+    signedOut: on.signedOut,
   })
 }
 
@@ -216,7 +219,7 @@ function usePaymentWatch(
  * - `aguardando` com o `pix` → `arrived` (o código entra na tela);
  * - `pago`/`em_analise`/`conferindo` → `paid` (a Confirmação diz o que houve);
  * - `expirado`/`cancelado`/`recusado`/`sem_cobranca` → `ended` com o estado;
- * - 400/404 → `lost`.
+ * - 400/404 → `lost`; 401 → a Confirmação numa carga nova.
  * No `until`, a última consulta decide do mesmo jeito; sem o código nem um fim, a Confirmação da
  * referência (`paid`; decisão B do dono), que segue consultando.
  */
@@ -227,6 +230,7 @@ function useGeneratingWatch(
     paid: (reference: string) => void
     ended: (reference: string, state: keyof typeof ENDED) => void
     lost: () => void
+    signedOut: (reference: string) => void
   },
 ) {
   /** O que fazer com um estado lido: `true` se a espera acabou. */
@@ -251,6 +255,7 @@ function useGeneratingWatch(
       if (!status || !decide(status, reference)) on.paid(reference)
     },
     lost: on.lost,
+    signedOut: on.signedOut,
   })
 }
 
@@ -337,6 +342,18 @@ export function usePixWatch() {
     setLeaving(true)
     openConfirmation(router, reference)
   }
+  /** A Confirmação já foi pedida por falta de login. */
+  const reopened = useRef(false)
+  /**
+   * A conta saiu: a Confirmação pede o login. O código não vence aqui (ele pode já estar pago). Com 2
+   * esperas, uma página só: a da 1ª que soube.
+   */
+  const signedOut = (reference: string) => {
+    if (reopened.current) return
+    reopened.current = true
+    setLeaving(true)
+    reopenConfirmation(reference)
+  }
   /** A tentativa em curso com a espera ainda rodando. */
   const awaited = ongoing?.end ? null : ongoing
   /** A tentativa em curso é a do código na tela, e a espera dele, rodando, já a confere. */
@@ -365,6 +382,7 @@ export function usePixWatch() {
       ended: (state) => endShown(state ?? 'expirado'),
       // Vencido e a referência desconhecida: nada mais a esperar, venceu.
       lost: () => (late ? endShown('expirado') : setLost(true)),
+      signedOut,
     },
   )
   // Na validade, o código sai da tela (ninguém o paga mais); a espera segue pela folga. Com a
@@ -401,6 +419,7 @@ export function usePixWatch() {
       paid,
       ended: (state, refusal) => setOngoing(finished(state ?? 'unchecked', refusal)),
       lost: () => setOngoing(finished('unchecked')),
+      signedOut,
     },
   )
   /** O "Código Pix pronto." sai do aviso depois de lido (limpo ao sair da tela). */
@@ -440,6 +459,7 @@ export function usePixWatch() {
       setGenerating(null)
       setProblem({ message: UNCHECKED, action: 'retry' })
     },
+    signedOut,
   })
   // O pagamento anterior (P-1112): comprado → a Confirmação (`paid`); livre → o pagamento volta;
   // no fim, sem `livre`, a resposta perdida e "Conferir".

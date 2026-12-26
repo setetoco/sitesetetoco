@@ -2,6 +2,7 @@ import configPromise from '@payload-config'
 import { getPayload } from 'payload'
 import { z } from 'zod'
 
+import { signedInUser } from '@/lib/auth/signedInUser'
 import { checkoutStatusReader } from '@/lib/checkout/status'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { limitRoute } from '@/lib/rateLimit/route'
@@ -15,8 +16,9 @@ export const maxDuration = 120
 
 /**
  * Estado da compra (spec do checkout, Servidor 7): `GET /checkout/estado?ref=<uuid>`
- * → `CheckoutStatus`. A referência é o UUID da tentativa (não se adivinha): fora do
- * formato → 400; sem tentativa → 404. Sempre sem cache.
+ * → `CheckoutStatus`, só para a conta dona da compra (D-0093). A referência é o UUID da
+ * tentativa: fora do formato → 400; sem login → 401, exista a tentativa ou não; sem tentativa ou de
+ * outra conta → o mesmo 404. Sempre sem cache.
  */
 
 const refSchema = z.uuid()
@@ -33,7 +35,10 @@ export async function GET(request: Request): Promise<Response> {
   if (!ref.success) return empty(400)
   try {
     const payload = await getPayload({ config: configPromise })
-    const status = await readStatus(payload, ref.data)
+    // Com o banco fora, lança (503): a tela segue conferindo, em vez de mandar entrar quem está logada.
+    const user = await signedInUser(payload, request.headers)
+    if (!user) return empty(401)
+    const status = await readStatus(payload, ref.data, user.id)
     if (!status) return empty(404)
     return Response.json(status, { headers: noStore })
   } catch (error) {

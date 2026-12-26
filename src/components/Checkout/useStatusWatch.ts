@@ -19,7 +19,8 @@ const MAX_TIMEOUT_MS = 2 ** 31 - 1
  * aba à vista (escondida, para; ao voltar, confere na hora), uma consulta por vez
  * (sair ou pausar aborta a que está no ar). Quem usa decide o que é final:
  * - cada estado lido vai a `status`, que devolve `true` para parar a espera;
- * - 400/404 (referência que o servidor não conhece) → `lost`, e a espera para;
+ * - 400/404 (referência que o servidor não conhece, ou de outra conta) → `lost`, e a espera para;
+ * - 401 (a conta saiu) → `signedOut`, e a espera para; sem ele, segue como sem conexão;
  * - sem conexão ou 503: segue no próximo ciclo, sem aviso.
  * No `until` a espera para e o estado é conferido uma última vez, com prazo de 10 s:
  * `expired` recebe o estado lido, ou `null` (nenhuma resposta com estado no prazo).
@@ -32,6 +33,7 @@ export function useStatusWatch(
     status: (status: CheckoutStatus, reference: string) => boolean
     expired: (status: CheckoutStatus | null, reference: string) => void
     lost: () => void
+    signedOut?: (reference: string) => void
   },
 ) {
   const status = useEffectEvent((read: CheckoutStatus, reference: string) =>
@@ -41,6 +43,12 @@ export function useStatusWatch(
     on.expired(read, reference),
   )
   const lost = useEffectEvent(() => on.lost())
+  /** O 401 com quem o trate: `true` se a espera acabou. */
+  const leftOn401 = useEffectEvent((result: CheckoutStatusResult, reference: string) => {
+    if (result.ok || result.httpStatus !== 401 || !on.signedOut) return false
+    on.signedOut(reference)
+    return true
+  })
   const reference = watch?.reference
   const until = watch?.until
   const now = round > 0 || watch?.now
@@ -80,6 +88,8 @@ export function useStatusWatch(
       } else if (result.httpStatus === 400 || result.httpStatus === 404) {
         stop()
         return lost()
+      } else if (leftOn401(result, reference)) {
+        return stop()
       }
       if (visible()) timer = setTimeout(() => void check(), WATCH_MS)
     }
@@ -88,10 +98,10 @@ export function useStatusWatch(
     const expire = async () => {
       stop()
       const current = (controller = new AbortController())
-      let read: CheckoutStatus | null = null
+      let last: CheckoutStatusResult | null = null
       const answered = fetchCheckoutStatus(reference, current.signal).then(
         (result) => {
-          if (result.ok) read = result.status
+          last = result
         },
         () => undefined, // abortada
       )
@@ -103,7 +113,10 @@ export function useStatusWatch(
       // Abortada antes do prazo: a tela saiu, e a última consulta não decide mais nada.
       if (current.signal.aborted) return
       current.abort()
-      expired(read, reference)
+      // Atribuída no `then`: o TypeScript não a vê mudar.
+      const result = last as CheckoutStatusResult | null
+      if (result && leftOn401(result, reference)) return
+      expired(result?.ok ? result.status : null, reference)
     }
     const left = Date.parse(until) - Date.now()
     if (left <= MAX_TIMEOUT_MS) clock = setTimeout(() => void expire(), Math.max(0, left))

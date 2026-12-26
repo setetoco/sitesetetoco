@@ -4,11 +4,17 @@ import { storedCheckoutData } from './checkoutData'
 
 /**
  * Um pedido pago da conta, gravado pela API local como a liquidação o grava (o retrato, a entrega, o
- * frete e a tentativa paga). Devolve o código. Dados fictícios.
+ * frete e a tentativa paga). `reference`: a da tentativa, para abrir a Confirmação dela. Devolve o
+ * código. Dados fictícios.
  */
 export async function createPaidOrder(
   payload: Payload,
-  { customer, product, seq = 0 }: { customer: number; product?: number; seq?: number },
+  {
+    customer,
+    product,
+    seq = 0,
+    reference = crypto.randomUUID(),
+  }: { customer: number; product?: number; seq?: number; reference?: string },
 ): Promise<string> {
   const tx = await payload.create({
     collection: 'transactions',
@@ -19,6 +25,7 @@ export async function createPaidOrder(
       paymentMethod: 'mercadopago',
       status: 'succeeded',
       mercadopago: {
+        reference,
         paymentId: `e2e-${Date.now()}-${seq}`,
         paymentMethodId: 'pix',
         paidAmount: 11850,

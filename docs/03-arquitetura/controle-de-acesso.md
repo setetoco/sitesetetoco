@@ -107,7 +107,7 @@ O servidor lê com `overrideAccess` (padrão da Local API) quando a regra já fo
 | Onde | O que confere antes |
 | --- | --- |
 | Rotas `/checkout/pix-aberto`, `/checkout/tentativa` e `/checkout/anterior` | Só o carrinho da conta logada; carrinho de convidado (mesmo com o segredo), de outra conta, ou sem login: 404 (P-1152). Uma regra só para as 3: `ownedCart` em `src/lib/checkout/ownedCart.ts` |
-| Rota `/checkout/estado` e a Confirmação | A referência da tentativa (UUID que não se adivinha); a resposta não traz CPF, e-mail nem endereço completo |
+| Rota `/checkout/estado` e a Confirmação | Login, e a tentativa da conta (`customer`), pela referência (D-0093). Sem login: 401 na rota, e a página leva a "Entrar" e volta; tentativa de outra conta ou que não existe: o mesmo 404. A resposta não traz CPF, e-mail nem endereço completo |
 | Rota `/conta/desistencia` | Login de cliente (o admin: 404); pedido de outro site: 403. Grava só no pedido da conta, pelo código (o id só para pedido sem código), e só se a situação deixa (`requestWithdrawal` em `src/lib/order/withdrawal.ts`); pedido de outra conta ou que não existe: o mesmo 404 |
 | Meus pedidos (`/orders` e `/orders/<código>`) | Login de cliente (sem login: entrar e voltar). Lê só pedidos com `customer` = a conta (`listMyOrders` e `getMyOrder` em `src/lib/order/read.ts`); pedido de outra conta ou que não existe: 404. Sem acesso por link com chave nem por e-mail (P-1178) |
 | Rota `/conta/carrinho` (o carrinho de convidado entra no da conta) | Login de cliente (conta que não compra: 404) e o segredo do carrinho de convidado; id e segredo que não casam: o mesmo 404 (`mergeGuestCart` em `src/lib/cart/mergeGuestCart.ts`) |

@@ -18,8 +18,8 @@ import { STORE_URL } from './storeUrl'
  *   conta" da `/logout`: ficou mais de 5 s em "Saindo da sua conta…" na 1ª da rodada, /pronto da
  *   parte 7, 17/12/2026; 25–33 ms depois), o cadastro e o código do e-mail.
  * Só GETs sem login: o servidor só lê (a página de produto e a de categoria inexistentes
- * respondem 404, mas compilam a rota; a Confirmação com uma referência que não existe
- * mostra o estado pela tela). Nada é gravado no banco de teste.
+ * respondem 404, mas compilam a rota; a Confirmação, sem login,
+ * vai a "Entrar"). Nada é gravado no banco de teste.
  */
 const ROUTES = [
   '/api/users/me',

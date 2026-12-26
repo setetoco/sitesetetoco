@@ -30,6 +30,7 @@ const PASSWORD = 'senha-do-teste-do-voltar'
 const NAME = 'Zenaide'
 let customer: number
 let code: string
+const reference = crypto.randomUUID()
 
 test.beforeAll(async () => {
   test.setTimeout(120_000)
@@ -53,7 +54,7 @@ test.beforeAll(async () => {
     data: { customer, currency: 'BRL', items: [{ product, quantity: 2 }] },
     context,
   })
-  code = await createPaidOrder(payload, { customer, product })
+  code = await createPaidOrder(payload, { customer, product, reference })
 })
 
 test.afterAll(async () => {
@@ -240,6 +241,20 @@ test('sai pelo menu da conta e volta: "Entrar", nunca Minha conta nem o pedido',
     await goBack(page)
     await expectNothingOfTheAccount(page, /^\/login$/)
   }
+})
+
+// A referência no endereço não basta para ver a compra (D-0093).
+test('sai com a Confirmação de uma compra aberta e volta: "Entrar", nunca a compra', async ({
+  page,
+}) => {
+  await signIn(page)
+  await page.goto(`/checkout/confirmacao/${reference}`)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Pedido ${code} confirmado`)
+  await signOutTyped(page)
+  await signedOut(page)
+  await watch(page)
+  await goBack(page)
+  await expectNothingOfTheAccount(page, /^\/login$/)
 })
 
 test('sai pela gaveta do celular e volta: nada da conta', async ({ page }) => {

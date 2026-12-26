@@ -760,7 +760,7 @@ describe('Confirmação — o Pix pendente', () => {
   })
 
   // Decisão B do dono (07/12/2026): o valor e para quem é, sem dado pessoal além do
-  // primeiro nome e da cidade/UF (a página abre para quem tem o link).
+  // primeiro nome e da cidade/UF.
   test('com o Pix: "Pix de R$ X" e "Entrega para <primeiro nome> — <cidade>/<UF>"; o QR leva o valor no nome', async () => {
     answer(PENDENTE)
     await renderView()
@@ -905,6 +905,95 @@ describe('Confirmação — o Pix pendente', () => {
     answer({ estado: 'em_analise', pix: PIX })
     await renderView()
     expect(qr()).toBeNull()
+  })
+})
+
+// D-0093: a conta saiu (noutra aba, noutro aparelho) com a tela esperando. A página abre de novo, e o
+// servidor pede o login e volta para a mesma compra.
+describe('Confirmação — sem login na consulta (401)', () => {
+  const PIX = {
+    qrCode: 'copia-e-cola',
+    qrCodeBase64: 'aW1n',
+    expiresAt: new Date(NOW.getTime() + 60 * 60_000).toISOString(),
+    totalCents: 12_570,
+    primeiroNome: 'Maria',
+    cidade: 'Rio de Janeiro',
+    uf: 'RJ',
+  }
+  const qr = () => screen.queryByRole('img', { name: /QR Code do Pix/ })
+  const replace = vi.fn<(url: string) => void>()
+  beforeEach(() => {
+    replace.mockReset()
+    vi.stubGlobal('location', { ...window.location, replace })
+  })
+  const REOPENED = `/checkout/confirmacao/${REF}`
+
+  test('na 1ª consulta → abre a página de novo, uma vez, e não pergunta mais', async () => {
+    answer(401)
+    await renderView()
+    expect(replace).toHaveBeenCalledExactlyOnceWith(REOPENED)
+    await advance(60_000)
+    expect(calls()).toBe(1)
+    expect(replace).toHaveBeenCalledTimes(1)
+  })
+
+  test('com o Pix à vista → o Pix, o nome e a cidade saem na hora, antes de a página trocar', async () => {
+    answer({ estado: 'aguardando', pix: PIX })
+    await renderView()
+    expect(qr()).not.toBeNull()
+    answer(401)
+    await advance(5_000)
+    expect(replace).toHaveBeenCalledExactlyOnceWith(REOPENED)
+    expect(qr()).toBeNull()
+    expect(text()).not.toContain('Maria')
+    expect(document.querySelector('[data-slot="confirmation-skeleton"]')).not.toBeNull()
+  })
+
+  test.each([
+    ['no título', { estado: 'aguardando' }, () => title()],
+    [
+      'no "Copiar código"',
+      { estado: 'aguardando', pix: PIX },
+      () => screen.getByRole('button', { name: 'Copiar código' }),
+    ],
+    ['no "Voltar ao pagamento"', { estado: 'sem_cobranca' }, () => link('Voltar ao pagamento')],
+  ] as const)(
+    'com o foco %s → vai ao título do esqueleto, nunca ao `body`',
+    async (_, before, focused) => {
+      answer(before)
+      await renderView()
+      act(() => focused().focus())
+      answer(401)
+      await advance(5_000)
+      expect(title().textContent).toBe('Pedido')
+      expect(document.activeElement).toBe(title())
+    },
+  )
+
+  test('a página nova não veio (cancelada com Esc) → "Atualizar", que abre de novo', async () => {
+    answer(401)
+    await renderView()
+    await advance(30_000)
+    expect(text()).toContain('Não foi possível consultar o pedido agora.')
+    act(() => fireEvent.click(screen.getByRole('button', { name: 'Atualizar' })))
+    await settle()
+    expect(replace.mock.calls).toEqual([[REOPENED], [REOPENED]])
+  })
+
+  test('na última consulta da espera → também', async () => {
+    await renderView()
+    await advance(WAIT_MS - 1_000)
+    answer(401)
+    await advance(1_000)
+    expect(replace).toHaveBeenCalledExactlyOnceWith(REOPENED)
+  })
+
+  test('sem conexão ou 503 → não é falta de login: segue conferindo', async () => {
+    answer(503)
+    await renderView()
+    await advance(5_000)
+    expect(calls()).toBe(2)
+    expect(replace).not.toHaveBeenCalled()
   })
 })
 

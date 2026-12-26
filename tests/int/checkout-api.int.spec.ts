@@ -662,7 +662,7 @@ describe('fetchCheckoutStatus', () => {
     expect(sent().init.cache).toBe('no-store')
   })
 
-  // A rota do estado não lê login (a referência é a chave): o cookie só vai à própria loja.
+  // A rota do estado lê o login (D-0093): o cookie vai junto, e só à própria loja.
   test('o cookie vai só à própria loja (`credentials` explícito)', async () => {
     json(status)
     await fetchCheckoutStatus(REF)

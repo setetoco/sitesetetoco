@@ -4,6 +4,7 @@ import { redirect as goTo } from 'next/navigation'
 import { getPayload } from 'payload'
 import { getSafeRedirect } from 'payload/shared'
 
+import { signedInUser } from '@/lib/auth/signedInUser'
 import { signOutCookie } from '@/lib/auth/signOutCookie'
 import { getServerSideURL } from '@/utilities/getURL'
 
@@ -59,12 +60,12 @@ export async function leaveIfSignedIn(redirect: string): Promise<void> {
  * A conta de quem abriu uma página da conta, lida do login no servidor (nunca da URL). Sem login,
  * vai a "Entrar", que volta a esta página (`back`: o caminho dela, com a busca). Com o pedido de sair
  * ainda aberto ("Voltar" antes de a saída terminar), vai a /logout, que a conclui: os dados nem saem do
- * servidor.
+ * servidor. Com o banco fora, lança (a tela de erro, com "Tentar de novo"), nunca "Entrar".
  */
 export async function signedInOrLogin(back: string) {
   if ((await cookies()).has(signOutCookie(getServerSideURL().startsWith('https:')))) goTo('/logout')
   const payload = await getPayload({ config: configPromise })
-  const { user } = await payload.auth({ headers: await getHeaders() })
+  const user = await signedInUser(payload, await getHeaders())
   if (!user) goTo(`/login?redirect=${encodeURIComponent(back)}`)
   return { payload, user }
 }

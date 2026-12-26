@@ -44,7 +44,13 @@ let payload: Payload
 const startedAt = new Date()
 const stamp = startedAt.getTime()
 let productID: number
-const EMAIL = 'cliente@exemplo.com.br'
+const EMAIL = `cliente-estado-${stamp}@exemplo.com.br`
+const PASSWORD = 'senha-de-teste-longa'
+/** A dona das tentativas do arquivo, e outra cliente. */
+let buyer: number
+let stranger: number
+let buyerToken: string
+let strangerToken: string
 
 /** Relógio do leitor (ms): os testes o põem a N s da criação da transação. */
 let clock: number
@@ -86,10 +92,23 @@ const gateway = (): MercadoPagoGateway => ({
 })
 
 let read: ReturnType<typeof checkoutStatusReader>
-const status = (reference: string) => read(payload, reference)
+const status = (reference: string) => read(payload, reference, buyer)
 
 beforeAll(async () => {
   payload = await getPayload({ config })
+  const account = async (email: string) => {
+    const { id } = await payload.create({
+      collection: 'users',
+      data: { email, password: PASSWORD, roles: ['customer'] },
+    })
+    const { token } = await payload.login({
+      collection: 'users',
+      data: { email, password: PASSWORD },
+    })
+    return [id, token!] as const
+  }
+  ;[buyer, buyerToken] = await account(EMAIL)
+  ;[stranger, strangerToken] = await account(`outra-estado-${stamp}@exemplo.com.br`)
   const photo = await fakeMedia(payload, 'Foto do estado da compra')
   productID = (
     await payload.create({
@@ -163,7 +182,7 @@ async function attempt(opts: AttemptOptions = {}) {
   const tx = await payload.create({
     collection: 'transactions',
     data: {
-      customerEmail: EMAIL,
+      customer: buyer,
       amount: method === 'pix' ? 11850 : 12350,
       currency: 'BRL',
       paymentMethod: 'mercadopago',
@@ -220,7 +239,13 @@ async function paid(a: Awaited<ReturnType<typeof attempt>>) {
 const codeOf = async (orderID: number) =>
   (await payload.findByID({ collection: 'orders', id: orderID, depth: 0 })).code
 
-const get = (query: string) => route.GET(new Request(`http://localhost/checkout/estado${query}`))
+/** A consulta da tela com o login da dona; `token` nulo: sem login. */
+const get = (query: string, token: string | null = buyerToken) =>
+  route.GET(
+    new Request(`http://localhost/checkout/estado${query}`, {
+      headers: token ? { Authorization: `JWT ${token}` } : {},
+    }),
+  )
 
 describe('GET /checkout/estado', () => {
   test.each([
@@ -248,9 +273,59 @@ describe('GET /checkout/estado', () => {
     // O `status_detail` cru fica no servidor (P-1132).
     expect(await res.json()).toEqual({ estado: 'aguardando' })
   })
+
+  // D-0093: a referência não basta. Sem login, a tela pede para entrar; outra conta recebe a mesma
+  // resposta da compra que não existe.
+  test('sem login → 401 sem nada da compra, exista ela ou não', async () => {
+    const { reference } = await attempt({ statusDetail: 'pending_waiting_transfer' })
+    for (const ref of [reference, crypto.randomUUID()]) {
+      const res = await get(`?ref=${ref}`, null)
+      expect(res.status).toBe(401)
+      expect(res.headers.get('Cache-Control')).toBe('no-store')
+      expect(await res.text()).toBe('')
+    }
+  })
+
+  test('com o login de outra conta → o mesmo 404 da compra que não existe', async () => {
+    const a = await attempt({ method: 'card' })
+    await paid(a)
+    expect((await (await get(`?ref=${a.reference}`)).json()).estado).toBe('pago')
+    const res = await get(`?ref=${a.reference}`, strangerToken)
+    expect(res.status).toBe(404)
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+    expect(await res.text()).toBe('')
+  })
+
+  test('outra conta pergunta por uma tentativa pendente → nem o Mercado Pago é lido', async () => {
+    const a = await attempt()
+    clock = a.created + 11_000
+    mp = () => a.payment()
+    expect(await read(payload, a.reference, stranger)).toBeNull()
+    expect(reads).toEqual([])
+    await status(a.reference)
+    expect(reads).toEqual([a.paymentId])
+  })
 })
 
 describe('GET /checkout/estado com o banco fora', () => {
+  // O `auth` do Payload engole a falha do banco e responde "sem conta": a dona logada iria a "Entrar".
+  test('o login que não pôde ser lido → 503, nunca 401: a tela segue conferindo', async () => {
+    const down = () => Promise.reject(new Error('banco indisponível'))
+    const spies = [
+      vi.spyOn(payload, 'findByID').mockImplementation(down),
+      vi.spyOn(payload.db, 'findOne').mockImplementation(down),
+      vi.spyOn(payload.db, 'find').mockImplementation(down),
+      vi.spyOn(payload.db, 'count').mockImplementation(down),
+    ]
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect((await get(`?ref=${crypto.randomUUID()}`)).status).toBe(503)
+    } finally {
+      for (const spy of spies) spy.mockRestore()
+      log.mockRestore()
+    }
+  })
+
   test('→ 503 sem cache, e o log leva só o nome e o código do erro, sem a mensagem', async () => {
     // O erro do banco repete na mensagem os parâmetros da consulta (aqui, a referência).
     const reference = crypto.randomUUID()
@@ -690,7 +765,7 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     mp = () => a.payment(pixShown(expiresAt))
     clock = a.created + 11_000
     // Com o valor do Pix e só o primeiro nome e a cidade/UF da entrega (decisão B do dono,
-    // 07/12/2026: a Confirmação mostra o Pix a quem tem o link; nada mais do cliente).
+    // 07/12/2026: a Confirmação mostra o Pix; nada mais do cliente).
     expect(await status(a.reference)).toEqual({
       estado: 'aguardando',
       pix: {

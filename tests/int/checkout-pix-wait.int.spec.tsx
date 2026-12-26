@@ -135,6 +135,20 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     expect(qr()).toBeTruthy()
   }
 
+  // D-0093: a conta saiu noutra aba ou aparelho. O Pix pode já estar pago: nunca "venceu".
+  test('sem login na consulta (401) → abre a Confirmação numa carga nova, que pede o login e volta à compra', async () => {
+    const replace = vi.fn<(url: string) => void>()
+    vi.stubGlobal('location', { ...window.location, replace })
+    await generated()
+    estado.mockReturnValue({ status: 401, body: null })
+    await advance(5_000)
+    expect(replace).toHaveBeenCalledExactlyOnceWith(PAID_URL)
+    await advance(ENDS_MS)
+    expect(checks()).toBe(1)
+    expect(replace).toHaveBeenCalledTimes(1)
+    expect(message()).not.toContain('venceu')
+  })
+
   test('confere o estado a cada 5 s, pela referência, com o código na tela', async () => {
     await generated()
     expect(checks()).toBe(0)
@@ -818,6 +832,14 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
         expect(router.replace).toHaveBeenCalledExactlyOnceWith(ONGOING_URL)
       })
 
+      test('sem login na consulta (401) → a Confirmação dela numa carga nova, que pede o login', async () => {
+        const replace = vi.fn<(url: string) => void>()
+        vi.stubGlobal('location', { ...window.location, replace })
+        estado.mockReturnValue({ status: 401, body: null })
+        await refusedFirst()
+        expect(replace).toHaveBeenCalledExactlyOnceWith(ONGOING_URL)
+      })
+
       test('com um código que venceu antes, espera a do servidor, não a do código', async () => {
         await generated()
         await advance(ENDS_MS)
@@ -1076,6 +1098,18 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       await settle()
       expect(focusedText()).toBe(shown)
     }
+    test('sem login (401) nas 2 esperas → uma carga nova só: a da 1ª que soube', async () => {
+      const replace = vi.fn<(url: string) => void>()
+      vi.stubGlobal('location', { ...window.location, replace })
+      await generated(CARD, LONG)
+      await cardRefused('em_andamento', IN_PROGRESS)
+      estado.mockReturnValue({ status: 401, body: null })
+      await advance(5_000)
+      await advance(5_000)
+      expect(new Set(estado.mock.calls.map(([ref]) => ref))).toEqual(new Set([REF, ONGOING]))
+      expect(replace).toHaveBeenCalledTimes(1)
+    })
+
     test('o "Pagar" do Cartão apaga a recusa guardada do Pix: de volta ao Pix, nada do frete antigo, só o "Gerar código Pix"', async () => {
       const first = 'O frete mudou para R$ 31,90. Confira o novo total e confirme.'
       const second = 'O frete mudou para R$ 35,00. Confira o novo total e confirme.'

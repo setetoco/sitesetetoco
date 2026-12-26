@@ -23,7 +23,7 @@
 | CPF, e-mail, telefone, endereço e a referência da tentativa nunca vão para log | `tests/int/checkout-secrets.int.spec.ts`; `tests/int/order-read.int.spec.ts` (o erro da leitura dos pedidos sai limpo) |
 | CPF só o admin lê | `contactFields` em `src/fields/checkoutData.ts` |
 | CEP do cliente fora dos logs do frete | `src/lib/shipping/melhorEnvio.ts`, `src/lib/shipping/viaCep.ts` |
-| Estado da compra e Confirmação: da cliente, só o primeiro nome e a cidade/UF | `src/lib/checkout/status.ts` |
+| Estado da compra e Confirmação: só a conta dona da compra (D-0093); da cliente, só o primeiro nome e a cidade/UF | `src/lib/checkout/status.ts`, `src/lib/auth/signedInUser.ts`, `src/app/(app)/checkout/confirmacao/[ref]/page.tsx` |
 
 ## Pagamento
 

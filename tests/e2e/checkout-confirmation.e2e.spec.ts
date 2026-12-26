@@ -1,7 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
+import { getPayload } from 'payload'
 
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 
+import config from '../../src/payload.config.js'
 import {
   asAccount,
   base,
@@ -11,10 +13,14 @@ import {
   expectNoAxeViolations,
   guideInCartPage,
   markCartPurchased,
+  newCustomer,
   seedCheckoutCatalog,
+  signInCustomer,
   waitForFiniteAnimations,
 } from '../helpers/checkoutE2e'
+import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { refreshPage } from '../helpers/devCache'
+import { createPaidOrder } from '../helpers/paidOrder'
 import { smallTouchTargets } from '../helpers/touch'
 
 /**
@@ -84,6 +90,8 @@ async function openWith(
     return route.fulfill({ json: status, headers: { 'Cache-Control': 'no-store' } })
   })
   await page.setViewportSize({ width: 1440, height: 900 })
+  // Só abre com login (D-0093); quem já entrou segue com a conta dela.
+  await signInCustomer(page)
   await page.goto(`${base}${confirmacao}${hash}`)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading, {
     timeout: reloads ? 15_000 : undefined,
@@ -142,6 +150,7 @@ test.describe('Confirmação do checkout', () => {
       route.fulfill({ json: status, headers: { 'Cache-Control': 'no-store' } }),
     )
     await page.setViewportSize({ width: 1440, height: 900 })
+    await signInCustomer(page)
     await page.goto(`${base}${confirmacao}`)
     // com um Pix para pagar à vista (texto do dono, 17/12/2026)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
@@ -191,7 +200,104 @@ test.describe('Confirmação do checkout', () => {
     await expectCheckoutWithoutScripts(browser, confirmacao, {
       title: 'Pedido',
       skeletonSlot: 'confirmation-skeleton',
+      signedIn: true,
     })
+  })
+})
+
+/** D-0093: de ponta a ponta, com a compra paga no banco e o estado respondido pela rota de verdade. */
+test.describe('Confirmação — só a dona da compra', () => {
+  const startedAt = new Date()
+  const reference = crypto.randomUUID()
+  const purchase = `/checkout/confirmacao/${reference}`
+  /** O que a compra mostra de quem comprou e do que comprou. */
+  const SECRETS = ['Vela de sete dias', '118,50', '"totalCents":11850', '"cidade"']
+  let owner: Awaited<ReturnType<typeof newCustomer>>
+  let stranger: Awaited<ReturnType<typeof newCustomer>>
+  let code: string
+
+  test.beforeAll(async () => {
+    test.setTimeout(120_000)
+    owner = await newCustomer()
+    stranger = await newCustomer()
+    const payload = await getPayload({ config })
+    const { docs } = await payload.find({
+      collection: 'users',
+      where: { email: { equals: owner.email } },
+      depth: 0,
+      limit: 1,
+    })
+    code = await createPaidOrder(payload, { customer: docs[0]!.id, reference })
+  })
+  test.afterAll(() => deleteDocsCreatedSince(startedAt))
+
+  /** Entra pela tela "Entrar" à vista, como a cliente. */
+  async function signInHere(page: Page, { email, password }: typeof owner) {
+    const main = page.getByRole('main')
+    const submit = main.getByRole('button', { name: 'Entrar', exact: true })
+    await expectHydrated(submit)
+    await main.getByLabel('E-mail').first().fill(email)
+    await main.getByLabel('Senha', { exact: true }).first().fill(password)
+    await submit.click()
+  }
+  /** Sem login: "Entrar", sem nada da compra na tela nem nas respostas do servidor. */
+  async function openSignedOut(page: Page) {
+    const bodies: Promise<string>[] = []
+    page.on('response', (response) => {
+      if (response.url().startsWith(base)) bodies.push(response.text().catch(() => ''))
+    })
+    await page.goto(`${base}${purchase}`)
+    await expect(page).toHaveURL(`${base}/login?redirect=${encodeURIComponent(purchase)}`)
+    const seen = [await page.locator('body').innerText(), ...(await Promise.all(bodies))].join('\n')
+    for (const secret of [...SECRETS, code]) expect(seen).not.toContain(secret)
+    const direct = await page.request.get(`${base}/checkout/estado?ref=${reference}`)
+    expect(direct.status()).toBe(401)
+    expect(await direct.text()).toBe('')
+  }
+
+  test('sem login → "Entrar", sem nada da compra; a dona entra → volta direto para a compra dela', async ({
+    page,
+  }) => {
+    await openSignedOut(page)
+    await signInHere(page, owner)
+    await expect(page).toHaveURL(`${base}${purchase}`, { timeout: 15_000 })
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Pedido ${code} confirmado`, {
+      timeout: 15_000,
+    })
+    await expect(page.getByRole('main')).toContainText('Vela de sete dias')
+  })
+
+  test('outra conta entra → "Pedido não encontrado", sem nada da compra', async ({ page }) => {
+    await openSignedOut(page)
+    await signInHere(page, stranger)
+    await expect(page).toHaveURL(`${base}${purchase}`, { timeout: 15_000 })
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pedido não encontrado', {
+      timeout: 15_000,
+    })
+    const main = await page.getByRole('main').innerText()
+    for (const secret of [...SECRETS, code]) expect(main).not.toContain(secret)
+  })
+
+  // A volta do banco ou do aplicativo: um endereço aberto a partir de outro site leva o login junto.
+  test('a dona logada que chega de outro site → a compra, sem passar por "Entrar"', async ({
+    page,
+  }) => {
+    const login = await page.request.post(`${base}/api/users/login`, { data: owner })
+    expect(login.status()).toBe(200)
+    await page.route('https://banco.example/**', (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body: `<a href="${base}${purchase}">Voltar para a loja</a>`,
+      }),
+    )
+    const visited: string[] = []
+    page.on('framenavigated', (frame) => visited.push(new URL(frame.url()).pathname))
+    await page.goto('https://banco.example/pago')
+    await page.getByRole('link', { name: 'Voltar para a loja' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Pedido ${code} confirmado`, {
+      timeout: 15_000,
+    })
+    expect(visited).not.toContain('/login')
   })
 })
 

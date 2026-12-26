@@ -8,20 +8,21 @@ import { STORE_URL } from '../helpers/storeUrl'
  * página. No build, as telas do checkout saem a cada pedido (`force-dynamic` no layout) e, sem
  * a regra, com o cabeçalho do Next, não com o dela; uma que voltasse a ser gerada no build
  * sairia com `s-maxage`. A Confirmação (`/checkout/confirmacao/<referência>`, um nível abaixo)
- * também é da regra.
+ * também é da regra, e sem login leva a "Entrar" (D-0093).
  */
 const base = STORE_URL
-/** Uma referência no formato da tentativa (UUID); a página responde 200 com qualquer uma. */
+/** Uma referência no formato da tentativa (UUID). */
 const REF = '7c1e2a52-5d0b-4c8e-9f7a-2b6f1d3e4a10'
 const cacheControl = (response: APIResponse) => response.headers()['cache-control']
 
 test('toda página do checkout responde com Cache-Control: no-store', async ({ request }) => {
-  // `/checkout` é o 307 para a Entrega (sem seguir: o cabeçalho é o do próprio redirecionamento).
+  // `/checkout` é o 307 para a Entrega, e a Confirmação sem login, para "Entrar" (sem seguir: o
+  // cabeçalho é o do próprio redirecionamento).
   for (const [path, status] of [
     ['/checkout', 307],
     ['/checkout/entrega', 200],
     ['/checkout/pagamento', 200],
-    [`/checkout/confirmacao/${REF}`, 200],
+    [`/checkout/confirmacao/${REF}`, 307],
   ] as const) {
     const document = await request.get(`${base}${path}`, { maxRedirects: 0 })
     expect(document.status(), path).toBe(status)

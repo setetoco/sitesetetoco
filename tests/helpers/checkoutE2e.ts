@@ -298,7 +298,7 @@ export const cartSummary = (page: Page) =>
  * contexto que já tem conta fica com ela (o 2º carrinho do mesmo teste é da mesma cliente).
  * Sai no `afterAll` (`deleteDocsCreatedSince`). Devolve o e-mail da conta.
  */
-async function signInCustomer(page: Page): Promise<string> {
+export async function signInCustomer(page: Page): Promise<string> {
   const me = await asAccount(page, '/api/users/me')
   const signedIn = ((await me.json()) as { user?: { email?: string } | null }).user
   if (signedIn?.email) return signedIn.email
@@ -381,15 +381,21 @@ export async function openDelivery(page: Page): Promise<string> {
  * `skeletonSlot`, um botão morto). O axe em 1440 e 320 px, com o toque de 44 px e sem
  * rolagem lateral em 320 px, rodam na cópia da página (`withScriptlessCopy`). O
  * `getByText` e o `getByRole` do Playwright pulam o `<noscript>`: o aviso é achado por CSS.
+ * `signedIn`: a tela que só abre com login (a Confirmação, D-0093).
  */
 export async function expectCheckoutWithoutScripts(
   browser: Browser,
   path: string,
-  { title, skeletonSlot }: { title: string; skeletonSlot: string },
+  {
+    title,
+    skeletonSlot,
+    signedIn = false,
+  }: { title: string; skeletonSlot: string; signedIn?: boolean },
 ) {
   const context = await browser.newContext({ javaScriptEnabled: false, viewport: DESKTOP })
   try {
     const page = await context.newPage()
+    if (signedIn) await signInCustomer(page)
     await page.goto(`${base}${path}`)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
     const notice = page.getByRole('main').locator('noscript > p')

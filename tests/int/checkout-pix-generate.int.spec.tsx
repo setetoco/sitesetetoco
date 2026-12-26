@@ -556,6 +556,15 @@ describe('PixPanel — o código Pix sendo gerado (P-1106)', () => {
     expect(guard.paying).toBe(true)
   })
 
+  test('sem login na consulta (401) → a Confirmação numa carga nova, que pede o login', async () => {
+    const replace = vi.fn<(url: string) => void>()
+    vi.stubGlobal('location', { ...window.location, replace })
+    estado.mockReturnValue({ status: 401, body: null })
+    await generating()
+    await advance(5_000)
+    expect(replace).toHaveBeenCalledExactlyOnceWith(PAID_URL)
+  })
+
   test('aguardando sem o pix (a leitura do Mercado Pago falhou) → segue gerando', async () => {
     estado.mockReturnValue({ status: 200, body: { estado: 'aguardando' } })
     await generating()

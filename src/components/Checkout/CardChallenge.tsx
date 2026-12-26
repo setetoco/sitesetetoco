@@ -53,7 +53,8 @@ function endOf(status: CheckoutStatus, reference: string): ChallengeEnd | 'paid'
  *   conferido a cada 5 s até `until` (os 40 min do desafio, com folga): paga ou em análise →
  *   `onPaid`; recusada ou fechada sem cobrar → `onEnd` com o motivo e o formulário de volta;
  *   referência desconhecida, ou o prazo passou sem notícia → `onEnd` com a resposta perdida e
- *   "Conferir" (pode ter cobrado).
+ *   "Conferir" (pode ter cobrado). A conta que saiu no meio (401) não tira a página do banco: a
+ *   cliente termina a confirmação, e a espera seguinte pede o login.
  * Sem `sandbox` no iframe: a página do banco precisa de scripts, formulários e da própria
  * origem; ela é de outra origem, e o navegador já a separa desta.
  */

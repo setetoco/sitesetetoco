@@ -357,7 +357,7 @@ export async function fetchCheckoutStatus(
 ): Promise<CheckoutStatusResult> {
   let response: Response
   try {
-    // A rota não lê login (a referência é a chave): o cookie só vai à própria loja.
+    // Só a conta dona da compra a lê (D-0093): o cookie vai junto, e só à própria loja.
     response = await fetch(`/checkout/estado?ref=${encodeURIComponent(ref)}`, {
       credentials: 'same-origin',
       cache: 'no-store',

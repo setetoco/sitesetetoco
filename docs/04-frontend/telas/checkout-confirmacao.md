@@ -7,13 +7,19 @@ O que vale em todas as telas (moldura, foco): [checkout](checkout.md). Código: 
 
 ## Confirmação
 
+**Só para a dona da compra** (D-0093). O endereço sozinho não mostra nada:
+
+- Sem login, vai a "Entrar", que volta a esta mesma compra (`signedInOrLogin`, como Meus pedidos). Quem segue logada nunca passa por ali, nem ao chegar do banco ou do aplicativo.
+- Outra conta: "Pedido não encontrado", igual ao da compra que não existe.
+- A conta saiu com a tela esperando (o estado responde 401): os dados saem na hora, e a página abre de novo e pede o login (`reopenConfirmation`). Na espera do Pix no Pagamento, a tela também abre a Confirmação; o código fica até a página trocar. Falha do banco ou da rede não é falta de login (`signedInUser`): a tela segue conferindo, e a página que abre nessa hora mostra a tela de erro. Na confirmação do cartão no banco, a página do banco fica até o fim.
+
 ### Checkout 11: estados
 
 `ConfirmationView`: o estado vem da `GET /checkout/estado` (a tela nunca confirma um pagamento). Esqueleto até o 1º estado; depois, um `h1` por estado, com o ícone num quadro redondo:
 
 - **"Confirmando seu pagamento…"**.
 - **"Aguardando o pagamento do Pix"** (texto do dono, 17/12/2026): com um Pix pendente (o servidor traz o `pix` no `aguardando`, sempre com o valor; sem valor gravado, nenhum QR). É para quem abriu a Confirmação no celular ou de novo, depois de fechar a página (D-0069).
-  - Traz o código para pagar dali: "Pix de R$ X" e "Entrega para <primeiro nome> — <cidade>/<UF>" (decisão do dono: nada mais do cliente, a página abre para quem tem o link) e o mesmo bloco do Pagamento (`PixResult`: copia e cola, "Copiar código", o QR "QR Code do Pix de R$ X" e só o "Vale até HH:MM (horário de Brasília)": a duração cheia enganaria numa página aberta depois), sem mexer no foco.
+  - Traz o código para pagar dali: "Pix de R$ X" e "Entrega para <primeiro nome> — <cidade>/<UF>" (decisão do dono: nada mais da cliente) e o mesmo bloco do Pagamento (`PixResult`: copia e cola, "Copiar código", o QR "QR Code do Pix de R$ X" e só o "Vale até HH:MM (horário de Brasília)": a duração cheia enganaria numa página aberta depois), sem mexer no foco.
   - Só antes da validade, pelo relógio do aparelho. Na validade, o QR sai com "Este código Pix venceu." anunciado (o foco que estava nele vai ao título), e o título volta a "Confirmando seu pagamento…".
   - Vencido, cancelado (um Pix novo do mesmo carrinho cancela este), recusado ou pago, o estado muda e o QR sai. Uma resposta sem o `pix` (a leitura do Mercado Pago falhou) não tira o QR válido.
 - **"Pedido N confirmado"**, com "Anote o número do pedido para falar com a loja.". N é o código do pedido, como "7K4-P2Q9", nunca o número do banco; só um pedido anterior ao código, nos bancos de dev, mostra o número.
@@ -26,7 +32,7 @@ O que vale em todas as telas (moldura, foco): [checkout](checkout.md). Código: 
 - **"Pagamento não aprovado"**: o motivo do cartão, só para a tentativa de cartão, que o servidor indica em `forma`; no Pix, sem motivo ou nos dois motivos cujo texto é do painel do Cartão (parcelas e pagamento duplicado), "Você pode tentar de novo com Pix ou com outro cartão.". Com "Voltar ao pagamento".
 - **"Código Pix vencido"** e **"Pagamento cancelado"**, com "Voltar ao pagamento".
 - **"Pagamento não concluído"** (a tentativa fechada sem nada no Mercado Pago): "Não encontramos cobrança deste pagamento. Você pode tentar de novo com o cartão ou pagar com Pix.", cor de aviso, a espera continua, com "Voltar ao pagamento".
-- **"Pedido não encontrado"** (referência desconhecida) e "Voltar à loja".
+- **"Pedido não encontrado"** (referência desconhecida ou de outra conta) e "Voltar à loja".
 
 ### Checkout 12: espera pelo estado
 

@@ -51,12 +51,17 @@ export type StatusDeps = { gateway: () => MercadoPagoGateway; now: () => number 
 
 /**
  * Leitor do estado com a sua própria janela de leituras (memória do processo).
- * Devolve `null` para referência sem tentativa.
+ * Só para a dona: `customerID` é a conta logada, e a tentativa que não existe ou é de outra conta
+ * devolve `null` (D-0093), sem ler o MP.
  */
 export function checkoutStatusReader({ gateway, now }: StatusDeps) {
   const lastRead = new Map<string, LastRead>()
-  return async (payload: Payload, reference: string): Promise<CheckoutStatus | null> => {
-    let tx = await findAttempt(payload, reference)
+  return async (
+    payload: Payload,
+    reference: string,
+    customerID: number,
+  ): Promise<CheckoutStatus | null> => {
+    let tx = await findAttempt(payload, reference, customerID)
     if (!tx) return null
     const at = now()
     // Leituras com mais de 10 s não seguram nada: saem (o mapa não cresce sem fim).
@@ -89,7 +94,7 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
           // (`settleByReference`); nada depois da espera fecha como não cobrada.
           await settleByReference(req, mp, tx, { now: at, via: 'estado da compra', settle })
         }
-        tx = (await findAttempt(payload, reference)) ?? tx
+        tx = (await findAttempt(payload, reference, customerID)) ?? tx
       } catch (error) {
         // MP fora ou sem Access Token: vale o que o banco tem. Só o nome e o código do erro no log.
         payload.logger.error({
@@ -103,13 +108,23 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
   }
 }
 
-async function findAttempt(payload: Payload, reference: string): Promise<Transaction | undefined> {
+async function findAttempt(
+  payload: Payload,
+  reference: string,
+  customerID: number,
+): Promise<Transaction | undefined> {
   const { docs } = await payload.find({
     collection: 'transactions',
     depth: 0,
     limit: 1,
     pagination: false,
-    where: { 'mercadopago.reference': { equals: reference } },
+    where: {
+      and: [
+        { 'mercadopago.reference': { equals: reference } },
+        { customer: { equals: customerID } },
+      ],
+    },
+    overrideAccess: true,
   })
   return docs[0]
 }
@@ -138,7 +153,7 @@ function pixOf(tx: Transaction, payment: PaymentResponse, at: number): Omit<Last
 /**
  * O Pix pendente da Confirmação: o QR, o valor da tentativa e, para o cliente saber de qual
  * compra é, só o primeiro nome e a cidade/UF da entrega, a mesma regra do resumo pago
- * (decisão B do dono, 07/12/2026: a página abre para quem tem o link).
+ * (decisão B do dono, 07/12/2026).
  */
 function pendingPixOf(
   tx: Transaction,

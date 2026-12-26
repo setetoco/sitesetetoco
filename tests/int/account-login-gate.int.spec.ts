@@ -21,7 +21,8 @@ vi.mock('next/navigation', () => ({
   },
 }))
 
-const { signedInOrLogin } = await import('@/components/Account/pageSetup')
+const { redirectOf, signedInOrLogin } = await import('@/components/Account/pageSetup')
+const { default: ConfirmationPage } = await import('@/app/(app)/checkout/confirmacao/[ref]/page')
 
 const startedAt = new Date()
 afterAll(() => deleteDocsCreatedSince(startedAt))
@@ -82,5 +83,57 @@ describe('signedInOrLogin', () => {
       nav.cookies = ['sair_pedido']
       expect((await signedInOrLogin('/orders')).user.id).toBe(userId)
     })
+  })
+})
+
+// D-0093: a Confirmação só abre para quem entrou, e o login volta para a mesma compra.
+describe('a Confirmação do checkout', () => {
+  const REF = '0b9d4c4e-3f43-4d6e-9d55-1f0c3f9b7a10'
+  const open = () => ConfirmationPage({ params: Promise.resolve({ ref: REF }) })
+
+  test('sem login: vai a "Entrar", e o destino depois de entrar é a mesma compra', async () => {
+    nav.auth = ''
+    const to = await open().then(
+      () => '',
+      (error: Error) => error.message,
+    )
+    expect(to).toMatch(/^REDIRECT \/login\?redirect=/)
+    const redirect = new URL(to.slice('REDIRECT '.length), 'https://loja.test').searchParams.get(
+      'redirect',
+    )!
+    expect(await redirectOf(Promise.resolve({ redirect }))).toBe(`/checkout/confirmacao/${REF}`)
+  })
+
+  // O `auth` do Payload engole a falha do banco e diz "sem conta": quem acabou de pagar iria a "Entrar".
+  test('logada, com o banco fora: a página falha, nunca "Entrar"', async () => {
+    nav.auth = `JWT ${token}`
+    const payload = await getPayload({ config })
+    const down = () => Promise.reject(new Error('banco indisponível'))
+    const spies = [
+      vi.spyOn(payload.db, 'findOne').mockImplementation(down),
+      vi.spyOn(payload.db, 'find').mockImplementation(down),
+    ]
+    try {
+      await expect(open()).rejects.toThrow('banco indisponível')
+    } finally {
+      for (const spy of spies) spy.mockRestore()
+    }
+  })
+
+  test('logada, e só a 1ª leitura do banco falha: a compra abre', async () => {
+    nav.auth = `JWT ${token}`
+    const payload = await getPayload({ config })
+    const once = vi.spyOn(payload.db, 'findOne').mockRejectedValueOnce(new Error('caiu 1 vez'))
+    try {
+      expect((await open()).props).toEqual({ reference: REF })
+      expect(once).toHaveBeenCalled()
+    } finally {
+      once.mockRestore()
+    }
+  })
+
+  test('com login: a tela, só com a referência', async () => {
+    nav.auth = `JWT ${token}`
+    expect((await open()).props).toEqual({ reference: REF })
   })
 })

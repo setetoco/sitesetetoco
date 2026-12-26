@@ -770,6 +770,21 @@ describe('CardPanel — envio', () => {
         expect(router.replace).toHaveBeenCalledWith('/checkout/confirmacao/ref-1')
       })
 
+      // D-0093: a conta saiu no meio. Tirar a página do banco perderia a confirmação da compra.
+      test('sem login na consulta (401) → a página do banco fica; concluída (COMPLETE), a Confirmação pede o login', async () => {
+        const replace = vi.fn<(url: string) => void>()
+        vi.stubGlobal('location', { ...window.location, replace })
+        api.status.mockResolvedValue({ ok: false, httpStatus: 401 })
+        await challengedOnFakeClock()
+        await advance(15_000)
+        expect(checked()).toHaveLength(3)
+        expect(frame()?.getAttribute('src')).toBe(CHALLENGE_URL)
+        expect(replace).not.toHaveBeenCalled()
+        await post()
+        await advance(0)
+        expect(replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-1')
+      })
+
       // Paga mas em conferência (carrinho comprado, pagamento com problema): a Confirmação diz.
       test('em conferência → a Confirmação, nunca "tente de novo"', async () => {
         await challengedOnFakeClock()

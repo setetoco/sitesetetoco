@@ -22,6 +22,7 @@ import { CheckoutNoScript } from './CheckoutNoScript'
 import { useCheckoutState } from './CheckoutState'
 import { CARD, CONTAINER } from './CheckoutStepLayout'
 import { forgetPurchasedCart } from './forgetPurchasedCart'
+import { reopenConfirmation } from './openConfirmation'
 import { NOT_CHARGED } from './paymentRefusal'
 import { PixResult } from './PixResult'
 import { useStatusWatch } from './useStatusWatch'
@@ -424,6 +425,8 @@ export function ConfirmationView({ reference }: { reference: string }) {
   /** Uma leitura do carrinho depois do `pago` respondeu: sabe-se se ele é o comprado. */
   const [cartRead, setCartRead] = useState(false)
   const retryTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  /** O prazo da página nova, pedida sem login (`signedOut`). */
+  const reopenTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   /** A tela ainda está na página: a leitura que falha depois de ela sair não agenda nada. */
   const mounted = useRef(true)
   useEffect(() => {
@@ -431,6 +434,7 @@ export function ConfirmationView({ reference }: { reference: string }) {
     return () => {
       mounted.current = false
       clearTimeout(retryTimer.current)
+      clearTimeout(reopenTimer.current)
     }
   }, [])
   /** Quando a aba voltou à vista pela última vez (0: nunca saiu). */
@@ -526,12 +530,23 @@ export function ConfirmationView({ reference }: { reference: string }) {
       show('lost')
       setWatch(null)
     },
+    // Nada da compra fica na tela enquanto a página troca: volta o esqueleto, com o foco no título
+    // dele, como em toda mudança de estado. A página nova que não vem (cancelada com Esc) deixa o "Atualizar".
+    signedOut: () => {
+      focusNext.current = shown !== null || document.activeElement === heading.current
+      setShown(null)
+      clearTimeout(reopenTimer.current)
+      reopenTimer.current = setTimeout(() => {
+        setWatch(null)
+        setNotice(NO_ANSWER)
+      }, RELOAD_WAIT_MS)
+      reopenConfirmation(reference)
+    },
   })
 
   useEffect(() => {
-    if (key === null) return
     if (focusNext.current) heading.current?.focus()
-    else setNotice(heading.current?.textContent ?? '')
+    else if (key !== null) setNotice(heading.current?.textContent ?? '')
   }, [key, heading])
 
   /** O `pago` que esperava entra na tela. */
