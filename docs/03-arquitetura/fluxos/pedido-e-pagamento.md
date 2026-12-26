@@ -294,6 +294,8 @@ O Mercado Pago estorna (tudo ou parte) ou contesta um pagamento depois do pedido
 | Qualquer um | Fechada sem pedido | O status não muda. A aprovada com estorno parcial ganha a marca `aprovado sem pedido`. O detalhe novo é gravado na tentativa, com o evento do histórico, e o dono é avisado (`estorno-sem-pedido`), uma vez por detalhe novo. |
 | Aprovado de novo (a contestação que se resolveu) | Fechada como `refunded`, sem pedido | Não vira pedido: a marca `aprovado sem pedido`, o alerta e o aviso ao dono, uma vez. Com o pedido preenchido pelo dono no painel, nada |
 
+**Reembolso inteiro** é só a order `refunded` sem nenhuma marca de parcial. Todo o resto é "aprovado com estorno parcial" (`refundedInPart` em `src/payments/mercadopago/orderMapping.ts`): o dinheiro que sobrou segue com a loja, o alerta fica no painel e nenhum outro Pix nem cartão sai para o mesmo carrinho. As formas em que o Mercado Pago o diz: [Mercado Pago](../../06-integracoes/mercado-pago.md#reembolso-parcial-e-inteiro).
+
 A marca aparece no topo do pedido no painel (`src/components/admin/PaymentIssueAlert.tsx`), e o dono recebe o [aviso por e-mail](fila-e-avisos.md#aviso-ao-dono-por-e-mail) uma vez por leitura nova; a Confirmação do checkout ainda mostra "pago"; Meus pedidos e a tela do pedido mostram a situação ("Pagamento devolvido", "Parte do pagamento devolvida", "Pagamento contestado").
 
 ## Situação do pedido para a cliente

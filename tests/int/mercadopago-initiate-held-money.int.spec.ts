@@ -10,9 +10,10 @@ import {
   checkPreviousAttempts,
   previousAttemptsOf,
 } from '@/payments/mercadopago/initiate/previousAttempts'
+import { fromOrder } from '@/payments/mercadopago/orderMapping'
 import { closeNotFound, settlePayment, updatePending } from '@/payments/mercadopago/settle'
-import { moneyOnHold } from '@/lib/checkout/purchase'
-import type { Transaction } from '@/payload-types'
+import { isReleasedMoney, moneyOnHold } from '@/lib/checkout/purchase'
+import type { Cart, Transaction } from '@/payload-types'
 
 import {
   age,
@@ -205,6 +206,87 @@ describe('tentativa marcada: nada novo é cobrado no carrinho', () => {
     expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
     expect(calls).toHaveLength(1)
   })
+})
+
+// Do JSON do Mercado Pago até o painel e a tela: parte do valor voltou, e o resto segue com a loja, sem
+// pedido. Todas as formas em que ele pode dizer isso (tests/int/mercadopago-order-mapping.int.spec.ts).
+describe('parte do valor devolvida: o dinheiro segue sem pedido', () => {
+  /** A situação de uma order, como a loja a lê. */
+  const asRead = (status: string, orderDetail: string, paymentDetail: string) => {
+    const { status_detail, partially_refunded, ...read } = fromOrder({
+      status,
+      status_detail: orderDetail,
+      transactions: { payments: [{ status_detail: paymentDetail }] },
+    })
+    return { status: read.status, status_detail, partially_refunded }
+  }
+  const PARTS = [
+    ['processed', 'partially_refunded', 'partially_refunded'],
+    ['processed', 'refunded', 'refunded'],
+    ['refunded', 'partially_refunded', 'refunded'],
+    ['refunded', 'refunded', 'partially_refunded'],
+  ] as const
+  const WHOLE = asRead('refunded', 'refunded', 'refunded')
+  const applied = async (paymentId: string) =>
+    settlePayment(await createLocalReq({}, payload), answers.get(paymentId) as PaymentResponse)
+  /** O alerta do painel some, e o QR de outro Pix volta, só com o dinheiro fora da loja. */
+  const stillHeld = async (cart: Cart, id: number) => {
+    const tx = await reload(id)
+    expect(tx.paymentIssue).toBe('aprovado sem pedido')
+    expect(isReleasedMoney(tx)).toBe(false)
+    expect(await moneyOnHold(payload, cart.id, 0)).toBe(true)
+  }
+
+  test.each(PARTS)(
+    'já marcada, e o aviso traz %s/%s (pagamento %s) → o alerta fica, e nenhum outro Pix nem cartão; o valor inteiro depois → livre',
+    async (...parts) => {
+      const { cart, old, paymentId, answer } = await held()
+      answer(asRead(...parts))
+      await applied(paymentId)
+      await stillHeld(cart, old.id)
+      for (const way of [PIX, CARD])
+        expect((await initiateOn(cart, way)).result).toEqual(REFUSED_UNCONFIRMED)
+      expect(calls).toHaveLength(1)
+
+      answer(WHOLE)
+      await applied(paymentId)
+      expect(isReleasedMoney(await reload(old.id))).toBe(true)
+      expect(await moneyOnHold(payload, cart.id, 0)).toBe(false)
+      expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 'approved' })
+    },
+  )
+
+  test.each(PARTS)(
+    'ainda aberta, e a 1ª leitura já traz %s/%s (pagamento %s) → sem pedido, marcada, o dono avisado, nada novo cobrado',
+    async (...parts) => {
+      const { cart, old, paymentId } = await attempt('pending', asRead(...parts))
+      expect(await applied(paymentId)).toBe('ignored')
+      await stillHeld(cart, old.id)
+      expect(await reload(old.id)).toMatchObject({ status: 'pending', order: null })
+      expect(await queuedOwnerAlerts(payload)).toEqual([
+        { kind: 'estorno-sem-pedido', transaction: old.id, payment: paymentId },
+      ])
+      expect((await initiateOn(cart, PIX)).result).toEqual(REFUSED_UNCONFIRMED)
+      expect(calls).toHaveLength(1)
+    },
+  )
+
+  test.each(PARTS)(
+    'paga com pedido, e depois %s/%s (pagamento %s) → o pedido diz "estorno parcial"; o valor inteiro depois → "estornado"',
+    async (...parts) => {
+      const { old, paymentId, answer } = await attempt('pending', APPROVED)
+      await applied(paymentId)
+      const order = (await reload(old.id)).order as number
+      const issue = async () =>
+        (await payload.findByID({ collection: 'orders', id: order, depth: 0 })).paymentIssue
+      answer(asRead(...parts))
+      await applied(paymentId)
+      expect(await issue()).toBe('estorno parcial')
+      answer(WHOLE)
+      await applied(paymentId)
+      expect(await issue()).toBe('estornado')
+    },
+  )
 })
 
 // A cliente contestou no cartão o pagamento marcado: o dinheiro está em disputa, e ela volta a poder

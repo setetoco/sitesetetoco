@@ -61,6 +61,19 @@ O webhook nunca usa o status do corpo: lê a order na API e chama `settlePayment
 
 No desenvolvimento, o webhook só chega com um túnel público até a máquina. O dev e os testes usam a mesma conta de teste: o dev pode receber avisos de pagamentos criados pelos testes, e o log mostra "sem tentativa livre: ignorado".
 
+## Reembolso parcial e inteiro
+
+Lido na documentação oficial em 26/12/2026; os 2 primeiros, também medidos no sandbox em 11/12/2026 (o inteiro traz `refunded_amount` no pagamento e a lista `transactions.refunds`). Quem traduz é o `fromOrder`.
+
+| A order diz | Onde está escrito | Para a loja |
+| --- | --- | --- |
+| `refunded` / `refunded` | "Status da order": o valor voltou inteiro | Reembolso inteiro |
+| `processed` / `partially_refunded` | "Status da order" e "Status da transação" | Aprovado com parte devolvida |
+| `processed` / `refunded` | O exemplo da resposta de `POST /v1/orders/{id}/refund` com valor (a página não explica o par) | O mesmo |
+| `refunded`, com `partially_refunded` na order ou no pagamento | Em lugar nenhum | O mesmo: na dúvida, o resto segue com a loja |
+
+A documentação não diz como a order fica depois de vários reembolsos parciais que somam o total, e isso não foi medido (P-1509).
+
 ## Comportamento conferido no sandbox
 
 O que a documentação não diz ou diz diferente, e a regra que ficou no código. As medidas (datas, quantidades, cartões) estão no [histórico](../historico/roadmap-historico.md), etapa 11.

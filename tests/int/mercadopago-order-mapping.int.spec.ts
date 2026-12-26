@@ -287,6 +287,43 @@ describe('order do Mercado Pago → pagamento que a loja lê (fromOrder)', () =>
     },
   )
 
+  // A documentação dá o parcial de 2 jeitos: `processed`/`partially_refunded` (página "Status da order")
+  // e `processed`/`refunded` (o exemplo da resposta de `POST /v1/orders/{id}/refund` com valor). E a
+  // marca de parcial numa order dita `refunded` não prova que o valor inteiro voltou.
+  test.each([
+    ['processed', 'partially_refunded', 'processed', 'partially_refunded'],
+    ['processed', 'partially_refunded', 'processed', 'accredited'],
+    ['processed', 'refunded', 'processed', 'refunded'],
+    ['processed', 'refunded', 'processed', 'accredited'],
+    ['processed', 'accredited', 'processed', 'refunded'],
+    ['refunded', 'partially_refunded', 'refunded', 'refunded'],
+    ['refunded', 'refunded', 'refunded', 'partially_refunded'],
+    ['refunded', 'refunded', 'processed', 'partially_refunded'],
+  ])(
+    'order %s/%s com o pagamento %s/%s → parte devolvida: aprovado, nunca reembolso inteiro',
+    (status, detail, paymentStatus, paymentDetail) => {
+      expect(
+        fromOrder(
+          order(
+            { status, status_detail: detail },
+            { status: paymentStatus, status_detail: paymentDetail },
+          ),
+        ),
+      ).toMatchObject({
+        status: 'approved',
+        status_detail: 'partially_refunded',
+        partially_refunded: true,
+      })
+    },
+  )
+
+  test('order e pagamento refunded/refunded → o reembolso inteiro, sem a marca de parcial', () => {
+    const whole = { status: 'refunded', status_detail: 'refunded' }
+    const payment = fromOrder(order(whole, whole))
+    expect(payment).toMatchObject(whole)
+    expect(payment.partially_refunded).toBeUndefined()
+  })
+
   test('parcelado com juros do comprador: o valor é o que a loja cobrou, não o total pago', () => {
     const payment = fromOrder(order({ total_amount: '30.00', total_paid_amount: '33.37' }))
     expect(payment.transaction_amount).toBe(30)

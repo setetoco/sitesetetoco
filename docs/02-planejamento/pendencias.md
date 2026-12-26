@@ -21,7 +21,7 @@ Contado em 26/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 12 — E-mails de pedido | 6 | P-1204, P-1220 |
 | 13 — Conta do cliente | 14 | P-1302, P-1182 |
 | 14 — Admin: pedidos, estoque, clientes | 15 | P-1418, P-1419 |
-| 15 — Estorno e reembolso | 8 | P-1508 |
+| 15 — Estorno e reembolso | 9 | P-1508 |
 | 16 — Migrações do banco | 3 | P-1601 |
 | 17 — Segurança | 8 | P-1183, P-1733 |
 | 18 — SEO técnico | 3 | — |
@@ -34,7 +34,7 @@ Contado em 26/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 5 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **199** | **55 itens** |
+| **Total em aberto** | **200** | **55 itens** |
 
 ## 11.2 — Acertos
 
@@ -120,6 +120,7 @@ O estorno de um pedido não devolve itens ao carrinho. A P-1210 e a P-1194 são 
 | P-1506 | Reembolsar pela loja os pedidos com `STOCK_ISSUE` e `DOUBLE_PAYMENT`. O pagamento em dobro (aprovado num carrinho já comprado, D-0049) nunca baixou o estoque: o reembolso dele não devolve itens | `src/lib/orderIssue.ts`, `approve` em `src/payments/mercadopago/settle.ts` | etapa 5; decisão do dono (07/12/2026) |
 | P-1507 | Fechar o reembolso inteiro: a desistência (valor total, com o frete), o parcial, "valor diferente" e "aprovado sem pedido". Decisões do dono ao abrir a etapa: o reembolso parcial entra? (recomendado: sim); o estoque volta sozinho? (recomendado: não, ele escolhe a cada reembolso); criar o pedido em vez de reembolsar? (P-1503). A cliente recebe um e-mail quando o dinheiro volta. Trocar os textos que mandam reembolsar no painel do Mercado Pago e ligar ao desfecho da desistência (P-1417) | `OWNER_ALERTS` em `src/payments/jobs/ownerAlert.ts`, `src/components/admin/WithdrawalAlert.tsx`, `src/components/admin/StockIssueAlert.tsx`, `src/components/admin/PaymentIssueAlert.tsx` | revisão geral (23/12/2026) |
 | P-1508 **L** | Preencher o "Pedido" de uma tentativa com dinheiro sem pedido (D-0084) deve marcar o carrinho dela como comprado. Hoje ele segue aberto, com os mesmos itens, e a tela da compra continua em "Estamos conferindo". Até lá, avisar a cliente ao preencher o campo | `isResolvedMoney` em `src/lib/checkout/purchase.ts`, `src/lib/checkout/status.ts` | revisão final da 11.2; dono (24/12/2026) |
+| P-1509 | O valor inteiro devolvido em partes (ex.: metade hoje, o resto amanhã): a documentação do Mercado Pago não diz como a order fica. Se a marca de parcial continuar nela, a loja segue lendo "parte devolvida": a cliente sem pedido continua sem comprar, e o alerta não sai. Medir no sandbox 2 reembolsos parciais que somam o total; se for assim, decidir pelo valor devolvido (`refunded_amount`, que o Mercado Pago manda). Até lá, reembolsar de uma vez só | `refundedInPart` em `src/payments/mercadopago/orderMapping.ts` | revisões da 11.2 (26/12/2026) |
 | P-1210 | Leitura do MP que não confirma a tentativa (sem a referência dela) e ainda pode cobrar: o pagamento responde 503 `conferindo_anterior` enquanto o MP a der assim, só com o alerta no log, sem aviso ao dono. Avaliar o aviso ao dono uma vez (`firstInWindow`) | `src/payments/mercadopago/initiate/previousAttempts.ts` | revisor da auditoria (17/12/2026) |
 | P-1194 | Publicar ou salvar vários produtos de uma vez no painel trava as linhas em ordem qualquer (o Payload grava em paralelo numa transação): uma venda de 2 desses itens ao mesmo tempo pode dar deadlock, e o Postgres desfaz uma das duas (a venda volta pelo reenvio do MP). Provar, com um `test:int` de duas conexões, que a liquidação reprocessa bem depois de um 40P01 | `src/collections/Products/keepRealStock.ts`, `settle.ts` | especialista do passo 3 da parte 5 |
 

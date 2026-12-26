@@ -54,8 +54,8 @@ export type GatewayPayment = {
   total_paid_amount?: number
   currency_id?: string
   /**
-   * Aprovado com parte do valor estornado (`processed` com o detalhe `partially_refunded`, na
-   * order ou no pagamento): a loja marca o pedido, nunca cria um pedido cheio a partir dele.
+   * Aprovado com parte do valor estornado (`refundedInPart`): a loja marca o pedido, nunca cria um
+   * pedido cheio a partir dele. Vem com `approved` e o detalhe `partially_refunded`.
    */
   partially_refunded?: boolean
   payment_method_id?: string
@@ -140,11 +140,28 @@ function amountOf(text: string | undefined): number | undefined {
   return Number(`${found[1]}.${fraction.slice(0, 2)}`)
 }
 
+const PARTIAL_DETAIL = 'partially_refunded'
+
+/**
+ * Parte do valor devolvida: o resto segue com a loja. A documentação dá 2 jeitos: `processed` com
+ * `partially_refunded` (página "Status da order") e `processed` com `refunded` (o exemplo da resposta
+ * de `POST /v1/orders/{id}/refund` com valor); lidos em 26/12/2026. A order dita `refunded` que ainda
+ * traz a marca de parcial, na order ou no pagamento, a documentação não explica: na dúvida, parte.
+ * Só `refunded` sem essa marca é o valor inteiro.
+ */
+function refundedInPart(status: string | undefined, details: (string | undefined)[]): boolean {
+  if (status !== 'processed' && status !== 'refunded') return false
+  return (
+    details.includes(PARTIAL_DETAIL) || (status === 'processed' && details.includes('refunded'))
+  )
+}
+
 /** Uma order do Mercado Pago, lida ou recém-criada, no formato que a loja lê. */
 export function fromOrder(order: OrderData): GatewayPayment {
   const payment = order.transactions?.payments?.[0]
   const method = payment?.payment_method
-  const detail = payment?.status_detail ?? order.status_detail
+  const partial = refundedInPart(order.status, [order.status_detail, payment?.status_detail])
+  const detail = partial ? PARTIAL_DETAIL : (payment?.status_detail ?? order.status_detail)
   // Encerrada por tempo: a order vem `canceled` ou `failed`, com `expired` nela ou no
   // pagamento, ou com o próprio status `expired` (a página "Status da order" não o lista,
   // mas a busca de orders de teste o aceita como filtro: vencida não se paga mais). No Pix é
@@ -154,8 +171,11 @@ export function fromOrder(order: OrderData): GatewayPayment {
     order.status === 'expired' ||
     ((order.status === 'canceled' || order.status === 'failed') &&
       (order.status_detail === 'expired' || payment?.status_detail === 'expired'))
-  const status =
-    order.status === undefined ? undefined : (STORE_STATUS.get(order.status) ?? order.status)
+  const status = partial
+    ? 'approved'
+    : order.status === undefined
+      ? undefined
+      : (STORE_STATUS.get(order.status) ?? order.status)
   const pix =
     method?.qr_code || method?.qr_code_base64 || method?.ticket_url
       ? {
@@ -188,10 +208,7 @@ export function fromOrder(order: OrderData): GatewayPayment {
     transaction_amount: amountOf(order.total_amount),
     total_paid_amount: amountOf(order.total_paid_amount),
     currency_id: order.currency,
-    ...(order.status_detail === 'partially_refunded' ||
-    payment?.status_detail === 'partially_refunded'
-      ? { partially_refunded: true }
-      : {}),
+    ...(partial ? { partially_refunded: true } : {}),
     payment_method_id: method?.id,
     installments: method?.installments,
     date_of_expiration: payment?.date_of_expiration,
