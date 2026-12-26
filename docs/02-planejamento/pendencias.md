@@ -17,11 +17,11 @@ Contado em 26/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 
 | Etapa | Abertas | Bloqueiam o lançamento |
 | --- | --- | --- |
-| 11.2 — Acertos | 55 | P-1740, P-2441 |
+| 11.2 — Acertos | 56 | P-1740, P-2441 |
 | 12 — E-mails de pedido | 6 | P-1204, P-1220 |
 | 13 — Conta do cliente | 13 | P-1302, P-1182 |
 | 14 — Admin: pedidos, estoque, clientes | 16 | P-1418, P-1419 |
-| 15 — Estorno e reembolso | 10 | P-1510, P-1914 |
+| 15 — Estorno e reembolso | 10 | P-1510, P-1914, P-2445 |
 | 16 — Migrações do banco | 4 | P-1601 |
 | 17 — Segurança | 12 | P-1183, P-1733 |
 | 18 — SEO técnico | 3 | — |
@@ -34,7 +34,7 @@ Contado em 26/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 5 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **252** | **57 itens** |
+| **Total em aberto** | **253** | **58 itens** |
 
 ## 11.2 — Acertos
 
@@ -97,6 +97,7 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 | P-2443 | Confirmar com o dono dois riscos que estão em "Riscos aceitos" sem decisão registrada: a P-1211 (a recusa tardia do cartão que pode contar a menos no teto; aceita na auditoria do checkout, pelo revisor) e a P-1722 (a troca de e-mail sem anti-robô). O [Pronto](../07-qualidade/pronto.md) só admite no checkout os riscos das D-0076, D-0082 e D-0088. Confirmados, ganham decisão no registro; senão, voltam a uma etapa | [riscos aceitos](#riscos-aceitos), `docs/10-decisoes/README.md` | revisão dos docs do mapa (26/12/2026) |
 | P-2444 | Dar número, no registro de decisões, às decisões do dono que os documentos citam sem ID, cada uma com a data em que foi tomada, as que ele confirmar: (1) um produto nunca mostra dois preços (hoje falha: P-1325); (2) o desconto do Pix vale só nos produtos; (3) cartão sem resposta nunca diz "tente de novo": "Não pague de novo" e "Conferir" (07/12/2026); (4) o Pix que não bate mais com o checkout é cancelado no Mercado Pago (07/12/2026); (5) a linha acima do estoque fica fora do subtotal e trava "Finalizar compra" (03/12/2026); (6) a ordem das etapas (23/12/2026); (7) os textos fixos da compra ficam no código, sem tela "Textos da loja" (12/11/2026); (8) a retirada na loja fica para depois (13/11/2026), que o texto da D-0066 não cita; (9) não usar o pacote `server-only` no pagamento (04/11/2026) | `docs/10-decisoes/README.md`; as frases estão em `docs/04-frontend/componentes.md`, `docs/04-frontend/telas/carrinho.md`, `docs/04-frontend/telas/checkout-pagamento.md`, `docs/02-planejamento/roadmap.md`, `docs/04-frontend/texto.md`, `docs/01-produto/escopo.md` e `docs/10-decisoes/adr/0001-marcar-modulos-de-servidor.md` | revisão dos docs do mapa (26/12/2026) |
 | P-2446 | O seed (só dev e teste) não limpa o histórico do estoque: depois dele, o "Histórico do estoque" guarda ajustes de produtos que não existem mais. Pôr `stockMovements` na limpeza | `SEED_CLEARS` em `src/endpoints/seed/index.ts` | revisão dos docs do mapa (26/12/2026) |
+| P-2447 | Acertos pequenos nos arquivos do Claude Code, que a revisão dos documentos deixou para o dono ver com calma: (1) a skill `/pronto` não diz que a revisão final do ramo usa o modelo Fable, como o Pronto e o `AGENTS.md` dizem; (2) a regra de código não vale em `tests/`: decidir se entra no `paths:`; (3) 3 frases do `CLAUDE.md`: quando gerar os tipos (falta bloco, plugin e tarefa da fila), o teste de foto do design system, que também fica fora da nuvem, e as portas do `test:perf`, que só usa a 3000; (4) o documento do Claude Code guarda histórico datado e cita o superpowers, plugin de escopo de usuário, contra as regras 2 e 11 do guia de escrita: abrir a exceção ou tirar | `.claude/skills/pronto/SKILL.md`, `.claude/rules/codigo.md`, `CLAUDE.md`, `docs/09-engenharia/claude-code.md`, `docs/09-engenharia/documentacao.md` | revisão dos docs (26/12/2026); dono |
 
 ## 12 — E-mails de pedido
 
@@ -163,7 +164,7 @@ O estorno de um pedido não devolve itens ao carrinho. A P-1194 é borda rara do
 | P-1210 | Leitura do MP que não confirma a tentativa (sem a referência dela) e ainda pode cobrar: o pagamento responde 503 `conferindo_anterior` enquanto o MP a der assim, só com o alerta no log, sem aviso ao dono. Avaliar o aviso ao dono uma vez (`firstInWindow`). Junto: a P-1914 | `src/payments/mercadopago/initiate/previousAttempts.ts` | revisor da auditoria (17/12/2026) |
 | P-1194 | Publicar ou salvar vários produtos de uma vez no painel trava as linhas em ordem qualquer (o Payload grava em paralelo numa transação): uma venda de 2 desses itens ao mesmo tempo pode dar deadlock, e o Postgres desfaz uma das duas (a venda volta pelo reenvio do MP). Provar, com um `test:int` de duas conexões, que a liquidação reprocessa bem depois de um 40P01 | `src/collections/Products/keepRealStock.ts`, `settle.ts` | especialista do passo 3 da parte 5 |
 | P-1914 **L** | **Bloqueia a abertura** (dono, 24/12/2026): o e-mail ao dono, uma vez, quando a loja não consegue conferir um pagamento anterior (o Mercado Pago não responde sobre ele, ou responde algo que a loja não conhece, ou há encerradas demais para ler, D-0090) e por isso a cliente fica sem comprar, e um jeito de o dono liberá-la quando o Mercado Pago não acha mais um pagamento já reembolsado inteiro. Junto: a P-1510, o mesmo jeito de liberar, e a P-1210, o aviso da tentativa que a leitura não confirma. Os outros alertas que hoje só vão ao log são a P-2442, na 19 | `src/payments/mercadopago/initiate/previousAttempts.ts`, `src/payments/jobs/ownerAlert.ts` | revisão geral (23/12/2026) |
-| P-2445 | O cartão em análise há mais de 48 h que o Mercado Pago não deixa cancelar segue aberto sem prazo: a tentativa só ganha a marca "análise longa" e o aviso ao dono, e a cliente não consegue pagar aquele carrinho com Pix enquanto o Mercado Pago não decidir. A D-0043 previa liberar o Pix em 48 h. Decidir com o dono o que fazer nesse caso. Junto: a P-1510 | `endLongReview` em `src/payments/jobs/paymentCheck.ts`, `createAttempt` em `src/payments/mercadopago/initiate/attempt.ts` | revisão dos docs do mapa (26/12/2026) |
+| P-2445 **L** | **Bloqueia a abertura** (dono, 26/12/2026). O cartão em análise há mais de 48 h que o Mercado Pago não deixa cancelar segue aberto sem prazo: a tentativa só ganha a marca "análise longa" e o aviso ao dono, e a cliente não consegue pagar aquele carrinho com Pix enquanto o Mercado Pago não decidir. A D-0043 previa liberar o Pix em 48 h. Decidir com o dono o que fazer nesse caso. Junto: a P-1510 | `endLongReview` em `src/payments/jobs/paymentCheck.ts`, `createAttempt` em `src/payments/mercadopago/initiate/attempt.ts` | revisão dos docs do mapa (26/12/2026) |
 
 ## 16 — Migrações do banco
 
