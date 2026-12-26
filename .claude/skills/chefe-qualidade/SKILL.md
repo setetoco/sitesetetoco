@@ -13,15 +13,15 @@ Depois de ver o diff, pela seção 2, e antes de chamar alguém, escrever ao don
 
 > **Conferem:** os cargos que entram, pelo assunto da mudança. **Comandos:** os que rodam junto, com o nível. **Fora:** quem a tabela lista e não entra, com o motivo.
 
-| O pedido                                                | O que fazer                                                              |
-| ------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Chegaram achados de uma revisão                         | Direto à seção 5                                                         |
-| Fechar uma etapa ou um trabalho grande                  | Seções 2 a 6                                                             |
-| Entrega grande ao dono que não é código                 | Agente avaliador de entrega                                              |
-| Mudança pronta, antes do commit ou do ramo principal    | Seções 2 a 5, com os cargos do assunto                                   |
-| Analisar sem mudar nada                                 | Os cargos do assunto, cada um com uma pergunta, como o projeto manda     |
-| O produto pode abrir ao público, ou já está na internet | `production-audit` e `web-perimeter-owasp-2025-audit`, só com OK do dono |
-| Adotar, trocar ou tirar um agent do time                | `agent-eval`, só com OK do dono                                          |
+| O pedido                                                | O que fazer                                                          |
+| ------------------------------------------------------- | -------------------------------------------------------------------- |
+| Chegaram achados de uma revisão                         | Direto à seção 5                                                     |
+| Fechar uma etapa ou um trabalho grande                  | Seções 2 a 6                                                         |
+| Entrega grande ao dono que não é código                 | Agente avaliador de entrega                                          |
+| Mudança pronta, antes do commit ou do ramo principal    | Seções 2 a 5, com os cargos do assunto                               |
+| Analisar sem mudar nada                                 | Os cargos do assunto, cada um com uma pergunta, como o projeto manda |
+| O produto pode abrir ao público, ou já está na internet | Não é daqui: `chefe-operacoes`, no cargo de publicação               |
+| Adotar, trocar ou tirar um agent do time                | `agent-eval`, só com OK do dono                                      |
 
 - Um pedido cabe em mais de uma linha: vale a primeira da tabela que serve. Sem diff, o que se vê na seção 2 são os arquivos.
 - Pressa, mudança pequena ou "já olhei" não tiram a conferência que o projeto exige.
@@ -91,7 +91,7 @@ O que não tem agent próprio, e quem fica com isso:
 Além dos cargos do assunto:
 
 1. O código contra o documento: `spec-to-code-compliance`, que grava arquivos.
-2. As telas usadas como um cliente usaria: `browser-qa`, por quem não fez a tela.
+2. As telas usadas como um cliente usaria: `browser-qa`, pelo `chefe-operacoes`, por quem não fez a tela.
 3. Os agentes de tipos, analista de testes e de comentários, juntos.
 4. Os consertos, pelo `chefe-engenharia`.
 5. A bateria completa, que só o dono chama: `pronto`.

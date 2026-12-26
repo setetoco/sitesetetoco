@@ -29,21 +29,22 @@ Em todo pedido que não seja pergunta rápida, **antes da primeira ferramenta**:
 | Mudança pronta ou achados de uma revisão: conferir | 5 |
 | Analisar, revisar ou opinar, sem mudar nada | Eu: o estado (`docs/02-planejamento/roadmap.md`, pendências, CI) e os comandos que só leem + agents → conferir cada achado no código → responder. Opinião pequena: só eu. Um fluxo ou pasta: 1 ou 2, os do assunto. Projeto inteiro: `security-reviewer` (acesso e rotas públicas) + `pr-review-toolkit:silent-failure-hunter` (pagamento) + `database-reviewer` (estoque e travas) |
 | Simplificar código que já existe | Em pagamento, segurança ou mais de um arquivo, antes: 2, com plano curto. Testes dele verdes; faltou um, escrever → uma fatia por vez, sem mudar os testes → `/simplify`, só acima de 5 arquivos ou 300 linhas (abre 4 leitores) → 5, com um agent do assunto |
-| Atualizar pacote | `docs/09-engenharia/dependencias.md` + as notas da versão (Context7) → dizer o que quebra → OK do dono → atualizar → 5, com o e2e das telas que o usam → `revisor`. De pagamento ou de acesso: todas as "Revisões" + `pnpm test:net` e `pnpm test:sandbox`, no PC |
-| Avaliar ferramenta, plugin ou serviço de fora | `research-ops` + a origem dela + o que a loja já tem e já recusou → uma recomendação. Não instalar |
-| Continuar um trabalho parado | Git (ramo, o que não tem commit) + "Trabalho atual" do roadmap + o plano → dizer onde parou → a rota do que falta |
-| Caso de cliente, ou loja no ar | 8 |
-| Git ou CI vermelha | 4 |
+| Atualizar pacote | 7: `docs/09-engenharia/dependencias.md` + as notas da versão (Context7) → dizer o que quebra → OK do dono → atualizar → 5, com o e2e das telas que o usam → `revisor`. De pagamento ou de acesso: todas as "Revisões" + `pnpm test:net` e `pnpm test:sandbox`, no PC |
+| Avaliar ferramenta, plugin ou serviço de fora | 7: `research-ops` + a origem dela + o que a loja já tem e já recusou → uma recomendação. Não instalar |
+| Continuar um trabalho parado | 7: Git (ramo, o que não tem commit) + "Trabalho atual" do roadmap + o plano → dizer onde parou → a rota do que falta |
+| Caso de cliente, subir ou abrir a loja, loja no ar, lei, ou usar a loja como cliente | 8 |
+| Git ou CI vermelha | 7; a causa da falha, 4 |
+| Registrar decisão, faxina ou documento velho | 7 |
 | Nenhuma serve | 1 → 2 → 3 → 5 |
 
 1. **Entender.** Abrir `chefe-planejamento`: ele escolhe o cargo (produto, pesquisador ou arquiteto) e a combinação de skills e subagents de cada um, e diz quando entram a `research-ops` e a `council`.
 2. **Planejar.** Pelo mesmo `chefe-planejamento`, no cargo planejador, que dá a ordem. O que nunca se pula: plano de etapa passa pela `plan-orchestrate`, todo plano passa pelo `revisor` antes do dono, e nenhum código começa sem o OK dele no plano.
 3. **Escrever.** Abrir `chefe-engenharia`: ele escolhe o cargo (telas, servidor, banco, pagamentos, testes, design ou textos) e diz quando entram `payload`, `contract-first`, `database-migrations`, `property-based-testing` e `fixing-accessibility`. O que nunca se pula: o teste que falha antes (`superpowers:test-driven-development`) e o OK do dono no plano de coisa nova.
-4. **Deu errado.** O mesmo `chefe-engenharia`, no cargo depurador: `superpowers:systematic-debugging` antes de qualquer conserto de defeito, e `click-path-audit` por ele. Conflito, `main` que andou ou desfazer o que já entrou nela: direto à `git-workflow`.
+4. **Deu errado.** O mesmo `chefe-engenharia`, no cargo depurador: `superpowers:systematic-debugging` antes de qualquer conserto de defeito, e `click-path-audit` por ele. Conflito, `main` que andou ou desfazer o que já entrou nela: `chefe-operacoes`, pela `git-workflow`.
 5. **Conferir.** A cada mudança: `verificar`. Mudança pronta, ou pedido de conferir: abrir `chefe-qualidade`, que escolhe os agents do assunto, chama uma vez, com o nível do `/code-review` escrito, e confere cada achado antes de contar. Antes do commit: `pnpm check`. "Revisões": em dinheiro ou segurança, a cada commit; no resto, até texto, antes da `main`.
-6. **Fechar a etapa.** Pelo mesmo `chefe-qualidade`: o código contra o documento (`spec-to-code-compliance`, que grava arquivos) e as telas como uma cliente (`browser-qa`). Depois, "Fim da etapa", abaixo, e "Fecha uma etapa", no documento do Pronto.
-7. **Registrar.** O dono escolheu: `architecture-decision-records`. Erro que pode voltar: num teste ou em `.claude/rules/`. A etapa entrou na `main`: `config-gc`. Adotar, trocar ou tirar um agent: medir antes, com `agent-eval`.
-8. **Loja na internet.** Pode abrir? `production-audit`. A segurança vista de fora: `web-perimeter-owasp-2025-audit`. Versão nova publicada: `browser-qa`. Caso de cliente ou de dinheiro: `customer-billing-ops`.
+6. **Fechar a etapa.** Pelo mesmo `chefe-qualidade`: o código contra o documento (`spec-to-code-compliance`, que grava arquivos) e as telas como uma cliente (`browser-qa`, pelo `chefe-operacoes`). Depois, "Fim da etapa", abaixo, e "Fecha uma etapa", no documento do Pronto.
+7. **Registrar e manter.** Abrir `chefe-operacoes`: decisão do dono (`architecture-decision-records`), faxina depois que a etapa entra na `main` (`config-gc`), git, pacote e documento. Erro que pode voltar: num teste ou em `.claude/rules/`. Adotar, trocar ou tirar um agent: medir antes, com `agent-eval`, pelo `chefe-qualidade`.
+8. **Loja na internet.** Pelo mesmo `chefe-operacoes`: pode abrir (`production-audit`), a segurança vista de fora (`web-perimeter-owasp-2025-audit`), usar a loja como cliente e versão nova publicada (`browser-qa`), caso de cliente ou de dinheiro (`customer-billing-ops`), lei e privacidade.
 
 **Caros, só com OK do dono:** `council`, `production-audit`, `agent-eval`, `/code-review` em `max` ou `ultra` e o Claude Security.
 

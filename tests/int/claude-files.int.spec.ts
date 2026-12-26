@@ -88,6 +88,7 @@ const CHIEF_MANUALS = [
   '.claude/skills/chefe-planejamento/SKILL.md',
   '.claude/skills/chefe-engenharia/SKILL.md',
   '.claude/skills/chefe-qualidade/SKILL.md',
+  '.claude/skills/chefe-operacoes/SKILL.md',
 ]
 const OUR_SKILLS = [
   '.claude/skills/verificar/SKILL.md',
@@ -119,6 +120,7 @@ const FROM_OUTSIDE = [
   'Explore',
   'Plan',
   'claude-code-guide',
+  'claude-md-management:claude-md-improver',
   'code-reviewer',
   'code-simplifier',
   'frontend-design:frontend-design',
@@ -133,6 +135,7 @@ const FROM_OUTSIDE = [
   'superpowers:systematic-debugging',
   'superpowers:test-driven-development',
   'superpowers:verification-before-completion',
+  'superpowers:writing-skills',
   'superpowers:writing-plans',
   'web-fetch',
 ]
