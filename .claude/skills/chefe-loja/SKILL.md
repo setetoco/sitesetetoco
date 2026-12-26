@@ -61,7 +61,7 @@ Quem confere é escolhido pelo `chefe-qualidade`, pelo que cada arquivo mudou. D
 - Plano aprovado ou conserto pequeno: `chefe-engenharia`. Mexe em valor cobrado: o agente de pagamentos entra junto. Tem frase: o agente de textos.
 - Mudança pronta: `chefe-qualidade`, com o risco do assunto avisado.
 - Conta de serviço, domínio, publicar, lei e privacidade: `chefe-operacoes`.
-- Só o dono decide: escolher ou trocar de serviço, custo, o que se vende, preço, toda frase e o regime fiscal. Decisão aberta que muda o trabalho: esperar a resposta antes de passar adiante.
+- Só o dono decide: escolher ou trocar de serviço, custo, o que se vende, preço, toda frase e o regime fiscal. Decisão aberta que impede começar, como a de abrir a etapa: esperar a resposta antes de passar adiante. As outras seguem para o planejamento marcadas "a decidir".
 
 ## 5. Regras de todo cargo
 
