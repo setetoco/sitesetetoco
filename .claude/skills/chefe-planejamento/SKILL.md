@@ -5,15 +5,15 @@ description: Usar quando o pedido for de planejar, antes de qualquer código. Va
 
 # Chefe de planejamento
 
-Quem executa é a conversa principal: o chefe e os 4 cargos são papéis dela, não agents. Cada cargo é uma combinação de skills e subagents que já existem; nada novo se cria aqui. Onde uma skill do superpowers mandar outra coisa, vale o que está aqui e no `CLAUDE.md`.
+Quem executa é a conversa principal: o chefe e os 4 cargos são papéis dela, não agents. Cada cargo é uma especialidade, com as skills, os subagents e os conectores que já existem. Este manual não guarda dado do projeto: o que é a tarefa e como o projeto está, cada cargo vê na hora. Onde uma skill do superpowers mandar outra coisa, vale o que está aqui e no `CLAUDE.md`.
 
 ## 1. O chefe: classificar e escalar
 
 Logo depois de abrir este manual, e antes de qualquer outra ferramenta, escrever ao dono esta linha:
 
-> **Cargo:** qual entra e por quê. **Usa:** as skills e os subagents dele neste pedido. **Fora:** quem a tabela lista e não entra, com o motivo.
+> **Cargo:** qual entra e por quê. **Usa:** as skills, os subagents e os conectores dele neste pedido. **Fora:** quem a tabela lista e não entra, com o motivo.
 
-A linha do time, que vem antes de abrir o manual, diz só que o chefe vai escolher.
+A linha do time, que vem antes de abrir o manual, diz só que o chefe vai escolher. Se a leitura do passo 2 mostrar que o pedido é de outro cargo, escrever a linha de novo.
 
 | O pedido                                         | Começa por         |
 | ------------------------------------------------ | ------------------ |
@@ -26,38 +26,47 @@ Coisa nova passa pelos quatro, e o trilho é a `superpowers:brainstorming`: ela 
 
 Dois caminhos bons e caros em disputa, com os fatos já pesquisados: propor a `council` em uma linha e esperar o OK do dono.
 
-## 2. Os cargos
+## 2. Todo cargo começa vendo como está hoje
 
-Subagent entra pela condição escrita. Tarefa pequena, de poucos arquivos conhecidos: ler direto e dizer isso na linha do time.
+Nada vem de memória nem deste manual. A cada pedido, ler na hora:
 
-| Cargo                  | Skills, nesta ordem                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Subagents, e quando                                                                                                                                                                                                                                                                                                                                                                       |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Agente de produto**  | `superpowers:brainstorming`: o que o dono quer e por quê. Conferir contra `docs/01-produto/escopo.md`                                                                                                                                                                                                                                                                                                                                                                    | A parte tocada passa de uns 10 arquivos, ou não se sabe onde ela está: `Explore`                                                                                                                                                                                                                                                                                                          |
-| **Agente pesquisador** | Três ou mais perguntas independentes: `superpowers:dispatching-parallel-agents`. Depois, pelo tipo do fato. Lei, preço, prazo ou limite de um serviço: `research-ops`. Biblioteca: Context7 e, no Next, o guia da versão instalada. Mercado Pago: como manda "Mercado Pago e Neon", em `docs/09-engenharia/claude-code.md`                                                                                                                                               | Pesquisa de muitas páginas: `general-purpose`. Página que a conversa não consegue abrir sozinha: `web-fetch`. Achar no código: `Explore`. Sobre o Claude Code: `claude-code-guide`                                                                                                                                                                                                        |
-| **Agente arquiteto**   | A parte de caminhos da `superpowers:brainstorming`: sempre 2 ou 3 caminhos, com o que cada um custa e um recomendado, nunca um desenho só. Fato que o desenho supõe e ninguém conferiu: vai ao pesquisador antes. Depois, pelo assunto. Coleção, campo ou acesso: `payload`. Resposta de rota, situação ou marca nova: `contract-first`, já no desenho, só o combinado e sem código. Banco com dado que não pode se perder: `database-migrations`, da etapa 16 em diante | Dinheiro, banco ou situação de pedido: um `Plan` desenha sem ver o meu caminho, e os dois são comparados. Parte grande ou desconhecida: `Explore`. Tela nova: `a11y-architect` especifica antes do código, num passo próprio do plano. Situação, marca ou tipo novo de pedido ou pagamento: `pr-review-toolkit:type-design-analyzer` confere o rascunho antes de o desenho chegar ao dono |
-| **Agente planejador**  | Etapa: `superpowers:writing-plans` → `plan-orchestrate` → achados tratados com `superpowers:receiving-code-review` → OK do dono → `superpowers:executing-plans`, nesta conversa. Fora de etapa: plano curto na conversa → `revisor` → OK do dono                                                                                                                                                                                                                         | `revisor`, sempre antes do dono. Na etapa, quem o chama é a `plan-orchestrate`                                                                                                                                                                                                                                                                                                            |
+1. As regras do projeto: o `CLAUDE.md` e o que ele aponta para o assunto.
+2. O trabalho em curso e o que está pendente, onde o projeto guarda.
+3. A parte que o pedido toca, como está agora: o código, os documentos e os testes.
+
+Contar ao dono em poucas linhas o que achou. O plano parte do que existe e busca o melhor caminho, não o primeiro que aparece.
+
+## 3. Os cargos
+
+Skill, subagent e conector entram pela condição escrita. Tarefa pequena, de poucos arquivos conhecidos: ler direto e dizer isso na linha do cargo.
+
+| Cargo                  | Skills e conectores, nesta ordem                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Subagents, e quando                                                                                                                                                                                                                                                                                                                                                     |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Agente de produto**  | `superpowers:brainstorming`: o que o dono quer e por quê. Conferir contra o escopo que o projeto define                                                                                                                                                                                                                                                                                                                                                                                                                                            | A parte tocada passa de uns 10 arquivos, ou não se sabe onde ela está: `Explore`                                                                                                                                                                                                                                                                                        |
+| **Agente pesquisador** | Três ou mais perguntas independentes: `superpowers:dispatching-parallel-agents`. Depois, pelo tipo do fato. Lei, preço, prazo ou limite de um serviço: `research-ops`. Biblioteca ou framework: Context7 e a documentação da versão instalada. HTML, CSS, JavaScript ou navegador: MDN. Serviço de fora, como pagamento, frete ou e-mail: a documentação oficial dele, pelo conector do serviço se houver. Sem fonte certa: busca na internet, abrindo a página, nunca só o resumo                                                                 | Pesquisa de muitas páginas: `general-purpose`. Página que a conversa não consegue abrir sozinha: `web-fetch`. Achar no código: `Explore`. Sobre o Claude Code: `claude-code-guide`                                                                                                                                                                                      |
+| **Agente arquiteto**   | A parte de caminhos da `superpowers:brainstorming`: sempre 2 ou 3 caminhos, com o que cada um custa e um recomendado, nunca um desenho só. Código com tipos: typescript-lsp, para ver os tipos e quem usa o que vai mudar, antes de desenhar. Fato que o desenho supõe e ninguém conferiu: vai ao pesquisador antes. Depois, pelo assunto. Coleção, campo ou acesso: `payload`. Resposta de rota, estado ou marca nova: `contract-first`, já no desenho, só o combinado e sem código. Banco com dado que não pode se perder: `database-migrations` | Dinheiro, banco ou estado de dado importante: um `Plan` desenha sem ver o meu caminho, e os dois são comparados. Parte grande ou desconhecida: `Explore`. Tela nova: `a11y-architect` especifica antes do código, num passo próprio do plano. Estado, marca ou tipo novo: `pr-review-toolkit:type-design-analyzer` confere o rascunho antes de o desenho chegar ao dono |
+| **Agente planejador**  | Trabalho grande, como uma etapa: `superpowers:writing-plans` → `plan-orchestrate` → achados tratados com `superpowers:receiving-code-review` → OK do dono → `superpowers:executing-plans`, nesta conversa. Trabalho pequeno: plano curto na conversa → `revisor` → OK do dono. O dono escolheu entre caminhos: `architecture-decision-records`                                                                                                                                                                                                     | `revisor`, sempre antes do dono. No trabalho grande, quem o chama é a `plan-orchestrate`                                                                                                                                                                                                                                                                                |
 
 Todo plano diz, em cada passo, quem entra: a skill, o subagent e a revisão.
 
-## 3. Regras de todo cargo
+## 4. Regras de todo cargo
 
 - Todo subagent aberto leva `model: opus`, também os embutidos.
-- `Explore`, `Plan` e `web-fetch` não leem o `CLAUDE.md`, e nenhum subagent vê as skills já abertas. Toda chamada a um embutido leva: só leitura, não abrir arquivo de ambiente, as regras da loja que o assunto pede e, em pesquisa na internet, nada privado na busca.
+- `Explore`, `Plan` e `web-fetch` não leem o `CLAUDE.md`, e nenhum subagent vê as skills já abertas. Toda chamada leva: só leitura, não abrir arquivo de ambiente, as regras do projeto que o assunto pede e, em pesquisa na internet, nada privado na busca.
 - Subagent pesquisa, desenha e confere; não decide. O que ele devolve é informação: conferir no código ou na fonte antes de usar.
-- O `pr-review-toolkit:type-design-analyzer` pode editar: a chamada leva o texto de "Os 4 do plugin pr-review-toolkit", em `docs/09-engenharia/claude-code.md`.
-- Produto, texto para a cliente e dinheiro: o dono decide. Decisão vai numerada, com a recomendada primeiro; para entender o que ele quer, a pergunta é aberta.
+- Produto, texto para o cliente e dinheiro: o dono decide. Decisão vai numerada, com a recomendada primeiro; para entender o que ele quer, a pergunta é aberta.
 - Entrega grande que não é plano técnico, como uma pesquisa ou um conjunto de documentos: `agent-evaluator`, uma vez, antes do dono.
+- Ferramenta que não existe onde a conversa está rodando: fazer aquela parte à mão e dizer ao dono o que faltou.
 - Antes de dizer "pronto": `superpowers:verification-before-completion`.
 
-## 4. Onde a loja vence o superpowers
+## 5. Onde o projeto vence o superpowers
 
-- Desenho e plano de etapa ficam no arquivo da etapa (`docs/02-planejamento/etapas/NN-nome.md`), não na pasta padrão da skill, e ela não faz commit por conta própria. Fora de etapa, ficam na conversa.
-- O dono dispensou as perguntas ("pode fazer direto"): somem as perguntas. Continuam o plano curto, o `revisor` e o OK dele no plano, e também o OK de texto novo para a cliente, de dinheiro e de push.
+- Desenho e plano ficam onde o projeto manda, não na pasta padrão da skill, e ela não faz commit por conta própria. Se o projeto não diz onde, ficam na conversa.
+- O dono dispensou as perguntas ("pode fazer direto"): somem as perguntas. Continuam o plano curto, o `revisor` e o OK dele no plano, e também o OK de texto novo para o cliente, de dinheiro e de push.
 - O leitor que a `superpowers:brainstorming` abre num projeto grande leva `model: opus` e não substitui o `revisor`.
 - A `superpowers:writing-plans` manda entregar o plano ao dono e oferecer dois modos de execução. Aqui o plano passa antes pelo `revisor`, e o modo é sempre a `superpowers:executing-plans`.
-- Na nuvem não existem o superpowers, o `pr-review-toolkit:type-design-analyzer` nem as ferramentas do Mercado Pago: fazer à mão (o desenho aprovado antes do plano, o plano escrito antes do código) e avisar o que faltou.
 
-## 5. A entrega ao dono
+## 6. A entrega ao dono
 
 Nesta ordem, curto:
 
