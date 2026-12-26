@@ -1,7 +1,7 @@
 # Controle de acesso
 
 > Objetivo: dizer quem lê e escreve cada dado. · Ler antes de: mudar regra de acesso, criar coleção, rota ou endpoint, ou ler dado com `overrideAccess`. · Fonte de verdade de: o mapa de acesso; a regra de verdade é o código citado.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit 11ec8230.
 
 ## Quem é quem
 
@@ -9,11 +9,12 @@
 | --- | --- | --- |
 | Público | Sem login | — |
 | Cliente com conta | Login do Payload; papel `customer` | `users` em `src/collections/Users/index.ts` |
-| Convidado com carrinho | O segredo do carrinho, no cabeçalho `X-Cart-Secret` | `cartSecretFromHeader` em `src/collections/Carts/cartSecretFromHeader.ts` |
+| Convidado com carrinho | O segredo do carrinho: a loja o manda no cabeçalho `X-Cart-Secret`, ou no corpo das rotas de item; o plugin ainda o aceita na busca da URL | `cartSecretFromHeader` em `src/collections/Carts/cartSecretFromHeader.ts` |
 | Dono (o único admin, D-0035) | Login do Payload; papel `admin` | `isAdmin` em `src/access/isAdmin.ts` (usa `checkRole` de `src/access/utilities.ts`) |
 | Mercado Pago | Assinatura HMAC do webhook | `webhookEndpoint` em `src/payments/mercadopago/webhook.ts` |
+| Agendador da hospedagem | O `CRON_SECRET`, no pedido que roda a fila | `src/payments/jobs/access.ts` |
 
-As regras ficam em `src/access/`: `isAdmin` é a única conferência de "é o dono" e serve de regra de coleção, de global e de campo; `publicAccess` é a leitura aberta; `adminOrSelf`, `adminOrPublishedStatus`, `isDocumentOwner` e `customerOnlyFieldAccess` filtram por documento ou papel. Testes em `tests/int/access.int.spec.ts`.
+As regras ficam em `src/access/`: `isAdmin` é a regra de "é o dono" e serve de regra de coleção, de global e de campo (hooks, rotas e a leitura de `paymentEvents` usam `checkRole(['admin'])` direto, a mesma conferência); `publicAccess` é a leitura aberta; `adminOrSelf`, `adminOrPublishedStatus`, `isDocumentOwner` e `customerOnlyFieldAccess` filtram por documento ou papel. Testes em `tests/int/access.int.spec.ts`. A tabela `rate_limits` fica fora do Payload: ninguém a lê pela API nem pelo painel ([dados pessoais](dados-pessoais.md)).
 
 ## Um só admin
 
@@ -45,7 +46,7 @@ As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta e
 1. A cliente, ou o admin, pede o link na tela `/forgot-password`: limite por IP (`forgotPassword`) e anti-robô (sem ele, 403).
 2. A resposta é igual para e-mail com ou sem conta, e o trabalho roda depois dela.
 3. O e-mail sai em português, pelo Resend (sem domínio verificado, só chega ao e-mail da conta do Resend: [Resend](../06-integracoes/resend.md)). Quantos por endereço: a cota é própria, e o cadastro e o "reenviar" não a gastam ([cotas dos e-mails da conta](../05-backend/rotas-e-api.md#cotas-dos-e-mails-da-conta)).
-4. O link vale 1 hora e leva à tela de nova senha da loja, `/reset-password#token=<token>`, também para o admin (`src/lib/auth/passwordReset.ts`). Cada pedido troca o token: só o link mais novo vale.
+4. O link vale 1 hora e leva à tela de nova senha da loja, `/reset-password#token=<token>`, também para o admin (`src/lib/auth/passwordReset.ts`). Cada e-mail enviado troca o token: só o link mais novo vale. O pedido feito dentro da espera entre um e-mail e outro não gera token, e o link anterior segue valendo.
 5. A senha nova pelo link confirma também o e-mail da conta por confirmar: o link chegou a ele (`refuseUnconfirmedEmail`).
 
 ## Coleções
@@ -62,14 +63,14 @@ As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta e
 | `forms` | Admin | Admin | Admin | Admin | `formBuilderPlugin` em `src/plugins/index.ts` |
 | `form-submissions` | Admin | Todos, com limite por IP e anti-robô (`src/lib/forms/contactGuard.ts`) | Admin | Admin | `formBuilderPlugin` |
 | `users` | Admin ou o próprio | Admin (a cliente cria a conta pela loja, `POST /conta/cadastro`) | Admin ou o próprio | Admin, uma conta de cada vez (`disableBulkDelete`); apaga junto os endereços e os carrinhos abertos sem tentativa (`deleteAccountData`, P-2106). A conta que ajustou estoque não pode ser apagada ([modelo de dados](modelo-de-dados.md)) | `src/collections/Users/index.ts` |
-| `carts` | Admin, dono ou convidado com o segredo | Cliente ou convidado; o admin, só o dele, para comprar na loja (D-0100) | Dono ou convidado com o segredo; o admin, só os itens do dele, pelas rotas de item; pela API, os itens só mudam pelas 4 rotas de item (403 fora delas), o comprado não muda (409), o que outra escrita está mexendo dá 409, e nada de vários de uma vez (403; `src/collections/Carts/guardCartUpdate.ts`) | Dono ou convidado com o segredo, um de cada vez (`disableBulkDelete`), nunca o admin; nunca com tentativa (`refuseDeleteWithTransactions`) | Plugin, com os ajustes de [carrinho](fluxos/carrinho.md) e `cartWriteAccess` em `src/collections/Carts/cartWriteAccess.ts` |
+| `carts` | Admin, dono ou convidado com o segredo | Cliente ou convidado; o admin, só o dele ou um sem dono (de convidado, na conta só de admin), para comprar na loja (D-0100) | Dono ou convidado com o segredo; o admin, só os itens do dele ou do de convidado do aparelho dele (com o segredo), pelas rotas de item; pela API, os itens só mudam pelas 4 rotas de item (403 fora delas), o comprado não muda (409), o que outra escrita está mexendo dá 409, e nada de vários de uma vez (403; `src/collections/Carts/guardCartUpdate.ts`) | Dono ou convidado com o segredo, um de cada vez (`disableBulkDelete`), nunca o admin; nunca com tentativa (`refuseDeleteWithTransactions`) | Plugin, com os ajustes de [carrinho](fluxos/carrinho.md) e `cartWriteAccess` em `src/collections/Carts/cartWriteAccess.ts` |
 | `transactions` | Admin | Ninguém (a loja grava pelo servidor, D-0100) | Ninguém | Ninguém; nem o servidor, se tiver histórico | `access` em `src/plugins/index.ts`; `refuseDeleteWithHistory` em `src/payments/mercadopago/history.ts` |
 | `paymentEvents` | Admin | Ninguém (o servidor grava) | Ninguém | Ninguém | `src/collections/PaymentEvents.ts` |
 | `stockMovements` | Admin | Ninguém (o servidor grava, no "Ajustar estoque") | Ninguém | Ninguém | `src/collections/StockMovements.ts` |
-| `orders` | Admin ou dono | Ninguém (a loja cria pelo servidor, D-0100) | Admin, só o andamento e o endereço de entrega | Ninguém | `withOwnerEdits` em `src/lib/order/ownerEdits.ts` |
+| `orders` | Admin ou dono | Ninguém (a loja cria pelo servidor, D-0100) | Admin, só o andamento (nunca vazio, nunca "devolvido") e o endereço de entrega, que segue a regra do checkout | Ninguém | `withOwnerEdits` em `src/lib/order/ownerEdits.ts` |
 | `payload-locked-documents` (travas de edição do painel) | Admin | Admin | Admin | Admin | `src/access/adminOnlyDocumentLocks.ts` |
 | `payload-preferences` (preferências do painel) | Admin, só as próprias | Admin | Admin, só as próprias | Admin, só as próprias | `src/access/adminOnlyPreferences.ts`, na coleção e em todas as rotas dela (as da chave, `/api/payload-preferences/:key`, não passam pela regra da coleção) |
-| `payload-jobs-stats` (a agenda da fila, global) | Só o admin | — | Só o admin | — | O padrão do Payload deixaria qualquer conta logada: uma cliente adiaria a conferência periódica (`adminOnlyJobStats`) |
+| `payload-jobs-stats` (a agenda da fila, global) | Só o admin | — | Só o admin | — | O padrão do Payload 3.97 fecha para todos; a loja abre só ao admin, e a regra própria segura isso se o padrão mudar (`adminOnlyJobStats`) |
 | `payload-jobs` (a fila) | Ninguém pela API | Ninguém pela API | Ninguém pela API | Ninguém pela API | Padrão do Payload; só o servidor grava. Rodar a fila pela rota (`/api/payload-jobs/run` e `handle-schedules`): o admin, ou o agendador com `Authorization: Bearer <CRON_SECRET>` (`canRunJobs` em `src/payments/jobs/access.ts`, comparação de tempo constante). O padrão do Payload deixaria qualquer conta logada, a cliente também. Enfileirar e cancelar pela API: só o admin |
 | `addresses` | Admin ou dono | Qualquer conta logada, até 20 por conta (o admin sem teto) | Admin ou dono | Admin ou dono | Plugin, com `withAddressLimits` em `src/collections/Addresses.ts` |
 
@@ -81,9 +82,10 @@ As outras coleções internas do Payload seguem o padrão dele: `payload-kv` e `
 | --- | --- | --- |
 | `contact.cpf` (tentativa e pedido) | Só o admin lê; ninguém muda | `contactFields` em `src/fields/checkoutData.ts` |
 | `history` da tentativa (junção com `paymentEvents`) | Só o admin lê (regra do campo e a leitura de `paymentEvents`, que o Payload confere na junção) | `src/plugins/index.ts` |
-| `checkoutClick` | Só o servidor, pelo banco direto (`payload.db`); fora da API e do painel | `src/fields/checkoutClick.ts` |
+| `checkoutClick` | Só o servidor, pela Local API; fora da API e do painel | `src/fields/checkoutClick.ts` |
 | `customer` do carrinho | Ao criar, grava a conta logada pondo a si mesma; a cliente logada que cria sem dono fica com o carrinho da conta, não de convidado (`accountCartOnCreate` em `src/collections/Carts/accountCartOnCreate.ts`, P-2050; vale também para o admin com o papel de cliente); ninguém troca o dono de um carrinho que existe (o de convidado passa para a conta só pela junção do login, `/conta/carrinho`); de outro, o valor é ignorado | `ownCustomer` em `src/fields/cartServerFields.ts` |
-| `purchasedAt` do carrinho | Só o servidor, pela Local API; comprado, ninguém o muda pela API (409) | `withCartServerFields` em `src/fields/cartServerFields.ts` |
+| `secret` do carrinho | Ninguém lê nem grava pela API, nem o admin; só volta uma vez, na criação do carrinho de convidado | Campo do plugin de e-commerce |
+| `purchasedAt` do carrinho | Só o servidor (a liquidação, pelo banco direto, `payload.db`); comprado, ninguém o muda pela API (409) | `withCartServerFields` em `src/fields/cartServerFields.ts` |
 | `stockIssue`, `paymentIssue`, `withdrawalRequestedAt` e `withdrawalReason` do pedido ("pago sem estoque", "em dobro", estorno, contestação, desistência) | Só o admin lê; ninguém grava pela API nem pelo painel: salvar o pedido mantém a marca, também a gravada entre a leitura e a gravação (trava a linha e lê de novo, `keepServerMarks`); só o servidor grava, pela Local API sem conta ou pelo `payload.db` | `SERVER_ONLY_FIELD` em `src/plugins/index.ts`, `src/lib/order/keepServerMarks.ts` |
 | `code` do pedido (o código que a cliente vê) | Quem lê o pedido lê o código; ninguém o escolhe nem troca pela API nem pelo painel: sorteado ao criar o pedido | `src/plugins/index.ts`, `src/lib/orderCode.ts` |
 | `inventory` de produto e variação | Pela API e pelo painel (com conta), criar grava o número que vier (no painel, a tela "Criar" já grava o rascunho com 0, e o estoque inicial entra pelo ajuste); duplicar começa com 0; salvar, publicar ou restaurar versão grava o da tabela principal. Muda só pela venda e pelo "Ajustar estoque" (`GET` e `POST /api/{products,variants}/:id/estoque`, só o admin) | `keepRealStock` e `stockEndpoints` em `src/collections/Products/` |
@@ -102,15 +104,17 @@ As outras coleções internas do Payload seguem o padrão dele: `payload-kv` e `
 
 ## Leitura que passa por cima do acesso
 
-O servidor lê com `overrideAccess` (padrão da Local API) quando a regra já foi conferida antes. Cada caso abaixo confere quem pede antes de ler. O cabeçalho, o rodapé e os outros globais da loja não estão aqui: `getCachedGlobal` (`src/lib/globals.ts`) lê como o público (`overrideAccess: false`).
+O servidor lê com `overrideAccess` (padrão da Local API) quando a regra já foi conferida antes. Cada caso abaixo confere quem pede antes de ler. O cabeçalho e o rodapé não estão aqui: `getCachedGlobal` (`src/lib/globals.ts`) lê como o público (`overrideAccess: false`). O `catalog` é lido com acesso total, e é público.
 
 | Onde | O que confere antes |
 | --- | --- |
-| Rotas `/checkout/pix-aberto`, `/checkout/tentativa` e `/checkout/anterior` | Só o carrinho da conta logada: sem login, 401; carrinho de convidado (mesmo com o segredo) ou de outra conta, o mesmo 404 (P-1152). Uma regra só para as 3: `ownedCart` em `src/lib/checkout/ownedCart.ts` |
+| Rotas `/checkout/pix-aberto`, `/checkout/tentativa` e `/checkout/anterior` | Só o carrinho da conta logada: sem login, 401; carrinho de convidado (mesmo com o segredo) ou de outra conta, o mesmo 404 (P-1152). Uma regra só para as 3: `ownedCart` em `src/lib/checkout/ownedCart.ts`. A `pix-aberto` e a `anterior` também recusam pedido de outro site (403) |
 | Rota `/checkout/estado` e a Confirmação | Login, e a tentativa da conta (`customer`), pela referência (D-0093). Sem login: 401 na rota, e a página leva a "Entrar" e volta; tentativa de outra conta ou que não existe: o mesmo 404. A resposta não traz CPF, e-mail nem endereço completo |
-| Rota `/conta/desistencia` | Login de cliente (o admin: 404); pedido de outro site: 403. Grava só no pedido da conta, pelo código (o id só para pedido sem código), e só se a situação deixa (`requestWithdrawal` em `src/lib/order/withdrawal.ts`); pedido de outra conta ou que não existe: o mesmo 404 |
-| Meus pedidos (`/orders` e `/orders/<código>`) | Login de cliente (sem login: entrar e voltar). Lê só pedidos com `customer` = a conta (`listMyOrders` e `getMyOrder` em `src/lib/order/read.ts`); pedido de outra conta ou que não existe: 404. Sem acesso por link com chave nem por e-mail (P-1178) |
-| Rota `/conta/carrinho` (o carrinho de convidado entra no da conta) | Login de cliente (conta que não compra: 404) e o segredo do carrinho de convidado; id e segredo que não casam: o mesmo 404 (`mergeGuestCart` em `src/lib/cart/mergeGuestCart.ts`) |
+| Rota `/conta/desistencia` | Login com o papel de cliente (a conta só de admin: 404; a do dono, que nasce com os dois papéis, passa, só nos próprios pedidos: P-1737); pedido de outro site: 403. Grava só no pedido da conta, pelo código (o id só para pedido sem código), e só se a situação deixa (`requestWithdrawal` em `src/lib/order/withdrawal.ts`); pedido de outra conta ou que não existe: o mesmo 404 |
+| Meus pedidos (`/orders` e `/orders/<código>`) | Login, de qualquer conta (sem login: entrar e voltar). Lê só pedidos com `customer` = a conta (`listMyOrders` e `getMyOrder` em `src/lib/order/read.ts`); pedido de outra conta ou que não existe: 404. Sem acesso por link com chave nem por e-mail (P-1178) |
+| Rota `/conta/carrinho` (o carrinho de convidado entra no da conta) | Login com o papel de cliente (conta sem ele: 404; a do dono tem os dois papéis, P-1737) e o segredo do carrinho de convidado; id e segredo que não casam: o mesmo 404 (`mergeGuestCart` em `src/lib/cart/mergeGuestCart.ts`) |
+| Início do pagamento (`POST /api/payments/mercadopago/initiate`) | Login, e-mail confirmado, papel de cliente e o carrinho da conta (`buyerOf`); senão 401 ou 403 ([o fluxo](fluxos/pedido-e-pagamento.md#o-que-o-initiate-devolve)) |
+| Página e produto em rascunho, na pré-visualização | Só depois de `isAdminPreview` (`src/lib/preview/isAdminPreview.ts`) |
 | Rotas `/conta/email` e `/conta/email/codigo` | Login, a senha atual e o código mandado ao e-mail novo (`src/lib/auth/emailChange.ts`) |
 | `settlePayment` e o webhook | O pagamento lido na API do Mercado Pago, nunca o corpo do aviso |
 | Rotas `/carrinho/estoque` e `/carrinho/frete` | Leem como o público (`asThePublicReads` em `src/lib/cart/publicRead.ts`): só publicado e fora da lixeira |
