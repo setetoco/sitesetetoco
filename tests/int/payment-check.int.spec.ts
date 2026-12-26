@@ -877,7 +877,7 @@ describe('encerrada com o pedido que o dono preencheu (120 dias)', () => {
     })
     await check(tx, DAY)
     expect(await reload(tx.id)).toMatchObject({ status: 'succeeded', order })
-    expect(await ordersFor(tx.id)).toEqual([])
+    expect((await ordersFor(tx.id)).map(({ id }) => id)).toEqual([order])
     expect(await issue()).toBeFalsy()
     expect(await queuedOwnerAlerts(payload)).toEqual([
       { kind: 'aprovado-com-pedido', order, transaction: tx.id, payment },
@@ -954,7 +954,7 @@ describe('encerrada com o pedido que o dono preencheu (120 dias)', () => {
     await check(tx, DAY + 10)
     expect(await reload(tx.id)).toMatchObject({ status: 'succeeded', order })
     expect(await issue()).toBeFalsy()
-    expect(await ordersFor(tx.id)).toEqual([])
+    expect((await ordersFor(tx.id)).map(({ id }) => id)).toEqual([order])
     expect(await queuedOwnerAlerts(payload)).toEqual([
       { kind: 'aprovado-com-pedido', order, transaction: tx.id, payment },
     ])

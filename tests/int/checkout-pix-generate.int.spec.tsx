@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vit
 
 import type { CardPaymentSettings } from '@/components/Checkout/useMercadoPago'
 import { TURNSTILE_TEST_SITE_KEY } from '@/lib/turnstile'
-import { pageBusy } from '@/providers/Auth/pageBusy'
+import { pageBusy, watchedPurchase } from '@/providers/Auth/pageBusy'
 
 import { axeViolations } from '../helpers/axe'
 import { checkout, CONTACT, CPF, EMAIL } from '../helpers/paymentStep'
@@ -245,6 +245,8 @@ describe('PixPanel — gerar', () => {
     await settle()
     expect(panel().textContent).not.toContain(STILL)
     expect(pageBusy()).toBe(false)
+    // O código na tela: se a conta sair em outra aba, é à Confirmação dele que a cliente volta.
+    expect(watchedPurchase()).toBe(CREATED.reference)
   })
 
   test('no celular o "Copiar código" vem antes do QR no DOM', async () => {

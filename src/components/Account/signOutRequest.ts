@@ -33,7 +33,7 @@ export const markSignOut = (request: SignOutRequest): void => setRequest(request
 export const forgetSignOut = (): void => setRequest('', 0)
 
 /** Quanto a tela espera a resposta da saída antes de oferecer "Tentar de novo". */
-const SIGN_OUT_TIMEOUT_MS = 10_000
+export const SIGN_OUT_TIMEOUT_MS = 10_000
 
 /**
  * `POST /conta/sair`. `keepalive`: o pedido segue mesmo que a página feche antes da resposta. `early`: o

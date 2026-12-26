@@ -9,7 +9,7 @@ import {
 } from '@/components/Account/signOutRequest'
 import { requestSignOut } from '@/components/Account/useSignOut'
 import { AuthProvider, useAuth } from '@/providers/Auth'
-import { usePageBusy } from '@/providers/Auth/pageBusy'
+import { usePageBusy, useWatchedPurchase } from '@/providers/Auth/pageBusy'
 import { memoryStorage } from '../helpers/memoryStorage'
 
 /**
@@ -337,6 +337,66 @@ describe('a conta saiu ou trocou em outra aba', () => {
     }
   })
 
+  // A outra aba fechou no meio da saída: ninguém mais fecha o pedido, e esta não pode ficar em branco.
+  test('a saída da outra aba não termina → esta a conclui na /logout', async () => {
+    await open(ANA)
+    markSignOut('conta')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      await otherTab()
+      await act(async () => vi.advanceTimersByTimeAsync(10_000))
+      expect(place.replace).not.toHaveBeenCalled()
+      await act(async () => vi.advanceTimersByTimeAsync(2_000))
+      expect(place.replace).toHaveBeenCalledExactlyOnceWith('/logout')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // A cliente pode já ter pago: o login a leva de volta à compra (D-0093).
+  test('com uma tentativa acompanhada na tela: a conta saiu → a Confirmação dela; outra conta → recarrega', async () => {
+    const Watching = () => (useWatchedPurchase('ref-1'), null)
+    const page = () =>
+      render(
+        <AuthProvider>
+          <Who />
+          <Watching />
+        </AuthProvider>,
+      )
+    for (const [reply, calls] of [
+      [null, [['/checkout/confirmacao/ref-1']]],
+      [BIA, []],
+    ] as const) {
+      place.replace.mockReset()
+      place.reload.mockReset()
+      me = async () => answer(ANA)
+      page()
+      await screen.findByText(ANA.email)
+      await act(async () => {})
+      me = async () => answer(reply)
+      await otherTab()
+      expect(place.replace.mock.calls).toEqual(calls)
+      expect(place.reload).toHaveBeenCalledTimes(calls.length ? 0 : 1)
+      cleanup()
+      document.documentElement.removeAttribute('style')
+    }
+  })
+
+  test('a recarga cancelada (Esc) → tenta de novo, sem mostrar a página', async () => {
+    await open(ANA)
+    me = async () => answer(null)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await otherTab()
+      expect(place.reload).toHaveBeenCalledTimes(1)
+      await act(async () => vi.advanceTimersByTimeAsync(30_000))
+      expect(place.reload).toHaveBeenCalledTimes(2)
+      expect(hidden()).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   test('uma visitante, ou outra marca do aparelho: nada muda', async () => {
     await open(null)
     vi.mocked(fetch).mockClear()
@@ -371,6 +431,27 @@ describe('a conta saiu ou trocou em outra aba', () => {
     await act(async () => rerender(page(false)))
     expect(hidden()).toBe(true)
     expect(place.reload).toHaveBeenCalledTimes(1)
+  })
+
+  // Do envio à página do banco, uma peça da tela solta e a outra segura no mesmo desenho.
+  test('o pagamento passa do envio à página do banco: não recarrega no meio', async () => {
+    const Paying = ({ busy }: { busy: boolean }) => (usePageBusy(busy), null)
+    me = async () => answer(ANA)
+    const page = (bank: boolean) => (
+      <AuthProvider>
+        <Who />
+        <Paying busy={!bank} />
+        {bank ? <Paying busy /> : null}
+      </AuthProvider>
+    )
+    const { rerender } = render(page(false))
+    await screen.findByText(ANA.email)
+    await act(async () => {})
+    me = async () => answer(null)
+    await otherTab()
+    await act(async () => rerender(page(true)))
+    expect(hidden()).toBe(false)
+    expect(place.reload).not.toHaveBeenCalled()
   })
 
   test('acabou o pagamento, e nenhuma conta trocou: nada muda', async () => {
@@ -421,6 +502,28 @@ describe('a página de uma visitante', () => {
     noteAccountChange()
     await back()
     expect(place.reload).toHaveBeenCalledTimes(1)
+  })
+
+  test('mudar o nome ou o e-mail da mesma conta não conta como troca', async () => {
+    const Rename = () => {
+      const { setUser } = useAuth()
+      return (
+        <button type="button" onClick={() => setUser({ ...ANA, name: 'Ana Maria' } as never)}>
+          Salvar
+        </button>
+      )
+    }
+    me = async () => answer(ANA)
+    render(
+      <AuthProvider>
+        <Who />
+        <Rename />
+      </AuthProvider>,
+    )
+    await screen.findByText(ANA.email)
+    const before = localStorage.getItem('conta_trocas')
+    await act(async () => screen.getByRole('button', { name: 'Salvar' }).click())
+    expect(localStorage.getItem('conta_trocas')).toBe(before)
   })
 
   test('entrar e sair pela loja contam como troca de conta', async () => {

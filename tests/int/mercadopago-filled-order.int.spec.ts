@@ -10,7 +10,7 @@ import {
   previousAttemptsOf,
 } from '@/payments/mercadopago/initiate/previousAttempts'
 import { runPaymentCheck } from '@/payments/jobs/paymentCheck'
-import { NOT_FOUND_IN_MP, settlePayment } from '@/payments/mercadopago/settle'
+import { lastRead, NOT_FOUND_IN_MP, settlePayment } from '@/payments/mercadopago/settle'
 import type { Order, Transaction, User } from '@/payload-types'
 
 import {
@@ -175,6 +175,32 @@ async function expectNoCharge(cart: Parameters<typeof initiateOn>[0], result: un
 }
 const ALREADY_BOUGHT = { error: true, status: 409, message: PURCHASED }
 
+/** O painel, com o dono logado, salva por cima a tela que abriu antes (`stale`), com o que ele mudou. */
+async function saveFromPanel(stale: Transaction, change: Partial<Transaction>) {
+  const { history: _h, id, createdAt: _c, updatedAt: _u, ...form } = stale
+  const admin = { ...buyer, collection: 'users' as const, roles: ['admin'] as User['roles'] }
+  await payload.update({
+    collection: 'transactions',
+    id,
+    data: { ...form, ...change } as never,
+    user: admin,
+  })
+}
+
+/** O dono mexe no campo entre a leitura da tentativa e a gravação que a liga ao pedido. */
+function changeWhileLinking(id: number, order: number | null) {
+  const updateOne = payload.db.updateOne.bind(payload.db)
+  let changed = false
+  vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+    if (!changed && args.collection === 'transactions' && args.data.status === 'succeeded') {
+      changed = true
+      await payload.update({ collection: 'transactions', id, data: { order } })
+    }
+    return updateOne(args)
+  })
+  return () => changed
+}
+
 /** O que a tela da compra mostra à cliente. */
 const screen = async (tx: Transaction) =>
   checkoutStatusReader({ gateway: fakeGateway, now: () => Date.now() })(
@@ -191,6 +217,8 @@ async function expectLinked(
   const after = await reload(old.id)
   expect(after).toMatchObject({ status: 'succeeded', order, mercadopago: { paymentId } })
   expect(await purchased(cart.id)).toBe(true)
+  // É por ela que "Meus pedidos" sabe a forma e o total pago.
+  expect((await reloadOrder(order)).transactions).toContain(old.id)
   expect(await queuedOwnerAlerts(payload)).toEqual([
     { kind: 'aprovado-com-pedido', order, transaction: old.id, payment: paymentId },
   ])
@@ -381,8 +409,65 @@ describe.each(WAYS)('%s: o campo preenchido no mesmo instante da aprovação', (
       expect((await reload(a.old.id)).status).toBe('pending')
       await expectNoCharge(a.cart, ALREADY_BOUGHT)
       await a.notify()
-      // O pedido que nasceu do pagamento é o dele.
+      // O pedido que nasceu do pagamento é o dele, e o estoque já baixou: nenhum aviso para ajustá-lo.
       expect(await reload(a.old.id)).toMatchObject({ status: 'succeeded', order: born })
+      expect(await queuedOwnerAlerts(payload)).toEqual([])
+    },
+  )
+
+  test.each([
+    ['trocado por outro pedido certo', true],
+    ['limpo', false],
+  ])(
+    '%s bem na hora de ligar → nada é cobrado, e a tentativa seguinte resolve',
+    async (_n, swap) => {
+      const a = await attempt(APPROVED, { way, minutesAgo: 5 })
+      await fill(a.old.id, (await handOrder(a.old.amount!)).id)
+      const other = swap ? (await handOrder(a.old.amount!)).id : null
+      const changed = changeWhileLinking(a.old.id, other)
+      const charged = calls.length
+      expect((await initiateOn(a.cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+      expect(changed()).toBe(true)
+      expect(calls).toHaveLength(charged)
+      vi.restoreAllMocks()
+      await expectNoCharge(a.cart, ALREADY_BOUGHT)
+      expect((await reload(a.old.id)).status).toBe('succeeded')
+      if (other) expect((await reload(a.old.id)).order).toBe(other)
+    },
+  )
+
+  test('o dono limpa o campo numa tela aberta antes da marca → a marca fica, e nada é cobrado', async () => {
+    const a = await attempt(APPROVED, { way, status: 'failed' })
+    await fill(a.old.id, (await handOrder(a.old.amount! + 1)).id)
+    const stale = await reload(a.old.id)
+    await a.notify()
+    await saveFromPanel(stale, { order: null })
+    expect(await reload(a.old.id)).toMatchObject({
+      order: null,
+      paymentIssue: 'aprovado sem pedido',
+      mercadopago: { statusDetail: 'accredited' },
+    })
+    await expectNoCharge(a.cart, REFUSED_UNCONFIRMED)
+  })
+
+  test.each([
+    ['sem o pedido', null],
+    ['com outro pedido', 'outro'],
+  ])(
+    'o dono salva, %s, a tela aberta antes da ligação → a paga segue paga, com o pedido dela',
+    async (_n, other) => {
+      const a = await attempt(APPROVED, { way })
+      const stale = await reload(a.old.id)
+      const order = await handOrder(a.old.amount!)
+      await fill(a.old.id, order.id)
+      expect(await a.notify()).toBe('order-created')
+      const before = await orderCount()
+      const change = other ? (await handOrder(a.old.amount!)).id : null
+      await saveFromPanel(stale, { order: change })
+      expect(await reload(a.old.id)).toMatchObject({ status: 'succeeded', order: order.id })
+      expect(await a.notify()).toBe('already-settled')
+      expect(await orderCount()).toBe(before + (other ? 1 : 0))
+      await expectNoCharge(a.cart, ALREADY_BOUGHT)
     },
   )
 
@@ -430,6 +515,8 @@ describe('o pedido não é deste pagamento: não liga, não mostra, barra e avis
       'sem conta de cliente',
       (amount) => handOrder(amount, { customer: null, customerEmail: 'x@exemplo.com.br' }),
     ],
+    ['cancelado', (amount) => handOrder(amount, { status: 'cancelled' })],
+    ['já estornado', (amount) => handOrder(amount, { paymentIssue: 'estornado' })],
     [
       'já pago por outro pagamento',
       async (amount) => {
@@ -461,6 +548,7 @@ describe('o pedido não é deste pagamento: não liga, não mostra, barra e avis
   test.each(CASES)('%s (%s, %s)', async (_n, _l, status, way, make) => {
     const a = await attempt(APPROVED, { status, way })
     const order = await make(a.old.amount!)
+    const issue = order.paymentIssue ?? null
     await fill(a.old.id, order.id)
     const before = await orderCount()
     expect(await a.notify()).toBe('ignored')
@@ -468,7 +556,7 @@ describe('o pedido não é deste pagamento: não liga, não mostra, barra e avis
     expect(await reload(a.old.id)).toMatchObject({ status, paymentIssue: 'aprovado sem pedido' })
     expect(await purchased(a.cart.id)).toBe(false)
     expect(await orderCount()).toBe(before)
-    expect((await reloadOrder(order.id)).paymentIssue ?? null).toBeNull()
+    expect((await reloadOrder(order.id)).paymentIssue ?? null).toBe(issue)
     // A cliente vê que a loja confere, e nada do pedido.
     expect(await screen(a.old)).toEqual({ estado: 'conferindo' })
     await expectNoCharge(a.cart, REFUSED_UNCONFIRMED)
@@ -478,7 +566,110 @@ describe('o pedido não é deste pagamento: não liga, não mostra, barra e avis
     // Reembolsada inteira: a cliente volta a comprar, e o pedido da outra compra não ganha marca.
     a.answer(REFUNDED)
     expect((await initiateOn(a.cart, CARD)).result).toMatchObject({ status: 'approved' })
-    expect((await reloadOrder(order.id)).paymentIssue ?? null).toBeNull()
+    expect((await reloadOrder(order.id)).paymentIssue ?? null).toBe(issue)
+  })
+
+  test.each(WAYS)(
+    '%s: a compra já foi paga por outro pagamento → não liga, e o dono sabe',
+    async (_n, way) => {
+      const a = await attempt(APPROVED, { status: 'expired', way })
+      const bought = await payload.create({
+        collection: 'transactions',
+        data: {
+          customer: buyer.id,
+          amount: a.old.amount,
+          currency: 'BRL',
+          cart: a.cart.id,
+          paymentMethod: 'mercadopago',
+          status: 'pending',
+          items: a.old.items?.map(({ id: _id, ...item }) => item),
+          mercadopago: { reference: crypto.randomUUID(), paymentId: `${Date.now()}97` },
+        } as never,
+      })
+      await settlePayment(await localReq(), {
+        ...a.read(),
+        id: bought.mercadopago!.paymentId!,
+        external_reference: bought.mercadopago!.reference!,
+      } as PaymentResponse)
+      expect(await purchased(a.cart.id)).toBe(true)
+      await clearPaymentJobs(payload)
+      const order = await handOrder(a.old.amount!)
+      await fill(a.old.id, order.id)
+      expect(await a.notify()).toBe('ignored')
+      expect(await reload(a.old.id)).toMatchObject({
+        status: 'expired',
+        paymentIssue: 'aprovado sem pedido',
+      })
+      expect((await reloadOrder(order.id)).transactions ?? []).toEqual([])
+      expect(await queuedOwnerAlerts(payload)).toEqual([
+        {
+          kind: 'pedido-nao-confere',
+          order: order.id,
+          transaction: a.old.id,
+          payment: a.paymentId,
+        },
+      ])
+    },
+  )
+
+  test('o mesmo pedido em 2 tentativas, aprovadas ao mesmo tempo → só uma fica com ele', async () => {
+    const a = await attempt(APPROVED, { status: 'expired' })
+    const paid = a.read()
+    const b = await attempt(APPROVED, { status: 'expired' })
+    const other = b.read()
+    const order = await handOrder(a.old.amount!)
+    await fill(a.old.id, order.id)
+    await fill(b.old.id, order.id)
+    // As 2 conferências antes da 1ª gravação.
+    const updateOne = payload.db.updateOne.bind(payload.db)
+    let both = () => {}
+    const arrived = new Promise<void>((resolve) => (both = resolve))
+    let writes = 0
+    vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+      if (args.collection === 'transactions' && args.data.status === 'succeeded') {
+        if (++writes === 2) both()
+        await arrived
+      }
+      return updateOne(args)
+    })
+    const results = await Promise.all([
+      settlePayment(await localReq(), paid),
+      settlePayment(await localReq(), other),
+    ])
+    expect(writes).toBe(2)
+    expect(results.toSorted()).toEqual(['ignored', 'order-created'])
+    const states = [await reload(a.old.id), await reload(b.old.id)]
+    expect(states.map((tx) => tx.status).toSorted()).toEqual(['expired', 'succeeded'])
+    expect((await queuedOwnerAlerts(payload)).map((alert) => alert.kind).toSorted()).toEqual([
+      'aprovado-com-pedido',
+      'pedido-nao-confere',
+    ])
+  })
+
+  // O dono usou o outro lado: o campo "Transações" do pedido.
+  describe('ligado pelo campo "Transações" do pedido', () => {
+    test('da mesma cliente e do mesmo valor → a compra é dele: o carrinho, comprado, e um aviso', async () => {
+      const a = await attempt(APPROVED)
+      const order = await handOrder(a.old.amount!, { transactions: [a.old.id] })
+      const before = await orderCount()
+      expect(await a.notify()).toBe('order-created')
+      await expectLinked(a, order.id)
+      expect(await orderCount()).toBe(before)
+    })
+
+    test('de outra cliente → não liga: nasce o pedido certo', async () => {
+      const a = await attempt(APPROVED)
+      const wrong = await handOrder(a.old.amount!, {
+        customer: (await otherCustomer()).id,
+        transactions: [a.old.id],
+      })
+      const before = await orderCount()
+      expect(await a.notify()).toBe('order-created')
+      const after = await reload(a.old.id)
+      expect(after.status).toBe('succeeded')
+      expect(after.order).not.toBe(wrong.id)
+      expect(await orderCount()).toBe(before + 1)
+    })
   })
 
   test('já marcada e avisada, e o dono preenche o pedido errado → um aviso novo; outro errado, outro aviso', async () => {
@@ -611,6 +802,56 @@ describe('sem uma aprovação', () => {
     expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 'approved' })
   })
 
+  test('encerrada sem o id nem a referência: a loja não tem como conferir → nada é cobrado', async () => {
+    const { cart, old } = await filled(APPROVED, {
+      status: 'failed',
+      withoutId: true,
+      minutesAgo: 5,
+    })
+    await payload.db.updateOne({
+      collection: 'transactions',
+      where: { id: { equals: old.id } },
+      data: { mercadopago: { reference: null } },
+    })
+    await expectNoCharge(cart, REFUSED_UNCONFIRMED)
+  })
+
+  // Barrada em qualquer idade: o dono precisa saber.
+  test.each([
+    ['Pix', 'pix', 24, 'pix-em-analise'],
+    ['cartão', 'master', 48, 'cartao-em-analise'],
+  ] as const)(
+    '%s encerrado aqui e em análise há muito tempo → um aviso ao dono, uma vez',
+    async (_n, way, hours, kind) => {
+      const { old, paymentId } = await filled(IN_REVIEW, { status: 'expired', way })
+      cancelPaid = async () => {
+        throw new Error('o Mercado Pago não deixa cancelar')
+      }
+      const check = async (after: number) =>
+        runPaymentCheck(await localReq(), fakeGateway(), {
+          scope: { id: { equals: old.id } },
+          now: Date.now() + after * 3_600_000,
+        })
+      await check(hours - 1)
+      expect(await queuedOwnerAlerts(payload)).toEqual([])
+      await check(hours + 1)
+      await check(hours + 2)
+      expect(await queuedOwnerAlerts(payload)).toEqual([
+        { kind, transaction: old.id, payment: paymentId },
+      ])
+      expect((await reload(old.id)).status).toBe('expired')
+    },
+  )
+
+  test('recusado de verdade: a tela diz a recusa, não "não pague de novo"', async () => {
+    const { old } = await filled(REFUSED, {
+      status: 'failed',
+      way: 'master',
+      detail: REFUSED.status_detail,
+    })
+    expect(await screen(old)).toMatchObject({ estado: 'recusado' })
+  })
+
   test('reembolsado inteiro: o pedido certo ganha a marca "estornado", com um aviso só', async () => {
     const { cart, old, order, paymentId } = await filled(REFUNDED, {
       status: 'expired',
@@ -626,6 +867,77 @@ describe('sem uma aprovação', () => {
 
 // Resposta do dono (26/12/2026): o aprovado pode virar pedido, e o alerta do contestado continua.
 describe('um pagamento contestado e outro aprovado na mesma compra', () => {
+  test('2 aprovados do mesmo valor: um é ligado, e o outro vai ao log como dinheiro sem pedido', async () => {
+    const a = await attempt(APPROVED, { withoutId: true, minutesAgo: 5 })
+    const second = { ...a.read(), id: `${a.paymentId}2` } as PaymentResponse
+    const list = [a.read(), second]
+    search = async () => list
+    getPaid = async (id) => list.find((p) => String(p.id) === id)!
+    await payload.db.updateOne({
+      collection: 'transactions',
+      where: { id: { equals: a.old.id } },
+      data: { status: 'expired' },
+    })
+    await fill(a.old.id, (await handOrder(a.old.amount!)).id)
+    const error = vi.spyOn(payload.logger, 'error')
+    await expectNoCharge(a.cart, ALREADY_BOUGHT)
+    expect(error).toHaveBeenCalledWith({
+      msg: 'Pagamento aprovado sem pedido: conferir e reembolsar',
+      paymentId: second.id,
+    })
+  })
+
+  test('2 aprovados da mesma compra, lidos ao mesmo tempo: um é ligado, e o outro não some', async () => {
+    const a = await attempt(APPROVED, { withoutId: true, status: 'expired' })
+    const second = { ...a.read(), id: `${a.paymentId}3` } as PaymentResponse
+    await fill(a.old.id, (await handOrder(a.old.amount!)).id)
+    const updateOne = payload.db.updateOne.bind(payload.db)
+    let both = () => {}
+    const arrived = new Promise<void>((resolve) => (both = resolve))
+    let writes = 0
+    vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+      if (args.collection === 'transactions' && args.data.status === 'succeeded') {
+        if (++writes === 2) both()
+        await arrived
+      }
+      return updateOne(args)
+    })
+    const error = vi.spyOn(payload.logger, 'error')
+    const results = await Promise.all([
+      settlePayment(await localReq(), a.read()),
+      settlePayment(await localReq(), second),
+    ])
+    expect(results.toSorted()).toEqual(['ignored', 'order-created'])
+    const linked = (await reload(a.old.id)).mercadopago?.paymentId
+    const other = linked === second.id ? a.paymentId : second.id
+    expect(error).toHaveBeenCalledWith({
+      msg: 'Pagamento aprovado sem pedido: conferir e reembolsar',
+      paymentId: other,
+    })
+  })
+
+  test('ligado com valor diferente, e a busca do Mercado Pago não traz nem o próprio pagamento → a marca fica', async () => {
+    const shape = { status: 'pending', withoutId: true, minutesAgo: 5 } as const
+    const a = await attempt({ ...APPROVED, ...WRONG_AMOUNT }, shape)
+    await a.notify()
+    await fill(a.old.id, (await handOrder(9900)).id)
+    await a.notify()
+    search = async () => []
+    await runPaymentCheck(await localReq(), fakeGateway(), { scope: { id: { equals: a.old.id } } })
+    expect(await reload(a.old.id)).toMatchObject({
+      status: 'succeeded',
+      paymentIssue: 'valor diferente',
+    })
+  })
+
+  test('a marca que sai não conta como uma leitura do pagamento do pedido', async () => {
+    const { old, wrong, notify } = await both(false)
+    Object.assign(wrong, REFUNDED)
+    await notify(wrong)
+    expect((await reload(old.id)).paymentIssue ?? null).toBeNull()
+    expect(await lastRead(await localReq(), old.id)).toBe('approved')
+  })
+
   /** 2 pagamentos na mesma referência, sem o id gravado: o 1º de outro valor, contestado. */
   async function both(fillOrder: boolean) {
     const a = await attempt(APPROVED, { withoutId: true, minutesAgo: 5 })

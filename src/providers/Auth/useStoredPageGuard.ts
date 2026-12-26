@@ -9,17 +9,23 @@ import {
   pageHidden,
   resumeSignOut,
   showPage,
+  SIGN_OUT_TIMEOUT_MS,
   signOutRequest,
 } from '@/components/Account/signOutRequest'
 import { forgetStoredCheckout } from '@/components/Checkout/CheckoutState'
+import { confirmationPath } from '@/components/Checkout/openConfirmation'
 import type { User } from '@/payload-types'
 
-import { onPageFree, pageBusy } from './pageBusy'
+import { onPageFree, pageBusy, watchedPurchase } from './pageBusy'
 
 /** Quanto a página que voltou da memória espera o servidor dizer quem está logado. */
 const CONFIRM_MS = 8_000
 /** De quanto em quanto tempo a aba escondida confere se a saída pedida em outra terminou. */
 const SIGN_OUT_CHECK_MS = 250
+/** Até quando: o prazo da saída e uma folga. Depois, a outra aba fechou no meio, e esta a conclui. */
+const SIGN_OUT_WAIT_MS = SIGN_OUT_TIMEOUT_MS + 1_000
+/** A troca de página que não saiu (cancelada com Esc) é pedida de novo: escondida, não pode ficar. */
+const LEAVE_AGAIN_MS = 30_000
 
 /** A conta de agora, segundo o servidor; `null` sem conta, `undefined` na dúvida (falha, limite, demora). */
 async function currentAccount(): Promise<User['id'] | null | undefined> {
@@ -51,7 +57,8 @@ async function currentAccount(): Promise<User['id'] | null | undefined> {
  * Com o pedido de sair aberto, a página não reaparece: vai terminar a saída (`resumeSignOut`).
  *
  * A página aberta que mostra uma conta também some quando uma conta entra ou sai em outra aba, e o servidor
- * diz quem ficou: a mesma, e ela reaparece; senão, recarrega, sem o checkout guardado nesta aba. Um
+ * diz quem ficou: a mesma, e ela reaparece; senão, recarrega, sem o checkout guardado nesta aba. Se a tela
+ * acompanha um pagamento, abre a Confirmação dele, que pede o login e volta à compra (`watchedPurchase`). Um
  * pagamento em envio ou a página do banco aberta terminam antes (`pageBusy`).
  */
 export function useStoredPageGuard(
@@ -72,8 +79,16 @@ export function useStoredPageGuard(
     let visitor = false
     let changes: string | null = null
     let focused: Element | null = null
+    let again: ReturnType<typeof setTimeout> | undefined
+    const leave = (path?: string) => {
+      const go = () => (path ? location.replace(path) : location.reload())
+      go()
+      clearTimeout(again)
+      again = setTimeout(go, LEAVE_AGAIN_MS)
+    }
     const onHide = () => {
       stay += 1
+      clearTimeout(again)
       // `undefined`: a resposta chegou, e o React ainda não desenhou a conta. Já escondida: ia terminar a
       // saída e não foi; também não pode voltar em branco.
       visitor = confirmed.current && shown.current === null && !hadAccount.current && !pageHidden()
@@ -89,13 +104,13 @@ export function useStoredPageGuard(
     const onShow = async ({ persisted }: PageTransitionEvent) => {
       // Escondida e mostrada de novo sem dizer que veio da memória: nunca fica em branco.
       if ((!persisted && !pageHidden()) || resumeSignOut()) return
-      if (visitor) return accountChanges() === changes ? reappear() : location.reload()
+      if (visitor) return accountChanges() === changes ? reappear() : leave()
       const now = stay
       const account = shown.current?.id
       const same = account !== undefined && (await currentAccount()) === account
       if (now !== stay) return
       if (same) reappear()
-      else location.reload()
+      else leave()
     }
     // A /logout aberta pelo roteador (o servidor leva a ela quem clica num link com o pedido aberto em
     // outra aba): a conta já saiu, e o Next ainda tem as telas dela na memória desta página. Sem `state`,
@@ -103,7 +118,7 @@ export function useStoredPageGuard(
     const onTraverse = ({ state }: PopStateEvent) => {
       if (resumeSignOut() || !state || !hadAccount.current || shown.current) return
       hidePage()
-      location.reload()
+      leave()
     }
     let changedWhileBusy = false
     const onChange = async () => {
@@ -117,7 +132,12 @@ export function useStoredPageGuard(
       hidePage()
       // A outra aba conclui a própria saída: recarregar antes levaria esta também à /logout, e o pedido
       // daqui poderia chegar com a cliente já de volta à conta.
+      const until = Date.now() + SIGN_OUT_WAIT_MS
       while (signOutRequest()) {
+        if (Date.now() >= until) {
+          if (resumeSignOut()) return
+          break
+        }
         await new Promise((resolve) => setTimeout(resolve, SIGN_OUT_CHECK_MS))
         if (now !== stay) return
       }
@@ -126,7 +146,8 @@ export function useStoredPageGuard(
       if (now !== stay) return
       if (account !== undefined && current === account) return reappear()
       if (current !== undefined) forgetStoredCheckout()
-      location.reload()
+      const purchase = current === null ? watchedPurchase() : undefined
+      leave(purchase && confirmationPath(purchase))
     }
     const onStorage = (event: StorageEvent) => {
       if (isAccountChange(event)) void onChange()
@@ -140,6 +161,7 @@ export function useStoredPageGuard(
     window.addEventListener('pageshow', onShow)
     window.addEventListener('popstate', onTraverse)
     return () => {
+      clearTimeout(again)
       stopWaiting()
       window.removeEventListener('storage', onStorage)
       window.removeEventListener('pagehide', onHide)

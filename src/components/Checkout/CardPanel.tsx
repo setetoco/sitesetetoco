@@ -14,7 +14,7 @@ import { CARD_PAUSE_SECONDS, pausedMessage, refusalMessage } from '@/lib/checkou
 import { CHALLENGE_MINUTES } from '@/lib/checkout/challenge'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { installmentPlan } from '@/lib/payment'
-import { usePageBusy } from '@/providers/Auth/pageBusy'
+import { usePageBusy, useWatchedPurchase } from '@/providers/Auth/pageBusy'
 import { cn } from '@/utilities/cn'
 
 import { SCRIPT_TIMEOUT_MS } from './loadScript'
@@ -554,7 +554,9 @@ export function useCardSend() {
 
   const lost = problem?.action === 'check'
   const challenge = problem?.action === 'challenge'
-  usePageBusy((paying && !lost) || challenge)
+  // A página do banco aberta também segura a página (`CardChallenge`).
+  usePageBusy(paying && !lost)
+  useWatchedPurchase(challenge ? problem.reference : null)
   return {
     problem,
     sendingTotal,

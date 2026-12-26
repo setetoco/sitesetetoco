@@ -83,8 +83,8 @@ A tarefa `conferirPagamentos` roda a cada 10 min (D-0037, P-1121; `runPaymentChe
 | Abertas com id | Pix vencido que o MP ainda mantém pendente | Fecha como `expired` |
 | Abertas com id | Pix ainda pagável de um carrinho já comprado (a fila desistiu, ou o código chegou depois) | Cancelado no MP |
 | Abertas com id | Pix criado sem código (P-1106) | Espera; passada a validade com a folga (`generatingPixExpired`), fecha como `expired` com o alerta no log, sem e-mail (D-0063), também quando a leitura vem sem a referência (a order sendo processada; só uma referência diferente impede) |
-| Abertas com id | Cartão em análise há mais de 48 h | Cancelado no MP; se o MP não deixa, marcado `análise longa` e avisado ao dono uma vez (`cartao-em-analise`, D-0043) |
-| Abertas com id | Pix em análise (não o que está sendo gerado) criado há mais de 24 h | Marcado `análise longa` e avisado ao dono uma vez (`pix-em-analise`, D-0063), sem pedir o cancelamento nem fechar a tentativa: ele pode virar pago |
+| Abertas com id, e encerradas com o "Pedido" que o dono preencheu | Cartão em análise há mais de 48 h | Cancelado no MP; se o MP não deixa, marcado `análise longa` e avisado ao dono uma vez (`cartao-em-analise`, D-0043) |
+| Abertas com id, e encerradas com o "Pedido" que o dono preencheu | Pix em análise (não o que está sendo gerado) criado há mais de 24 h | Marcado `análise longa` e avisado ao dono uma vez (`pix-em-analise`, D-0063), sem pedir o cancelamento nem fechar a tentativa: ele pode virar pago |
 | Abertas sem id | Achada pela referência | Aplica o que achar |
 | Abertas sem id | Nada no MP | Fecha como não encontrada (P-1402) |
 | Encerradas | Aprovada depois, com valor ou moeda que não batem | A marca `valor diferente` e o aviso, sem pedido, qualquer que seja o status |
@@ -117,7 +117,7 @@ O alerta de dinheiro que pede ação do dono vai também por e-mail a todas as c
 | `estorno-sem-pedido` | Contestação ou estorno parcial de um pagamento pendente, ou qualquer estorno ou contestação de uma tentativa fechada sem pedido; uma vez por detalhe novo. O estorno total de um pagamento pendente só fecha a tentativa, sem aviso ([estorno e contestação](pedido-e-pagamento.md#estorno-e-contestação)) |
 | `aprovado-sem-pedido`, `valor-diferente` | Marca gravada na tentativa; ou aprovado sem tentativa livre na loja ([abaixo](#aprovado-sem-tentativa-na-loja)) |
 | `aprovado-com-pedido` | A loja ligou um pagamento aprovado ao pedido que o dono preencheu na tentativa (na mesma transação). O estoque não baixa: o e-mail diz isso ([o campo "Pedido"](pedido-e-pagamento.md#o-campo-pedido-da-tentativa)) |
-| `pedido-nao-confere` | O pedido que o dono preencheu não é o do pagamento aprovado (outra cliente, outro valor ou já pago por outro): nada é ligado; um por pedido preenchido |
+| `pedido-nao-confere` | O pedido que o dono preencheu não é o do pagamento aprovado (outra cliente, outro valor, cancelado ou devolvido, ou a compra já paga por outro): nada é ligado; um por pedido preenchido |
 | `total-pago-diferente` | Pedido criado (ou já criado, se a tentativa voltou a pendente) de um pagamento cujo total pago no MP (`total_paid_amount`) é diferente do valor da tentativa: juros pagos pela cliente (a loja oferece parcelas sem juros) ou arredondamento; o e-mail traz o valor da compra e o total pago, e diz que a marca do pedido (dobro, sem estoque) vale mais (na mesma transação do pedido; um aviso por liquidação) |
 | `cartao-em-analise` | Cartão em análise há mais de 48 h que o MP não deixou cancelar (conferência periódica) |
 | `pix-em-analise` | Pix em análise no MP criado há mais de 24 h (conferência periódica; a tentativa segue aberta) |

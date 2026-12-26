@@ -54,10 +54,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Login, saída ou troca feita aqui vencem a 1ª leitura do `/me` ainda a caminho
   // (servidor frio): a resposta velha não apaga quem acabou de entrar.
   const decided = useRef(false)
+  // A conta de agora: mudar o nome ou o e-mail dela não é trocar de conta.
+  const current = useRef<User['id'] | null>(null)
   const setUser = useCallback((next: User | null) => {
     decided.current = true
     confirmed.current = true
-    noteAccountChange()
+    if (!next || next.id !== current.current) noteAccountChange()
+    current.current = next?.id ?? null
     setUserState(next)
   }, [])
 
@@ -95,7 +98,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (res.ok) {
           const me = ((await res.json()) as { user?: User | null }).user
           confirmed.current = true
-          if (active && !decided.current) setUserState(me ?? null)
+          if (active && !decided.current) {
+            current.current = me?.id ?? null
+            setUserState(me ?? null)
+          }
           return
         }
       } catch {

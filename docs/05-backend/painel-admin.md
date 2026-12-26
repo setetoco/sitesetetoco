@@ -18,7 +18,7 @@ Endereço: `/admin` (`src/app/(payload)/admin/`). Só entra quem tem o papel `ad
 
 1. Todo texto do painel em pt-BR. O teste `tests/int/admin-pt-br.int.spec.ts` reprova rótulo, grupo ou descrição em inglês; as exceções ficam listadas nele (`PLUGIN_TEXT`), com o motivo.
 2. Datas no padrão brasileiro (`dd/MM/yyyy HH:mm`), no fuso de São Paulo.
-3. Campo que o servidor grava fica só leitura no painel (ex.: grupo `mercadopago` da tentativa, `code`, `stockIssue`, `paymentIssue` e a desistência do pedido, o estoque real). Salvar o pedido nunca apaga uma marca do servidor (`keepServerMarks`), e salvar o produto nunca muda o estoque (`keepRealStock`).
+3. Campo que o servidor grava fica só leitura no painel (ex.: grupo `mercadopago` da tentativa, `code`, `stockIssue`, `paymentIssue` e a desistência do pedido, o estoque real). Salvar o pedido nunca apaga uma marca do servidor (`keepServerMarks`), nem salvar a tentativa (`keepAttemptMarks`; a paga também não troca de pedido), e salvar o produto nunca muda o estoque (`keepRealStock`).
 4. Componente novo do painel: registrar pelo caminho em texto e rodar `pnpm generate:importmap` (o mapa fica em `src/app/(payload)/admin/importMap.js`).
 5. Usuários e carrinhos são apagados um de cada vez (`disableBulkDelete`). Apagar a conta apaga também os endereços salvos e os carrinhos abertos sem pagamento; pedidos e tentativas ficam (`deleteAccountData` em `src/collections/Users/hooks/deleteAccountData.ts`, P-2106).
 

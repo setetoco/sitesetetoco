@@ -45,6 +45,7 @@ import { newOrderCode } from '@/lib/orderCode'
 import { withUniqueOptionValue, withVariantOptionsValidation } from '@/fields/variantOptions'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import { recordTransactionChange, refuseDeleteWithHistory } from '@/payments/mercadopago/history'
+import { keepAttemptMarks } from '@/payments/mercadopago/keepAttemptMarks'
 import { guardInitiate } from '@/payments/mercadopago/initiateGuard'
 import { brand } from '@/lib/brand'
 import { cloudinaryEnv } from '@/lib/cloudinaryEnv'
@@ -411,6 +412,7 @@ export const plugins: Plugin[] = [
         // (src/payments/mercadopago/history.ts, P-1130).
         hooks: {
           ...defaultCollection.hooks,
+          beforeChange: [...(defaultCollection.hooks?.beforeChange ?? []), keepAttemptMarks],
           afterChange: [...(defaultCollection.hooks?.afterChange ?? []), recordTransactionChange],
           beforeDelete: [...(defaultCollection.hooks?.beforeDelete ?? []), refuseDeleteWithHistory],
         },

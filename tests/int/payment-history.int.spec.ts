@@ -12,6 +12,7 @@ import {
   updatePending,
 } from '@/payments/mercadopago/settle'
 import type { PaymentEvent, Transaction, User } from '@/payload-types'
+import { idOf } from '@/lib/product/stock'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { clearPaymentJobs, queuedOwnerAlerts } from '../helpers/paymentQueue'
@@ -258,7 +259,7 @@ describe('cada mudança da tentativa vira um evento', () => {
     })
   })
 
-  test('mudança feita pelo admin no painel: origem `painel`, com o nome dos campos mudados (nunca o valor); salvar sem mudar nada não grava', async () => {
+  test('mudança feita pelo admin no painel: origem `painel`, com o nome dos campos mudados (nunca o valor); o que é do Mercado Pago não muda; salvar sem mudar nada não grava', async () => {
     const { tx } = await pending(nextId())
     const asAdmin = { user: admin, overrideAccess: false }
     await payload.update({
@@ -297,7 +298,7 @@ describe('cada mudança da tentativa vira um evento', () => {
       docs.slice(1).map(({ source, status, changes }) => ({ source, status, changes })),
     ).toEqual([
       { source: 'painel', status: 'cancelled', changes: 'status' },
-      { source: 'painel', status: 'cancelled', changes: 'amount, mercadopago.statusDetail' },
+      { source: 'painel', status: 'cancelled', changes: 'amount' },
       { source: 'painel', status: 'cancelled', changes: 'customerEmail' },
     ])
     expect(JSON.stringify(docs)).not.toContain('outro@exemplo.com.br')
@@ -407,6 +408,11 @@ describe('o total pago (P-1125)', () => {
 
   test('pedido já criado para a tentativa (gravação antiga a devolveu a pendente): só corrige a tentativa, com o total pago, o alerta e o evento', async () => {
     const { tx, paymentId } = await pending(nextId(), { mp: { total_paid_amount: 50.01 } })
+    await payload.db.updateOne({
+      collection: 'carts',
+      where: { id: { equals: idOf(tx.cart)! } },
+      data: { purchasedAt: new Date().toISOString() },
+    })
     const order = await payload.create({
       collection: 'orders',
       data: {

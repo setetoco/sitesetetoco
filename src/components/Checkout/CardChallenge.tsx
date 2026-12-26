@@ -5,6 +5,7 @@ import { useEffect, useEffectEvent, useRef } from 'react'
 import { refusalMessage } from '@/lib/checkout/cardMessages'
 import { challengeUrl } from '@/lib/checkout/challenge'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
+import { usePageBusy } from '@/providers/Auth/pageBusy'
 
 import { LOST, NOT_CHARGED } from './paymentRefusal'
 import { useStatusWatch } from './useStatusWatch'
@@ -75,6 +76,7 @@ export function CardChallenge({
   onPaid: (reference: string) => void
   onEnd: (end: ChallengeEnd) => void
 }) {
+  usePageBusy(true)
   const frameRef = useRef<HTMLIFrameElement>(null)
   const complete = useEffectEvent(() => onComplete())
 

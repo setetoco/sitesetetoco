@@ -273,14 +273,17 @@ O dono pode preenchê-lo à mão no painel, para dizer à loja que um pagamento 
 | --- | --- |
 | Aprovado, e o pedido é o deste pagamento | A tentativa fica paga com ele e o carrinho, comprado, na mesma transação (`approveFilled` em `settle.ts`). A cliente vê o pedido; nenhum outro nasce, o estoque não baixa, e o dono recebe o aviso `aprovado-com-pedido` |
 | Aprovado, e o pedido não é o deste pagamento | Nada é ligado, a cliente não vê o pedido ("Estamos conferindo seu pagamento"), a cobrança nova é barrada (503), a marca de dinheiro fica e o dono recebe o aviso `pedido-nao-confere`, um por pedido preenchido |
-| Ainda pode ser aprovado, ou numa situação que a loja não conhece | Barra |
+| Ainda pode ser aprovado, ou numa situação que a loja não conhece | Barra. Em análise há mais de 24 h no Pix ou 48 h no cartão, o dono é avisado, também com a tentativa já encerrada |
 | Sem resposta, ou leitura que falhou | Barra |
 | Recusado, cancelado, Pix vencido ou nada no Mercado Pago depois da espera | Libera, se a tentativa não tem marca de dinheiro |
 | Reembolsado inteiro, ou contestado (pagamento único) | Libera; o pedido, se é o deste pagamento, ganha a marca |
 
-- **"O pedido deste pagamento"** (`orderOfPayment`): da mesma cliente, do mesmo valor, e que nenhuma outra tentativa já tenha pago. Sem isso, nem o estorno mexe nele.
+- **"O pedido deste pagamento"** (`orderOfPayment`): da mesma cliente, do mesmo valor, que ainda vale (nem cancelado, nem devolvido, nem contestado) e que nenhum outro pagamento já pagou. O carrinho também não pode ter sido pago por outro. A conferência se repete com o pedido travado, na transação da ligação (`paidByAnother`). Sem isso, nem o estorno mexe nele.
+- **O dono usou o outro lado**, o campo "Transações" do pedido: vale a mesma regra. Se o pedido não é o deste pagamento, nasce o certo.
+- **Ligado**, o pedido passa a apontar a tentativa: é por ela que "Meus pedidos" mostra a forma e o total pago.
+- **O campo mudou bem na hora de ligar:** nada é ligado nem cobrado (503), e a leitura seguinte decide (`afterLostLink`).
 - **Quem percebe:** o aviso do Mercado Pago, o "Pagar", a tela que confere o pagamento anterior e a conferência periódica (120 dias). Agir na hora em que o dono salva, e acertar o estoque: etapa 15 (P-1508).
-- **O painel salvo por cima da aprovação** (a tela velha, com a tentativa ainda pendente): o carrinho já comprado barra a cobrança, e a leitura seguinte devolve à tentativa o pedido que nasceu dela.
+- **A tela do painel aberta antes da aprovação e salva depois** (`keepAttemptMarks` em `src/payments/mercadopago/keepAttemptMarks.ts`): a marca e os dados do Mercado Pago ficam os do banco, e a tentativa já paga segue paga, com o pedido dela. Por isso o painel não troca o pedido de uma tentativa paga. Se a gravação vier por outro caminho, o carrinho já comprado barra a cobrança, e a leitura seguinte devolve o pedido, sem aviso.
 - **Preenchido entre a conferência e a criação da cobrança:** a criação, com o carrinho travado, barra.
 
 Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como `failed` com o motivo `nao_encontrado_no_mp` (`closeNotFound`), nunca como recusa, e gera alerta no log.

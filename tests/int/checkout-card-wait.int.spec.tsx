@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { CONFIRMING_WAIT_MS } from '@/components/Checkout/paymentRefusal'
 import { refusalMessage } from '@/lib/checkout/cardMessages'
-import { pageBusy } from '@/providers/Auth/pageBusy'
+import { pageBusy, watchedPurchase } from '@/providers/Auth/pageBusy'
 
 import { axeViolations } from '../helpers/axe'
 import {
@@ -672,6 +672,10 @@ describe('CardPanel — envio', () => {
       expect(pageBusy()).toBe(false)
       await pay()
       expect(pageBusy()).toBe(true)
+      expect(watchedPurchase()).toBeTruthy()
+      // Com a página do banco fora da tela, nada a perder.
+      await choose('Pix')
+      expect(pageBusy()).toBe(false)
     })
 
     test('com o desafio na tela, o Pix segue: trocar para Pix mostra "Gerar código Pix" (o servidor cancela o desafio)', async () => {

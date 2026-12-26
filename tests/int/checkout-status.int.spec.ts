@@ -462,6 +462,17 @@ describe('estado a partir da transação e do pedido', () => {
     expect(await status(first.reference)).toEqual({ estado: 'conferindo' })
   })
 
+  test('paga, com um pedido sem conta (a dona dele apagou a dela): nada dele aparece', async () => {
+    const first = await attempt()
+    const order = await paid(first)
+    await payload.db.updateOne({
+      collection: 'orders',
+      where: { id: { equals: order } },
+      data: { customer: null },
+    })
+    expect(await status(first.reference)).toEqual({ estado: 'conferindo' })
+  })
+
   test.each([
     ['não encontrada no MP', NOT_FOUND_IN_MP],
     ['aprovada no MP depois', 'accredited'],

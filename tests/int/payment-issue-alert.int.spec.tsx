@@ -119,6 +119,12 @@ describe('alerta da tentativa aprovada sem pedido (P-1129)', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/^Atenção: pagamento com valor diferente/)
   })
 
+  test('valor diferente numa tentativa já paga cujo pagamento foi contestado: o alerta segue o do outro', () => {
+    Object.assign(field, { order: 41, detail: 'in_process' })
+    renderAlert(ATTEMPT_ISSUES.amountMismatch, 'succeeded')
+    expect(screen.getByRole('alert').textContent).toMatch(/^Atenção: pagamento com valor diferente/)
+  })
+
   // Textos do dono (24/12/2026).
   test('aprovado sem pedido: o texto do dono vale também para o estorno parcial', () => {
     renderAlert(ATTEMPT_ISSUES.approvedWithoutOrder, 'pending')

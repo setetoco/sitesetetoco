@@ -1,6 +1,6 @@
 import type { PayloadRequest, TaskConfig, Where } from 'payload'
 
-import { cartPurchased } from '@/lib/checkout/purchase'
+import { cartPurchased, hasFilledOrder } from '@/lib/checkout/purchase'
 import { ATTEMPT_ISSUES, REFUNDED_DETAIL } from '@/lib/orderIssue'
 import { PAYMENT } from '@/lib/payment'
 import { safeErrorFields } from '@/lib/safeErrorFields'
@@ -328,8 +328,11 @@ async function checkAttempt(
     await cancelPix(req, client, tx, payment)
     return
   }
+  // A encerrada com o "Pedido" preenchido também barra a cobrança nova enquanto está em análise
+  // (`mustBeReleased`): o dono é avisado no mesmo prazo.
+  const bars = open || (hasFilledOrder(tx) && sameReference(tx, payment) && !payment.awaiting_code)
   if (
-    open &&
+    bars &&
     payment.status === 'in_process' &&
     !pix &&
     now - Date.parse(tx.createdAt) >= LONG_REVIEW_MS &&
@@ -342,7 +345,7 @@ async function checkAttempt(
   // (item 2.9): passadas 24 h, a marca "análise longa" e o aviso ao dono, uma vez. Não fecha a
   // tentativa nem pede o cancelamento: pode virar pago, e a liquidação segue valendo.
   if (
-    open &&
+    bars &&
     payment.status === 'in_process' &&
     pix &&
     now - Date.parse(tx.createdAt) >= PIX_LONG_REVIEW_MS &&

@@ -14,7 +14,7 @@ import { orderTotals, PIX_EXPIRY_MARGIN_MS } from '@/lib/payment'
 import type { RefusalKind } from '@/lib/checkout/cardMessages'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 import type { Cart } from '@/payload-types'
-import { usePageBusy } from '@/providers/Auth/pageBusy'
+import { usePageBusy, useWatchedPurchase } from '@/providers/Auth/pageBusy'
 
 import { fetchOpenPix, type InitiateOutcome } from './api'
 import { CardAlert } from './CardAlert'
@@ -604,6 +604,7 @@ export function usePixWatch() {
     return focus
   }, [])
   usePageBusy(sending || leaving)
+  useWatchedPurchase(generating?.reference ?? shown?.reference ?? awaited?.reference)
   /** O foco pedido pelo código que saiu, lido uma vez só. */
   const takeEndFocus = useCallback(() => {
     const focus = endFocusRef.current

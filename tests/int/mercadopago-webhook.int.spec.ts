@@ -736,10 +736,16 @@ describe('webhook do Mercado Pago: liquidação', () => {
   test('transação pending sem pedido, mas um pedido já aponta para ela → already-settled, nenhum pedido novo, transação corrigida', async () => {
     const id = nextId()
     const before = await stock(productID)
-    const { tx } = await pending(id)
+    const { tx, cart } = await pending(id)
     const order = await payload.create({
       collection: 'orders',
       data: { amount: 5000, currency: 'BRL', status: 'processing', transactions: [tx.id] },
+    })
+    // O pedido nasceu com a compra do carrinho, numa transação só.
+    await payload.db.updateOne({
+      collection: 'carts',
+      where: { id: { equals: cart.id } },
+      data: { purchasedAt: new Date().toISOString() },
     })
     const res = await notify(id)
     expect(await res.json()).toMatchObject({ result: 'already-settled' })
@@ -1547,7 +1553,8 @@ describe('pagamento que aparece depois de a tentativa ser fechada sem cobrança'
         mercadopago: { paymentId: id, statusDetail: mp.status_detail },
       })
       expect(now.order).toBe(order)
-      expect((await ordersFor(tx.id)).totalDocs).toBe(0)
+      const linked = status === 'succeeded' ? [order] : []
+      expect((await ordersFor(tx.id)).docs.map(({ id: found }) => found)).toEqual(linked)
     },
   )
 

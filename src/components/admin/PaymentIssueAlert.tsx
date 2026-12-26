@@ -60,9 +60,12 @@ export const PaymentIssueAlert: SelectFieldClientComponent = ({ path }) => {
   const extraMoney = value === ATTEMPT_ISSUES.amountMismatch && paid
   if (isMoneyIssue(value) && !extraMoney && (detail === REFUNDED_DETAIL || paid)) return null
   if (value === ATTEMPT_ISSUES.longReview && status !== 'pending') return null
-  // A mesma regra que libera a cliente (`isReleasedMoney`).
+  // A mesma regra que libera a cliente (`isReleasedMoney`). Na paga, o detalhe é do pagamento do pedido.
   const disputed =
-    isMoneyIssue(value) && status !== 'pending' && DISPUTE_DETAILS.includes(detail ?? '')
+    isMoneyIssue(value) &&
+    !extraMoney &&
+    status !== 'pending' &&
+    DISPUTE_DETAILS.includes(detail ?? '')
   const message = disputed
     ? DISPUTED
     : value === ATTEMPT_ISSUES.longReview && method === 'pix'

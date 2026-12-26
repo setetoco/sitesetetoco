@@ -684,13 +684,24 @@ async function conclude(
   tx: Transaction,
   payments: PaymentResponse[],
 ): Promise<'released' | 'bought' | 'held'> {
-  if (!payments.every((p) => sameReference(tx, p))) return 'held'
+  // Sem o id nem a referência não há como ler nada dela no MP; e a leitura de outra não vale para ela.
+  const { paymentId, reference } = tx.mercadopago ?? {}
+  if ((!paymentId && !reference) || !payments.every((p) => sameReference(tx, p))) {
+    req.payload.logger.error({
+      msg: 'Tentativa que barra a cobrança nova: o Mercado Pago não a confirma pela referência',
+      transactionID: tx.id,
+    })
+    return 'held'
+  }
   if (hasFilledOrder(tx)) {
     const approved = payments.filter((p) => p.status === 'approved')
+    // Todos, também depois de um ligado: o outro é dinheiro sem pedido, e o dono precisa saber.
+    let bought = false
     for (const p of approved) {
-      if ((await settlePayment(req, p)) === 'order-created') return 'bought'
+      const applied = await settlePayment(req, p)
+      bought ||= applied === 'order-created' || applied === 'already-settled'
     }
-    if (approved.length > 0) return 'held'
+    if (approved.length > 0) return bought ? 'bought' : 'held'
   }
   if (isUnsettledMoney(tx)) return (await confirmReleased(req, tx, payments)) ? 'released' : 'held'
   if (payments.length === 0) return isOld(tx) ? 'released' : 'held'
@@ -718,7 +729,9 @@ export async function concludeHeld(
 ): Promise<void> {
   if (!isHeldWithoutId(tx) || (await conclude(req, tx, payments)) !== 'held') return
   for (const p of payments) {
-    if (p.status === 'charged_back' && sameReference(tx, p) && !amountMatches(tx, p)) {
+    // O de valor certo só passa por outro caminho se o id dele puder ser gravado na tentativa.
+    const alertedElsewhere = amountMatches(tx, p) && !hasFilledOrder(tx)
+    if (p.status === 'charged_back' && sameReference(tx, p) && !alertedElsewhere) {
       await alertDispute(req, tx, p)
     }
   }
@@ -797,7 +810,11 @@ export async function clearExtraMoney(
     found.filter((p) => String(p.id) !== paymentId).map((p) => client.getPayment(String(p.id))),
   )
   const extra = others.filter((p) => !neverCharged(p))
-  if (extra.length === 0 && amountMatches(tx, await client.getPayment(paymentId))) return
+  if (extra.length === 0) {
+    // A busca que não traz nem o próprio pagamento não prova que não há outro.
+    if (!found.some((p) => String(p.id) === paymentId)) return
+    if (amountMatches(tx, await client.getPayment(paymentId))) return
+  }
   if (!extra.every((p) => sameReference(tx, p) && refundedWhole(p))) return
   await writeAttempt(
     req,
@@ -808,8 +825,8 @@ export async function clearExtraMoney(
         { paymentIssue: { equals: ATTEMPT_ISSUES.amountMismatch } },
       ],
     },
+    // Sem a situação: não é uma leitura do pagamento desta tentativa (`lastRead`).
     { paymentIssue: null },
-    extra.length === 0 ? 'approved' : 'refunded',
   )
 }
 
@@ -1153,7 +1170,7 @@ export async function settlePreviousAttempts(
   }
   // Pix ou cartão aprovado no MP e sem pedido aqui: a tentativa nova é recusada, sem "já
   // comprado" e sem cancelar os outros Pix abertos (pago um deles, ele vira o pedido do
-  // carrinho). Até o MP confirmar que o dinheiro saiu da loja, ou o dono preencher o pedido,
+  // carrinho). Até o MP confirmar que o dinheiro saiu da loja, ou a loja o ligar a um pedido,
   // toda tentativa nova deste carrinho recebe o mesmo 503. É o lado seguro (na dúvida, não
   // cobra), e o aviso ao dono diz como liberar.
   if (unsettled) throw unconfirmedPrevious()

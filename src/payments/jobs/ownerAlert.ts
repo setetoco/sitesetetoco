@@ -54,7 +54,7 @@ export const OWNER_ALERTS = {
   },
   'pedido-nao-confere': {
     subject: 'o pedido preenchido não é deste pagamento',
-    body: 'O Mercado Pago aprovou um pagamento de uma tentativa em que o campo "Pedido" está preenchido no painel, mas o pedido não confere: é de outra cliente, tem outro valor ou já foi pago por outro pagamento. A loja não ligou os dois, a cliente não vê esse pedido, e nada novo é cobrado neste carrinho. Se o número está errado, corrija o campo "Pedido" da tentativa. Se não existe pedido para este pagamento, reembolse o valor inteiro no painel do Mercado Pago, e a loja libera a cliente sozinha.',
+    body: 'O Mercado Pago aprovou um pagamento de uma tentativa em que o campo "Pedido" está preenchido no painel, mas o pedido não confere: é de outra cliente, tem outro valor, foi cancelado ou devolvido, ou a compra já foi paga por outro pagamento. A loja não ligou os dois, a cliente não vê esse pedido, e nada novo é cobrado neste carrinho. Se o número está errado, corrija o campo "Pedido" da tentativa. Se não existe pedido para este pagamento, reembolse o valor inteiro no painel do Mercado Pago, e a loja libera a cliente sozinha.',
   },
   'valor-diferente': {
     subject: 'pagamento com valor diferente',
