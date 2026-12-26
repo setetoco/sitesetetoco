@@ -37,6 +37,12 @@ export default defineConfig({
       // Celular do perfil do Lighthouse; CPU e rede lentas por CDP no próprio teste.
       use: { ...devices['Moto G4'], channel: 'chromium' },
     },
+    {
+      // O que cada navegador guarda depois de a cliente sair: o Firefox decide de outro jeito.
+      name: 'firefox',
+      testMatch: 'sign-out-cache.prod.spec.ts',
+      use: { ...devices['Desktop Firefox'] },
+    },
   ],
   // No fim da rodada, as linhas do catálogo do e2e saem do banco de teste, mesmo com
   // `--grep`, rodada abortada ou depois dos retries (tests/helpers/globalTeardown.ts).

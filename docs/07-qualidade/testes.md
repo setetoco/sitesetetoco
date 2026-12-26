@@ -53,6 +53,7 @@ Celular lento (`tests/helpers/slowPhone.ts`): Moto G4, CPU 4× mais lenta e rede
 | `tests/perf/not-found.prod.spec.ts` | 404 da loja (rota sem página, produto inexistente e rascunho); produto à venda com 200; painel sem CSS nem fontes da loja |
 | `tests/perf/checkout-cache.prod.spec.ts` | Páginas do checkout (e o RSC delas) com `Cache-Control: no-store`; o `/carrinho` fora da regra |
 | `tests/perf/sign-out-back.prod.spec.ts` | Sair da conta e apertar "Voltar": nada da conta aparece, nem por um quadro; quem segue logada volta à mesma página. Só ele liga a memória de voltar do navegador, que o Playwright desliga; no Firefox dele não dá para ligar (P-2436 para o Safari) |
+| `tests/perf/sign-out-cache.prod.spec.ts` | No Chromium e no Firefox: depois de sair, o navegador não guarda nenhuma resposta com dado da cliente, e o "Voltar" com a página lenta não mostra nada dela, em 8 páginas. Toda leitura (`GET`) com dado dela tem `no-store`, da `/api` ou não |
 | `tests/perf/purchased-cart.prod.spec.ts` | O carrinho comprado na produção (P-1214), sem a espera do StrictMode que o e2e tem no dev: a Confirmação paga com o carrinho comprado ainda chegando (a leitura dele presa até o `pago`) recarrega uma vez e tira as chaves; reaberta com um carrinho novo, e o `pago` de outro carrinho, deixam as chaves; o carrinho já comprado no banco leva a Entrega ao `/carrinho` vazio com o aviso, e no produto deixa o cliente nele, com o "Adicionar" criando um carrinho novo. Uma cliente e um login só no arquivo; o carrinho novo vai até a Entrega (sem frete falso no perf) |
 | `tests/perf/cart-reload.prod.spec.ts` | O F5 no `/carrinho` na produção (P-1214), com a leitura do carrinho presa até o login responder: o esqueleto, nunca "vazio", para o convidado (a chave salva segura a tela) e para a cliente logada (o carrinho da conta), e o carrinho chega. Um login |
 | `tests/perf/security-headers.prod.spec.ts` | A CSP (rígida, com nonce em todo script, no checkout, na conta e no 404 de lá; básica na vitrine). Cabeçalhos de segurança (com HSTS) e sem `X-Powered-By` na loja, no painel, na API, no 404, no redirecionamento do checkout e no JS do Next. O redirecionamento do `redirects.ts` sai sem os cabeçalhos (o Next não aplica o `headers()` a ele): ali o teste confere só o destino e a falta do `X-Powered-By` |
@@ -108,7 +109,7 @@ Como funciona:
 - **A CSP:** nenhuma violação em todos os casos, menos no aviso perdido, que não a olha. Pelo evento `securitypolicyviolation` da página, nos 3 navegadores, e pelo console do Chromium.
 - **O Pix que o sandbox deixa `pending`** por mais de 60 s (P-2036): o teste o cancela no Mercado Pago, anota no registro e compra de novo com uma cliente nova, uma vez só (`tests/helpers/stuckPix.ts`). O "Pix aprovado no sandbox" do `test:net` faz o mesmo.
 - **O estoque** do produto volta a 5 no começo de cada projeto.
-- **O celular** é o Moto G4, o perfil do `test:perf`. O Firefox se instala uma vez com `pnpm exec playwright install firefox`.
+- **O celular** é o Moto G4, o perfil do `test:perf`. O Firefox se instala uma vez com `pnpm exec playwright install firefox` (o `test:perf` também o usa, no `sign-out-cache`).
 
 Limites:
 

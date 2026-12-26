@@ -63,6 +63,7 @@ Categoria, listas, exclusão de foto e os globais usam o mesmo hook, `revalidate
 | `GET /busca/sugestoes` | `public, max-age=30` (erro e limite por IP, 429: `no-store`) |
 | `GET /carrinho/estoque` | `public, max-age=10` (erro e limite por IP, 429: `no-store`) |
 | `POST /carrinho/frete` e as rotas de `/checkout` e de `/conta` | `no-store` |
+| Toda a `/api` do Payload, também nos erros (`neverStored` em `src/lib/http/apiGuard.ts`, D-0096) | `no-store`; só a foto de `/api/media/file/` que veio fica como está |
 
 ## Armadilhas
 

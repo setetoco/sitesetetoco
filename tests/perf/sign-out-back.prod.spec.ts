@@ -5,8 +5,7 @@ import { LOGOUT_COPY } from '../../src/app/(app)/logout/LogoutPage'
 import { ACCOUNT_NAV_COPY } from '../../src/components/AccountNav/copy'
 import config from '../../src/payload.config.js'
 import { DESKTOP, GUIDE, openCartWithGuide } from '../helpers/cartE2e'
-import { base } from '../helpers/checkoutE2e'
-import { createPaidOrder } from '../helpers/paidOrder'
+import { createFullAccount, deleteFullAccount, signInFromNewIp } from '../helpers/fullAccount'
 
 /**
  * Sair da conta e apertar "Voltar": nada da conta volta à tela, nem por um quadro. Na loja de
@@ -28,51 +27,19 @@ const EMAIL = `voltar-${Date.now()}@example.com`
 const PASSWORD = 'senha-do-teste-do-voltar'
 /** Um nome que não aparece em nenhum outro lugar da loja. */
 const NAME = 'Zenaide'
-let customer: number
 let code: string
 const reference = crypto.randomUUID()
 
 test.beforeAll(async () => {
   test.setTimeout(120_000)
   const payload = await getPayload({ config })
-  const context = { disableRevalidate: true }
-  const user = await payload.create({
-    collection: 'users',
-    data: { email: EMAIL, password: PASSWORD, name: `${NAME} Teste`, roles: ['customer'] },
-    context,
-  })
-  customer = user.id
-  const { docs } = await payload.find({
-    collection: 'products',
-    where: { slug: { equals: 'e2e-catalogo-02' } },
-    depth: 0,
-    limit: 1,
-  })
-  const product = docs[0]!.id
-  await payload.create({
-    collection: 'carts',
-    data: { customer, currency: 'BRL', items: [{ product, quantity: 2 }] },
-    context,
-  })
-  code = await createPaidOrder(payload, { customer, product, reference })
+  const account = { email: EMAIL, password: PASSWORD, name: `${NAME} Teste`, reference }
+  code = await createFullAccount(payload, account)
 })
 
 test.afterAll(async () => {
   test.setTimeout(120_000)
-  const payload = await getPayload({ config })
-  const context = { disableRevalidate: true }
-  const mine = { where: { customer: { equals: customer } }, context }
-  const { docs } = await payload.find({
-    collection: 'transactions',
-    where: mine.where,
-    depth: 0,
-    pagination: false,
-  })
-  const transaction = { in: docs.map(({ id }) => id) }
-  await payload.delete({ collection: 'paymentEvents', where: { transaction }, context })
-  for (const collection of ['transactions', 'orders', 'carts'] as const)
-    await payload.delete({ collection, ...mine })
-  await payload.delete({ collection: 'users', id: customer, context })
+  await deleteFullAccount(await getPayload({ config }), EMAIL)
 })
 
 /**
@@ -108,12 +75,7 @@ async function addWatcher(page: Page, more: string[] = []) {
 /** Entra na conta, com o vigia. */
 async function signIn(page: Page) {
   await addWatcher(page)
-  // Um IP de documentação sorteado por login: na produção, são 10 por IP a cada 15 min.
-  const block = () => Math.floor(Math.random() * 0xffff).toString(16)
-  const response = await page.request.post(`${base}/api/users/login`, {
-    data: { email: EMAIL, password: PASSWORD },
-    headers: { 'x-forwarded-for': `2001:db8:${block()}:${block()}::1` },
-  })
+  const response = await signInFromNewIp(page, EMAIL, PASSWORD)
   expect(response.status()).toBe(200)
 }
 

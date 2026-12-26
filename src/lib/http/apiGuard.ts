@@ -55,6 +55,8 @@ const isCart = async (args: { params: Promise<{ slug?: string[] }> }) =>
   // Pelo 1º segmento que o Next já decodificou (como o Payload acha a coleção): `/api/%63arts`
   // também é o carrinho.
   (await args.params).slug?.[0] === 'carts'
+/** Os arquivos das fotos da loja: públicos, iguais para todos. */
+const MEDIA_FILES = '/api/media/file/'
 /**
  * A leitura de um arquivo de mídia sem o IP do cliente: é o otimizador de imagem do Next buscando
  * a foto no próprio servidor (o pedido interno vai sem cabeçalhos), o que só acontece fora de
@@ -62,7 +64,7 @@ const isCart = async (args: { params: Promise<{ slug?: string[] }> }) =>
  * recusa do pedido sem IP (P-1136); com IP, conta como qualquer leitura.
  */
 const isInternalMediaRead = (path: string, request: Request) =>
-  path.startsWith('/api/media/file/') && !clientIp(request.headers)
+  path.startsWith(MEDIA_FILES) && !clientIp(request.headers)
 /**
  * Só as fotos recebem upload, e só o admin as envia: o teto maior não vale em outra rota nem para
  * quem não é admin (sem isso, qualquer um prende 10 MB de memória por pedido antes de o Payload
@@ -124,6 +126,20 @@ async function exceeds(request: Request, maxBytes: number): Promise<boolean> {
 }
 
 /**
+ * O navegador não guarda a resposta (D-0096): sem isto, o "Voltar" depois de sair da conta traz de volta
+ * o nome, o carrinho e o endereço dela, que ele guardou. Em toda a `/api`, também nos erros e por cima do
+ * que a rota disse: o Payload responde sem `Cache-Control`. Só a foto que veio (ou não mudou, 304) fica
+ * como está. Numa resposta nova, porque a de um redirecionamento não aceita mudança.
+ */
+function neverStored(path: string, response: Response): Response {
+  if (path.startsWith(MEDIA_FILES) && (response.ok || response.status === 304)) return response
+  const headers = new Headers(response.headers)
+  headers.set('Cache-Control', 'no-store')
+  const { body, status, statusText } = response
+  return new Response(body, { headers, status, statusText })
+}
+
+/**
  * Na frente de toda a `/api` do Payload (src/app/(payload)/api/[...slug]/route.ts):
  *
  * 1. Limite por IP: o de leitura (`apiRead`) no GET, HEAD, OPTIONS e no `POST` que vira `GET`;
@@ -138,9 +154,11 @@ async function exceeds(request: Request, maxBytes: number): Promise<boolean> {
  *    teto maior só no upload das fotos; o menor, no carrinho.
  *
  * O `initiate` do pagamento segue direto: o guarda dele faz as duas coisas, na ordem certa.
+ *
+ * Nenhuma resposta fica guardada no navegador, menos as fotos (`neverStored`).
  */
 export function withApiGuard(handler: RouteHandler): RouteHandler {
-  return async (request, args) => {
+  const answer: RouteHandler = async (request, args) => {
     const path = new URL(request.url).pathname
     const read = READS.has(request.method)
     // Só o `POST` de verdade: outro método no mesmo caminho é um 404 do Payload, e conta.
@@ -178,4 +196,6 @@ export function withApiGuard(handler: RouteHandler): RouteHandler {
     }
     return handler(request, args)
   }
+  return async (request, args) =>
+    neverStored(new URL(request.url).pathname, await answer(request, args))
 }

@@ -106,8 +106,9 @@ Todo pedido à `/api` passa antes pelo `withApiGuard` (`src/lib/http/apiGuard.ts
 1. **Leitura** (GET, HEAD, OPTIONS e o `POST` com `X-Payload-HTTP-Method-Override: GET` ou `X-HTTP-Method-Override: GET`): limite `apiRead` por IP.
 2. **Escrita** (POST, PATCH, PUT, DELETE): limite geral por IP (`api`, ou `cart` em `/api/carts`).
 3. **Teto de corpo**, depois do limite, em tudo que não é GET, HEAD ou OPTIONS (também no `POST` com troca de método): 1 MB em JSON; 16 KB no carrinho; 10 MB no upload das fotos, só para o admin, conferido pelo Payload com `payload.auth` (token falso, cliente ou sem login: o teto geral). Acima dele, 413.
+4. **Resposta:** nenhuma fica guardada no navegador, nem a de erro ([cache](../03-arquitetura/cache.md)).
 
-Ficam fora do guarda:
+Ficam fora do guarda (menos do item 4):
 
 - do limite e do teto geral, só o `POST` de verdade do `initiate` (o guarda dele faz as duas coisas, com teto de 16 KB; outro método ou cabeçalho de troca de método passa pelo geral);
 - só do limite, o `POST` de verdade do webhook, o agendador da fila com o segredo e a leitura de `/api/media/file/` sem IP (o otimizador de imagem do próprio servidor).

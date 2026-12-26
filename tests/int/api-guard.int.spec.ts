@@ -350,6 +350,64 @@ describe('limite de leitura por IP (P-1137)', () => {
   })
 })
 
+// O que o navegador guarda, ele devolve depois de a cliente sair da conta.
+describe('nada da /api fica guardado no navegador', () => {
+  const answer = (response: Response, method = 'GET', path = '/api/users/me') =>
+    withApiGuard(async () => response)(request(method, null, {}, path), args)
+  const cacheOf = async (...from: Parameters<typeof answer>) =>
+    (await answer(...from)).headers.get('cache-control')
+
+  test.each([200, 400, 401, 403, 404, 500])('resposta %i: `no-store`', async (status) => {
+    expect(await cacheOf(Response.json({}, { status }))).toBe('no-store')
+  })
+
+  test('a que pedia para ser guardada também: `no-store`', async () => {
+    const response = Response.json({}, { headers: { 'Cache-Control': 'public, max-age=60' } })
+    expect(await cacheOf(response)).toBe('no-store')
+  })
+
+  test('a que vem pronta e não aceita mudança (redirecionamento): `no-store`, com o destino', async () => {
+    const response = await answer(Response.redirect('http://localhost:3000/x', 302))
+    expect(response.status).toBe(302)
+    expect(response.headers.get('location')).toBe('http://localhost:3000/x')
+    expect(response.headers.get('cache-control')).toBe('no-store')
+  })
+
+  test('o corpo, a situação e cada cookie seguem como o Payload mandou', async () => {
+    const headers = new Headers([
+      ['Set-Cookie', 'a=1'],
+      ['Set-Cookie', 'b=2'],
+      ['X-Outro', 'sim'],
+    ])
+    const response = await answer(Response.json({ user: 1 }, { status: 201, headers }))
+    expect(response.status).toBe(201)
+    expect(response.headers.getSetCookie()).toEqual(['a=1', 'b=2'])
+    expect(response.headers.get('x-outro')).toBe('sim')
+    expect(await response.json()).toEqual({ user: 1 })
+  })
+
+  test('o corpo acima do teto (413) e o pagamento: `no-store`', async () => {
+    const big = await withApiGuard(inner().handler)(
+      request('POST', streamed(MAX_API_BODY_BYTES + 1)),
+      args,
+    )
+    expect(big.status).toBe(413)
+    expect(big.headers.get('cache-control')).toBe('no-store')
+    const path = '/api/payments/mercadopago/initiate'
+    expect(await cacheOf(Response.json({}), 'POST', path)).toBe('no-store')
+  })
+
+  test('a foto da loja continua guardada; a que falhou e os dados das fotos, não', async () => {
+    const photo = () => new Response('x', { headers: { 'Cache-Control': 'public, max-age=60' } })
+    const file = '/api/media/file/vela.webp'
+    expect(await cacheOf(photo(), 'GET', file)).toBe('public, max-age=60')
+    // A que o navegador já tem e não mudou: um `no-store` aqui o faria esquecê-la.
+    expect(await cacheOf(new Response(null, { status: 304 }), 'GET', file)).toBeNull()
+    expect(await cacheOf(Response.json({}, { status: 404 }), 'GET', file)).toBe('no-store')
+    expect(await cacheOf(photo(), 'GET', '/api/media/7')).toBe('no-store')
+  })
+})
+
 describe('a rota da /api usa o guarda', () => {
   test('todos os métodos passam pelo withApiGuard', () => {
     const source = readFileSync('src/app/(payload)/api/[...slug]/route.ts', 'utf8')

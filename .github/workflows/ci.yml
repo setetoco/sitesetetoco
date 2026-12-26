@@ -208,7 +208,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install --with-deps chromium firefox
       - name: Ambiente de teste (Cloudinary de teste; o resto falso)
         run: bash .github/ci/ambiente-de-teste.sh
         env:
