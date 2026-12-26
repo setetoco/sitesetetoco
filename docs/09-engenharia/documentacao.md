@@ -20,7 +20,7 @@
 13. **Português do Brasil**, frases curtas, listas e tabelas; nenhuma linha, nem a de uma tabela, passa de 1.500 caracteres. Nomes de código ficam como estão no código.
 14. **Termo da casa** vem do [glossário](../glossario.md); termo novo entra lá no mesmo commit.
 
-Dois testes cobram isto, e a lista de arquivos deles vem do git. O `pnpm check` os roda quando muda um doc, o `README.md` da raiz, o `.env.example` ou algo em `.claude/` ou `.github/`.
+Dois testes cobram isto, e a lista de arquivos deles vem do git. O `pnpm check` os roda em toda mudança, se o arquivo de ambiente de teste existe.
 
 | Teste | Reprova |
 | --- | --- |

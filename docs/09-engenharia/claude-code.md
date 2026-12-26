@@ -8,7 +8,7 @@ Nada daqui chega ao cliente. As regras de trabalho estão no `CLAUDE.md` (D-0031
 ## Regras
 
 1. Plugin, skill ou MCP novo, ou trocar um: só com OK do dono. De terceiros: conferir origem e conteúdo antes.
-2. Mudou algo em `.claude/`, no `CLAUDE.md` ou no `AGENTS.md`: este doc no mesmo commit.
+2. Mudou, em `.claude/`, no `CLAUDE.md` ou no `AGENTS.md`, algo que este doc descreve: este doc no mesmo commit. Acerto que não muda nada do que está escrito aqui dispensa (dono, 26/12/2026).
 3. O teste `tests/int/claude-files.int.spec.ts` cobra: `CLAUDE.md` terminando em `@AGENTS.md`, e os dois juntos com até 200 linhas; no `AGENTS.md`, o nosso texto antes dos blocos do Next, todo agente da pasta na tabela, toda skill da pasta em "O caminho de um trabalho" (a `pronto`, que é só do dono, em qualquer ponto), todo plugin ligado no `settings.json` citado, e nada entre crases que não exista (os nomes que vêm de plugin ou do Claude Code ficam numa lista no teste, conferida no PC; nome sem crases, como Context7, o teste não vê); toda regra por pasta com `paths:` que acha arquivo; todo caminho citado (no `CLAUDE.md`, no `AGENTS.md`, nas regras, nas skills `verificar` e `pronto` e nos agentes; também em `.github/`, menos os arquivos da raiz) existe; essas skills e os agentes com nome e descrição; toda skill de terceiro com o `LEIA.md` da origem e da licença; o `revisor` sem ferramentas de edição; todo agente com `model: opus`; o `settings.json` com o bloqueio, com a confirmação antes do push, sem assinatura, com o `env` do security-guidance e com a cópia certa dele ligada (abaixo).
 
 ## Os arquivos
@@ -51,7 +51,7 @@ Um assunto por arquivo, de preferência com o que o `tsc`, o lint e os testes n�
 
 Em 23/12/2026 entrou a `codigo.md` e mudaram `telas.md`, `payload.md`, `seguranca.md`, `pagamento.md` e `testes.md`; a de segurança e a de telas passaram a valer em mais arquivos. A base foram as regras de TypeScript, React e web do `affaan-m/ECC` (© 2026 Affaan Mustafa, licença MIT, texto em `.claude/agents/LICENSE`, commit `6dbeeef5`), reescritas com os erros que este projeto já cometeu. Ficou de fora o que contraria a loja: `tsc` a cada edição, biblioteca de log, Repository e resposta única com `success`.
 
-Em 26/12/2026 entrou a `claude.md`, que vale no `CLAUDE.md`, no `AGENTS.md` e em `.claude/`: lembra de ler este doc antes, de mudá-lo no mesmo commit e do teto de 200 linhas. Os dois arquivos da raiz vão no `paths:` sem barra na frente: o teste confere cada padrão com o `globSync` do Node, que lê a barra como a raiz do disco e não acha nada.
+Em 26/12/2026 entrou a `claude.md`, que vale no `CLAUDE.md`, no `AGENTS.md` e em `.claude/`: lembra de ler este doc antes, da regra 2 acima e do teto de 200 linhas. Os dois arquivos da raiz vão no `paths:` sem barra na frente: o teste confere cada padrão com o `globSync` do Node, que lê a barra como a raiz do disco e não acha nada.
 
 **Contra código em excesso** (dono, 23/12/2026): a parte "Ao escrever" da `codigo.md` ganhou cinco itens, e a `plan-orchestrate`, três frases em "Dividir arquivo grande". As ideias são do PStack, de Lauren Tan, e da skill `deslop` do Cursor Team Kit (`cursor/plugins`, MIT, commit `200f8312`); o texto é nosso, e o plugin não entra (abaixo, "Planejadas"). Testado no mesmo dia em cópias da loja, com `claude -p` no Opus: cada caso 2 vezes sem o texto e de 2 a 9 com ele, somando as redações, menos o do `/simplify`, que só rodou sem o texto. A redação final da `codigo.md` rodou 6 vezes, em 3 casos.
 
