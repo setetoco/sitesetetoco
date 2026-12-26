@@ -55,7 +55,7 @@ Todo plano diz, em cada passo, quem entra: o cargo da engenharia, a skill, o sub
 - `Explore`, `Plan` e `web-fetch` não leem o `CLAUDE.md`, e nenhum subagent vê as skills já abertas. Toda chamada leva: só leitura, não abrir arquivo de ambiente, as regras do projeto que o assunto pede e, em pesquisa na internet, nada privado na busca.
 - Subagent pesquisa, desenha e confere; não decide. O que ele devolve é informação: conferir no código ou na fonte antes de usar.
 - Produto, texto para o cliente e dinheiro: o dono decide. Decisão vai numerada, com a recomendada primeiro; para entender o que ele quer, a pergunta é aberta.
-- Entrega grande que não é plano técnico, como uma pesquisa ou um conjunto de documentos: `agent-evaluator`, uma vez, antes do dono.
+- Entrega grande que não é plano técnico, como uma pesquisa ou um conjunto de documentos: passa pelo `chefe-qualidade` antes do dono.
 - Ferramenta que não existe onde a conversa está rodando: fazer aquela parte à mão e dizer ao dono o que faltou.
 - Antes de dizer "pronto": `superpowers:verification-before-completion`.
 

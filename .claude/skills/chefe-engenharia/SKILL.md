@@ -86,7 +86,7 @@ Skill, subagent e conector entram pela condição escrita.
 
 ## 6. A entrega para a conferência
 
-A engenharia não confere o próprio trabalho. Os revisores do código pronto são da conferência: a seção 4 lista só quem entra antes ou durante. Com a mudança pronta e verde, entregar a quem o projeto manda conferir:
+A engenharia não confere o próprio trabalho. Os revisores do código pronto são da conferência: a seção 4 lista só quem entra antes ou durante. Com a mudança pronta e verde, entregar ao `chefe-qualidade`:
 
 1. O pedido do dono, literal, e o passo do plano.
 2. O diff num arquivo.

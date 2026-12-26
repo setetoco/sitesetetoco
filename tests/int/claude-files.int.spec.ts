@@ -87,6 +87,7 @@ const RULES = mdIn('.claude/rules')
 const CHIEF_MANUALS = [
   '.claude/skills/chefe-planejamento/SKILL.md',
   '.claude/skills/chefe-engenharia/SKILL.md',
+  '.claude/skills/chefe-qualidade/SKILL.md',
 ]
 const OUR_SKILLS = [
   '.claude/skills/verificar/SKILL.md',
@@ -111,6 +112,7 @@ const PLUGIN_AGENTS = [
  */
 const FROM_OUTSIDE = [
   '/code-review',
+  '/security-review',
   '/simplify',
   '/mp-review',
   '/pr-review-toolkit:review-pr',
@@ -141,7 +143,6 @@ const PLAIN_WORDS = [
   'main',
   'max',
   'model: opus',
-  'pr-review-toolkit',
   'pr-review-toolkit:',
   'ultra',
 ]
@@ -194,6 +195,13 @@ describe('arquivos do Claude Code', () => {
     expect(SKILLS.filter((skill) => skill !== 'pronto' && !byMoment.includes(skill))).toEqual([])
     expect(cited).toContain('pronto')
     expect(invented(ours)).toEqual([])
+  })
+
+  test('o manual do chefe de qualidade cita todo agente da tabela do AGENTS.md', () => {
+    const manual = '.claude/skills/chefe-qualidade/SKILL.md'
+    const cited = existsSync(path.join(ROOT, manual)) ? inBackticks(read(manual)) : []
+    const listed = agentsInTable(withoutNextBlocks(read('AGENTS.md')))
+    expect(listed.filter((agent) => !cited.includes(agent))).toEqual([])
   })
 
   test('o manual de cada chefe existe e só cita skill, agente e comando que existe', () => {
