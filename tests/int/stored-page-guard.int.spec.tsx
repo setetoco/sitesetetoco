@@ -385,12 +385,14 @@ describe('a conta saiu ou trocou em outra aba', () => {
   test('a recarga cancelada (Esc) → tenta de novo, sem mostrar a página', async () => {
     await open(ANA)
     me = async () => answer(null)
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
     try {
       await otherTab()
       expect(place.reload).toHaveBeenCalledTimes(1)
       await act(async () => vi.advanceTimersByTimeAsync(30_000))
       expect(place.reload).toHaveBeenCalledTimes(2)
+      await act(async () => vi.advanceTimersByTimeAsync(30_000))
+      expect(place.reload).toHaveBeenCalledTimes(3)
       expect(hidden()).toBe(true)
     } finally {
       vi.useRealTimers()

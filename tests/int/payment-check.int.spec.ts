@@ -857,15 +857,23 @@ describe('encerrada com o pedido que o dono preencheu (120 dias)', () => {
     },
   )
 
-  // Resolvida pelo dono, ela segue `pending`: não pode ocupar para sempre a vez das que seguram a cliente.
-  test('"valor diferente" ainda pendente: lida por 120 dias, como a de uma paga, e depois não mais', async () => {
-    const { tx, read, issue } = await resolved('pending')
-    read(DISPUTE)
-    await check(tx, 121 * DAY)
-    expect(reads).toEqual([])
-    await check(tx, 60 * DAY)
-    expect(reads).not.toEqual([])
-    expect(await issue()).toBe('contestado')
+  // Ela segura a cliente até ser ligada ou reembolsada (D-0099): vai na frente das pagas.
+  test('não paga, com o pedido preenchido: lida mesmo com muitas pagas na fila', async () => {
+    const stuck = [await resolved('pending'), await resolved('expired')]
+    const paid = await Promise.all(
+      Array.from({ length: 16 }, () => attempt({ status: 'succeeded', card: true })),
+    )
+    for (const { read } of stuck) read({ status: 'in_process', status_detail: 'in_review' })
+    for (const p of paid) payments.set(p.paymentId!, p.payment({ status: 'approved' }))
+    for (const turn of [0, 10, 20]) {
+      reads.length = 0
+      await check(
+        stuck[0]!.tx,
+        60 + turn,
+        [...stuck, ...paid].map(({ tx }) => tx),
+      )
+      for (const { tx } of stuck) expect(reads).toContain(tx.mercadopago!.paymentId)
+    }
   })
 
   test('recusada aqui e aprovada no MP com o valor certo: a compra é daquele pedido, e não nasce outro', async () => {

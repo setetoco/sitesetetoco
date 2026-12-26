@@ -74,7 +74,8 @@ A tarefa `conferirPagamentos` roda a cada 10 min (D-0037, P-1121; `runPaymentChe
 | Abertas sem id | `pending`, mais velhas que a validade do Pix e a folga |
 | Encerradas | `failed`, `cancelled`, `expired` sem marca (ou só com `análise longa`, P-1160), mudadas nos últimos 7 dias, com id ou "não encontradas" |
 | Estornadas | `refunded` sem pedido e sem marca (ou só com `análise longa`), criadas nos últimos 120 dias, com id: a contestação leva semanas. Também a encerrada com marca de dinheiro que a cliente contestou, com ou sem o id, em qualquer situação da disputa |
-| Pagas | `succeeded` dos últimos 120 dias, e, no mesmo prazo, a encerrada ou com marca de dinheiro cujo "Pedido" o dono preencheu |
+| Encerradas com "Pedido" | `failed`, `cancelled`, `expired` ou `refunded` cujo "Pedido" o dono preencheu no painel, criadas nos últimos 120 dias (D-0099) |
+| Pagas | `succeeded` dos últimos 120 dias |
 
 | Grupo | Caso | O que acontece |
 | --- | --- | --- |
@@ -92,12 +93,12 @@ A tarefa `conferirPagamentos` roda a cada 10 min (D-0037, P-1121; `runPaymentChe
 | Estornadas | Aprovada depois | A marca `aprovado sem pedido` e o aviso ao dono, sem pedido |
 | Estornadas | Contestação com detalhe novo | O aviso `estorno-sem-pedido`, uma vez por detalhe (a leitura sem o detalhe: [abaixo](#a-contestação-ou-o-estorno-lido-sem-o-detalhe)) |
 | Pagas | Estorno ou contestação | Marcam o pedido e avisam o dono (D-0038) |
-| Pagas | Aprovada, com o "Pedido" que o dono preencheu | Ligada a ele, se é o deste pagamento; senão, a marca e o aviso `pedido-nao-confere` (D-0099) |
+| Abertas, e encerradas com "Pedido" | Aprovada, com o "Pedido" que o dono preencheu | Ligada a ele, se é o deste pagamento; senão, a marca e o aviso `pedido-nao-confere` (D-0099) |
 | Pagas | Com a marca `valor diferente` de outro pagamento da mesma compra | A marca sai quando todos os outros voltaram inteiros |
 
 - O meio (cartão ou Pix) é o da leitura ou, sem ele, o gravado na tentativa: a order do Pix sendo gerado pode vir sem o meio.
 - A API de Orders só cancela a order `created` ou `action_required` (documentação, 11/12/2026): o pedido de cancelar o cartão em análise costuma ser recusado, e aí só fica o aviso ao dono.
-- Por rodada, no máximo 25 abertas (com e sem id), 10 encerradas, 5 estornadas e 15 pagas (`PER_RUN`), nessa ordem, e 2 min de leituras. Com mais, cada rodada lê uma página, em rodízio.
+- Por rodada, no máximo 25 abertas (com e sem id), 10 encerradas com "Pedido", 10 encerradas, 5 estornadas e 15 pagas (`PER_RUN`), nessa ordem, e 2 min de leituras. Com mais, cada rodada lê uma página, em rodízio.
 - A falha de uma tentativa vai ao log, só com o id, e não para as outras.
 
 ## Aviso ao dono por e-mail

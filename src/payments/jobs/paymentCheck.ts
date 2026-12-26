@@ -45,7 +45,7 @@ const CHECK_UNANSWERED_AFTER_MS = PAYMENT.pixExpirationMinutes * MIN + PIX_EXPIR
 const CHECK_EVERY_MS = 10 * MIN
 
 /** Tentativas lidas por rodada, no máximo, em cada grupo: as rodadas seguintes pegam o resto, em rodízio. */
-const PER_RUN = { open: 25, closed: 10, refunded: 5, paid: 15 } as const
+const PER_RUN = { open: 25, filled: 10, closed: 10, refunded: 5, paid: 15 } as const
 
 /** Tentativa encerrada sem pedido: relida por esse tempo, para pegar a aprovação tardia. */
 const RECHECK_CLOSED_MS = 7 * 24 * 60 * MIN
@@ -105,8 +105,9 @@ const PIX_LONG_REVIEW = 'ALERTA: Pix em análise no Mercado Pago há mais de 24 
  * - estornadas ou contestadas sem pedido, criadas nos últimos 120 dias: a que volta a aprovada
  *   ganha a mesma marca, e a contestação que anda avisa o dono; também a marcada que a cliente
  *   contestou, que está liberada e, aprovada de novo, volta a barrar;
- * - com pedido (pagas, ou encerradas com o pedido que o dono preencheu), criadas nos últimos 120
- *   dias: o estorno e a contestação marcam o pedido (D-0038).
+ * - encerradas com o pedido que o dono preencheu, criadas nos últimos 120 dias: a aprovada é ligada a ele
+ *   (D-0099);
+ * - pagas, criadas nos últimos 120 dias: o estorno e a contestação marcam o pedido (D-0038).
  * As abertas primeiro: são as que seguram a cliente. A falha de uma tentativa vai ao log, só com
  * o id, e não para as outras: a rodada seguinte tenta de novo. `now`: o relógio das idades;
  * `scope`: só as tentativas que batem com ele (os testes adiantam o relógio e olham só as suas).
@@ -157,8 +158,6 @@ const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = 
       and: [
         { status: { equals: 'pending' } },
         { paymentMethod: { equals: 'mercadopago' } },
-        // A de dinheiro sem pedido que o dono resolveu não segura ninguém: é do grupo `paid`.
-        { or: [withoutMoneyIssue, { order: { exists: false } }] },
         {
           or: [
             { and: [withId, { createdAt: { less_than: before(now, CHECK_AFTER_MS) } }] },
@@ -171,6 +170,20 @@ const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = 
             },
           ],
         },
+      ],
+    }),
+  },
+  {
+    // A encerrada cujo "Pedido" o dono preencheu no painel (com ou sem o id do pagamento): segura a cliente
+    // até a loja a ligar ao pedido ou saber que nada foi pago (D-0099). Na frente das pagas.
+    name: 'filled',
+    where: (now): Where => ({
+      and: [
+        { status: { in: CLOSED } },
+        { order: { exists: true } },
+        { 'mercadopago.reference': { exists: true } },
+        { paymentMethod: { equals: 'mercadopago' } },
+        { createdAt: { greater_than: before(now, RECHECK_PAID_MS) } },
       ],
     }),
   },
@@ -192,7 +205,7 @@ const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = 
     }),
   },
   {
-    // Com o pedido que o dono preencheu no painel, é do grupo `paid`. A com marca de dinheiro só é relida
+    // Com o pedido que o dono preencheu no painel, é do grupo `filled`. A com marca de dinheiro só é relida
     // enquanto contestada: a cliente pode comprar, e a que volta a aprovada tem de barrar e avisar.
     name: 'refunded',
     where: (now): Where => ({
@@ -217,28 +230,12 @@ const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = 
     }),
   },
   {
-    // Com pedido: a paga, e a encerrada, ou a com dinheiro sem pedido, cujo pedido o dono preencheu no
-    // painel (com ou sem o id do pagamento). O estorno e a contestação dela também são daquele pedido.
+    // A paga: o estorno e a contestação dela são daquele pedido.
     name: 'paid',
     where: (now): Where => ({
       and: [
-        {
-          or: [
-            { and: [{ status: { equals: 'succeeded' } }, withId] },
-            {
-              and: [
-                {
-                  or: [
-                    { status: { in: CLOSED } },
-                    { and: [{ status: { equals: 'pending' } }, moneyIssue] },
-                  ],
-                },
-                { order: { exists: true } },
-                { 'mercadopago.reference': { exists: true } },
-              ],
-            },
-          ],
-        },
+        { status: { equals: 'succeeded' } },
+        withId,
         { paymentMethod: { equals: 'mercadopago' } },
         { createdAt: { greater_than: before(now, RECHECK_PAID_MS) } },
       ],

@@ -366,6 +366,21 @@ describe.each(WAYS)('%s: o campo preenchido depois da aprovação', (_name, way)
 })
 
 describe.each(WAYS)('%s: o campo preenchido no mesmo instante da aprovação', (_name, way) => {
+  test('a tela velha gravada por cima, e parte do valor já tinha voltado → a mesma leitura devolve o pedido e o marca', async () => {
+    const a = await attempt(APPROVED, { way })
+    expect(await a.notify()).toBe('order-created')
+    const born = (await reload(a.old.id)).order as number
+    await payload.db.updateOne({
+      collection: 'transactions',
+      where: { id: { equals: a.old.id } },
+      data: { status: 'pending', order: null },
+    })
+    a.answer(PARTIAL)
+    await a.notify()
+    expect(await reload(a.old.id)).toMatchObject({ status: 'succeeded', order: born })
+    expect((await reloadOrder(born)).paymentIssue).toBe('estorno parcial')
+  })
+
   test('salvo entre a leitura e a gravação do aviso → a compra é daquele pedido, sem outro', async () => {
     const a = await attempt(APPROVED, { way })
     const order = await handOrder(a.old.amount!)
@@ -451,22 +466,30 @@ describe.each(WAYS)('%s: o campo preenchido no mesmo instante da aprovação', (
   })
 
   test.each([
-    ['sem o pedido', null],
-    ['com outro pedido', 'outro'],
-  ])(
-    'o dono salva, %s, a tela aberta antes da ligação → a paga segue paga, com o pedido dela',
-    async (_n, other) => {
-      const a = await attempt(APPROVED, { way })
-      const stale = await reload(a.old.id)
+    ['pendente, sem o pedido', 'pending', null],
+    ['pendente, com outro pedido', 'pending', 'outro'],
+    ['vencida, com o pedido', 'expired', 'mesmo'],
+    ['cancelada, com o pedido', 'cancelled', 'mesmo'],
+  ] as const)(
+    'o dono salva a tela aberta antes da ligação (%s) → o painel recusa e diz por quê, e a paga segue paga',
+    async (_n, status, sent) => {
+      const a = await attempt(APPROVED, { way, status })
       const order = await handOrder(a.old.amount!)
+      const stale = await reload(a.old.id)
       await fill(a.old.id, order.id)
       expect(await a.notify()).toBe('order-created')
-      const before = await orderCount()
-      const change = other ? (await handOrder(a.old.amount!)).id : null
-      await saveFromPanel(stale, { order: change })
+      const chosen = sent === 'outro' ? (await handOrder(a.old.amount!)).id : order.id
+      await expect(saveFromPanel(stale, { order: sent ? chosen : null })).rejects.toThrow(
+        `Esta tentativa já está paga, com o pedido nº ${order.id}.`,
+      )
       expect(await reload(a.old.id)).toMatchObject({ status: 'succeeded', order: order.id })
+      const paid = await reload(a.old.id)
+      // Também na tela já atualizada: o pedido dela foi conferido com o pagamento.
+      const another = await handOrder(a.old.amount!)
+      await expect(saveFromPanel(paid, { order: another.id })).rejects.toThrow('já está paga')
+      // O resto dela segue podendo mudar.
+      await saveFromPanel(paid, { customerEmail: 'novo@exemplo.com.br' })
       expect(await a.notify()).toBe('already-settled')
-      expect(await orderCount()).toBe(before + (other ? 1 : 0))
       await expectNoCharge(a.cart, ALREADY_BOUGHT)
     },
   )
@@ -655,6 +678,36 @@ describe('o pedido não é deste pagamento: não liga, não mostra, barra e avis
       expect(await a.notify()).toBe('order-created')
       await expectLinked(a, order.id)
       expect(await orderCount()).toBe(before)
+    })
+
+    test.each([
+      ['cancelado', { status: 'cancelled' }],
+      ['já devolvido', { paymentIssue: 'estornado' }],
+    ] as const)('%s → não liga: nasce o pedido certo', async (_n, change) => {
+      const a = await attempt(APPROVED)
+      const closed = await handOrder(a.old.amount!, { ...change, transactions: [a.old.id] })
+      const before = await orderCount()
+      expect(await a.notify()).toBe('order-created')
+      const after = await reload(a.old.id)
+      expect(after.status).toBe('succeeded')
+      expect(after.order).not.toBe(closed.id)
+      expect(await orderCount()).toBe(before + 1)
+    })
+
+    test('já pago por outro pagamento → não liga: nasce o pedido certo', async () => {
+      const first = await attempt(APPROVED)
+      expect(await first.notify()).toBe('order-created')
+      const paid = (await reload(first.old.id)).order as number
+      const a = await attempt(APPROVED)
+      await payload.db.updateOne({
+        collection: 'orders',
+        where: { id: { equals: paid } },
+        data: { transactions: [first.old.id, a.old.id] },
+      })
+      expect(await a.notify()).toBe('order-created')
+      const after = await reload(a.old.id)
+      expect(after.status).toBe('succeeded')
+      expect(after.order).not.toBe(paid)
     })
 
     test('de outra cliente → não liga: nasce o pedido certo', async () => {

@@ -279,11 +279,11 @@ O dono pode preenchê-lo à mão no painel, para dizer à loja que um pagamento 
 | Reembolsado inteiro, ou contestado (pagamento único) | Libera; o pedido, se é o deste pagamento, ganha a marca |
 
 - **"O pedido deste pagamento"** (`orderOfPayment`): da mesma cliente, do mesmo valor, que ainda vale (nem cancelado, nem devolvido, nem contestado) e que nenhum outro pagamento já pagou. O carrinho também não pode ter sido pago por outro. A conferência se repete com o pedido travado, na transação da ligação (`paidByAnother`). Sem isso, nem o estorno mexe nele.
-- **O dono usou o outro lado**, o campo "Transações" do pedido: vale a mesma regra. Se o pedido não é o deste pagamento, nasce o certo.
+- **O dono usou o outro lado**, o campo "Transações" do pedido: vale a mesma regra. Se o pedido não é o deste pagamento, ele fica de fora, e nasce o certo.
 - **Ligado**, o pedido passa a apontar a tentativa: é por ela que "Meus pedidos" mostra a forma e o total pago.
 - **O campo mudou bem na hora de ligar:** nada é ligado nem cobrado (503), e a leitura seguinte decide (`afterLostLink`).
 - **Quem percebe:** o aviso do Mercado Pago, o "Pagar", a tela que confere o pagamento anterior e a conferência periódica (120 dias). Agir na hora em que o dono salva, e acertar o estoque: etapa 15 (P-1508).
-- **A tela do painel aberta antes da aprovação e salva depois** (`keepAttemptMarks` em `src/payments/mercadopago/keepAttemptMarks.ts`): a marca e os dados do Mercado Pago ficam os do banco, e a tentativa já paga segue paga, com o pedido dela. Por isso o painel não troca o pedido de uma tentativa paga. Se a gravação vier por outro caminho, o carrinho já comprado barra a cobrança, e a leitura seguinte devolve o pedido, sem aviso.
+- **A tela do painel aberta antes da aprovação e salva depois** (`keepAttemptMarks` em `src/payments/mercadopago/keepAttemptMarks.ts`): a marca e os dados do Mercado Pago ficam os do banco. Mudar a situação ou o pedido de uma tentativa já paga é recusado, com o motivo na tela. Se a gravação vier por outro caminho, o carrinho já comprado barra a cobrança, e a leitura seguinte devolve o pedido, sem aviso.
 - **Preenchido entre a conferência e a criação da cobrança:** a criação, com o carrinho travado, barra.
 
 Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como `failed` com o motivo `nao_encontrado_no_mp` (`closeNotFound`), nunca como recusa, e gera alerta no log.
