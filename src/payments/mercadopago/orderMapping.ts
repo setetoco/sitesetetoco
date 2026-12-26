@@ -140,7 +140,7 @@ function amountOf(text: string | undefined): number | undefined {
   return Number(`${found[1]}.${fraction.slice(0, 2)}`)
 }
 
-const PARTIAL_DETAIL = 'partially_refunded'
+export const PARTIAL_DETAIL = 'partially_refunded'
 
 /**
  * Parte do valor devolvida: o resto segue com a loja. A documentação dá 2 jeitos: `processed` com

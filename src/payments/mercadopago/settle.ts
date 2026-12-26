@@ -41,6 +41,7 @@ import {
 
 import type { PaymentResponse } from './client'
 import { openTransaction, type TransactionWrite, writeAttempt } from './history'
+import { PARTIAL_DETAIL } from './orderMapping'
 
 export type SettleResult =
   /** Pago agora: com o pedido criado aqui, ou ligado ao que o dono preencheu. */
@@ -698,7 +699,7 @@ const isOpenOrder = (order: Order, tx: Transaction, payment: PaymentResponse): b
   if (order.status === 'cancelled' || order.status === 'refunded') return false
   if (payment.status !== 'approved' || !order.paymentIssue) return true
   const detail = tx.mercadopago?.statusDetail
-  return pointsTo(order, tx) && (isReleasedMoney(tx) || detail === 'partially_refunded')
+  return pointsTo(order, tx) && (isReleasedMoney(tx) || detail === PARTIAL_DETAIL)
 }
 
 /**
@@ -764,7 +765,7 @@ async function paidAttempts(
   return totalDocs
 }
 
-/** Põe a tentativa na lista do pedido: é por ela que "Meus pedidos" acha a forma e o total pago. */
+/** Põe a tentativa na frente da lista do pedido: "Meus pedidos" lê a forma e o total pago da 1ª. */
 async function attachToOrder(req: PayloadRequest, order: number, tx: number): Promise<void> {
   await lockOrder(req, order)
   const { docs } = await req.payload.find({
@@ -782,7 +783,7 @@ async function attachToOrder(req: PayloadRequest, order: number, tx: number): Pr
   await req.payload.db.updateOne({
     collection: 'orders',
     where: { id: { equals: order } },
-    data: { transactions: [...listed, tx] },
+    data: { transactions: [tx, ...listed] },
     req,
   })
 }

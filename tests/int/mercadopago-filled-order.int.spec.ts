@@ -218,7 +218,7 @@ async function expectLinked(
   expect(after).toMatchObject({ status: 'succeeded', order, mercadopago: { paymentId } })
   expect(await purchased(cart.id)).toBe(true)
   // É por ela que "Meus pedidos" sabe a forma e o total pago.
-  expect((await reloadOrder(order)).transactions).toContain(old.id)
+  expect((await reloadOrder(order)).transactions?.[0]).toBe(old.id)
   expect(await queuedOwnerAlerts(payload)).toEqual([
     { kind: 'aprovado-com-pedido', order, transaction: old.id, payment: paymentId },
   ])
@@ -489,6 +489,11 @@ describe.each(WAYS)('%s: o campo preenchido no mesmo instante da aprovação', (
       await expect(saveFromPanel(paid, { order: another.id })).rejects.toThrow('já está paga')
       // O resto dela segue podendo mudar.
       await saveFromPanel(paid, { customerEmail: 'novo@exemplo.com.br' })
+      // E o "Editar vários", que manda só o campo mudado.
+      const admin = { ...buyer, collection: 'users' as const, roles: ['admin'] as User['roles'] }
+      const data = { customerEmail: 'outro@exemplo.com.br' }
+      await payload.update({ collection: 'transactions', id: a.old.id, data, user: admin })
+      expect((await reload(a.old.id)).customerEmail).toBe(data.customerEmail)
       expect(await a.notify()).toBe('already-settled')
       await expectNoCharge(a.cart, ALREADY_BOUGHT)
     },
@@ -669,8 +674,28 @@ describe('o pedido não é deste pagamento: não liga, não mostra, barra e avis
     ])
   })
 
+  test('o dono marca a tentativa como paga por engano (nada foi comprado) → ele consegue voltar atrás', async () => {
+    const a = await attempt(REFUSED, { status: 'expired' })
+    await fill(a.old.id, (await handOrder(a.old.amount!)).id)
+    const before = await reload(a.old.id)
+    await saveFromPanel(before, { status: 'succeeded' })
+    expect((await initiateOn(a.cart, CARD)).result).toMatchObject({ status: 409 })
+    await saveFromPanel(await reload(a.old.id), { status: 'expired' })
+    expect((await initiateOn(a.cart, CARD)).result).toMatchObject({ status: 'approved' })
+  })
+
   // O dono usou o outro lado: o campo "Transações" do pedido.
   describe('ligado pelo campo "Transações" do pedido', () => {
+    test('com outra tentativa na lista → a paga vai na frente: é a que "Meus pedidos" lê', async () => {
+      const other = await attempt(REFUSED, { status: 'failed' })
+      const a = await attempt(APPROVED)
+      const order = await handOrder(a.old.amount!, { transactions: [other.old.id] })
+      await fill(a.old.id, order.id)
+      await a.notify()
+      await expectLinked(a, order.id)
+      expect((await reloadOrder(order.id)).transactions).toEqual([a.old.id, other.old.id])
+    })
+
     test('da mesma cliente e do mesmo valor → a compra é dele: o carrinho, comprado, e um aviso', async () => {
       const a = await attempt(APPROVED)
       const order = await handOrder(a.old.amount!, { transactions: [a.old.id] })

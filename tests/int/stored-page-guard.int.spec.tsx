@@ -391,7 +391,10 @@ describe('a conta saiu ou trocou em outra aba', () => {
       expect(place.reload).toHaveBeenCalledTimes(1)
       await act(async () => vi.advanceTimersByTimeAsync(30_000))
       expect(place.reload).toHaveBeenCalledTimes(2)
-      await act(async () => vi.advanceTimersByTimeAsync(30_000))
+      // Cada vez mais espaçado: numa internet muito lenta, pedir de novo recomeça a carga.
+      await act(async () => vi.advanceTimersByTimeAsync(59_000))
+      expect(place.reload).toHaveBeenCalledTimes(2)
+      await act(async () => vi.advanceTimersByTimeAsync(1_000))
       expect(place.reload).toHaveBeenCalledTimes(3)
       expect(hidden()).toBe(true)
     } finally {

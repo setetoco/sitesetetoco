@@ -1,7 +1,14 @@
-import { APIError, type CollectionBeforeChangeHook } from 'payload'
+import { APIError, type CollectionBeforeChangeHook, type PayloadRequest } from 'payload'
 
+import { cartPurchased } from '@/lib/checkout/purchase'
 import { idOf } from '@/lib/product/stock'
 import type { Transaction } from '@/payload-types'
+
+/** O carrinho da tentativa foi comprado; sem carrinho, na dúvida, sim. */
+const bought = async (req: PayloadRequest, tx: Transaction): Promise<boolean> => {
+  const cart = idOf(tx.cart)
+  return cart === undefined || cartPurchased(req.payload, cart, req)
+}
 
 /**
  * Salvar a tentativa pelo painel (com conta) nunca desfaz o que o servidor gravou depois de a tela abrir. O
@@ -9,7 +16,8 @@ import type { Transaction } from '@/payload-types'
  * a linha é travada até o commit e lida de novo, como em `keepServerMarks`:
  * - a marca e os dados do Mercado Pago, só leitura no painel, ficam os do banco;
  * - a já paga não troca de situação nem de pedido, que a loja conferiu com o pagamento: o painel recusa e
- *   diz por quê, em vez de salvar só uma parte. O reembolso e a contestação são marcados no pedido.
+ *   diz por quê, em vez de salvar só uma parte. O reembolso e a contestação são marcados no pedido. A
+ *   marcada como paga à mão, sem o carrinho comprado, não conta: o dono precisa poder voltar atrás.
  */
 export const keepAttemptMarks: CollectionBeforeChangeHook = async ({
   data,
@@ -30,8 +38,10 @@ export const keepAttemptMarks: CollectionBeforeChangeHook = async ({
   })) as Transaction | null
   if (!row) return data
   const order = idOf(row.order)
-  const paid = row.status === 'succeeded' && order !== undefined
-  if (paid && (data.status !== row.status || idOf(data.order) !== order)) {
+  const changes =
+    (data.status !== undefined && data.status !== row.status) ||
+    (data.order !== undefined && idOf(data.order) !== order)
+  if (changes && row.status === 'succeeded' && order !== undefined && (await bought(req, row))) {
     throw new APIError(
       `Esta tentativa já está paga, com o pedido nº ${order}. A situação e o pedido dela não mudam por aqui. Recarregue a página.`,
       409,

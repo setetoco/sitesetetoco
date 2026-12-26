@@ -79,16 +79,20 @@ export function useStoredPageGuard(
     let visitor = false
     let changes: string | null = null
     let focused: Element | null = null
-    let again: ReturnType<typeof setInterval> | undefined
+    let again: ReturnType<typeof setTimeout> | undefined
     const leave = (path?: string) => {
-      const go = () => (path ? location.replace(path) : location.reload())
-      go()
-      clearInterval(again)
-      again = setInterval(go, LEAVE_AGAIN_MS)
+      const go = (wait: number) => {
+        // Cada vez mais espaçado: numa internet muito lenta, pedir de novo recomeça a carga.
+        again = setTimeout(() => go(wait * 2), wait)
+        if (path) location.replace(path)
+        else location.reload()
+      }
+      clearTimeout(again)
+      go(LEAVE_AGAIN_MS)
     }
     const onHide = () => {
       stay += 1
-      clearInterval(again)
+      clearTimeout(again)
       // `undefined`: a resposta chegou, e o React ainda não desenhou a conta. Já escondida: ia terminar a
       // saída e não foi; também não pode voltar em branco.
       visitor = confirmed.current && shown.current === null && !hadAccount.current && !pageHidden()
@@ -161,7 +165,7 @@ export function useStoredPageGuard(
     window.addEventListener('pageshow', onShow)
     window.addEventListener('popstate', onTraverse)
     return () => {
-      clearInterval(again)
+      clearTimeout(again)
       stopWaiting()
       window.removeEventListener('storage', onStorage)
       window.removeEventListener('pagehide', onHide)
