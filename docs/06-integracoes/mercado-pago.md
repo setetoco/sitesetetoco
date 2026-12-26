@@ -72,7 +72,7 @@ Lido na documentação oficial em 26/12/2026; os 2 primeiros, também medidos no
 | `processed` / `refunded` | O exemplo da resposta de `POST /v1/orders/{id}/refund` com valor (a página não explica o par) | O mesmo |
 | `refunded`, com `partially_refunded` na order ou no pagamento | Em lugar nenhum | O mesmo: na dúvida, o resto segue com a loja |
 
-A documentação não diz como a order fica depois de vários reembolsos parciais que somam o total, e isso não foi medido (P-1509).
+A documentação não diz como a order fica depois de vários reembolsos parciais que somam o total. Medido no cartão em 26/12/2026 (R$ 100,00 em 1x e em 3x, 40 + 60; R$ 87,40, 30 + o resto), na leitura da order: `processed`/`partially_refunded` depois da 1ª parte, `refunded`/`refunded` depois da 2ª (esta, também na busca), com `refunded_amount` igual ao total. No Pix, não medido (P-1509).
 
 ## Comportamento conferido no sandbox
 

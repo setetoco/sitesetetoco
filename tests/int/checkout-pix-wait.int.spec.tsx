@@ -149,6 +149,21 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     expect(message()).not.toContain('venceu')
   })
 
+  // P-2073: a rota não conhece a compra para quem entrou no lugar da dona. O servidor recusa outro
+  // código (tests/int/checkout-paid-pix-other-account.int.spec.ts), e a tela não mostra nenhum.
+  test('outra conta entrou em outra aba (404) → pedir outro código é recusado, e nenhum aparece', async () => {
+    await generated()
+    estado.mockReturnValue({ status: 404, body: null })
+    await advance(ENDS_MS)
+    expect(qr()).toBeNull()
+    initiate.mockResolvedValueOnce({ status: 404, body: { message: 'Cart not found.' } })
+    await click(button('Gerar novo código'))
+    await settle()
+    expect(initiate).toHaveBeenCalledTimes(2)
+    expect(qr()).toBeNull()
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
   test('confere o estado a cada 5 s, pela referência, com o código na tela', async () => {
     await generated()
     expect(checks()).toBe(0)

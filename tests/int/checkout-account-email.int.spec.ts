@@ -35,6 +35,7 @@ describe('POST /api/payments/mercadopago/initiate: a logada paga com o e-mail da
   let token: string
   let adminCart: Cart
   let adminToken: string
+  let otherToken: string
   const savedToken = process.env.MERCADOPAGO_ACCESS_TOKEN
 
   beforeAll(async () => {
@@ -55,6 +56,14 @@ describe('POST /api/payments/mercadopago/initiate: a logada paga com o e-mail da
     })
     token = (await payload.login({ collection: 'users', data: { email, password: PASSWORD } }))
       .token!
+    const otherEmail = `email-outra-conta-${stamp}@exemplo.com.br`
+    await payload.create({
+      collection: 'users',
+      data: { email: otherEmail, password: PASSWORD, roles: ['customer'] },
+    })
+    otherToken = (
+      await payload.login({ collection: 'users', data: { email: otherEmail, password: PASSWORD } })
+    ).token!
     const photo = await fakeMedia(payload, 'Foto do e-mail da conta')
     const product = await payload.create({
       collection: 'products',
@@ -167,6 +176,15 @@ describe('POST /api/payments/mercadopago/initiate: a logada paga com o e-mail da
       code: 'conta',
       message: NOT_YOURS,
     })
+    expect(fetched).not.toHaveBeenCalled()
+    expect(created).not.toHaveBeenCalled()
+  })
+
+  // Outra conta que entra em outra aba, com o Pagamento da 1ª ainda na tela (P-2073).
+  test('logada pagando o carrinho da conta de outra cliente: o plugin nem o acha (404), antes do anti-robô', async () => {
+    const { fetched, created } = watch()
+    const response = await send(body(accountCart), { Authorization: `JWT ${otherToken}` })
+    expect(response.status).toBe(404)
     expect(fetched).not.toHaveBeenCalled()
     expect(created).not.toHaveBeenCalled()
   })
