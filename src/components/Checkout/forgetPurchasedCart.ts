@@ -4,8 +4,8 @@ import type { Cart } from '@/payload-types'
 /**
  * A marca das compras já tratadas neste navegador: as últimas `MARK_LIMIT`, numa chave só do
  * `localStorage` (vale em qualquer aba e depois de fechar o navegador). De cada compra fica
- * só um resumo curto da referência (`purchaseMark`), nunca ela: a referência é a chave da
- * Confirmação e do estado da compra, e o navegador pode ser de mais gente.
+ * só um resumo curto da referência (`purchaseMark`), nunca ela: ela abre a
+ * Confirmação para a conta que comprou, e o navegador pode ser de mais gente.
  */
 const MARK_KEY = 'checkout_forgotten_carts'
 const MARK_LIMIT = 50

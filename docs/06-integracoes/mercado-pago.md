@@ -63,7 +63,7 @@ No desenvolvimento, o webhook só chega com um túnel público até a máquina. 
 
 ## Reembolso parcial e inteiro
 
-Lido na documentação oficial em 26/12/2026; os 2 primeiros, também medidos no sandbox em 11/12/2026 (o inteiro traz `refunded_amount` no pagamento e a lista `transactions.refunds`). Quem traduz é o `fromOrder`.
+Lido na documentação oficial em 26/12/2026; os 2 primeiros, também medidos no sandbox em 11/12/2026 (P-1122; o inteiro traz `refunded_amount` no pagamento e a lista `transactions.refunds`). Quem traduz é o `fromOrder`.
 
 | A order diz | Onde está escrito | Para a loja |
 | --- | --- | --- |
