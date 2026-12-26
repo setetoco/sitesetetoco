@@ -74,7 +74,7 @@ A tarefa `conferirPagamentos` roda a cada 10 min (D-0037, P-1121; `runPaymentChe
 | Abertas sem id | `pending`, mais velhas que a validade do Pix e a folga |
 | Encerradas | `failed`, `cancelled`, `expired` sem marca (ou só com `análise longa`, P-1160), mudadas nos últimos 7 dias, com id ou "não encontradas" |
 | Estornadas | `refunded` sem pedido e sem marca (ou só com `análise longa`), criadas nos últimos 120 dias, com id: a contestação leva semanas. Também a encerrada com marca de dinheiro que a cliente contestou, com ou sem o id, em qualquer situação da disputa |
-| Pagas | `succeeded` dos últimos 120 dias, e a encerrada com o "Pedido" que o dono preencheu, no mesmo prazo |
+| Pagas | `succeeded` dos últimos 120 dias, e, no mesmo prazo, a encerrada ou com marca de dinheiro cujo "Pedido" o dono preencheu |
 
 | Grupo | Caso | O que acontece |
 | --- | --- | --- |
@@ -92,6 +92,8 @@ A tarefa `conferirPagamentos` roda a cada 10 min (D-0037, P-1121; `runPaymentChe
 | Estornadas | Aprovada depois | A marca `aprovado sem pedido` e o aviso ao dono, sem pedido |
 | Estornadas | Contestação com detalhe novo | O aviso `estorno-sem-pedido`, uma vez por detalhe (a leitura sem o detalhe: [abaixo](#a-contestação-ou-o-estorno-lido-sem-o-detalhe)) |
 | Pagas | Estorno ou contestação | Marcam o pedido e avisam o dono (D-0038) |
+| Pagas | Aprovada, com o "Pedido" que o dono preencheu | Ligada a ele, se é o deste pagamento; senão, a marca e o aviso `pedido-nao-confere` (D-0099) |
+| Pagas | Com a marca `valor diferente` de outro pagamento da mesma compra | A marca sai quando todos os outros voltaram inteiros |
 
 - O meio (cartão ou Pix) é o da leitura ou, sem ele, o gravado na tentativa: a order do Pix sendo gerado pode vir sem o meio.
 - A API de Orders só cancela a order `created` ou `action_required` (documentação, 11/12/2026): o pedido de cancelar o cartão em análise costuma ser recusado, e aí só fica o aviso ao dono.
@@ -114,6 +116,8 @@ O alerta de dinheiro que pede ação do dono vai também por e-mail a todas as c
 | `estornado`, `estorno-parcial`, `contestado` | Marca nova no pedido pago, ou detalhe novo da contestação (na mesma transação da marca) |
 | `estorno-sem-pedido` | Contestação ou estorno parcial de um pagamento pendente, ou qualquer estorno ou contestação de uma tentativa fechada sem pedido; uma vez por detalhe novo. O estorno total de um pagamento pendente só fecha a tentativa, sem aviso ([estorno e contestação](pedido-e-pagamento.md#estorno-e-contestação)) |
 | `aprovado-sem-pedido`, `valor-diferente` | Marca gravada na tentativa; ou aprovado sem tentativa livre na loja ([abaixo](#aprovado-sem-tentativa-na-loja)) |
+| `aprovado-com-pedido` | A loja ligou um pagamento aprovado ao pedido que o dono preencheu na tentativa (na mesma transação). O estoque não baixa: o e-mail diz isso ([o campo "Pedido"](pedido-e-pagamento.md#o-campo-pedido-da-tentativa)) |
+| `pedido-nao-confere` | O pedido que o dono preencheu não é o do pagamento aprovado (outra cliente, outro valor ou já pago por outro): nada é ligado; um por pedido preenchido |
 | `total-pago-diferente` | Pedido criado (ou já criado, se a tentativa voltou a pendente) de um pagamento cujo total pago no MP (`total_paid_amount`) é diferente do valor da tentativa: juros pagos pela cliente (a loja oferece parcelas sem juros) ou arredondamento; o e-mail traz o valor da compra e o total pago, e diz que a marca do pedido (dobro, sem estoque) vale mais (na mesma transação do pedido; um aviso por liquidação) |
 | `cartao-em-analise` | Cartão em análise há mais de 48 h que o MP não deixou cancelar (conferência periódica) |
 | `pix-em-analise` | Pix em análise no MP criado há mais de 24 h (conferência periódica; a tentativa segue aberta) |

@@ -31,6 +31,7 @@ O que vale em todas as telas (moldura, foco): [checkout](checkout.md). Código: 
 - **"Estamos conferindo seu pagamento"**, com "Não pague de novo. Se precisar, fale com a gente pelos contatos no fim da página." (`conferindo`: o carrinho já comprado por outra tentativa ou o pagamento com problema; sem botão de pagar, a espera continua). No Pix e no desafio do Cartão, o `conferindo` leva à Confirmação, como o `pago`. Textos do dono (17/12/2026).
 - **"Pagamento não aprovado"**: o motivo do cartão, só para a tentativa de cartão, que o servidor indica em `forma`; no Pix, sem motivo ou nos dois motivos cujo texto é do painel do Cartão (parcelas e pagamento duplicado), "Você pode tentar de novo com Pix ou com outro cartão.". Com "Voltar ao pagamento".
 - **"Código Pix vencido"** e **"Pagamento cancelado"**, com "Voltar ao pagamento".
+- **"Pagamento devolvido"**: "O valor inteiro deste pagamento foi devolvido. No cartão, pode demorar para aparecer na fatura. Se ainda quiser comprar, escolha como pagar.", com "Voltar ao pagamento" (`devolvido`; texto do dono, 26/12/2026). No Pix e no desafio do Cartão, leva à Confirmação, como o `conferindo`.
 - **"Pagamento não concluído"** (a tentativa fechada sem nada no Mercado Pago): "Não encontramos cobrança deste pagamento. Você pode tentar de novo com o cartão ou pagar com Pix.", cor de aviso, a espera continua, com "Voltar ao pagamento".
 - **"Pedido não encontrado"** (referência desconhecida ou de outra conta) e "Voltar à loja".
 

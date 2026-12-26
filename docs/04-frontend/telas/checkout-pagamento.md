@@ -153,6 +153,7 @@ A tela pergunta à rota `/checkout/anterior` ([o pagamento anterior](../../03-ar
 - `comprado` → a Confirmação da tentativa que comprou o carrinho;
 - `livre` → "O pagamento anterior não foi concluído. Você pode pagar com o cartão ou com Pix." no Cartão e "O pagamento anterior não foi concluído. Você pode gerar um código Pix ou pagar com o cartão." no Pix (os textos do dono de 07/12/2026; cor de aviso, anunciado sem mexer no foco) e o botão de pagar de volta ("Tentar de novo": no Cartão traz o Brick; no Pix gera);
 - sem resposta: segue perguntando;
+- a conta saiu (401) → a Entrega, que pede o login com o mesmo carrinho (`useAskLogin`); o "Conferir" do Cartão faz o mesmo;
 - ainda `conferindo` no fim → "Não conseguimos confirmar se o pagamento passou. Não pague de novo." (cor de aviso, anunciado) com "Conferir", no Pix também, que volta a perguntar por mais 2 min 30 s, com o foco na mensagem.
 
 Enquanto a tela pergunta (e depois, até `livre`), a guarda segura o carrinho comprado (Checkout 4).
