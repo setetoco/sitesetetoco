@@ -26,6 +26,7 @@ Uma referência como "Formulários 4" quer dizer "seção Formulários, item 4";
 | Telas da conta, Meus pedidos e o pedido | [telas/pedidos.md](telas/pedidos.md) |
 | Páginas do painel, contato, não encontrada e erro | [telas/paginas-e-erros.md](telas/paginas-e-erros.md) |
 | Acessibilidade (WCAG 2.2 AA) | [acessibilidade.md](acessibilidade.md) |
+| Navegadores antigos (Safari de antes do 16.4) | [navegadores-antigos.md](navegadores-antigos.md) |
 | Formulários | [formularios.md](formularios.md) |
 | Estados e imagens, Fotos | [imagens.md](imagens.md) |
 | Texto para o cliente | [texto.md](texto.md) |

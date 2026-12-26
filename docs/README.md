@@ -96,6 +96,7 @@ Cada pasta responde a uma pergunta. Uma pasta só nasce quando há conteúdo rea
 | [04-frontend/telas/pedidos.md](04-frontend/telas/pedidos.md) | Entrar, criar conta, Minha conta, Meus pedidos, o pedido e a desistência |
 | [04-frontend/telas/paginas-e-erros.md](04-frontend/telas/paginas-e-erros.md) | Páginas do painel, contato, "não encontrada" e erro |
 | [04-frontend/acessibilidade.md](04-frontend/acessibilidade.md) | WCAG 2.2 AA |
+| [04-frontend/navegadores-antigos.md](04-frontend/navegadores-antigos.md) | O que falha no Safari de antes do 16.4, medido, e a decisão que falta |
 | [04-frontend/formularios.md](04-frontend/formularios.md) | Campos, erros, envio, sem JavaScript |
 | [04-frontend/imagens.md](04-frontend/imagens.md) | Estados e fotos |
 | [04-frontend/texto.md](04-frontend/texto.md) | Tom e o que bloqueia publicação |
