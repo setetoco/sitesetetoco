@@ -17,7 +17,7 @@ Contado em 26/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 
 | Etapa | Abertas | Bloqueiam o lançamento |
 | --- | --- | --- |
-| 11.2 — Acertos | 21 | — |
+| 11.2 — Acertos | 22 | — |
 | 12 — E-mails de pedido | 6 | P-1204, P-1220 |
 | 13 — Conta do cliente | 14 | P-1302, P-1182 |
 | 14 — Admin: pedidos, estoque, clientes | 15 | P-1418, P-1419 |
@@ -34,7 +34,7 @@ Contado em 26/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 5 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **205** | **55 itens** |
+| **Total em aberto** | **206** | **55 itens** |
 
 ## 11.2 — Acertos
 
@@ -61,8 +61,9 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 | P-2075 | A página da conta ou da compra que já está aberta numa aba deve sair da vista quando a conta sai em outra aba (Confirmação, Minha conta e Meus pedidos). **Antes da etapa 12** (dono, 26/12/2026) | `src/providers/Auth/`, `src/components/Account/signOutRequest.ts` | revisões da 11.2 (26/12/2026) |
 | P-2076 | A conta sai durante a espera do Pix e a Confirmação não chega a abrir (a cliente cancela a troca de página): a tela do Pagamento fica parada, sem botão, até recarregar. Dar o "Atualizar", como na Confirmação. **Antes da etapa 12** (dono, 26/12/2026) | `signedOut` do `usePixWatch` em `src/components/Checkout/PixPanel.tsx` | revisões da 11.2 (26/12/2026) |
 | P-2077 | A troca de senha precisa de um limite próprio, como a troca de e-mail já tem (`emailChange`). O número é do dono. **Antes da etapa 12** (dono, 26/12/2026) | `requireCurrentPassword` em `src/collections/Users/hooks/requireCurrentPassword.ts`, `LIMITS` em `src/lib/rateLimit/index.ts` | `security-reviewer` (26/12/2026) |
-| P-2078 | Limites por IP que barram cliente de verdade quando muitas dividem a mesma internet (o celular, o Wi-Fi de um terreiro ou evento): criar conta (5 por hora), pagar (10 em 10 minutos) e "Esqueci a senha" (5 por hora); ver também os outros de `LIMITS` com o mesmo problema. Trocar por limites que não abram espaço para robô, conta em massa, teste de cartão roubado nem caixa de e-mail cheia. O dono aprova os números. **Antes da etapa 12** (dono, 26/12/2026). Conferir com tráfego real continua na P-1701 | `LIMITS` em `src/lib/rateLimit/index.ts` | dono (26/12/2026) |
-| P-2002 | Instáveis do carrinho, em observação. "Produto despublicado" falhou em 09 e 17/12/2026; a causa de 17/12, a 1ª compilação de `/busca/sugestoes`, já é aquecida no `globalSetup`. No mini-carrinho, em 17/12/2026, o aviso "Item adicionado ao carrinho." não apareceu em 5 s depois do clique, com o `next dev` gravando o cache em disco perto dali (causa provável, não provada; antiga P-2047). Falta ligar `trace: 'retain-on-first-failure'` no `cart.e2e.spec.ts`, como no `checkout.e2e.spec.ts`: hoje só a repetição, que passa, é gravada. Se um deles voltar, ler o trace antes de mexer e pôr registro de tempo no servidor só na falha | `tests/e2e/cart.e2e.spec.ts`, `playwright.config.ts` (`failOnFlakyTests`) | etapa 9; atualização dos pacotes (17/12/2026) |
+| P-2078 | Limites por IP que não barrem cliente de verdade quando muitas dividem a mesma internet. **Antes da etapa 12**, com os números do dono (26/12/2026; D-0098). Por IP: criar conta, 60 por hora e 120 por dia; pagar, em 10 minutos, 60 no Pix e 20 no cartão (o aprovado também gasta), com os 10 por conta de hoje; "Esqueci a senha", 20 por hora; abrir o Pagamento (`pixOpen`), 120 em 10 minutos, e 20 por conta; acompanhar o pagamento (`checkoutStatus`, `checkoutPrevious` e `checkoutAttempt`), 600 por minuto; reenviar o código, 30 por hora; trocar o e-mail, 20 por hora, 5 por hora por conta e 5 por dia por endereço que recebe; código do cadastro, os 20 em 15 minutos de hoje, e o certo deixa de gastar. **Regra:** cada um conta só depois do anti-robô ou do login; antes deles, só um limite largo, com o número a confirmar com o dono. As recusas de cartão e as senhas erradas não mudam. Mudam junto os documentos de [dados pessoais](../03-arquitetura/dados-pessoais.md) e de [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md). Conferir com tráfego real continua na P-1701 | `LIMITS` em `src/lib/rateLimit/index.ts` | dono (26/12/2026) |
+| P-2079 | Avisar o dono quando o banco dos limites falhar e a contagem passar para a memória de cada servidor. Hoje isso não deixa log nem aviso. No máximo 1 aviso por hora, sem dado de cliente; o texto é do dono. **Antes da etapa 12** (dono, 26/12/2026) | `MemoryLimiter` e `alarmOwner` em `src/lib/rateLimit/index.ts` | `silent-failure-hunter`; dono (26/12/2026) |
+| P-2002 | Instáveis do carrinho. **Antes da etapa 12** (dono, 26/12/2026): achar a causa e corrigir, sem só aumentar o tempo. "Produto despublicado" falhou em 09, 17 e 26/12/2026; a causa de 17/12, a 1ª compilação de `/busca/sugestoes`, já é aquecida no `globalSetup`. Em 26/12, na suíte inteira, estourou os 30 s e passou na repetição; depois, 8 vezes seguidas em 8,4 s cada, sem falhar. Causa não achada. No mini-carrinho, em 17/12/2026, o aviso "Item adicionado ao carrinho." não apareceu em 5 s depois do clique, com o `next dev` gravando o cache em disco perto dali (causa provável, não provada; antiga P-2047). Falta ligar `trace: 'retain-on-first-failure'` no `cart.e2e.spec.ts`, como no `checkout.e2e.spec.ts`: hoje só a repetição, que passa, é gravada. Se um deles voltar, ler o trace antes de mexer e pôr registro de tempo no servidor só na falha | `tests/e2e/cart.e2e.spec.ts`, `playwright.config.ts` (`failOnFlakyTests`) | etapa 9; atualização dos pacotes (17/12/2026) |
 
 ## 12 — E-mails de pedido
 
