@@ -35,7 +35,7 @@ export function requestSignOut(): void {
   markSignOut('conta')
   noteAccountChange()
   forgetDeviceData()
-  postSignOut().catch(() => {
+  postSignOut({ early: true }).catch(() => {
     // Sem resposta: a /logout pede de novo, com "Tentar de novo" se falhar.
   })
   openLogout()

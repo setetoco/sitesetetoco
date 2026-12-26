@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { CONFIRMING_WAIT_MS } from '@/components/Checkout/paymentRefusal'
 import { refusalMessage } from '@/lib/checkout/cardMessages'
+import { pageBusy } from '@/providers/Auth/pageBusy'
 
 import { axeViolations } from '../helpers/axe'
 import {
@@ -662,6 +663,15 @@ describe('CardPanel — envio', () => {
       expect(brickPlace()).not.toBeNull()
       expect(cardPanel()!.textContent).not.toContain(CHALLENGE)
       expect(guard.paying.at(-1)).toBe(false)
+    })
+
+    test('com o desafio na tela, a página não recarrega se a conta sair em outra aba', async () => {
+      api.initiate.mockResolvedValueOnce(challenged())
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(pageBusy()).toBe(false)
+      await pay()
+      expect(pageBusy()).toBe(true)
     })
 
     test('com o desafio na tela, o Pix segue: trocar para Pix mostra "Gerar código Pix" (o servidor cancela o desafio)', async () => {

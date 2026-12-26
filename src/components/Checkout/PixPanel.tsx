@@ -14,6 +14,7 @@ import { orderTotals, PIX_EXPIRY_MARGIN_MS } from '@/lib/payment'
 import type { RefusalKind } from '@/lib/checkout/cardMessages'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 import type { Cart } from '@/payload-types'
+import { usePageBusy } from '@/providers/Auth/pageBusy'
 
 import { fetchOpenPix, type InitiateOutcome } from './api'
 import { CardAlert } from './CardAlert'
@@ -32,6 +33,7 @@ import {
 import { PixResult } from './PixResult'
 import { useCheckoutState } from './CheckoutState'
 import { usePaymentAttempt } from './usePaymentAttempt'
+import { useAskLogin } from './useAskLogin'
 import { usePreviousWatch } from './usePreviousWatch'
 import { useStatusWatch } from './useStatusWatch'
 
@@ -348,8 +350,9 @@ export function usePixWatch() {
     setLeaving(true)
     openConfirmation(router, reference)
   }
-  /** A Confirmação já foi pedida por falta de login. */
+  /** O login já foi pedido (pela Confirmação ou pela Entrega). */
   const reopened = useRef(false)
+  const askLogin = useAskLogin()
   /**
    * A conta saiu: a Confirmação pede o login. O código não vence aqui (ele pode já estar pago). Com 2
    * esperas, uma página só: a da 1ª que soube.
@@ -484,6 +487,12 @@ export function usePixWatch() {
       const end = read?.estado === 'livre' ? 'livre' : 'conferindo'
       setPrevious((current) => current && { ...current, end })
     },
+    // Sem a referência de nenhuma compra: o login, pela Entrega, com o mesmo carrinho.
+    signedOut: () => {
+      if (reopened.current) return
+      reopened.current = true
+      askLogin()
+    },
   })
   // A tentativa em curso conferida pela espera do código: aqui só o prazo dela.
   useEffect(() => {
@@ -594,6 +603,7 @@ export function usePixWatch() {
     overdueFocusRef.current = false
     return focus
   }, [])
+  usePageBusy(sending || leaving)
   /** O foco pedido pelo código que saiu, lido uma vez só. */
   const takeEndFocus = useCallback(() => {
     const focus = endFocusRef.current

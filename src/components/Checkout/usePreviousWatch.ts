@@ -18,6 +18,7 @@ const MAX_TIMEOUT_MS = 2 ** 31 - 1
  * de leitura (`fetchPreviousAttempt`) na hora e a cada 5 s, só com a aba à vista (escondida, para;
  * ao voltar, pergunta na hora), uma pergunta por vez (sair ou pausar aborta a que está no ar):
  * - cada resposta vai a `answer`, que devolve `true` para parar a espera (`comprado`, `livre`);
+ * - 401 (a conta saiu) → `signedOut`, e a espera para;
  * - `conferindo`, sem conexão ou erro: segue no próximo ciclo, sem aviso.
  * No `until`, a espera para e pergunta uma última vez, com prazo de 10 s: `expired` recebe a
  * resposta, ou `null` (nenhuma no prazo). Um `round` novo (o "Conferir") recomeça na hora.
@@ -27,10 +28,12 @@ export function usePreviousWatch(
   on: {
     answer: (previous: CheckoutPrevious) => boolean
     expired: (previous: CheckoutPrevious | null) => void
+    signedOut: () => void
   },
 ) {
   const answer = useEffectEvent((previous: CheckoutPrevious) => on.answer(previous))
   const expired = useEffectEvent((previous: CheckoutPrevious | null) => on.expired(previous))
+  const signedOut = useEffectEvent(() => on.signedOut())
   const cartID = watch?.cartID
   const until = watch?.until
   const round = watch?.round
@@ -58,13 +61,17 @@ export function usePreviousWatch(
       if (stopped) return
       pause()
       const current = (controller = new AbortController())
-      let previous: CheckoutPrevious | null
+      let previous: CheckoutPrevious | 'signedOut' | null
       try {
         previous = await fetchPreviousAttempt(cartID, current.signal)
       } catch {
         return // abortada: quem abortou decide o próximo passo
       }
       if (stopped) return
+      if (previous === 'signedOut') {
+        stop()
+        return signedOut()
+      }
       if (previous && answer(previous)) return stop()
       if (visible()) timer = setTimeout(() => void check(), WATCH_MS)
     }
@@ -73,7 +80,7 @@ export function usePreviousWatch(
     const expire = async () => {
       stop()
       const current = (controller = new AbortController())
-      let read: CheckoutPrevious | null = null
+      let read: CheckoutPrevious | 'signedOut' | null = null
       const answered = fetchPreviousAttempt(cartID, current.signal).then(
         (previous) => {
           read = previous
@@ -88,7 +95,10 @@ export function usePreviousWatch(
       // Abortada antes do prazo: a tela saiu, e a última pergunta não decide mais nada.
       if (current.signal.aborted) return
       current.abort()
-      expired(read)
+      // Atribuída no `then`: o TypeScript não a vê mudar.
+      const last = read as CheckoutPrevious | 'signedOut' | null
+      if (last === 'signedOut') signedOut()
+      else expired(last)
     }
     const left = Date.parse(until) - Date.now()
     if (left <= MAX_TIMEOUT_MS) clock = setTimeout(() => void expire(), Math.max(0, left))

@@ -872,6 +872,19 @@ describe('PixPanel — 503 `conferindo_anterior` (o pagamento anterior)', () => 
     expect(actions()).toEqual([])
   })
 
+  test('a conta saiu (401) → sai da memória e a Entrega pede o login; a pergunta para', async () => {
+    auth.setUser.mockReset()
+    router.push.mockClear()
+    await refusedPrevious()
+    anterior.mockReturnValue({ status: 401, body: null })
+    await advance(5_000)
+    expect(auth.setUser).toHaveBeenCalledExactlyOnceWith(null)
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
+    const asked = anterior.mock.calls.length
+    await advance(30_000)
+    expect(anterior).toHaveBeenCalledTimes(asked)
+  })
+
   test('aba escondida: para de perguntar; ao voltar, pergunta na hora', async () => {
     await refusedPrevious()
     visibility = 'hidden'

@@ -14,6 +14,7 @@ import { CARD_PAUSE_SECONDS, pausedMessage, refusalMessage } from '@/lib/checkou
 import { CHALLENGE_MINUTES } from '@/lib/checkout/challenge'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { installmentPlan } from '@/lib/payment'
+import { usePageBusy } from '@/providers/Auth/pageBusy'
 import { cn } from '@/utilities/cn'
 
 import { SCRIPT_TIMEOUT_MS } from './loadScript'
@@ -42,6 +43,7 @@ import {
   type CardFormData,
   type CardPaymentSettings,
 } from './useMercadoPago'
+import { useAskLogin } from './useAskLogin'
 import { usePaymentAttempt } from './usePaymentAttempt'
 
 /** O SDK ou o Brick não carregou (spec "Telas" 15, Falhas de carga): o Pix segue. */
@@ -552,6 +554,7 @@ export function useCardSend() {
 
   const lost = problem?.action === 'check'
   const challenge = problem?.action === 'challenge'
+  usePageBusy((paying && !lost) || challenge)
   return {
     problem,
     sendingTotal,
@@ -647,6 +650,7 @@ export function CardPanel({
 }: CardPanelProps) {
   const { email, cpf } = useCheckoutState()
   const router = useRouter()
+  const askLogin = useAskLogin()
   const {
     attempt: tryPayment,
     container,
@@ -831,6 +835,10 @@ export function CardPanel({
       if (cartID === undefined || !click) return unknown
       const found = await checkAttempt({ cartID, click, signal })
       if (found === 'left') return null
+      if (found === 'signedOut') {
+        askLogin()
+        return null
+      }
       if (found === 'unknown') return unknown
       if (found === 'none') return { message: NOT_FOUND, action: 'retry' }
       return follow(found.reference)

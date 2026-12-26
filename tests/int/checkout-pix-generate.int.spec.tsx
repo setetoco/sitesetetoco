@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vit
 
 import type { CardPaymentSettings } from '@/components/Checkout/useMercadoPago'
 import { TURNSTILE_TEST_SITE_KEY } from '@/lib/turnstile'
+import { pageBusy } from '@/providers/Auth/pageBusy'
 
 import { axeViolations } from '../helpers/axe'
 import { checkout, CONTACT, CPF, EMAIL } from '../helpers/paymentStep'
@@ -235,12 +236,15 @@ describe('PixPanel — gerar', () => {
     expect(panel().textContent).not.toContain(STILL)
     await act(async () => void (await vi.advanceTimersByTimeAsync(1)))
     expect(region!.textContent).toBe(STILL)
+    // A conta que sai em outra aba espera este envio acabar.
+    expect(pageBusy()).toBe(true)
     expect(String(bodies()[0]!.click)).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
     )
     answer({ status: 200, body: CREATED })
     await settle()
     expect(panel().textContent).not.toContain(STILL)
+    expect(pageBusy()).toBe(false)
   })
 
   test('no celular o "Copiar código" vem antes do QR no DOM', async () => {

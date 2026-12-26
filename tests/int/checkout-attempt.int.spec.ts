@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { getPayload, type Payload } from 'payload'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import * as route from '@/app/(app)/checkout/tentativa/route'
 import type { Cart, User } from '@/payload-types'
@@ -18,7 +18,7 @@ import { shippingData } from '../helpers/shippingData'
  * segue perguntando até o prazo do clique). Uma tentativa de
  * outro clique (uma recusa de antes) nunca responde pelo clique de agora. Mesmo acesso da
  * rota do Pix aberto: só a conta dona, logada; carrinho de convidado (mesmo com o segredo), de
- * outra conta, ou sem login: 404 (P-1152, passo 3.5).
+ * outra conta: 404; sem login: 401 (P-1152, P-2074).
  */
 
 let payload: Payload
@@ -303,16 +303,16 @@ describe('POST /checkout/tentativa', () => {
     ).toEqual({ estado: 'comprado', reference: first })
   })
 
-  test('carrinho de convidado, mesmo com o segredo certo, com ou sem login → 404', async () => {
+  test('carrinho de convidado, mesmo com o segredo certo, → 404; sem login, 401', async () => {
     const { cart, secret } = await newCart(null)
     expect(secret).toBeTruthy()
     const click = crypto.randomUUID()
     await attempt(cart, click)
-    expect((await answer(await post({ cartID: cart.id, secret, click }, {}))).status).toBe(404)
+    expect((await answer(await post({ cartID: cart.id, secret, click }, {}))).status).toBe(401)
     expect((await answer(await post({ cartID: cart.id, secret, click }))).status).toBe(404)
   })
 
-  test('carrinho de conta: o dono logado → a tentativa; outra conta ou sem login → 404', async () => {
+  test('carrinho de conta: o dono logado → a tentativa; outra conta → 404; sem login → 401', async () => {
     const { cart } = await newCart()
     const click = crypto.randomUUID()
     const reference = await attempt(cart, click)
@@ -320,7 +320,18 @@ describe('POST /checkout/tentativa', () => {
       post({ cartID: cart.id, click }, token ? { Authorization: `JWT ${token}` } : {})
     expect((await answer(await as(ownerToken))).body).toEqual({ estado: 'encontrada', reference })
     expect((await answer(await as(otherToken))).status).toBe(404)
-    expect((await answer(await as())).status).toBe(404)
+    expect((await answer(await as())).status).toBe(401)
+  })
+
+  test('o banco falha ao ler a conta → 503, nunca "sem login" nem "não encontrado"', async () => {
+    const { cart } = await newCart()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const down = () => Promise.reject(new Error('banco fora'))
+    vi.spyOn(payload.db, 'find').mockImplementation(down)
+    vi.spyOn(payload.db, 'findOne').mockImplementation(down)
+    const res = await post({ cartID: cart.id, click: crypto.randomUUID() })
+    vi.restoreAllMocks()
+    expect(res.status).toBe(503)
   })
 
   test.each([

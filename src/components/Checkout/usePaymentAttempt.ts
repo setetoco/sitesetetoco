@@ -7,12 +7,12 @@ import { cartSummary, type CartLineData } from '@/lib/cart/lines'
 import { sameDeliveryChoice } from '@/lib/checkout/pendingValidity'
 import { orderTotals } from '@/lib/payment'
 import type { Cart } from '@/payload-types'
-import { useAuth } from '@/providers/Auth'
 
 import { initiateCheckoutPayment, type InitiateInput, type InitiateOutcome } from './api'
 import { markSent } from './attemptCheck'
 import { sameShipping, useCheckoutState } from './CheckoutState'
 import { BLOCKED, GENERIC, paymentRefusal, productsChangedMessage, ROBOT } from './paymentRefusal'
+import { useAskLogin } from './useAskLogin'
 import { useDeviceId } from './useDeviceId'
 import { useTurnstile } from './useTurnstile'
 
@@ -122,7 +122,7 @@ export function usePaymentAttempt({
   const { cart, refreshCart } = useCart()
   const cartID = (cart as Cart | undefined)?.id
   const router = useRouter()
-  const { setUser } = useAuth()
+  const askLogin = useAskLogin()
   const { getToken, container, interactive } = useTurnstile(turnstileSiteKey)
   const readDeviceId = useDeviceId()
   /** O total dos produtos que o resumo mostra: é ele que vai ao servidor. */
@@ -256,10 +256,7 @@ export function usePaymentAttempt({
         router.push('/checkout/entrega')
         return { kind: 'left' }
       case 'login':
-        // A sessão caiu: a conta sai da memória (o cabeçalho e a guarda a veem fora) e a
-        // Entrega pede o login, com o mesmo carrinho (P-1151).
-        setUser(null)
-        router.push('/checkout/entrega')
+        askLogin()
         return { kind: 'left' }
       case 'cart':
         // O carrinho de agora: se já foi comprado, o vigia da loja o tira do navegador

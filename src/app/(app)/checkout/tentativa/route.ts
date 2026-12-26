@@ -32,8 +32,8 @@ export const maxDuration = 120
  *   de criar a tentativa: a tela segue perguntando até o prazo do clique (`attemptCheck.ts`),
  *   e o servidor não a cria depois dele (`ATTEMPT_CUTOFF_MS`, D-0049).
  * Nada do pagador nem do cartão. Mesmo acesso da rota do Pix aberto: só a conta dona do
- * carrinho, logada (P-1152); carrinho de convidado (mesmo com o segredo), de outra conta, ou sem
- * login → 404. Corpo inválido → 400. Só POST, sempre sem cache.
+ * carrinho, logada (P-1152); carrinho de convidado (mesmo com o segredo) ou de outra conta → 404;
+ * sem login → 401. Corpo inválido → 400. Só POST, sempre sem cache.
  */
 
 const requestSchema = z.object({
@@ -69,6 +69,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const payload = await getPayload({ config: configPromise })
     const cart = await ownedCart(payload, request.headers, cartID)
+    if (cart === 'signedOut') return fail(401)
     if (!cart) return fail(404)
 
     const { docs } = await payload.find({

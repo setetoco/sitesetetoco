@@ -1,4 +1,4 @@
-import { signOutCookie } from '@/lib/auth/signOutCookie'
+import { SIGN_OUT_EARLY, signOutCookie } from '@/lib/auth/signOutCookie'
 
 /**
  * O pedido de sair da conta (D-0052, D-0091). Fica aberto do clique até a resposta do servidor
@@ -35,14 +35,17 @@ export const forgetSignOut = (): void => setRequest('', 0)
 /** Quanto a tela espera a resposta da saída antes de oferecer "Tentar de novo". */
 const SIGN_OUT_TIMEOUT_MS = 10_000
 
-/** `POST /conta/sair`. `keepalive`: o pedido segue mesmo que a página feche antes da resposta. */
-export async function postSignOut(): Promise<Response> {
+/**
+ * `POST /conta/sair`. `keepalive`: o pedido segue mesmo que a página feche antes da resposta. `early`: o
+ * adiantado pelo menu, cuja resposta não mexe no login do aparelho (`SIGN_OUT_EARLY`).
+ */
+export async function postSignOut({ early = false } = {}): Promise<Response> {
   const controller = new AbortController()
   const deadline = setTimeout(() => controller.abort(), SIGN_OUT_TIMEOUT_MS)
   try {
     return await fetch('/conta/sair', {
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(early ? SIGN_OUT_EARLY : {}) },
       keepalive: true,
       method: 'POST',
       signal: controller.signal,
@@ -71,6 +74,8 @@ export function accountChanges(): string | null {
     return null
   }
 }
+/** A marca mudou em outra aba (o navegador só avisa as outras). */
+export const isAccountChange = ({ key }: StorageEvent): boolean => key === CHANGES_KEY
 export function noteAccountChange(): void {
   try {
     localStorage.setItem(CHANGES_KEY, `${Date.now()}-${Math.random()}`)

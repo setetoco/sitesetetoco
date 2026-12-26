@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { ACCOUNT_NAV_COPY, AccountNav } from '@/components/AccountNav'
 import { forgetSignOut, signOutRequest } from '@/components/Account/signOutRequest'
 import { PENDING_JOIN_KEY } from '@/components/Cart/useJoinGuestCart'
+import { SIGN_OUT_EARLY } from '@/lib/auth/signOutCookie'
 import { axeViolations } from '../helpers/axe'
 import { memoryStorage } from '../helpers/memoryStorage'
 
@@ -54,7 +55,13 @@ describe('AccountNav', () => {
     fireEvent.click(screen.getByRole('button', { name: ACCOUNT_NAV_COPY.signOut }))
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
       '/conta/sair',
-      expect.objectContaining({ method: 'POST', credentials: 'include', keepalive: true }),
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+        keepalive: true,
+        // A resposta deste pedido não pode mexer no login do aparelho.
+        headers: expect.objectContaining(SIGN_OUT_EARLY),
+      }),
     )
     expect(assign).toHaveBeenCalledExactlyOnceWith('/logout')
     expect(signOutRequest()).toBe('conta')

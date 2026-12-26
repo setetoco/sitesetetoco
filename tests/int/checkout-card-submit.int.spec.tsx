@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { refusalKindOf, refusalMessage } from '@/lib/checkout/cardMessages'
 import { CHECK_WINDOW_MS, PAYMENT_DEADLINE_MS } from '@/lib/checkout/deadline'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
+import { pageBusy } from '@/providers/Auth/pageBusy'
 
 import { axeViolations } from '../helpers/axe'
 import {
@@ -41,8 +42,9 @@ import { checkout, CONTACT, CPF, EMAIL, ROBOT } from '../helpers/paymentStep'
 vi.mock('@/components/Checkout/useCheckoutGuard', async () => ({
   useCheckoutGuard: (await import('../helpers/cardPanelFakes')).useFakeCheckoutGuard,
 }))
+const auth = vi.hoisted(() => ({ setUser: vi.fn() }))
 vi.mock('@/providers/Auth', () => ({
-  useAuth: () => ({ user: { id: 9, email: 'cliente@exemplo.com.br' }, setUser: vi.fn() }),
+  useAuth: () => ({ user: { id: 9, email: 'cliente@exemplo.com.br' }, setUser: auth.setUser }),
 }))
 vi.mock('@payloadcms/plugin-ecommerce/client/react', async () => ({
   useCart: (await import('../helpers/cardPanelFakes')).useFakeCart,
@@ -961,6 +963,18 @@ describe('CardPanel — envio', () => {
         expect(brickPlace()).toBeNull()
       })
 
+      test('"Conferir" com a conta fora (401): sai da memória e a Entrega pede o login, sem perguntar de novo', async () => {
+        await lost()
+        auth.setUser.mockClear()
+        router.push.mockClear()
+        api.attempt.mockResolvedValue('signedOut')
+        await clickConferir()
+        await advance(30_000)
+        expect(auth.setUser).toHaveBeenCalledExactlyOnceWith(null)
+        expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
+        expect(api.attempt).toHaveBeenCalledTimes(1)
+      })
+
       test('envio que passa de 10 s: "Ainda processando. Não feche esta página." sob o Brick, até a resposta', async () => {
         let answer!: (outcome: unknown) => void
         api.initiate.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
@@ -976,6 +990,8 @@ describe('CardPanel — envio', () => {
         // a região do anúncio existe desde o envio, vazia (o texto entra nela e é lido)
         const region = cardPanel()!.querySelector('[data-slot="card-slow"][role="status"]')
         expect(region?.textContent).toBe('')
+        // A conta que sai em outra aba espera este envio acabar.
+        expect(pageBusy()).toBe(true)
         await advance(9_999)
         expect(cardPanel()!.textContent).not.toContain(STILL)
         await advance(1)
@@ -985,6 +1001,7 @@ describe('CardPanel — envio', () => {
           answer(charged('rejected', 'cc_rejected_other_reason'))
           await done
         })
+        expect(pageBusy()).toBe(false)
         await advance(0)
         expect(cardPanel()!.textContent).not.toContain(STILL)
       })

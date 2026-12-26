@@ -1,5 +1,6 @@
 import type { Payload, PayloadRequest } from 'payload'
 
+import { signedInUser } from '@/lib/auth/signedInUser'
 import type { Cart } from '@/payload-types'
 
 /**
@@ -22,15 +23,15 @@ export function cartOfUser(
 
 /**
  * O carrinho da conta logada, para as rotas do checkout que só a dona usa (`/checkout/pix-aberto`,
- * `/checkout/tentativa`, `/checkout/anterior`): sem login, carrinho de convidado (mesmo com o
- * segredo, que as rotas não leem) ou de outra conta → `null`, e a rota responde o mesmo 404 nos
- * três casos. O erro do banco sobe (a rota responde 503).
+ * `/checkout/tentativa`, `/checkout/anterior`): sem login → `'signedOut'` (401, e a tela pede para
+ * entrar); carrinho de convidado (mesmo com o segredo, que as rotas não leem) ou de outra conta → `null`
+ * (o mesmo 404 nos dois). O erro do banco sobe, também ao ler a conta (503).
  */
 export async function ownedCart(
   payload: Payload,
   headers: Headers,
   cartID: number,
-): Promise<Cart | null> {
-  const { user } = await payload.auth({ headers })
-  return user ? cartOfUser(payload, user.id, cartID) : null
+): Promise<Cart | 'signedOut' | null> {
+  const user = await signedInUser(payload, headers)
+  return user ? cartOfUser(payload, user.id, cartID) : 'signedOut'
 }

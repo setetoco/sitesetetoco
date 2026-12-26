@@ -53,6 +53,13 @@ describe('a hora do envio do clique', () => {
     expect(ended!.after).toBeGreaterThanOrEqual(PAYMENT_DEADLINE_MS + CHECK_WINDOW_MS)
   })
 
+  test('a conta saiu (401) → `signedOut` na hora, sem perguntar de novo', async () => {
+    attempt.mockResolvedValue('signedOut')
+    const ended = await confer(await freshModule(), 'clique-1')
+    expect(ended).toEqual({ result: 'signedOut', after: 0 })
+    expect(attempt).toHaveBeenCalledTimes(1)
+  })
+
   test('sem envio guardado (outro clique), 10 s bastam', async () => {
     ;(await freshModule()).markSent('clique-1')
     const ended = await confer(await freshModule(), 'clique-2')

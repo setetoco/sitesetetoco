@@ -394,13 +394,13 @@ export async function fetchCheckoutStatus(
 const ATTEMPT_STATES: readonly CheckoutAttempt['estado'][] = ['encontrada', 'comprado', 'nenhuma']
 
 /**
- * A tentativa de um clique (`POST /checkout/tentativa`, o "Conferir"): `CheckoutAttempt`, ou
- * `null` quando não se sabe (sem conexão, erro, resposta fora do contrato: a tela não conclui
+ * A tentativa de um clique (`POST /checkout/tentativa`, o "Conferir"): `CheckoutAttempt`,
+ * `'signedOut'` quando a conta saiu (401), ou `null` quando não se sabe (sem conexão, erro, resposta fora do contrato: a tela não conclui
  * nada).
  */
 export async function fetchCheckoutAttempt(
   input: CheckoutAttemptInput,
-): Promise<CheckoutAttempt | null> {
+): Promise<CheckoutAttempt | 'signedOut' | null> {
   const body = {
     cartID: input.cartID,
     click: input.click,
@@ -414,6 +414,7 @@ export async function fetchCheckoutAttempt(
       credentials: 'same-origin',
       cache: 'no-store',
     })
+    if (response.status === 401) return 'signedOut'
     if (!response.ok) return null
     const data = await readJson(response)
     if (!isObject(data) || !ATTEMPT_STATES.includes(data.estado as CheckoutAttempt['estado'])) {
@@ -432,13 +433,13 @@ const PREVIOUS_STATES: readonly CheckoutPrevious['estado'][] = ['comprado', 'con
 
 /**
  * O pagamento anterior (`POST /checkout/anterior`, P-1112), depois do 503 `conferindo_anterior`:
- * `CheckoutPrevious`, ou `null` quando não se sabe (sem conexão, erro, limite, resposta fora do
+ * `CheckoutPrevious`, `'signedOut'` quando a conta saiu (401), ou `null` quando não se sabe (sem conexão, erro, limite, resposta fora do
  * contrato: a tela segue esperando). Só o carrinho vai no corpo. Abortado: lança o `AbortError`.
  */
 export async function fetchPreviousAttempt(
   cartID: number,
   signal?: AbortSignal,
-): Promise<CheckoutPrevious | null> {
+): Promise<CheckoutPrevious | 'signedOut' | null> {
   try {
     // A rota lê o login (só a conta dona do carrinho): o cookie, só da própria loja.
     const response = await fetch('/checkout/anterior', {
@@ -449,6 +450,7 @@ export async function fetchPreviousAttempt(
       cache: 'no-store',
       signal,
     })
+    if (response.status === 401) return 'signedOut'
     if (!response.ok) return null
     const data = await readJson(response)
     if (signal?.aborted) throw signal.reason

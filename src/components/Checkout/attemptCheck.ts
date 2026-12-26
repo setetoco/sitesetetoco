@@ -61,13 +61,14 @@ const sentOf = (click: string): number | undefined =>
  *   e pagar de novo nessa espera não cobra duas vezes (a tentativa pendente é a marca de "em
  *   andamento", D-0049, uma por carrinho);
  * - sem resposta (rede, erro) → `'unknown'`: a tela não conclui nada;
+ * - a conta saiu → `'signedOut'`: a tela pede para entrar;
  * - a tela saiu (`signal`) → `'left'`: para de perguntar.
  */
 export async function checkAttempt(input: {
   cartID: number
   click: string
   signal: AbortSignal
-}): Promise<{ reference: string } | 'none' | 'unknown' | 'left'> {
+}): Promise<{ reference: string } | 'none' | 'unknown' | 'left' | 'signedOut'> {
   const { cartID, click, signal } = input
   const started = Date.now()
   const sent = sentOf(click)
@@ -79,6 +80,7 @@ export async function checkAttempt(input: {
     const found = await fetchCheckoutAttempt({ cartID, click })
     if (signal.aborted) return 'left'
     if (found === null) return 'unknown'
+    if (found === 'signedOut') return found
     // A tentativa do clique, ou a que pagou o carrinho: a tela a acompanha (paga → Confirmação).
     if (found.estado === 'encontrada' || found.estado === 'comprado') {
       return { reference: found.reference }

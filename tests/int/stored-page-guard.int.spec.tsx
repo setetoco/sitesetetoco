@@ -9,6 +9,7 @@ import {
 } from '@/components/Account/signOutRequest'
 import { requestSignOut } from '@/components/Account/useSignOut'
 import { AuthProvider, useAuth } from '@/providers/Auth'
+import { usePageBusy } from '@/providers/Auth/pageBusy'
 import { memoryStorage } from '../helpers/memoryStorage'
 
 /**
@@ -264,6 +265,123 @@ test('nunca soube quem está logado (o servidor falhou sempre): some, e na volta
   expect(hidden()).toBe(true)
   await back()
   expect(place.reload).toHaveBeenCalledTimes(1)
+})
+
+// A página já aberta nesta aba, e a conta que sai ou troca em outra (P-2075): o navegador avisa pela marca
+// do `localStorage`.
+describe('a conta saiu ou trocou em outra aba', () => {
+  const otherTab = () =>
+    act(async () => void window.dispatchEvent(new StorageEvent('storage', { key: 'conta_trocas' })))
+  const CHECKOUT = '{"conta":1}'
+  beforeEach(() => sessionStorage.setItem('checkout', CHECKOUT))
+
+  test('saiu: some na hora, o checkout guardado sai, e recarrega ainda escondida', async () => {
+    await open(ANA)
+    let reply = (_: Response) => {}
+    me = () => new Promise((resolve) => (reply = resolve))
+    await otherTab()
+    expect(hidden()).toBe(true)
+    expect(place.reload).not.toHaveBeenCalled()
+    await act(async () => reply(answer(null)))
+    expect(place.reload).toHaveBeenCalledTimes(1)
+    expect(hidden()).toBe(true)
+    expect(sessionStorage.getItem('checkout')).toBeNull()
+  })
+
+  test('entrou outra conta: some e recarrega, sem o checkout da primeira', async () => {
+    await open(ANA)
+    me = async () => answer(BIA)
+    await otherTab()
+    expect(place.reload).toHaveBeenCalledTimes(1)
+    expect(hidden()).toBe(true)
+    expect(sessionStorage.getItem('checkout')).toBeNull()
+  })
+
+  test('a mesma conta entrou de novo: reaparece como estava, com o foco', async () => {
+    await open(ANA)
+    const button = screen.getByRole('button', { name: ANA.email })
+    button.focus()
+    await otherTab()
+    expect(style()).toBe('')
+    expect(document.activeElement).toBe(button)
+    expect(place.reload).not.toHaveBeenCalled()
+    expect(sessionStorage.getItem('checkout')).toBe(CHECKOUT)
+  })
+
+  test('o servidor não diz (503): recarrega escondida, e o checkout fica', async () => {
+    await open(ANA)
+    me = async () => answer(null, 503)
+    await otherTab()
+    expect(place.reload).toHaveBeenCalledTimes(1)
+    expect(sessionStorage.getItem('checkout')).toBe(CHECKOUT)
+  })
+
+  // Recarregar agora levaria esta aba à /logout, e o pedido de sair dela poderia tirar quem já entrou de novo.
+  test('com a saída ainda no ar: escondida, só pergunta quando ela termina', async () => {
+    await open(ANA)
+    vi.mocked(fetch).mockClear()
+    markSignOut('conta')
+    vi.useFakeTimers()
+    try {
+      await otherTab()
+      await act(async () => vi.advanceTimersByTimeAsync(3_000))
+      expect(hidden()).toBe(true)
+      expect(fetch).not.toHaveBeenCalled()
+      forgetSignOut()
+      me = async () => answer(null)
+      await act(async () => vi.advanceTimersByTimeAsync(1_000))
+      expect(place.reload).toHaveBeenCalledTimes(1)
+      expect(place.replace).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('uma visitante, ou outra marca do aparelho: nada muda', async () => {
+    await open(null)
+    vi.mocked(fetch).mockClear()
+    await otherTab()
+    cleanup()
+    await open(ANA)
+    vi.mocked(fetch).mockClear()
+    await act(async () => void window.dispatchEvent(new StorageEvent('storage', { key: 'frete' })))
+    expect(hidden()).toBe(false)
+    expect(fetch).not.toHaveBeenCalled()
+    expect(place.reload).not.toHaveBeenCalled()
+  })
+
+  // Recarregar no meio perderia a resposta do "Pagar" ou a página do banco.
+  test('com um pagamento em envio ou a página do banco aberta: espera acabar, e só então some', async () => {
+    const Paying = ({ busy }: { busy: boolean }) => (usePageBusy(busy), null)
+    me = async () => answer(ANA)
+    const page = (busy: boolean) => (
+      <AuthProvider>
+        <Who />
+        <Paying busy={busy} />
+      </AuthProvider>
+    )
+    const { rerender } = render(page(true))
+    await screen.findByText(ANA.email)
+    await act(async () => {})
+    me = async () => answer(null)
+    vi.mocked(fetch).mockClear()
+    await otherTab()
+    expect(hidden()).toBe(false)
+    expect(fetch).not.toHaveBeenCalled()
+    await act(async () => rerender(page(false)))
+    expect(hidden()).toBe(true)
+    expect(place.reload).toHaveBeenCalledTimes(1)
+  })
+
+  test('acabou o pagamento, e nenhuma conta trocou: nada muda', async () => {
+    const Paying = ({ busy }: { busy: boolean }) => (usePageBusy(busy), null)
+    const { rerender } = render(<Paying busy />)
+    await open(ANA)
+    vi.mocked(fetch).mockClear()
+    await act(async () => rerender(<Paying busy={false} />))
+    expect(hidden()).toBe(false)
+    expect(fetch).not.toHaveBeenCalled()
+  })
 })
 
 describe('a página de uma visitante', () => {

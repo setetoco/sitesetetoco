@@ -3,6 +3,7 @@ import { getPayload, handleEndpoints, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import { POST as signOutRoute } from '@/app/(app)/conta/sair/route'
+import { SIGN_OUT_EARLY } from '@/lib/auth/signOutCookie'
 import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
@@ -130,6 +131,36 @@ describe('POST /conta/sair', () => {
     expectExpiredCookie(res)
     expect(logged).toHaveBeenCalled()
     expect(JSON.stringify(logged.mock.calls)).not.toContain(token)
+  })
+
+  // A resposta do pedido que o "Sair" do menu adianta pode chegar com a cliente já de volta à conta.
+  describe('adiantado pelo menu', () => {
+    const early = (token: string) =>
+      signOut(`payload-token=${token}`, { 'Sec-Fetch-Site': 'same-origin', ...SIGN_OUT_EARLY })
+
+    test('a sessão sai no servidor, e a resposta não mexe no login do aparelho', async () => {
+      const { token } = await signedIn()
+      const res = await early(token)
+      expect(await res.json()).toEqual({ status: 'signedOut' })
+      expect(res.headers.get('set-cookie')).toBeNull()
+      expect(res.headers.get('cache-control')).toBe('no-store')
+      expect(await whoIs(token)).toBeNull()
+    })
+
+    // Sem isto, a aba fechada antes de a /logout abrir deixaria a conta aberta no aparelho.
+    test.each([
+      ['ao ler a conta', 'find'],
+      ['ao tirar a sessão', 'updateOne'],
+    ] as const)('o banco falha %s: o cookie vence', async (_name, operation) => {
+      const { token } = await signedIn()
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const down = () => Promise.reject(new Error('banco fora'))
+      vi.spyOn(payload.db, operation).mockImplementation(down)
+      if (operation === 'find') vi.spyOn(payload.db, 'findOne').mockImplementation(down)
+      const res = await early(token)
+      expect(res.status).toBe(200)
+      expectExpiredCookie(res)
+    })
   })
 
   // D-0052 (lote da parte 3, D4): outro site não tira a cliente da conta. Um formulário de outro

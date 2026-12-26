@@ -1,3 +1,6 @@
+import { createServer, request as forward, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+
 import { devices, expect, test, type Page } from '@playwright/test'
 import { getPayload } from 'payload'
 
@@ -125,6 +128,15 @@ const signedOut = (page: Page) =>
 const accountShown = (page: Page) =>
   expect(page.locator('header a[href="/account"]').first()).toBeAttached()
 
+/** Entra pelo formulário da tela "Entrar", já aberta. */
+async function submitSignIn(page: Page) {
+  await page.getByLabel('E-mail').first().fill(EMAIL)
+  await page.getByLabel('Senha', { exact: true }).first().fill(PASSWORD)
+  await page.getByRole('main').getByRole('button', { name: 'Entrar', exact: true }).click()
+  await page.waitForURL('**/account')
+  await accountShown(page)
+}
+
 /** Sai pela tela aberta pelo endereço, que pergunta. */
 async function signOutTyped(page: Page) {
   await page.goto('/logout')
@@ -174,11 +186,7 @@ test('monta o carrinho, entra, sai e volta à página de antes do login: nada de
   await page.goto('/carrinho')
   await expect(page.getByRole('main').getByRole('link', { name: GUIDE.title })).toBeVisible()
   await page.goto('/login')
-  await page.getByLabel('E-mail').first().fill(EMAIL)
-  await page.getByLabel('Senha', { exact: true }).first().fill(PASSWORD)
-  await page.getByRole('main').getByRole('button', { name: 'Entrar', exact: true }).click()
-  await page.waitForURL('**/account')
-  await accountShown(page)
+  await submitSignIn(page)
   await signOutTyped(page)
   await signedOut(page)
   await watch(page)
@@ -270,6 +278,29 @@ test('internet lenta, "Voltar" antes de o pedido de sair chegar ao servidor: a s
   await expectSignedOutAtLast(page)
 })
 
+// A página já aberta numa aba, com a conta saindo em outra (P-2075).
+for (const [name, leave] of [
+  ['pelo menu', signOutFromMenu],
+  ['pelo endereço /logout', signOutTyped],
+] as const) {
+  test(`sai ${name} em outra aba: a página aberta desta sai da vista, e pede para entrar`, async ({
+    page,
+    context,
+  }) => {
+    await signIn(page)
+    const purchase = await context.newPage()
+    await addWatcher(purchase)
+    await purchase.goto(`/checkout/confirmacao/${reference}`)
+    await expect(purchase.getByRole('heading', { level: 1 })).toHaveText(
+      `Pedido ${code} confirmado`,
+    )
+    await page.goto('/account')
+    await leave(page)
+    await signedOut(page)
+    await expectNothingOfTheAccount(purchase, /^\/login$/)
+  })
+}
+
 test('quem segue na conta volta à página como a deixou, sem recarregar', async ({ page }) => {
   await signIn(page)
   await page.goto('/carrinho')
@@ -286,4 +317,63 @@ test('quem segue na conta volta à página como a deixou, sem recarregar', async
   // O foco e o texto ficam onde estavam.
   expect(await read(page, `document.querySelector('main input').value`)).toMatch(/^0131/)
   expect(await read(page, `document.activeElement.getAttribute('href')`)).toBe('/account')
+})
+
+/** Um proxy na frente da loja que segura a resposta do 1º `POST /conta/sair`, como uma internet ruim. */
+async function holdFirstSignOut() {
+  let held: { reply: () => void; client: ServerResponse } | undefined
+  let seen = 0
+  const server = createServer((req, client) => {
+    const first = req.method === 'POST' && req.url!.endsWith('/conta/sair') && ++seen === 1
+    const store = forward(req.url!, { method: req.method, headers: req.headers }, (res) => {
+      const reply = () => {
+        client.writeHead(res.statusCode!, res.headers)
+        res.pipe(client)
+      }
+      if (first) held = { reply, client }
+      else reply()
+    })
+    store.on('error', () => client.destroy())
+    req.pipe(store)
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return {
+    address: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    isHeld: () => held !== undefined,
+    /** Solta a resposta e espera ela chegar inteira ao navegador. */
+    release: () =>
+      new Promise<void>((resolve, reject) => {
+        held!.client.once('finish', resolve)
+        held!.client.once('close', () => reject(new Error('o navegador desistiu da resposta')))
+        held!.reply()
+      }),
+    close: () => {
+      server.closeAllConnections()
+      server.close()
+    },
+  }
+}
+
+// O pedido que o "Sair" adianta segue no ar depois de a página fechar: a resposta dele pode chegar com a
+// cliente já de volta à conta.
+test('a resposta atrasada da 1ª saída não tira quem já entrou de novo', async ({ browser }) => {
+  const proxy = await holdFirstSignOut()
+  const context = await browser.newContext({ proxy: { server: proxy.address } })
+  try {
+    const page = await context.newPage()
+    await page.goto('/login')
+    await submitSignIn(page)
+    await signOutFromMenu(page)
+    await signedOut(page)
+    expect(proxy.isHeld()).toBe(true)
+    await page.getByRole('main').getByRole('link', { name: LOGOUT_COPY.signIn }).click()
+    await submitSignIn(page)
+    await proxy.release()
+    await page.reload()
+    expect(new URL(page.url()).pathname).toBe('/account')
+    await accountShown(page)
+  } finally {
+    await context.close()
+    proxy.close()
+  }
 })

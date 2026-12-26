@@ -6,3 +6,9 @@
  */
 export const signOutCookie = (https: boolean): string =>
   https ? '__Host-sair_pedido' : 'sair_pedido'
+
+/**
+ * O cabeçalho do `POST /conta/sair` que o "Sair" do menu adianta (`requestSignOut`): a resposta dele pode
+ * chegar com a cliente já de volta à conta, e não mexe no login do aparelho.
+ */
+export const SIGN_OUT_EARLY = { 'X-Saida-Adiantada': '1' } as const

@@ -47,8 +47,8 @@ export const maxDuration = 120
  * deste checkout); com o checkout mudado, `{ reference: null }` e o cancelamento só dele na fila
  * (a API não cancela a order nesse estado). Com dinheiro recebido sem pedido em outra tentativa do
  * carrinho (`moneyOnHold`): `{ reference: null }`, sem ler nem cancelar.
- * Só a conta dona do carrinho, logada (P-1152): carrinho de convidado (mesmo com o segredo), de
- * outra conta, ou sem login → 404. De outro site (`fromForeignSite`: a rota cancela só com o
+ * Só a conta dona do carrinho, logada (P-1152): carrinho de convidado (mesmo com o segredo) ou de
+ * outra conta → 404; sem login → 401. De outro site (`fromForeignSite`: a rota cancela só com o
  * cookie) → 403. A impressão não leva o e-mail (P-1171): a conta que trocou
  * de e-mail reabre o mesmo Pix; o corpo não o traz. Só POST, sempre sem cache.
  */
@@ -92,6 +92,7 @@ export async function POST(request: Request): Promise<Response> {
     const payload = await getPayload({ config: configPromise })
     if (fromForeignSite(payload, request)) return none(403)
     const cart = await ownedCart(payload, request.headers, cartID)
+    if (cart === 'signedOut') return none(401)
     if (!cart) return none(404)
 
     // A tentativa mais nova com QR mostrado; as anteriores o pagamento novo cancela.

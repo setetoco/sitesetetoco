@@ -833,20 +833,24 @@ describe('POST /checkout/anterior: acesso', () => {
     expect(await res.json()).toEqual({ estado: 'livre' })
   })
 
-  test('carrinho de convidado (mesmo com o segredo), de outra conta ou sem login → 404, sem ler o MP', async () => {
+  test('carrinho de convidado (mesmo com o segredo), de outra conta → 404; sem login → 401, sem ler o MP', async () => {
     const guest = await newCart(null)
     expect(guest.secret).toBeTruthy()
     const mine = await newCart()
     await attempt(mine.cart, { method: 'master', minutesAgo: 5 })
-    const cases: [unknown, Record<string, string>][] = [
-      [{ cartID: guest.cart.id, secret: guest.secret }, { Authorization: `JWT ${ownerToken}` }],
-      [{ cartID: guest.cart.id, secret: guest.secret }, {}],
-      [{ cartID: mine.cart.id }, { Authorization: `JWT ${otherToken}` }],
-      [{ cartID: mine.cart.id }, {}],
+    const cases: [unknown, Record<string, string>, number][] = [
+      [
+        { cartID: guest.cart.id, secret: guest.secret },
+        { Authorization: `JWT ${ownerToken}` },
+        404,
+      ],
+      [{ cartID: guest.cart.id, secret: guest.secret }, {}, 401],
+      [{ cartID: mine.cart.id }, { Authorization: `JWT ${otherToken}` }, 404],
+      [{ cartID: mine.cart.id }, {}, 401],
     ]
-    for (const [body, headers] of cases) {
+    for (const [body, headers, status] of cases) {
       const res = await post(body, headers)
-      expect(res.status).toBe(404)
+      expect(res.status).toBe(status)
       expect(res.headers.get('Cache-Control')).toBe('no-store')
     }
     expect(mpReads).toEqual([])

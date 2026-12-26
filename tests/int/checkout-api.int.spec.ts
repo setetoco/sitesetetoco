@@ -597,6 +597,13 @@ describe('fetchCheckoutAttempt', () => {
   })
 })
 
+// A conta saiu (noutra aba, ou a sessão venceu): a tela pede o login, em vez de perguntar à toa.
+test('401 no "Conferir" e no pagamento anterior → `signedOut`', async () => {
+  fetchMock.mockImplementation(async () => new Response(null, { status: 401 }))
+  expect(await fetchCheckoutAttempt({ cartID: 12, click: pixInput.click })).toBe('signedOut')
+  expect(await fetchPreviousAttempt(12)).toBe('signedOut')
+})
+
 describe('fetchPreviousAttempt', () => {
   test('POST à rota da loja só com o carrinho, sem cache e com o cookie só da loja', async () => {
     json({ estado: 'livre' })

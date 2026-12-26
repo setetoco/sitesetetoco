@@ -1012,10 +1012,13 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     expect(await res.json()).toMatchObject({ reference })
   })
 
-  test('carrinho de convidado, mesmo com o segredo certo, com ou sem login → 404, nada revelado', async () => {
+  test('carrinho de convidado, mesmo com o segredo certo, → 404; sem login, 401; nada revelado', async () => {
     const { body } = await pendingPix({ customer: null })
     expect(body).toHaveProperty('secret')
-    for (const headers of [{}, undefined]) {
+    for (const [headers, status] of [
+      [{}, 401],
+      [undefined, 404],
+    ] as const) {
       const res = await post(body, headers)
       expect(res.status).toBe(status)
       expect(await res.json()).toEqual({ reference: null })
@@ -1023,7 +1026,7 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     expect(mpReads).toEqual([])
   })
 
-  test('carrinho de conta: o dono logado → o mesmo código; outra conta ou sem login → 404', async () => {
+  test('carrinho de conta: o dono logado → o mesmo código; outra conta → 404; sem login → 401', async () => {
     const { body, reference } = await pendingPix()
     const asOwner = await post(body, { Authorization: `JWT ${ownerToken}` })
     expect(asOwner.status).toBe(200)
@@ -1031,7 +1034,7 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     const asOther = await post(body, { Authorization: `JWT ${otherToken}` })
     expect(asOther.status).toBe(404)
     expect(await asOther.json()).toEqual({ reference: null })
-    expect((await post(body, {})).status).toBe(404)
+    expect((await post(body, {})).status).toBe(401)
   })
 
   test('um e-mail a mais no corpo é ignorado: a impressão não leva e-mail (P-1171), o mesmo Pix', async () => {
