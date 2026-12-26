@@ -17,7 +17,7 @@ Contado em 26/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 
 | Etapa | Abertas | Bloqueiam o lançamento |
 | --- | --- | --- |
-| 11.2 — Acertos | 31 | — |
+| 11.2 — Acertos | 35 | — |
 | 12 — E-mails de pedido | 6 | P-1204, P-1220 |
 | 13 — Conta do cliente | 14 | P-1302, P-1182 |
 | 14 — Admin: pedidos, estoque, clientes | 15 | P-1418, P-1419 |
@@ -34,7 +34,7 @@ Contado em 26/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 5 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **215** | **55 itens** |
+| **Total em aberto** | **219** | **55 itens** |
 
 ## 11.2 — Acertos
 
@@ -72,6 +72,10 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 | P-2088 | Aba que ainda não sabe quem está logado (internet ruim): o "Voltar" não deve apagar o formulário de uma visitante, e a nova pergunta não deve correr junto com a espera da saída de outra aba | `learnOwner` e `onShow` em `src/providers/Auth/useStoredPageGuard.ts` | revisões da 11.2 (26/12/2026) |
 | P-2089 | A ida à `/logout` que a cliente cancela deve ser pedida de novo, como já é a recarga da página | `resumeSignOut` em `src/components/Account/signOutRequest.ts` | `react-reviewer` (26/12/2026) |
 | P-2090 | Cartão aprovado enquanto a conta sai em outra aba: a cliente deve terminar na Confirmação da compra, que pede o login, e não na home | `watchedPurchase` em `src/providers/Auth/pageBusy.ts`, `src/components/Checkout/CardPanel.tsx` | `silent-failure-hunter` (26/12/2026) |
+| P-2091 | Revisar o "Sair" do painel junto com o da loja | `src/components/AdminBar/AdminBarContent.tsx` | `security-reviewer` (26/12/2026) |
+| P-2092 | Revisar a troca de conta durante um pagamento e acertar o documento de segurança | `src/providers/Auth/useStoredPageGuard.ts`, `docs/03-arquitetura/seguranca.md` | `silent-failure-hunter` (26/12/2026) |
+| P-2093 | Logs: um registro, só com ids, quando a compra paga fica em "conferindo" por falta do pedido certo; e mensagem própria, no aviso do Mercado Pago, quando só a conferência do reembolso falha | `src/lib/checkout/status.ts`, `src/payments/mercadopago/webhook.ts` | `silent-failure-hunter` (26/12/2026) |
+| P-2094 | Limpeza da guarda da página: o comentário do teste do CEP em aba nova, os 2 comentários do checkout que não citam `storedData.ts`, e a pergunta a mais que só o `next dev` faz | `tests/int/stored-page-guard.int.spec.tsx`, `src/components/Checkout/CheckoutState.tsx`, `src/providers/Auth/useStoredPageGuard.ts` | `revisor`, com Fable (26/12/2026) |
 | P-2002 | Instáveis do carrinho. **Antes da etapa 12** (dono, 26/12/2026): achar a causa e corrigir, sem só aumentar o tempo. "Produto despublicado" falhou em 09, 17 e 26/12/2026; a causa de 17/12, a 1ª compilação de `/busca/sugestoes`, já é aquecida no `globalSetup`. Em 26/12, na suíte inteira, estourou os 30 s e passou na repetição; depois, 8 vezes seguidas em 8,4 s cada, sem falhar. Causa não achada. No mini-carrinho, em 17/12/2026, o aviso "Item adicionado ao carrinho." não apareceu em 5 s depois do clique, com o `next dev` gravando o cache em disco perto dali (causa provável, não provada; antiga P-2047). Falta ligar `trace: 'retain-on-first-failure'` no `cart.e2e.spec.ts`, como no `checkout.e2e.spec.ts`: hoje só a repetição, que passa, é gravada. Se um deles voltar, ler o trace antes de mexer e pôr registro de tempo no servidor só na falha | `tests/e2e/cart.e2e.spec.ts`, `playwright.config.ts` (`failOnFlakyTests`) | etapa 9; atualização dos pacotes (17/12/2026) |
 
 ## 12 — E-mails de pedido
