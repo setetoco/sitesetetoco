@@ -301,6 +301,55 @@ for (const [name, leave] of [
   })
 }
 
+/** Internet ruim só nesta aba: o servidor mandou a página da conta, e o navegador não consegue ler quem é. */
+async function openOrdersWithoutAnswer(page: Page) {
+  let failed = 0
+  await page.route('**/api/users/me', (route) => {
+    failed++
+    return route.fulfill({ status: 429, body: '{}' })
+  })
+  await page.goto('/orders')
+  await expect(page.getByRole('link', { name: `Ver pedido ${code}` })).toBeVisible()
+  // A leitura e as 2 novas tentativas: daqui em diante, a aba acha que é de uma visitante.
+  await expect.poll(() => failed, { timeout: 15_000 }).toBeGreaterThanOrEqual(3)
+  await expect(page.locator('header a[href="/login"]').first()).toBeAttached()
+}
+
+test('internet ruim numa aba, e a conta sai em outra: os pedidos somem da vista', async ({
+  page,
+  context,
+}) => {
+  await signIn(page)
+  const orders = await context.newPage()
+  await addWatcher(orders)
+  await openOrdersWithoutAnswer(orders)
+  await orders.unroute('**/api/users/me')
+  await page.goto('/account')
+  await signOutFromMenu(page)
+  await signedOut(page)
+  await watch(page)
+  await expectNothingOfTheAccount(orders, /^\/login$/)
+})
+
+test('internet ruim numa aba, e ninguém sai: a página segue como estava, e os links funcionam', async ({
+  page,
+  context,
+}) => {
+  await signIn(page)
+  const orders = await context.newPage()
+  await openOrdersWithoutAnswer(orders)
+  await orders.evaluate(() => ((window as unknown as { mesma: boolean }).mesma = true))
+  // A cliente segue usando a outra aba, com a conta.
+  await page.goto('/account')
+  await accountShown(page)
+  await page.goto('/carrinho')
+  await accountShown(page)
+  expect(await read(orders, 'document.documentElement.style.visibility')).toBe('')
+  expect(await read(orders, 'window.mesma === true'), 'sem recarregar').toBe(true)
+  await orders.getByRole('link', { name: `Ver pedido ${code}` }).click()
+  await expect(orders.getByRole('heading', { level: 1 })).toHaveText(`Pedido ${code}`)
+})
+
 test('quem segue na conta volta à página como a deixou, sem recarregar', async ({ page }) => {
   await signIn(page)
   await page.goto('/carrinho')

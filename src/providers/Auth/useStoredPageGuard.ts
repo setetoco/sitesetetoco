@@ -12,7 +12,7 @@ import {
   SIGN_OUT_TIMEOUT_MS,
   signOutRequest,
 } from '@/components/Account/signOutRequest'
-import { forgetStoredCheckout } from '@/components/Checkout/CheckoutState'
+import { forgetCheckoutOfOthers, forgetStoredCheckout } from '@/components/Checkout/CheckoutState'
 import { confirmationPath } from '@/components/Checkout/openConfirmation'
 import type { User } from '@/payload-types'
 
@@ -56,10 +56,11 @@ async function currentAccount(): Promise<User['id'] | null | undefined> {
  *
  * Com o pedido de sair aberto, a página não reaparece: vai terminar a saída (`resumeSignOut`).
  *
- * A página aberta que mostra uma conta também some quando uma conta entra ou sai em outra aba, e o servidor
- * diz quem ficou: a mesma, e ela reaparece; senão, recarrega, sem o checkout guardado nesta aba. Se a tela
- * acompanha um pagamento, abre a Confirmação dele, que pede o login e volta à compra (`watchedPurchase`). Um
- * pagamento em envio ou a página do banco aberta terminam antes (`pageBusy`).
+ * A página aberta que mostra uma conta, ou não sabe quem está logado, também some quando uma conta entra ou
+ * sai em outra aba, e o servidor diz quem ficou: a mesma, e ela reaparece; senão, recarrega, sem o checkout
+ * que outra conta guardou nesta aba. Se a tela acompanha um pagamento, abre a Confirmação dele, que pede o
+ * login e volta à compra (`watchedPurchase`). Um pagamento em envio ou a página do banco aberta terminam
+ * antes (`pageBusy`).
  */
 export function useStoredPageGuard(
   user: User | null | undefined,
@@ -126,7 +127,9 @@ export function useStoredPageGuard(
     }
     let changedWhileBusy = false
     const onChange = async () => {
-      if (shown.current === null) return
+      // Visitante só com a resposta do servidor. Sem ela (`confirmed`), a página pode ter vindo dele com os
+      // dados da conta.
+      if (confirmed.current && shown.current === null) return
       changedWhileBusy = pageBusy()
       if (changedWhileBusy) return
       stay += 1
@@ -149,7 +152,9 @@ export function useStoredPageGuard(
       const current = await currentAccount()
       if (now !== stay) return
       if (account !== undefined && current === account) return reappear()
-      if (current !== undefined) forgetStoredCheckout()
+      // Sem saber de quem era a página, a conta de agora só fica com o que ela mesma digitou.
+      if (current != null && account === undefined) forgetCheckoutOfOthers(current)
+      else if (current !== undefined) forgetStoredCheckout()
       const purchase = current === null ? watchedPurchase() : undefined
       leave(purchase && confirmationPath(purchase))
     }

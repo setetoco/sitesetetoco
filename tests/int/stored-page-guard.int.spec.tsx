@@ -8,6 +8,10 @@ import {
   signOutRequest,
 } from '@/components/Account/signOutRequest'
 import { requestSignOut } from '@/components/Account/useSignOut'
+import {
+  readDeliveryDraft,
+  writeDeliveryDraft,
+} from '@/components/Checkout/DeliveryForm/deliveryDraft'
 import { AuthProvider, useAuth } from '@/providers/Auth'
 import { usePageBusy, useWatchedPurchase } from '@/providers/Auth/pageBusy'
 import { memoryStorage } from '../helpers/memoryStorage'
@@ -245,12 +249,11 @@ test('guardada entre a resposta e o desenho: some', async () => {
   await act(async () => {})
 })
 
-// Depois das novas tentativas a tela trata como visitante, mas ninguém confirmou: o carrinho da conta,
-// que o plugin lê à parte, pode estar nela.
-test('nunca soube quem está logado (o servidor falhou sempre): some, e na volta recarrega', async () => {
+/** Internet ruim: nenhuma leitura da conta deu certo nesta aba. */
+async function openWithoutAnswer(status: number) {
   vi.useFakeTimers()
   try {
-    me = async () => answer(null, 503)
+    me = async () => answer(null, status)
     render(
       <AuthProvider>
         <Who />
@@ -261,6 +264,12 @@ test('nunca soube quem está logado (o servidor falhou sempre): some, e na volta
   } finally {
     vi.useRealTimers()
   }
+}
+
+// Depois das novas tentativas a tela trata como visitante, mas ninguém confirmou: o carrinho da conta,
+// que o plugin lê à parte, pode estar nela.
+test('nunca soube quem está logado (o servidor falhou sempre): some, e na volta recarrega', async () => {
+  await openWithoutAnswer(503)
   await store()
   expect(hidden()).toBe(true)
   await back()
@@ -314,6 +323,88 @@ describe('a conta saiu ou trocou em outra aba', () => {
     await otherTab()
     expect(place.reload).toHaveBeenCalledTimes(1)
     expect(sessionStorage.getItem('checkout')).toBe(CHECKOUT)
+  })
+
+  // A página pode ter vindo do servidor já com os dados da conta, e só o navegador não conseguiu lê-la.
+  describe('com a internet ruim nesta aba', () => {
+    const stored = JSON.stringify({
+      version: 3,
+      account: ANA.id,
+      email: ANA.email,
+      contact: null,
+      delivery: null,
+      shipping: null,
+    })
+    beforeEach(() => {
+      sessionStorage.setItem('checkout', stored)
+      writeDeliveryDraft(ANA.id, { street: 'Rua das Flores' })
+    })
+
+    test('a conta saiu: some na hora, o que foi digitado sai, e recarrega ainda escondida', async () => {
+      await openWithoutAnswer(429)
+      me = async () => answer(null)
+      await otherTab()
+      expect(hidden()).toBe(true)
+      expect(place.reload).toHaveBeenCalledTimes(1)
+      expect(sessionStorage.getItem('checkout')).toBeNull()
+      expect(readDeliveryDraft(ANA.id)).toBeNull()
+    })
+
+    test('ninguém saiu: a página segue à vista, sem recarregar nem perguntar de novo', async () => {
+      await openWithoutAnswer(429)
+      vi.mocked(fetch).mockClear()
+      await act(
+        async () => void window.dispatchEvent(new StorageEvent('storage', { key: 'frete' })),
+      )
+      expect(hidden()).toBe(false)
+      expect(place.reload).not.toHaveBeenCalled()
+      expect(fetch).not.toHaveBeenCalled()
+      expect(readDeliveryDraft(ANA.id)).toEqual({ street: 'Rua das Flores' })
+    })
+
+    test('a mesma conta entrou em outra aba: recarrega já com ela, e o que digitou fica', async () => {
+      await openWithoutAnswer(429)
+      me = async () => answer(ANA)
+      await otherTab()
+      expect(place.reload).toHaveBeenCalledTimes(1)
+      expect(sessionStorage.getItem('checkout')).toBe(stored)
+      expect(readDeliveryDraft(ANA.id)).toEqual({ street: 'Rua das Flores' })
+    })
+
+    test('a 1ª leitura responde só no meio da pergunta: o que a própria conta digitou fica', async () => {
+      const replies: ((response: Response) => void)[] = []
+      me = () => new Promise((resolve) => replies.push(resolve))
+      render(
+        <AuthProvider>
+          <Who />
+        </AuthProvider>,
+      )
+      await otherTab()
+      expect(replies).toHaveLength(2)
+      // A leitura da abertura saiu antes de a conta entrar na outra aba.
+      await act(async () => replies[0]!(answer(null)))
+      await act(async () => replies[1]!(answer(ANA)))
+      expect(place.reload).toHaveBeenCalledTimes(1)
+      expect(sessionStorage.getItem('checkout')).toBe(stored)
+      expect(readDeliveryDraft(ANA.id)).toEqual({ street: 'Rua das Flores' })
+    })
+
+    test('a pergunta depois da saída também falha: some e recarrega, ainda escondida', async () => {
+      await openWithoutAnswer(429)
+      await otherTab()
+      expect(hidden()).toBe(true)
+      expect(place.reload).toHaveBeenCalledTimes(1)
+    })
+
+    test('entrou outra conta: recarrega, sem nada da primeira', async () => {
+      await openWithoutAnswer(429)
+      me = async () => answer(BIA)
+      await otherTab()
+      expect(hidden()).toBe(true)
+      expect(place.reload).toHaveBeenCalledTimes(1)
+      expect(sessionStorage.getItem('checkout')).toBeNull()
+      expect(readDeliveryDraft(ANA.id)).toBeNull()
+    })
   })
 
   // Recarregar agora levaria esta aba à /logout, e o pedido de sair dela poderia tirar quem já entrou de novo.
