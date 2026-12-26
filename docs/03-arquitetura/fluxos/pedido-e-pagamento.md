@@ -313,7 +313,8 @@ Só o andamento do pedido (processando, concluído ou cancelado) e o endereço d
 | Pedido | Ninguém cria nem apaga; fora o andamento e o endereço, o valor gravado fica (`withOwnerEdits` em `src/lib/order/ownerEdits.ts`) |
 
 - **A loja segue gravando:** a liquidação, a fila, a conferência periódica e o apagar da conta usam a Local API, que não passa por essa regra.
-- **"Cancelado" é só o andamento:** a cliente lê "Cancelado", o carrinho segue comprado e nada novo é cobrado. O dinheiro só volta pelo reembolso no Mercado Pago, e só então ela lê "Pagamento devolvido".
+- **"Cancelado" é só o andamento:** a cliente lê "Cancelado", o carrinho segue comprado e nada novo é cobrado. O dinheiro só volta pelo reembolso no Mercado Pago (a tela o lembra ao lado do campo), e só então ela lê "Pagamento devolvido".
+- **O andamento nunca fica vazio:** o painel não o limpa, e o servidor recusa.
 - **O endereço corrigido** segue a regra do checkout (CEP, rua, número, bairro, cidade e estado; `checkDeliveryEdit` em `src/lib/order/checkDeliveryEdit.ts`) e não recalcula o frete.
 - **Uma tentativa não paga com o "Pedido" preenchido** só existe em banco de dev, de antes da trava: aprovada, conta como dinheiro sem pedido.
 

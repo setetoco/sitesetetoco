@@ -365,6 +365,44 @@ describe('do pedido, o dono muda só o andamento e o endereço de entrega', () =
   })
 })
 
+describe('o andamento nunca fica vazio', () => {
+  // Vazio, o pedido cancelado voltaria a dizer "Pagamento aprovado" à cliente.
+  test.each([
+    ['null', null],
+    ['texto vazio', ''],
+  ])(
+    'o dono limpa o campo (%s) → recusado, com o motivo, e o pedido segue cancelado',
+    async (_n, status) => {
+      expect((await rest('PATCH', `orders/${order.id}`, { status: 'cancelled' })).status).toBe(200)
+      const res = await rest('PATCH', `orders/${order.id}`, { status })
+      expect(res.status).toBe(400)
+      expect(JSON.stringify(res.body)).toContain('Escolha o andamento do pedido.')
+      expect((await stored()).order.status).toBe('cancelled')
+    },
+  )
+
+  test('nem pelo servidor', async () => {
+    await expect(
+      payload.update({ collection: 'orders', id: order.id, data: { status: null } }),
+    ).rejects.toMatchObject({ status: 400 })
+    expect((await stored()).order.status).toBe('processing')
+  })
+
+  test('salvar só o endereço não mexe no andamento; o pedido novo nasce "processando"', async () => {
+    const { delivery } = (await stored()).order
+    const res = await rest('PATCH', `orders/${order.id}`, {
+      delivery: { ...delivery, street: 'Rua Nova' },
+    })
+    expect(res.status).toBe(200)
+    expect((await stored()).order.status).toBe('processing')
+    const born = await payload.create({
+      collection: 'orders',
+      data: { customer: customer.user.id, amount: 5000, currency: 'BRL' },
+    })
+    expect(born.status).toBe('processing')
+  })
+})
+
 describe('o painel mostra a mesma trava', () => {
   type Permissions = {
     create?: boolean
@@ -421,6 +459,10 @@ describe('o painel mostra a mesma trava', () => {
       }
     expect(find('delivery').admin?.readOnly ?? false).toBe(false)
     const status = find('status')
+    expect(status.admin).toMatchObject({
+      isClearable: false,
+      description: 'Cancelar não devolve o dinheiro. Reembolse no Mercado Pago.',
+    })
     // Só os valores: o rótulo do plugin é função, e a tela do pedido quebraria ao recebê-lo.
     expect(status.filterOptions!({ options: status.options! })).toEqual([
       'processing',

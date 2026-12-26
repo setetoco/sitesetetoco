@@ -79,7 +79,11 @@ test('no pedido, só o andamento e o endereço abrem; a tentativa e o carrinho, 
   const street = page.locator('#field-delivery__street')
   await expect(street).toBeEditable()
   await expect(page.locator('#field-contact__name')).toBeDisabled()
-  await page.locator('#field-status .rs__control').click()
+  const status = page.locator('#field-status')
+  await expect(status).toContainText('Cancelar não devolve o dinheiro. Reembolse no Mercado Pago.')
+  // Sem o "x" que limparia o andamento.
+  await expect(status.locator('.clear-indicator')).toHaveCount(0)
+  await status.locator('.rs__control').click()
   await expect(page.locator('.rs__option')).toHaveText(['Processando', 'Concluído', 'Cancelado'])
   await page.getByRole('option', { name: 'Cancelado' }).click()
   await street.fill('Rua Corrigida')
@@ -87,7 +91,12 @@ test('no pedido, só o andamento e o endereço abrem; a tentativa e o carrinho, 
   await expect(page.locator('.payload-toast-container')).toContainText('sucesso')
   await page.reload()
   await expect(street).toHaveValue('Rua Corrigida')
-  await expect(page.locator('#field-status')).toContainText('Cancelado')
+  await expect(status.locator('.rs__single-value')).toHaveText('Cancelado')
+  // Nem pelo teclado.
+  await status.locator('input').first().focus()
+  await page.keyboard.press('Backspace')
+  await page.keyboard.press('Delete')
+  await expect(status.locator('.rs__single-value')).toHaveText('Cancelado')
 
   for (const slug of ['orders', 'transactions', 'carts']) {
     await page.goto(`${STORE_URL}/admin/collections/${slug}`)

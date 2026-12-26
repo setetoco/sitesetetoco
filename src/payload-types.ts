@@ -7,6 +7,8 @@
  */
 
 /**
+ * Cancelar não devolve o dinheiro. Reembolse no Mercado Pago.
+ *
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "OrderStatus".
  */

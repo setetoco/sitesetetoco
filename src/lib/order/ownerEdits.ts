@@ -1,17 +1,31 @@
 import type { CollectionOverride } from '@payloadcms/plugin-ecommerce/types'
-import type { CollectionConfig, Field, SelectField } from 'payload'
+import type { CollectionConfig, Field, SelectField, SelectFieldValidation } from 'payload'
+import { select } from 'payload/shared'
 
 /** O que o dono muda à mão no pedido (D-0100). O resto é da loja. */
 const OWNER_FIELDS = ['status', 'delivery']
 
+/** Vazio, o pedido cancelado voltaria a dizer "Pagamento aprovado" à cliente. */
+const statusRequired: SelectFieldValidation = (value, args) =>
+  value ? select(value, args) : 'Escolha o andamento do pedido.'
+
 /**
- * O andamento sem o "devolvido" na escolha: só o Mercado Pago diz que o dinheiro voltou, e a loja o grava na
- * marca `paymentIssue`. O Payload também o recusa ao salvar. A opção continua no banco (tirá-la é migração,
- * etapa 16). Só os valores: o rótulo do plugin é uma função, que não vai ao navegador, e a tela quebraria.
+ * O andamento que o dono escolhe, com o lembrete do dinheiro:
+ * - nunca vazio, também no servidor. Conferido ao salvar, porque `required` mudaria o banco (etapa 16);
+ * - sem o "devolvido": só o Mercado Pago diz que o dinheiro voltou, e a loja o grava na marca `paymentIssue`. O
+ *   Payload também o recusa ao salvar. A opção continua no banco (tirá-la é migração). O filtro devolve só os
+ *   valores: o rótulo do plugin é uma função, que não vai ao navegador, e a tela quebraria.
  */
-const withoutRefunded = (field: SelectField): Field =>
+const ownerStatus = (field: SelectField): Field =>
   ({
     ...field,
+    admin: {
+      ...field.admin,
+      isClearable: false,
+      // Texto do dono (26/12/2026).
+      description: 'Cancelar não devolve o dinheiro. Reembolse no Mercado Pago.',
+    },
+    validate: statusRequired,
     filterOptions: ({ options }) =>
       options
         .map((option) => (typeof option === 'object' ? option.value : option))
@@ -41,7 +55,7 @@ function ownerEdits(collection: CollectionConfig): CollectionConfig {
         return 'fields' in field ? ({ ...field, fields: lock(field.fields) } as Field) : field
       }
       if (missing.delete(field.name)) {
-        return field.type === 'select' ? withoutRefunded(field) : field
+        return field.type === 'select' ? ownerStatus(field) : field
       }
       return { ...field, access: { ...field.access, update: () => false } } as Field
     })

@@ -3,7 +3,7 @@
 > Objetivo: guardar o que foi feito, descartado ou juntado a outra pendência. · Ler antes de: entender por que algo ficou como está, ou achar um `P-xxxx` citado no código. · Fonte de verdade de: nada; em conflito, vale a documentação de regra.
 > Separado do registro em: 2026-12-23 (base: commit 03f5385). Os caminhos e os ramos citados são os da época.
 
-175 pendências. O texto é o do registro no dia em que cada uma fechou (parte riscada = já feita antes). O que falta fica em [pendências](../02-planejamento/pendencias.md).
+176 pendências. O texto é o do registro no dia em que cada uma fechou (parte riscada = já feita antes). O que falta fica em [pendências](../02-planejamento/pendencias.md).
 
 ## 11 e 11.1 — Checkout e pagamento
 
@@ -139,6 +139,7 @@
 | P-1411 | **feita** (aa9d1c0b, 08/12/2026; f56e8857, 15/12/2026; 3f265dda, 21/12/2026; conferido em 23/12/2026): o subtotal é o da loja (`cartSubtotal`), que não quebra com produto na lixeira. Falta só um teste pequeno, na P-2060. Antes: Produto na lixeira dentro de carrinhos faz o hook de subtotal do plugin dar 404 nas mudanças das outras linhas. Decidir o que acontece com os carrinhos quando um produto vai para a lixeira | hook `beforeChange` de carrinhos do plugin de e-commerce | etapa 9 (11/11/2026) |
 | P-1413 | **feita.** ~~A tela de pedidos do admin mostra endereço, frete e contato do pedido (grupos `delivery`, `shipping`, `contact`) para comprar a etiqueta~~ **feito** (conferido em 15/12/2026, passo 11 da parte 5): os 3 grupos estão no pedido, só leitura e em pt-BR (`tests/int/checkout-data.int.spec.ts`, "admin vê os grupos"), a liquidação os copia da tentativa (`tests/int/mercadopago-webhook.int.spec.ts`, "copia delivery, shipping e contact") e o admin lê o CPF pela API (`checkout-data`, "o admin recebe"). A lista dos pedidos mostra a cliente (`customer`), não o `customerEmail` vazio | `src/fields/checkoutData.ts` | etapa 11 |
 | P-1414 | **feita.** ~~Feito no passo 1.6 (P-1127), 11/12/2026.~~ O webhook que aprova o Pix A não cancela outro Pix B pendente do mesmo carrinho (só o `initiatePayment` cancela os outros). Só acontece se o cancelamento perdeu a corrida; pago B, nasce "pagamento em dobro" | `src/payments/mercadopago/settle.ts`, `src/payments/mercadopago/initiatePayment.ts` | etapa 11, Tarefa 7 |
+| P-1421 | **feita** (26/12/2026): o andamento do pedido nunca fica vazio, no painel e no servidor, e traz ao lado "Cancelar não devolve o dinheiro. Reembolse no Mercado Pago." (texto do dono). Antes: dava para limpar o campo, e o pedido cancelado voltava a dizer "Pagamento aprovado" à cliente | `src/lib/order/ownerEdits.ts` | revisões da trava (26/12/2026) |
 
 ## 15 — Estorno e reembolso
 

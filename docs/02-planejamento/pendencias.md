@@ -20,7 +20,7 @@ Contado em 26/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 11.2 — Acertos | 21 | — |
 | 12 — E-mails de pedido | 6 | P-1204, P-1220 |
 | 13 — Conta do cliente | 14 | P-1302, P-1182 |
-| 14 — Admin: pedidos, estoque, clientes | 16 | P-1418, P-1419 |
+| 14 — Admin: pedidos, estoque, clientes | 15 | P-1418, P-1419 |
 | 15 — Estorno e reembolso | 8 | P-1510 |
 | 16 — Migrações do banco | 3 | P-1601 |
 | 17 — Segurança | 8 | P-1183, P-1733 |
@@ -34,7 +34,7 @@ Contado em 26/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 5 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **206** | **55 itens** |
+| **Total em aberto** | **205** | **55 itens** |
 
 ## 11.2 — Acertos
 
@@ -113,7 +113,6 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 | P-1417 | A desistência não tem desfecho no painel: recusada (fora dos 7 dias) ou resolvida fora do Mercado Pago com o pedido cancelado, a cliente segue vendo "Desistência recebida" (em `orderSituation` a desistência vem antes de "Cancelado"), e o dono não pode mexer na marca, que é só do servidor. Um desfecho gravado pelo dono (aceita, recusada, concluída) com o texto da situação para a cliente | `src/lib/order/situation.ts`, `src/plugins/index.ts` | revisão da parte 5 do checkout (15/12/2026) |
 | P-2043 | Painel no celular (320 px), tela do produto: as datas de criação e mudança cobrem o status e o campo "Nome"; e a tela rola 27 px para o lado por causa do cabeçalho do Payload (caminho da página + foto da conta; sem o "Ajustar estoque" continua igual, medido em 15/12/2026) | `src/components/admin/AdminDates.tsx`, `src/app/(payload)/custom.scss` | passo 14 da parte 5, fotos |
 | P-1420 | Avisar no painel quando uma variação parar de vender por faltar a opção de um tipo do produto (apagada, na lixeira, ou tipo novo no produto). Hoje a página não a oferece, e o carrinho a mostra como "Indisponível", sem nenhum sinal para o dono (o log com os ids só sai se ela chegar ao pagamento). Junto: a pré-visualização do painel ainda pode mostrá-la à venda quando o tipo está na lixeira | `hasEveryOption` em `src/lib/product/variantLabel.ts`, `src/collections/Products/index.ts` | dono (24/12/2026) |
-| P-1421 | O andamento do pedido no painel. (1) Dá para limpar o campo: um pedido cancelado que fica sem andamento volta a dizer "Pagamento aprovado" à cliente; recusar o vazio, também no servidor. (2) Ao escolher "cancelado", nada lembra o dono de que o dinheiro não volta sozinho: decidir com ele uma frase ao lado do campo. Nenhum dos dois libera cobrança | `src/lib/order/ownerEdits.ts`, `src/lib/order/situation.ts` | revisões da trava (26/12/2026) |
 
 ## 15 — Estorno e reembolso
 
