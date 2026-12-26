@@ -23,7 +23,7 @@ Contado em 26/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 14 — Admin: pedidos, estoque, clientes | 16 | P-1418, P-1419 |
 | 15 — Estorno e reembolso | 8 | P-1510 |
 | 16 — Migrações do banco | 4 | P-1601 |
-| 17 — Segurança | 13 | P-1183, P-1733 |
+| 17 — Segurança | 14 | P-1183, P-1733, P-1740 |
 | 18 — SEO técnico | 3 | — |
 | 19 — Sentry e PostHog | 12 | P-1914 |
 | 20 — Testes E2E, CI e performance | 19 | — |
@@ -34,7 +34,7 @@ Contado em 26/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 5 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **235** | **55 itens** |
+| **Total em aberto** | **236** | **56 itens** |
 
 ## 11.2 — Acertos
 
@@ -181,6 +181,7 @@ A 1ª migração nasce do schema inteiro (`migrate:create`, D-0029): não há co
 | P-1736 | Aviso de senhas erradas: a senha atual errada, na troca de senha e na de e-mail, não entra na contagem que avisa o dono; e o aviso não cobre cada conta em separado. Decidir se as duas coisas mudam | `src/lib/rateLimit/wrongPasswords.ts`, `src/collections/Users/hooks/requireCurrentPassword.ts` | revisão dos docs de segurança (26/12/2026) |
 | P-1738 | Reforços pequenos: apagar também na vitrine a política de conteúdo que chega no pedido (hoje só na zona rígida; sem efeito conhecido) e conferir o e-mail do "esqueci a senha" com o mesmo modelo das outras rotas da conta, com tamanho máximo | `src/proxy.ts`, `src/lib/auth/passwordReset.ts` | revisão dos docs de segurança (26/12/2026) |
 | P-1739 | Testes e comentários de segurança que prometem mais do que cobram: nenhum teste segue os segredos que não são do Mercado Pago, do Melhor Envio e do Turnstile; a lista de rotas do teste dos limites é escrita à mão, então uma rota nova sem limite não reprova; o teste dos cabeçalhos em produção não confere os redirecionamentos; e os comentários sobre o padrão do Payload na agenda da fila, sobre como `checkoutClick` e `purchasedAt` são gravados e sobre o cookie de login (que não vale "só vindo da própria loja") ficaram velhos | `tests/int/route-limits.int.spec.ts`, `tests/perf/security-headers.prod.spec.ts`, `tests/int/admin-only-internals.int.spec.ts`, `src/access/adminOnlyJobStats.ts`, `src/fields/checkoutClick.ts`, `src/fields/cartServerFields.ts`, `src/payload.config.ts` | revisão dos docs de segurança (26/12/2026) |
+| P-1740 **L** | **Bloqueia a abertura** (dono, 26/12/2026). Os formulários de senha da conta (entrar, criar conta, trocar a senha e senha nova) precisam de um envio seguro para o instante em que o script da página ainda não está ativo, como o checkout já trata o "sem script". Corrigir com teste que falha antes, logo depois da revisão dos documentos, e procurar o mesmo caso nos outros formulários da loja | `src/components/Account/` | revisão dos docs de telas (26/12/2026); dono |
 
 ## 18 — SEO técnico
 
