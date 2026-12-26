@@ -33,8 +33,8 @@ Em todo pedido que não seja pergunta rápida, **antes da primeira ferramenta**:
 | Git ou CI vermelha | 4 |
 | Nenhuma serve | 1 → 2 → 3 → 5 |
 
-1. **Entender.** Ideia nova: `superpowers:brainstorming`. Lei, preço ou limite de um serviço: `research-ops`. Dúvida entre caminhos caros: `council`.
-2. **Planejar.** `superpowers:writing-plans`, no arquivo da etapa (o roadmap diz onde) → `plan-orchestrate` → `revisor` → OK do dono → `superpowers:executing-plans`, nesta conversa. Fora de etapa: plano curto na conversa → `revisor` → OK do dono.
+1. **Entender.** Abrir `chefe-planejamento`: ele escolhe o cargo (produto, pesquisador ou arquiteto) e a combinação de skills e subagents de cada um, e diz quando entram a `research-ops` e a `council`.
+2. **Planejar.** Pelo mesmo `chefe-planejamento`, no cargo planejador, que dá a ordem. O que nunca se pula: plano de etapa passa pela `plan-orchestrate`, todo plano passa pelo `revisor` antes do dono, e nenhum código começa sem o OK dele no plano.
 3. **Escrever.** `superpowers:test-driven-development`. Coleção, campo, acesso ou hook do Payload: `payload`. Resposta de rota ou situação nova: `contract-first`. Mudar o banco sem perder dado: `database-migrations`. Conta de dinheiro com muitos casos: `property-based-testing`. Controle, formulário ou gaveta: `fixing-accessibility`.
 4. **Deu errado.** `superpowers:systematic-debugging`; se nenhuma função tem erro e o botão segue sem funcionar, `click-path-audit`. Conflito, `main` que andou, desfazer o que já entrou nela ou CI vermelha: `git-workflow`.
 5. **Conferir.** A cada mudança: `verificar`. Mudou estado compartilhado do carrinho, do checkout ou da conta: `click-path-audit`. Mudança pronta: os agents cuja linha, abaixo, a descreve, uma vez. Antes do commit: `pnpm check`. "Revisões": em dinheiro ou segurança, a cada commit; no resto, até texto, antes da `main`.
@@ -44,7 +44,7 @@ Em todo pedido que não seja pergunta rápida, **antes da primeira ferramenta**:
 
 **Caros, só com OK do dono:** `council`, `production-audit`, `agent-eval`, `/code-review` em `max` ou `ultra` e o Claude Security.
 
-Do superpowers não se usa a worktree nem a revisão; dúvida de produto, texto ou dinheiro é do dono. Na nuvem ele não existe; à mão: plano escrito, teste que falha antes, causa antes do conserto.
+Do superpowers não se usa a worktree nem o pedido de revisão; dúvida de produto, texto ou dinheiro é do dono. Na nuvem ele não existe; à mão: plano escrito, teste que falha antes, causa antes do conserto.
 
 ## Os 14 agents
 

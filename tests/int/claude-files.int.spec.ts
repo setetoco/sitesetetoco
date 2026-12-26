@@ -8,8 +8,9 @@ import { describe, expect, test } from 'vitest'
  * importa o AGENTS.md, e os dois juntos ficam curtos; o AGENTS.md diz quem faz o quê, antes
  * dos blocos do Next, e só cita agente, skill e comando que existe; toda regra por pasta
  * tem `paths:` que acha arquivo; todo caminho citado existe; skills e agentes têm nome e
- * descrição; skill de terceiro diz de onde veio e a licença; o settings.json bloqueia o
- * ambiente, pergunta antes do push e tira a assinatura.
+ * descrição; skill de terceiro diz de onde veio e a licença; o manual de cada chefe
+ * só cita peça que existe; o settings.json bloqueia o ambiente, pergunta antes do push e
+ * tira a assinatura.
  */
 
 const ROOT = process.cwd()
@@ -82,7 +83,13 @@ const mdIn = (dir: string): string[] =>
     : []
 
 const RULES = mdIn('.claude/rules')
-const OUR_SKILLS = ['.claude/skills/verificar/SKILL.md', '.claude/skills/pronto/SKILL.md']
+/** O manual de cada chefe: diz que cargo entra e que skills e agentes ele combina. */
+const CHIEF_MANUALS = ['.claude/skills/chefe-planejamento/SKILL.md']
+const OUR_SKILLS = [
+  '.claude/skills/verificar/SKILL.md',
+  '.claude/skills/pronto/SKILL.md',
+  ...CHIEF_MANUALS,
+]
 const AGENTS = mdIn('.claude/agents')
 const SKILLS = readdirSync(path.join(ROOT, '.claude/skills'), { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
@@ -95,22 +102,33 @@ const PLUGIN_AGENTS = [
   'pr-review-toolkit:silent-failure-hunter',
   'pr-review-toolkit:type-design-analyzer',
 ]
-/** O que o AGENTS.md cita e não está no repositório: conferido no PC, com os plugins ligados. */
+/**
+ * O que o AGENTS.md e os manuais citam e não está no repositório: conferido no PC, com os
+ * plugins ligados. A lista é escrita à mão: reconferir quando um plugin mudar de versão.
+ */
 const FROM_OUTSIDE = [
   '/code-review',
   '/security-review',
   '/simplify',
   '/mp-review',
   '/pr-review-toolkit:review-pr',
+  'Explore',
+  'Plan',
+  'claude-code-guide',
   'code-reviewer',
   'code-simplifier',
+  'general-purpose',
   'mercadopago:mp-integration-expert',
   'mp-integrate',
   'superpowers:brainstorming',
+  'superpowers:dispatching-parallel-agents',
   'superpowers:executing-plans',
+  'superpowers:receiving-code-review',
   'superpowers:systematic-debugging',
   'superpowers:test-driven-development',
+  'superpowers:verification-before-completion',
   'superpowers:writing-plans',
+  'web-fetch',
 ]
 /** Palavras entre crases que não são nome de peça. */
 const PLAIN_WORDS = [
@@ -125,6 +143,23 @@ const PLAIN_WORDS = [
   'tsc',
   'ultra',
 ]
+
+/** Citado entre crases que não é skill, agente, comando, palavra comum nem caminho do repositório. */
+function invented(markdown: string, { examples = false } = {}): string[] {
+  const { scripts } = JSON.parse(read('package.json')) as { scripts: Record<string, string> }
+  const known = new Set([
+    ...SKILLS,
+    ...AGENTS.map((file) => path.basename(file, '.md')),
+    ...PLUGIN_AGENTS,
+    ...FROM_OUTSIDE,
+    ...PLAIN_WORDS,
+    ...Object.keys(scripts).map((script) => `pnpm ${script}`),
+  ])
+  // caminho do repositório é conferido no teste dos caminhos; o de exemplo (`NN-nome.md`) só vale no manual
+  const isPath = (name: string): boolean =>
+    examples ? name.match(REPO_PATH) !== null : citedPaths(name).length > 0
+  return inBackticks(markdown).filter((name) => !known.has(name) && !isPath(name))
+}
 
 describe('arquivos do Claude Code', () => {
   test('CLAUDE.md termina importando o AGENTS.md, e os dois juntos têm até 200 linhas', () => {
@@ -156,18 +191,16 @@ describe('arquivos do Claude Code', () => {
     // o /pronto é só do dono: fica em "Fim da etapa"
     expect(SKILLS.filter((skill) => skill !== 'pronto' && !byMoment.includes(skill))).toEqual([])
     expect(cited).toContain('pronto')
-    const { scripts } = JSON.parse(read('package.json')) as { scripts: Record<string, string> }
-    const known = new Set([
-      ...SKILLS,
-      ...AGENTS.map((file) => path.basename(file, '.md')),
-      ...PLUGIN_AGENTS,
-      ...FROM_OUTSIDE,
-      ...PLAIN_WORDS,
-      ...Object.keys(scripts).map((script) => `pnpm ${script}`),
-    ])
-    // caminho do repositório é conferido no teste dos caminhos
-    const unknown = cited.filter((name) => !known.has(name) && citedPaths(name).length === 0)
-    expect(unknown).toEqual([])
+    expect(invented(ours)).toEqual([])
+  })
+
+  test('o manual de cada chefe existe e só cita skill, agente e comando que existe', () => {
+    expect(CHIEF_MANUALS.filter((file) => !existsSync(path.join(ROOT, file)))).toEqual([])
+    expect(
+      CHIEF_MANUALS.flatMap((file) =>
+        invented(read(file), { examples: true }).map((n) => `${file}: ${n}`),
+      ),
+    ).toEqual([])
   })
 
   test('os plugins de que o AGENTS.md depende estão ligados, e todo plugin ligado é citado nele', () => {
@@ -311,5 +344,9 @@ describe('arquivos do Claude Code', () => {
     expect(agentsInTable(table)).toEqual(['a', 'p:c'])
     expect(section('# T\n\n## A\num\n\n## B\ndois\n', 'A')).toBe('A\num\n\n')
     expect(inBackticks('O `x`, o `y` e o `x`.')).toEqual(['x', 'y'])
+    const cited =
+      'O `revisor`, o `Plan`, `pnpm check`, `docs/README.md`, `docs/NN-nome.md` e o `nao-existe`.'
+    expect(invented(cited)).toEqual(['docs/NN-nome.md', 'nao-existe'])
+    expect(invented(cited, { examples: true })).toEqual(['nao-existe'])
   })
 })
