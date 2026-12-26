@@ -4,7 +4,7 @@ import { requestSignOut } from '@/components/Account/useSignOut'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/utilities/cn'
 import Link from 'next/link'
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
 
 import { ACCOUNT_NAV_COPY } from './copy'
 
@@ -33,13 +33,12 @@ const ITEM = 'text-texto-secundario no-underline hover:text-acao-primaria'
 const CURRENT = 'text-acao-primaria font-semiforte underline'
 
 /**
- * O menu da conta. "Sair" é um botão (D-0052): pede a saída na memória da aba e abre /logout, que
- * sai sozinha; a /logout aberta por um link de fora só pergunta. A página aberta leva
+ * O menu da conta. "Sair" é um botão (D-0052): pede a saída e abre /logout numa carga nova
+ * (`requestSignOut`); a /logout aberta por um link de fora só pergunta. A página aberta leva
  * `aria-current="page"`.
  */
 export const AccountNav: React.FC<Props> = ({ className, layout = 'column' }) => {
   const pathname = usePathname()
-  const router = useRouter()
   const row = layout === 'row'
 
   return (
@@ -63,7 +62,7 @@ export const AccountNav: React.FC<Props> = ({ className, layout = 'column' }) =>
         })}
         {row ? (
           <li>
-            <SignOut onClick={() => (requestSignOut(), router.push('/logout'))} />
+            <SignOut onClick={requestSignOut} />
           </li>
         ) : null}
       </ul>
@@ -71,7 +70,7 @@ export const AccountNav: React.FC<Props> = ({ className, layout = 'column' }) =>
       {row ? null : (
         <>
           <hr className="my-4 w-full border-borda-padrao" />
-          <SignOut onClick={() => (requestSignOut(), router.push('/logout'))} />
+          <SignOut onClick={requestSignOut} />
         </>
       )}
     </nav>

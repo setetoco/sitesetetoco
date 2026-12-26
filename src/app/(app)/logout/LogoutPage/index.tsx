@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 
 import { AccountLinkTo, AccountStatus, AccountTitle } from '@/components/Account/parts'
-import { takeSignOutRequest, useSignOut } from '@/components/Account/useSignOut'
+import { signOutRequest } from '@/components/Account/signOutRequest'
+import { useSignOut } from '@/components/Account/useSignOut'
 import { Button } from '@/components/ui/button'
 
 /** Textos para a cliente (aprovados pelo dono: D-0052). */
@@ -39,10 +40,10 @@ export const LogoutPage: React.FC = () => {
     signOut().then(setState, () => setState('failed'))
   }, [signOut])
 
-  // Ao abrir, uma vez: o pedido do menu sai; sem ele, pergunta. O pedido mora na memória da aba
-  // (`takeSignOutRequest`), lida no efeito: no 1º render do servidor ela não existe.
+  // Ao abrir, uma vez: o pedido do menu sai; sem ele, pergunta. O pedido mora num
+  // cookie (`signOutRequest`), lido no efeito: no 1º render do servidor ele não existe.
   const open = useCallback(() => {
-    if (takeSignOutRequest()) leave()
+    if (signOutRequest()) leave()
     else setState('ask')
   }, [leave])
 

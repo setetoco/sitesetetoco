@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import * as React from 'react'
 
 import { requestSignOut } from '@/components/Account/useSignOut'
@@ -78,7 +78,6 @@ export function MobileMenu({
   showFavorites,
 }: Props) {
   const { user } = useAuth()
-  const router = useRouter()
   const env = envOf(isProduction)
   const baseId = React.useId()
   const [isOpen, setIsOpen] = React.useState(false)
@@ -183,7 +182,7 @@ export function MobileMenu({
         </div>
 
         {/* `<a>`, não `Link`: a conta abre numa carga nova, com a CSP rígida dela (`src/lib/csp.ts`).
-            O "Sair" abaixo segue com o roteador: o pedido de saída fica na memória da aba. */}
+            O "Sair" abaixo também abre numa carga nova (`requestSignOut`). */}
         <a href={user ? '/account' : '/login'} className={accountRow}>
           <span className={avatar}>
             <Icon name="user" size="md" />
@@ -204,7 +203,7 @@ export function MobileMenu({
 
         {user ? (
           // O "Sair" do menu da conta (D-0052, D4), que só aparece a partir de `md`: pede a
-          // saída na memória da aba e abre /logout, que sai sozinha.
+          // saída e abre /logout, que diz o que houve.
           <Button
             type="button"
             variant="link"
@@ -212,7 +211,6 @@ export function MobileMenu({
             onClick={() => {
               setIsOpen(false)
               requestSignOut()
-              router.push('/logout')
             }}
             className={cn(row, 'hover:text-texto-primario')}
           >

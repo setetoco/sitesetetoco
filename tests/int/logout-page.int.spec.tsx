@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { LOGOUT_COPY, LogoutPage } from '@/app/(app)/logout/LogoutPage'
-import { requestSignOut, takeSignOutRequest } from '@/components/Account/useSignOut'
+import { forgetSignOut, markSignOut, signOutRequest } from '@/components/Account/signOutRequest'
 import { PENDING_JOIN_KEY } from '@/components/Cart/useJoinGuestCart'
 import { axeViolations } from '../helpers/axe'
 import { memoryStorage } from '../helpers/memoryStorage'
@@ -18,11 +18,13 @@ import { memoryStorage } from '../helpers/memoryStorage'
 const shell = vi.hoisted(() => ({
   logout: vi.fn<() => Promise<'signedOut' | 'alreadyOut'>>(),
   clearSession: vi.fn(),
-  user: null as null | { id: number },
+  cart: undefined as undefined | { id: number },
+  user: null as null | undefined | { id: number },
 }))
 vi.mock('@/providers/Auth', () => ({ useAuth: () => ({ logout: shell.logout, user: shell.user }) }))
 vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
   useEcommerce: () => ({ clearSession: shell.clearSession }),
+  useCart: () => ({ cart: shell.cart }),
 }))
 
 const CHECKOUT = JSON.stringify({ version: 3, account: 9, email: 'ana@exemplo.com.br' })
@@ -36,7 +38,8 @@ beforeEach(() => {
   shell.logout.mockReset()
   shell.clearSession.mockReset()
   shell.user = null
-  takeSignOutRequest()
+  shell.cart = undefined
+  forgetSignOut()
   vi.stubGlobal('sessionStorage', memoryStorage())
   vi.stubGlobal('localStorage', memoryStorage())
   sessionStorage.setItem('checkout', CHECKOUT)
@@ -63,9 +66,9 @@ const deviceDataKept = () => {
   expect(localStorage.getItem('frete')).toBe(FRETE)
   expect(localStorage.getItem(PENDING_JOIN_KEY)).toBe(PENDING)
 }
-/** O "Sair" do menu da conta: pede a saída e abre a tela, que sai sozinha. */
+/** O "Sair" do menu da conta: deixa o pedido no cookie e abre a tela, que sai sozinha. */
 const leaveFromMenu = () => {
-  requestSignOut()
+  markSignOut('conta')
   return render(<LogoutPage />)
 }
 const nextLinks = () =>
@@ -92,18 +95,29 @@ describe('LogoutPage', () => {
     ])
   })
 
-  test('já tinha saído (visitante): o aviso dele, e o carrinho do visitante fica', async () => {
+  test('já tinha saído (visitante que abriu a tela): o aviso dele, e o carrinho do visitante fica', async () => {
     shell.logout.mockResolvedValue('alreadyOut')
-    leaveFromMenu()
+    render(<LogoutPage />)
+    fireEvent.click(screen.getByRole('button', { name: LOGOUT_COPY.confirm }))
     await settle()
     expect(status()).toBe(LOGOUT_COPY.alreadyOut)
     deviceDataKept()
   })
 
+  // O clique no menu já tirou a conta no servidor: a tela, que pede de novo, conclui a mesma saída.
+  test('pelo menu, com a conta já fora no servidor: "você saiu", e os dados saem', async () => {
+    shell.logout.mockResolvedValue('alreadyOut')
+    leaveFromMenu()
+    await settle()
+    expect(status()).toBe(LOGOUT_COPY.signedOut)
+    deviceDataGone()
+  })
+
   test('já tinha saído com a conta ainda na tela (venceu, saiu noutra aba): os dados saem', async () => {
     shell.user = { id: 9 }
     shell.logout.mockResolvedValue('alreadyOut')
-    leaveFromMenu()
+    render(<LogoutPage />)
+    fireEvent.click(screen.getByRole('button', { name: LOGOUT_COPY.confirm }))
     await settle()
     expect(status()).toBe(LOGOUT_COPY.alreadyOut)
     deviceDataGone()
@@ -125,10 +139,121 @@ describe('LogoutPage', () => {
     expect(screen.queryByRole('button', { name: LOGOUT_COPY.retry })).toBeNull()
   })
 
+  // O clique já tirou a conta, e a 1ª resposta da tela se perdeu: o carrinho e o CEP não podem ficar.
+  test('não respondeu, e no "Tentar de novo" a conta já estava fora: os dados saem', async () => {
+    shell.logout
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue('alreadyOut')
+    leaveFromMenu()
+    await settle()
+    deviceDataKept()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: LOGOUT_COPY.retry })))
+    await settle()
+    expect(status()).toBe(LOGOUT_COPY.signedOut)
+    deviceDataGone()
+  })
+
+  // O pedido fica aberto até a resposta: quem aperta "Voltar" antes dela tem a saída concluída
+  // (tests/int/stored-page-guard.int.spec.tsx). Com a resposta, também a falha, a loja volta ao normal.
+  test.each([
+    ['pelo menu', true],
+    ['pela pergunta, com a conta na tela', false],
+  ])('%s: o pedido de sair fica aberto até a resposta', async (_, menu) => {
+    shell.user = { id: 9 }
+    let reply = (_: 'signedOut') => {}
+    shell.logout.mockImplementation(() => new Promise((resolve) => (reply = resolve)))
+    if (menu) leaveFromMenu()
+    else {
+      render(<LogoutPage />)
+      fireEvent.click(screen.getByRole('button', { name: LOGOUT_COPY.confirm }))
+    }
+    await settle()
+    expect(signOutRequest()).toBe('conta')
+    await act(async () => reply('signedOut'))
+    await settle()
+    expect(signOutRequest()).toBeUndefined()
+  })
+
+  // O `/me` ainda não respondeu: pode haver conta. Sem o pedido aberto, o "Voltar" a mostraria.
+  test('pela pergunta, sem saber ainda quem está logado: o pedido também fica aberto', async () => {
+    shell.user = undefined
+    shell.logout.mockImplementation(() => new Promise(() => {}))
+    render(<LogoutPage />)
+    fireEvent.click(screen.getByRole('button', { name: LOGOUT_COPY.confirm }))
+    await settle()
+    expect(signOutRequest()).toBe('duvida')
+  })
+
+  // Pode ser uma visitante: o carrinho dela só existe neste aparelho. O CEP, a Entrega e as
+  // junções guardadas podem ser de quem saiu.
+  test('a tela que retoma um pedido na dúvida, e já não havia conta: o carrinho fica, o resto sai', async () => {
+    markSignOut('duvida')
+    shell.logout.mockResolvedValue('alreadyOut')
+    render(<LogoutPage />)
+    await settle()
+    expect(status()).toBe(LOGOUT_COPY.alreadyOut)
+    expect(shell.clearSession).not.toHaveBeenCalled()
+    expect([
+      localStorage.getItem('frete'),
+      sessionStorage.getItem('checkout'),
+      localStorage.getItem(PENDING_JOIN_KEY),
+    ]).toEqual([null, null, null])
+  })
+
+  // A página abre de novo para sair: a leitura do carrinho da conta pode responder depois da saída.
+  test('o carrinho da conta que chega depois de sair também sai; antes de sair, fica', async () => {
+    let reply = (_: 'signedOut') => {}
+    shell.logout.mockImplementation(() => new Promise((resolve) => (reply = resolve)))
+    shell.cart = { id: 1 }
+    const view = leaveFromMenu()
+    await settle()
+    expect(shell.clearSession).not.toHaveBeenCalled()
+    await act(async () => reply('signedOut'))
+    shell.cart = undefined
+    view.rerender(<LogoutPage />)
+    expect(shell.clearSession).toHaveBeenCalledTimes(1)
+    shell.cart = { id: 1 }
+    view.rerender(<LogoutPage />)
+    expect(shell.clearSession).toHaveBeenCalledTimes(2)
+  })
+
+  // Quem aperta "Voltar" cancela o pedido no ar, e isso chega aqui como falha: o pedido de sair só fecha
+  // se a página continua aberta, senão a saída nunca terminaria.
+  test('não saiu: o pedido só fecha com a tela ainda aberta, e aí ninguém fica preso nela', async () => {
+    vi.useFakeTimers()
+    try {
+      shell.logout.mockRejectedValue(new Error('503'))
+      leaveFromMenu()
+      await act(async () => vi.advanceTimersByTimeAsync(0))
+      expect(status()).toBe(LOGOUT_COPY.failed)
+      expect(signOutRequest()).toBe('conta')
+      await act(async () => vi.advanceTimersByTimeAsync(500))
+      expect(signOutRequest()).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // Com internet lenta, a página ainda fica viva até a outra responder: mais que os 500 ms.
+  test('a página já está saindo quando o pedido falha: ele fica aberto', async () => {
+    vi.useFakeTimers()
+    try {
+      let fail = (_: Error) => {}
+      shell.logout.mockImplementation(() => new Promise((_, reject) => (fail = reject)))
+      leaveFromMenu()
+      window.dispatchEvent(new Event('beforeunload'))
+      await act(async () => fail(new Error('cancelado')))
+      await act(async () => vi.advanceTimersByTimeAsync(5_000))
+      expect(signOutRequest()).toBe('conta')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   // No `next dev` o efeito roda 2 vezes: a 2ª saída diria "já tinha saído".
   test('no StrictMode sai uma vez só', async () => {
     shell.logout.mockResolvedValue('signedOut')
-    requestSignOut()
+    markSignOut('conta')
     render(
       <StrictMode>
         <LogoutPage />

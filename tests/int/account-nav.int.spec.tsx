@@ -2,24 +2,35 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { ACCOUNT_NAV_COPY, AccountNav } from '@/components/AccountNav'
-import { takeSignOutRequest } from '@/components/Account/useSignOut'
+import { forgetSignOut, signOutRequest } from '@/components/Account/signOutRequest'
+import { PENDING_JOIN_KEY } from '@/components/Cart/useJoinGuestCart'
 import { axeViolations } from '../helpers/axe'
+import { memoryStorage } from '../helpers/memoryStorage'
 
 /**
- * Lote da parte 3 (D-0052): o menu da conta em português (T66), e o "Sair" é um botão que pede a
- * saída na memória da aba e abre /logout, que então sai sozinha (um link de fora só pergunta).
+ * Lote da parte 3 (D-0052): o menu da conta em português (T66), e o "Sair" é um botão que já pede a
+ * saída ao servidor e abre /logout numa carga nova, que diz o que houve (um link de fora só pergunta).
  */
-const nav = vi.hoisted(() => ({ pathname: '/account', push: vi.fn<(href: string) => void>() }))
+const nav = vi.hoisted(() => ({ pathname: '/account' }))
+const assign = vi.fn<(href: string) => void>()
+const fetchMock = vi.fn(async () => new Response('{}'))
 vi.mock('next/navigation', () => ({
   usePathname: () => nav.pathname,
-  useRouter: () => ({ push: nav.push }),
 }))
 
 beforeEach(() => {
-  nav.push.mockReset()
-  takeSignOutRequest()
+  assign.mockReset()
+  fetchMock.mockClear()
+  vi.stubGlobal('location', { ...window.location, assign })
+  vi.stubGlobal('fetch', fetchMock)
+  vi.stubGlobal('localStorage', memoryStorage())
+  vi.stubGlobal('sessionStorage', memoryStorage())
+  forgetSignOut()
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 describe('AccountNav', () => {
   // Sem "Endereços" (escolha do dono, 21/12/2026, P-1321): o checkout não usa endereço salvo
@@ -35,12 +46,51 @@ describe('AccountNav', () => {
     expect(Object.values(ACCOUNT_NAV_COPY)).toEqual(['Minha conta', 'Meus pedidos', 'Sair'])
   })
 
-  test('"Sair" pede a saída e abre /logout', () => {
+  // Carga nova, nunca pelo roteador: ele guardaria as telas da conta para o "Voltar". O pedido vai ao
+  // servidor já no clique, e segue mesmo com a página fechando (`keepalive`).
+  test('"Sair" pede a saída ao servidor na hora e abre /logout numa carga nova', () => {
     render(<AccountNav />)
-    expect(takeSignOutRequest()).toBe(false)
+    expect(signOutRequest()).toBeUndefined()
     fireEvent.click(screen.getByRole('button', { name: ACCOUNT_NAV_COPY.signOut }))
-    expect(nav.push).toHaveBeenCalledExactlyOnceWith('/logout')
-    expect(takeSignOutRequest()).toBe(true)
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      '/conta/sair',
+      expect.objectContaining({ method: 'POST', credentials: 'include', keepalive: true }),
+    )
+    expect(assign).toHaveBeenCalledExactlyOnceWith('/logout')
+    expect(signOutRequest()).toBe('conta')
+  })
+
+  // A aba pode fechar antes de a /logout abrir, com a conta já fora no servidor.
+  test('"Sair" já tira do aparelho o CEP, a Entrega e as junções guardadas', () => {
+    localStorage.setItem('frete', '{}')
+    localStorage.setItem(PENDING_JOIN_KEY, '[]')
+    sessionStorage.setItem('checkout', '{}')
+    sessionStorage.setItem('checkout_entrega', '{}')
+    render(<AccountNav />)
+    fireEvent.click(screen.getByRole('button', { name: ACCOUNT_NAV_COPY.signOut }))
+    expect([localStorage.getItem('frete'), localStorage.getItem(PENDING_JOIN_KEY)]).toEqual([
+      null,
+      null,
+    ])
+    expect([
+      sessionStorage.getItem('checkout'),
+      sessionStorage.getItem('checkout_entrega'),
+    ]).toEqual([null, null])
+  })
+
+  test('sem rede no clique: abre /logout do mesmo jeito, sem erro solto', async () => {
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    try {
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      render(<AccountNav />)
+      fireEvent.click(screen.getByRole('button', { name: ACCOUNT_NAV_COPY.signOut }))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(assign).toHaveBeenCalledExactlyOnceWith('/logout')
+      expect(unhandled).not.toHaveBeenCalled()
+    } finally {
+      process.off('unhandledRejection', unhandled)
+    }
   })
 
   test.each([
@@ -71,7 +121,7 @@ describe('AccountNav', () => {
     expect(items).toEqual(['Minha conta', 'Meus pedidos', 'Sair'])
     expect(menu.querySelector('hr')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: ACCOUNT_NAV_COPY.signOut }))
-    expect(nav.push).toHaveBeenCalledExactlyOnceWith('/logout')
+    expect(assign).toHaveBeenCalledExactlyOnceWith('/logout')
   })
 
   test('acessibilidade (axe)', async () => {

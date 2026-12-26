@@ -1,0 +1,312 @@
+import { devices, expect, test, type Page } from '@playwright/test'
+import { getPayload } from 'payload'
+
+import { LOGOUT_COPY } from '../../src/app/(app)/logout/LogoutPage'
+import { ACCOUNT_NAV_COPY } from '../../src/components/AccountNav/copy'
+import config from '../../src/payload.config.js'
+import { DESKTOP, GUIDE, openCartWithGuide } from '../helpers/cartE2e'
+import { base } from '../helpers/checkoutE2e'
+import { createPaidOrder } from '../helpers/paidOrder'
+
+/**
+ * Sair da conta e apertar "Voltar": nada da conta volta à tela, nem por um quadro. Na loja de
+ * produção, porque o dev manda `no-store` em toda página, e com a memória de voltar do navegador
+ * (bfcache) ligada, como no aparelho da cliente: o Playwright a desliga. O Firefox dele nem deixa
+ * ligar; lá, só à mão.
+ */
+const desktop = devices['Desktop Chrome']
+test.use({
+  viewport: DESKTOP,
+  userAgent: desktop.userAgent,
+  deviceScaleFactor: desktop.deviceScaleFactor,
+  isMobile: false,
+  hasTouch: false,
+  launchOptions: { ignoreDefaultArgs: ['--disable-back-forward-cache'] },
+})
+
+const EMAIL = `voltar-${Date.now()}@example.com`
+const PASSWORD = 'senha-do-teste-do-voltar'
+/** Um nome que não aparece em nenhum outro lugar da loja. */
+const NAME = 'Zenaide'
+let customer: number
+let code: string
+
+test.beforeAll(async () => {
+  test.setTimeout(120_000)
+  const payload = await getPayload({ config })
+  const context = { disableRevalidate: true }
+  const user = await payload.create({
+    collection: 'users',
+    data: { email: EMAIL, password: PASSWORD, name: `${NAME} Teste`, roles: ['customer'] },
+    context,
+  })
+  customer = user.id
+  const { docs } = await payload.find({
+    collection: 'products',
+    where: { slug: { equals: 'e2e-catalogo-02' } },
+    depth: 0,
+    limit: 1,
+  })
+  const product = docs[0]!.id
+  await payload.create({
+    collection: 'carts',
+    data: { customer, currency: 'BRL', items: [{ product, quantity: 2 }] },
+    context,
+  })
+  code = await createPaidOrder(payload, { customer, product })
+})
+
+test.afterAll(async () => {
+  test.setTimeout(120_000)
+  const payload = await getPayload({ config })
+  const context = { disableRevalidate: true }
+  const mine = { where: { customer: { equals: customer } }, context }
+  const { docs } = await payload.find({
+    collection: 'transactions',
+    where: mine.where,
+    depth: 0,
+    pagination: false,
+  })
+  const transaction = { in: docs.map(({ id }) => id) }
+  await payload.delete({ collection: 'paymentEvents', where: { transaction }, context })
+  for (const collection of ['transactions', 'orders', 'carts'] as const)
+    await payload.delete({ collection, ...mine })
+  await payload.delete({ collection: 'users', id: customer, context })
+})
+
+/**
+ * Põe o vigia em toda página: ligado (`watch`), cada quadro desenhado com dado da
+ * conta à vista fica anotado. O `innerText` não traz o que está com `visibility: hidden`.
+ */
+async function addWatcher(page: Page, more: string[] = []) {
+  await page.addInitScript(
+    (secrets) => {
+      const look = () => {
+        // Na própria /logout, a conta segue aberta até a resposta: o cabeçalho ainda a mostra.
+        if (location.pathname === '/logout') return
+        if (!document.body || localStorage.getItem('vigia') !== '1') return
+        if (getComputedStyle(document.documentElement).opacity === '0') return
+        const fields = [...document.querySelectorAll('input')].filter((field) =>
+          field.checkVisibility({ visibilityProperty: true }),
+        )
+        // Os campos da "Entrar" ficam de fora: quem os preenche é o navegador.
+        const typed = location.pathname === '/login' ? [] : fields.map(({ value }) => value)
+        const text = [document.body.innerText, ...typed].join('\n')
+        const leaked = secrets.filter((secret) => text.includes(secret))
+        if (leaked.length) localStorage.setItem('vazou', `${location.pathname}: ${leaked}`)
+      }
+      // Antes do `pageshow` da loja: o que ele acha é o que a página guardada mostraria.
+      addEventListener('pageshow', look)
+      const frame = () => (look(), void requestAnimationFrame(frame))
+      requestAnimationFrame(frame)
+    },
+    [NAME, EMAIL, code, 'Avenida Paulista', ...more],
+  )
+}
+
+/** Entra na conta, com o vigia. */
+async function signIn(page: Page) {
+  await addWatcher(page)
+  // Um IP de documentação sorteado por login: na produção, são 10 por IP a cada 15 min.
+  const block = () => Math.floor(Math.random() * 0xffff).toString(16)
+  const response = await page.request.post(`${base}/api/users/login`, {
+    data: { email: EMAIL, password: PASSWORD },
+    headers: { 'x-forwarded-for': `2001:db8:${block()}:${block()}::1` },
+  })
+  expect(response.status()).toBe(200)
+}
+
+const watch = (page: Page) => page.evaluate(() => localStorage.setItem('vigia', '1'))
+
+/** Lê a página por fora do Playwright, que perde o fio quando ela volta da memória. */
+async function read<T>(page: Page, expression: string): Promise<T> {
+  const session = await page.context().newCDPSession(page)
+  const { result } = await session.send('Runtime.evaluate', { expression, returnByValue: true })
+  await session.detach()
+  return result.value as T
+}
+
+/** "Voltar": a página que vem da memória não avisa o Playwright, que esperaria até o fim do prazo. */
+async function goBack(page: Page) {
+  await page.evaluate(() => ((window as unknown as { deixada: boolean }).deixada = true))
+  void page.goBack({ waitUntil: 'commit' }).catch(() => {})
+  // Outra página, e não outro endereço: com a saída aberta, o servidor leva de novo à /logout.
+  await expect
+    .poll(() => read(page, `document.readyState !== 'loading' && !window.deixada`))
+    .toBe(true)
+}
+
+/** A tela de agora, parada, sem nada da conta; e nada dela apareceu desde o `watch`. */
+async function expectNothingOfTheAccount(page: Page, path: string | RegExp) {
+  await expect.poll(() => read<string>(page, 'location.pathname')).toMatch(path)
+  await expect
+    .poll(() => read<boolean>(page, `!!document.querySelector('header a[href="/login"]')`))
+    .toBe(true)
+  await expect.poll(() => read<string>(page, 'document.documentElement.style.visibility')).toBe('')
+  expect(await read(page, `localStorage.getItem('vazou')`)).toBeNull()
+}
+
+/** Voltou antes de a saída terminar: a loja a conclui na /logout, e não sobra nem o login nem o pedido. */
+async function expectSignedOutAtLast(page: Page) {
+  await expect
+    .poll(() => read<string>(page, `document.querySelector('main [role=status]')?.textContent`), {
+      timeout: 10_000,
+    })
+    .toBe(LOGOUT_COPY.signedOut)
+  await expectNothingOfTheAccount(page, /^\/logout$/)
+  expect(await page.context().cookies()).toEqual([])
+}
+
+const signedOut = (page: Page) =>
+  expect(page.getByRole('main').getByRole('status')).toHaveText(LOGOUT_COPY.signedOut)
+const accountShown = (page: Page) =>
+  expect(page.locator('header a[href="/account"]').first()).toBeAttached()
+
+/** Sai pela tela aberta pelo endereço, que pergunta. */
+async function signOutTyped(page: Page) {
+  await page.goto('/logout')
+  await page.getByRole('main').getByRole('button', { name: LOGOUT_COPY.confirm }).click()
+}
+/** Sai pelo "Sair" do menu da conta (`md` para cima) ou da gaveta (celular). */
+async function signOutFromMenu(page: Page) {
+  await page
+    .getByRole('navigation', { name: ACCOUNT_NAV_COPY.settings })
+    .getByRole('button', { name: ACCOUNT_NAV_COPY.signOut })
+    .locator('visible=true')
+    .click()
+}
+
+for (const [path, reducedMotion] of [
+  ['/', 'no-preference'],
+  ['/carrinho', 'no-preference'],
+  // Com menos movimento no aparelho, o CSS da loja põe uma transição curta em tudo: esconder não pode
+  // esperar por ela.
+  ['/', 'reduce'],
+] as const) {
+  test(`sai pelo endereço /logout e volta a ${path} (movimento: ${reducedMotion}): nada da conta`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion })
+    await signIn(page)
+    await page.goto(path)
+    await accountShown(page)
+    await signOutTyped(page)
+    await signedOut(page)
+    await watch(page)
+    await goBack(page)
+    await expectNothingOfTheAccount(page, new RegExp(`^${path}$`))
+    // Veio da memória, e a proteção a recarregou: sem isso, o teste passaria sem provar nada.
+    expect(await read(page, `performance.getEntriesByType('navigation')[0].type`)).toBe('reload')
+  })
+}
+
+// O carrinho e o CEP de antes do login passam à conta: depois de sair, a página de antes, ainda guardada,
+// não pode mostrá-los.
+test('monta o carrinho, entra, sai e volta à página de antes do login: nada dela', async ({
+  page,
+}) => {
+  await addWatcher(page, [GUIDE.title])
+  await openCartWithGuide(page)
+  // Numa carga nova, como quem digita o endereço: é a que o navegador guarda.
+  await page.goto('/carrinho')
+  await expect(page.getByRole('main').getByRole('link', { name: GUIDE.title })).toBeVisible()
+  await page.goto('/login')
+  await page.getByLabel('E-mail').first().fill(EMAIL)
+  await page.getByLabel('Senha', { exact: true }).first().fill(PASSWORD)
+  await page.getByRole('main').getByRole('button', { name: 'Entrar', exact: true }).click()
+  await page.waitForURL('**/account')
+  await accountShown(page)
+  await signOutTyped(page)
+  await signedOut(page)
+  await watch(page)
+  for (let i = 0; i < 4 && !/\/carrinho$/.test(await read(page, 'location.href')); i++)
+    await goBack(page)
+  await expectNothingOfTheAccount(page, /^\/carrinho$/)
+  expect(await read(page, `performance.getEntriesByType('navigation')[0].type`)).toBe('reload')
+})
+
+test('sai pelo menu da conta e volta: "Entrar", nunca Minha conta nem o pedido', async ({
+  page,
+}) => {
+  await signIn(page)
+  await page.goto('/account')
+  await page.getByRole('link', { name: `Ver pedido ${code}` }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Pedido ${code}`)
+  await signOutFromMenu(page)
+  await signedOut(page)
+  await watch(page)
+  // As 2 telas estavam na memória do Next.
+  for (let i = 0; i < 2; i++) {
+    await goBack(page)
+    await expectNothingOfTheAccount(page, /^\/login$/)
+  }
+})
+
+test('sai pela gaveta do celular e volta: nada da conta', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await signIn(page)
+  await page.goto('/')
+  await accountShown(page)
+  await page.getByRole('banner').getByRole('button', { name: /menu/i }).click()
+  await page.getByRole('dialog').getByRole('button', { name: ACCOUNT_NAV_COPY.signOut }).click()
+  await signedOut(page)
+  await watch(page)
+  await goBack(page)
+  await expectNothingOfTheAccount(page, /^\/$/)
+})
+
+test('internet lenta, "Voltar" antes de a saída terminar: a saída se conclui, sem nada da conta', async ({
+  page,
+}) => {
+  await signIn(page)
+  await page.goto('/orders')
+  await page.getByRole('link', { name: `Ver pedido ${code}` }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Pedido ${code}`)
+  // A resposta da saída demora 3 s: o servidor já tirou a conta, e a tela ainda não sabe.
+  await page.route('**/conta/sair', async (route) => {
+    const response = await route.fetch()
+    await new Promise((resolve) => setTimeout(resolve, 3_000))
+    await route.fulfill({ response }).catch(() => {})
+  })
+  await signOutFromMenu(page)
+  await expect(page.getByRole('main').getByRole('status')).toHaveText(LOGOUT_COPY.leaving)
+  await watch(page)
+  await goBack(page)
+  await expectSignedOutAtLast(page)
+})
+
+test('internet lenta, "Voltar" antes de o pedido de sair chegar ao servidor: a saída se conclui', async ({
+  page,
+}) => {
+  await signIn(page)
+  await page.goto('/account')
+  await page.goto('/orders')
+  await expect(page.getByRole('link', { name: `Ver pedido ${code}` })).toBeVisible()
+  await page.route('**/conta/sair', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 2_000))
+    await route.continue().catch(() => {})
+  })
+  await signOutFromMenu(page)
+  await expect(page.getByRole('main').getByRole('status')).toHaveText(LOGOUT_COPY.leaving)
+  await watch(page)
+  await goBack(page)
+  await expectSignedOutAtLast(page)
+})
+
+test('quem segue na conta volta à página como a deixou, sem recarregar', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/carrinho')
+  await accountShown(page)
+  const cep = page.getByLabel('Calcular entrega')
+  await cep.fill('0131')
+  await page.evaluate(() => ((window as unknown as { mesma: boolean }).mesma = true))
+  // Com o cursor num campo, o Chromium não guarda a página (`IgnoreEventAndEvict`): o foco num link.
+  await page.locator('header a[href="/account"]').first().focus()
+  await page.goto('/shop')
+  await goBack(page)
+  await expect.poll(() => read<string>(page, 'document.documentElement.style.visibility')).toBe('')
+  expect(await read(page, 'window.mesma === true'), 'a mesma página, da memória').toBe(true)
+  // O foco e o texto ficam onde estavam.
+  expect(await read(page, `document.querySelector('main input').value`)).toMatch(/^0131/)
+  expect(await read(page, `document.activeElement.getAttribute('href')`)).toBe('/account')
+})

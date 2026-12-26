@@ -5,7 +5,7 @@ import { CategoryNav } from '@/components/Header/CategoryNav'
 import { HeaderClient } from '@/components/Header/index.client'
 import { MobileMenu } from '@/components/Header/MobileMenu'
 import { ACCOUNT_NAV_COPY } from '@/components/AccountNav'
-import { takeSignOutRequest } from '@/components/Account/useSignOut'
+import { forgetSignOut, signOutRequest } from '@/components/Account/signOutRequest'
 import { toast } from '@/components/ui/sonner'
 import type { Header } from '@/payload-types'
 import type { NavCategory } from '@/lib/catalog/getCategories'
@@ -658,21 +658,28 @@ describe('gaveta do celular', () => {
   })
 
   // D-0052 (D4) no celular: o "Sair" do menu da conta só aparece a partir de `md`; na gaveta,
-  // o mesmo botão pede a saída na memória da aba e abre /logout, que sai sozinha.
+  // o mesmo botão pede a saída e abre /logout numa carga nova.
   test('logada: "Sair" pede a saída e abre /logout, fechando a gaveta; deslogada: sem "Sair"', async () => {
     const { drawer } = renderDrawer()
     expect(within(drawer).queryByRole('button', { name: ACCOUNT_NAV_COPY.signOut })).toBeNull()
     cleanup()
     auth.user = { id: 1, name: 'Maria Silva' }
-    nav.push.mockReset()
-    takeSignOutRequest()
+    const assign = vi.fn<(href: string) => void>()
+    vi.stubGlobal('location', { ...window.location, assign })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}')),
+    )
+    forgetSignOut()
     const { drawer: logged } = renderDrawer()
     const signOut = within(logged).getByRole('button', { name: ACCOUNT_NAV_COPY.signOut })
     expect(signOut.className).toContain('min-h-11')
     fireEvent.click(signOut)
-    expect(nav.push).toHaveBeenCalledExactlyOnceWith('/logout')
-    expect(takeSignOutRequest()).toBe(true)
+    expect(assign).toHaveBeenCalledExactlyOnceWith('/logout')
+    expect(signOutRequest()).toBe('conta')
     await drawerClosed()
+    forgetSignOut()
+    vi.unstubAllGlobals()
   })
 
   test('Favoritos e WhatsApp de exemplo com o selo EXEMPLO fora do link', () => {

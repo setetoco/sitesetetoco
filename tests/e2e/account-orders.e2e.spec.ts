@@ -7,6 +7,7 @@ import { seedCatalogFixtures } from '../helpers/catalogFixtures'
 import { storedCheckoutData } from '../helpers/checkoutData'
 import { base, expectNoAxeViolations, newCustomer } from '../helpers/checkoutE2e'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { createPaidOrder } from '../helpers/paidOrder'
 import { smallTouchTargets } from '../helpers/touch'
 
 /**
@@ -38,43 +39,9 @@ async function customerWithOrders(count: number): Promise<{ account: Account; co
   if (count > 0 && !product) throw new Error('Produto e2e-catalogo-01 fora do catálogo do e2e')
   const codes: string[] = []
   for (let i = 0; i < count; i++) {
-    const tx = await payload.create({
-      collection: 'transactions',
-      data: {
-        customer: user!.id,
-        amount: 11850,
-        currency: 'BRL',
-        paymentMethod: 'mercadopago',
-        status: 'succeeded',
-        mercadopago: {
-          paymentId: `e2e-${Date.now()}-${i}`,
-          paymentMethodId: 'pix',
-          paidAmount: 11850,
-        },
-      },
-    })
-    const order = await payload.create({
-      collection: 'orders',
-      data: {
-        customer: user!.id,
-        amount: 11850,
-        currency: 'BRL',
-        status: 'processing',
-        transactions: [tx.id],
-        items: [
-          {
-            product: product?.id,
-            quantity: 2,
-            title: 'Vela de sete dias',
-            variantTitle: 'Cor: Branca',
-            unitPrice: 5000,
-          },
-        ],
-        ...storedCheckoutData(),
-      },
-    })
-    await payload.update({ collection: 'transactions', id: tx.id, data: { order: order.id } })
-    codes.unshift(order.code!)
+    codes.unshift(
+      await createPaidOrder(payload, { customer: user!.id, product: product?.id, seq: i }),
+    )
   }
   return { account: { email, password, id: user!.id }, codes }
 }

@@ -13,7 +13,7 @@
 
 ## Resumo
 
-Contado em 24/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois da 1ª venda e 16 riscos aceitos. As etapas 11 e 11.1 (checkout) não têm nenhuma aberta: o que sobrou delas está na etapa que resolve.
+Contado em 25/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois da 1ª venda e 16 riscos aceitos. As etapas 11 e 11.1 (checkout) não têm nenhuma aberta: o que sobrou delas está na etapa que resolve.
 
 | Etapa | Abertas | Bloqueiam o lançamento |
 | --- | --- | --- |
@@ -30,11 +30,11 @@ Contado em 24/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 21 — Políticas, LGPD, trocas | 12 | P-2110, P-2111, P-2113, P-2101, P-2108, P-2109, P-2112, P-2426 |
 | 22 — Produtos reais (dono da loja) | 9 | P-2208, P-2210, P-2211 |
 | 23 — Domínio, hospedagem, nota fiscal (dono da loja) | 29 | P-2311, P-2319, P-1201, P-2312, P-2313, P-2305, P-2320, P-2407, P-1156, P-2303, P-2306, P-2315, P-2321, P-1706, P-2314, P-2316, P-2317 |
-| 24 — Compra real | 14 | P-2431, P-2429, P-2025, P-2427, P-2434 |
+| 24 — Compra real | 15 | P-2431, P-2429, P-2025, P-2427, P-2434, P-2436 |
 | 25 — Lançamento | 5 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **197** | **54 itens** |
+| **Total em aberto** | **198** | **55 itens** |
 
 ## 11.2 — Acertos
 
@@ -267,10 +267,11 @@ Com a loja no ar e fechada ao público (P-2320). O que só existe na conta real 
 
 | ID | O que falta | Onde | Origem |
 | --- | --- | --- | --- |
-| P-2431 **L** | Compra real pelo roteiro, com a loja ainda fechada (P-2320): 1 Pix e 1 cartão, nota, etiqueta e entrega em outra casa; 1 desistência, com a volta e o reembolso. Conferir os e-mails, o painel, o estoque, o dinheiro no Mercado Pago e o aviso dele no endereço final (P-2411). Inclui a P-2025 e a P-2427 | roteiro da etapa 24 | escopo 39; revisão geral (23/12/2026) |
+| P-2431 **L** | Compra real pelo roteiro, com a loja ainda fechada (P-2320): 1 Pix e 1 cartão, nota, etiqueta e entrega em outra casa; 1 desistência, com a volta e o reembolso. Conferir os e-mails, o painel, o estoque, o dinheiro no Mercado Pago e o aviso dele no endereço final (P-2411). Inclui a P-2025, a P-2427 e a P-2436 | roteiro da etapa 24 | escopo 39; revisão geral (23/12/2026) |
 | P-2429 **L** | Medir, na conta real, quanto a busca do Mercado Pago demora a achar uma order, e acertar a espera da loja por essa medida. Se um pagamento aparecer depois dela, a loja percebe, avisa o dono e pede o reembolso à mão. No sandbox a busca demorou de 4 a 13 s | `PREVIOUS_ATTEMPT_GRACE_MS` em `src/payments/mercadopago/settle.ts` | risco aceito pelo dono em 05/12/2026, a medir antes de abrir |
 | P-2025 **L** | `keepFocusOnPress` (o "Continuar" da Entrega, o "Pagar" e o resumo do carrinho): conferir num celular de verdade (Chrome Android, Safari iPhone) e no Safari do computador que o toque vale de primeira e o teclado não cobre os erros. Antes da compra real, junto com a P-2427 | `src/components/store/` | G10c (05/12/2026) |
 | P-2427 **L** | **em parte** (17/12/2026: o `test:sandbox` faz a compra com Pix e cartão no Firefox, com a CSP do dev). Falta ver a CSP bloqueando (D-0053): o checkout e a conta no Safari; o Firefox com o build de produção; o desafio do 3DS (P-2425); e, em qualquer navegador, o contato (vitrine) com o Turnstile de verdade, inclusive se o botão é pulado no modo `interaction-only` | `src/lib/csp.ts`, `watchCsp` em `tests/sandbox/` | D-0053 |
+| P-2436 **L** | Sair da conta e apertar "Voltar" no Safari (iPhone e computador), pelos 2 jeitos de sair: o "Sair" do menu e o endereço `/logout`. Conferir home, carrinho, conta, pedidos, Entrega e Pagamento: nada da conta pode aparecer, nem por um instante, e quem segue logada encontra a página como a deixou (D-0091). No iPhone, também pelo gesto de arrastar, que pode mostrar uma foto da página tirada pelo próprio navegador, e com "Voltar" apertado antes de a saída terminar. Conferir também que trocar de aba ou de aplicativo e voltar não deixa a página em branco. Medido em 25/12/2026: no Firefox, todas; no Chromium, home, carrinho, conta e pedidos | `src/providers/Auth/useStoredPageGuard.ts`, `src/components/Account/signOutRequest.ts` | dono (25/12/2026) |
 | P-2434 **L** | Perguntar ao suporte do Mercado Pago como a API de Orders mostra uma contestação ganha pela loja (o status, o detalhe e se há aviso), porque as duas páginas da documentação se contradizem; e acertar a loja pela resposta. A pergunta está pronta, e quem envia é o dono. **Começa já** | `DISPUTE_DETAILS` em `src/lib/orderIssue.ts`, `src/payments/mercadopago/settle.ts` | dono (24/12/2026) |
 | P-2024 | UF vazia da Entrega tem nome "Selecione" só para leitor de tela: conferir no Safari com VoiceOver (computador e iPhone) | `src/components/Checkout/DeliveryForm/` | revisão da G8b (05/12/2026) |
 | P-1126 | Limites de valor do MP (mínimo e máximo, Pix e cartão, também da parcela; a documentação da Orders não dá e o sandbox aceitou cartão de R$ 0,50 e Pix de R$ 0,01, então conferir na compra real) conferidos na fonte e checados antes de criar a order, com texto aprovado pelo dono | `src/lib/payment.ts` | risco 12 |

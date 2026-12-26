@@ -1,9 +1,12 @@
 'use client'
 
 import { type AccountOutcome, postAccount } from '@/components/Account/accountApi'
+import { noteAccountChange, postSignOut } from '@/components/Account/signOutRequest'
 import type { User } from '@/payload-types'
 
 import React, { createContext, use, useCallback, useEffect, useRef, useState } from 'react'
+
+import { useStoredPageGuard } from './useStoredPageGuard'
 
 /** Texto para a cliente (aprovado pelo dono: D-0052). */
 export const LOGIN_REFUSED = 'E-mail ou senha incorretos. Confira e tente de novo.'
@@ -27,8 +30,6 @@ type AuthContext = {
 
 const Context = createContext({} as AuthContext)
 
-const JSON_HEADERS = { 'Content-Type': 'application/json' }
-
 /** A conta da resposta do login (e da nova senha): só com o `id`. */
 export const userOf = (body: unknown): User | undefined => {
   const user = (body as { user?: unknown } | null)?.user as User | undefined
@@ -47,11 +48,16 @@ export const ME_RETRY_MS = [1_000, 3_000] as const
  */
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUserState] = useState<User | null>()
+  // O servidor disse quem está logado, ou a loja decidiu aqui: só então `null` é visitante de verdade.
+  const confirmed = useRef(false)
+  useStoredPageGuard(user, confirmed)
   // Login, saída ou troca feita aqui vencem a 1ª leitura do `/me` ainda a caminho
   // (servidor frio): a resposta velha não apaga quem acabou de entrar.
   const decided = useRef(false)
   const setUser = useCallback((next: User | null) => {
     decided.current = true
+    confirmed.current = true
+    noteAccountChange()
     setUserState(next)
   }, [])
 
@@ -71,11 +77,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = useCallback<AuthContext['logout']>(async () => {
     // A rota da loja, não o `/api/users/logout` do Payload: ela sempre vence o cookie de login,
     // também quando o servidor não acha a conta nele (`src/app/(app)/conta/sair/route.ts`).
-    const res = await fetch('/conta/sair', {
-      credentials: 'include',
-      headers: JSON_HEADERS,
-      method: 'POST',
-    })
+    const res = await postSignOut()
     const status = res.ok
       ? ((await res.json().catch(() => null)) as { status?: unknown } | null)?.status
       : null
@@ -92,6 +94,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const res = await fetch('/api/users/me', { credentials: 'include', method: 'GET' })
         if (res.ok) {
           const me = ((await res.json()) as { user?: User | null }).user
+          confirmed.current = true
           if (active && !decided.current) setUserState(me ?? null)
           return
         }

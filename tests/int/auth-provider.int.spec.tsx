@@ -218,6 +218,22 @@ describe('AuthProvider', () => {
       expect(await outWith(reply)).toBeInstanceOf(Error)
       expect(screen.getByText('ana@exemplo.com')).toBeTruthy()
     })
+
+    // Sem prazo, a tela ficaria em "Saindo da sua conta…", sem "Tentar de novo".
+    test('o servidor não responde: lança em 10 s', async () => {
+      const waits = vi.spyOn(globalThis, 'setTimeout')
+      const aborted = async () => {
+        const [, init] = vi.mocked(fetch).mock.calls.at(-1)! as [string, RequestInit]
+        const [expire] = waits.mock.calls.find(([, ms]) => ms === 10_000) ?? []
+        expect(expire, 'o prazo do pedido').toBeTypeOf('function')
+        return new Promise<Response>((_, reject) => {
+          init.signal!.addEventListener('abort', () => reject(new Error('prazo')))
+          ;(expire as () => void)()
+        })
+      }
+      expect(await outWith(aborted)).toMatchObject({ message: 'prazo' })
+      waits.mockRestore()
+    })
   })
 
   test('o contexto só tem o que a loja usa', async () => {

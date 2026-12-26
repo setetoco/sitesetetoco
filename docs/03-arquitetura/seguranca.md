@@ -136,7 +136,9 @@ Iguais nas duas: `object-src 'none'`, `form-action 'self'`, `frame-ancestors 'se
 **Por que alguns links abrem a página de novo.** O documento guarda a política da página que o abriu:
 
 - "Finalizar compra" e "Entrar"/"Olá" do cabeçalho e da gaveta são links comuns (carga nova).
-- O "Sair" da gaveta segue com o roteador (o pedido de saída fica na memória da aba), e a `/logout` aberta por ele fica com a política da página de antes.
+- O "Sair" da gaveta e o do menu da conta também abrem a `/logout` numa carga nova (`requestSignOut`): o roteador guardaria na memória as telas da conta (D-0091).
+
+**O "Voltar" depois de sair (D-0091).** O navegador guarda a página inteira na memória e a devolve sem carregar nada. Toda página se esconde ao ser deixada. Na volta, a que mostrou uma conta só reaparece se `/api/users/me` confirma a mesma conta; a de uma visitante, se nenhuma conta entrou nem saiu depois dela, porque o carrinho e o CEP passam a quem entra. Senão recarrega, ainda escondida (`useStoredPageGuard`, `src/providers/Auth/useStoredPageGuard.ts`). Entre o clique em "Sair" e a resposta, um cookie de 2 minutos guarda o pedido (`src/components/Account/signOutRequest.ts`): com ele, as páginas da conta nem são montadas (`signedInOrLogin`), e qualquer outra leva à `/logout`. Em https, o nome tem o prefixo `__Host-`, que um subdomínio não consegue gravar.
 
 **O que o proxy cobre.**
 
