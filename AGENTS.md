@@ -11,7 +11,7 @@ Em todo pedido que não seja pergunta rápida, **antes da primeira ferramenta**:
 > **Time:** quem entra e para quê. **Fora:** quem a rota pede e não entra, e por quê.
 
 - Rota com chefe: a linha diz quais chefes abrem, na ordem; o cargo e as ferramentas vêm na linha que o manual dele pede, depois de aberto.
-- "Só eu" vale, com o motivo, para texto e conserto pequeno fora de dinheiro e segurança. Nesses dois, nem uma linha dispensa "Revisões", nem com pressa. Na entrega: quem conferiu o quê e o que faltou. **Deixar alguém da rota de fora para economizar, sem dizer, é erro.**
+- "Só eu" vale, com o motivo, para comentário, documento e conserto pequeno fora de dinheiro e segurança. Nesses dois, nem uma linha dispensa "Revisões", nem com pressa. Na entrega: quem conferiu o quê e o que faltou. **Deixar alguém da rota de fora para economizar, sem dizer, é erro.**
 - Skill da rota se abre com a ferramenta Skill, antes de agir. O assunto só apareceu depois: refazer a linha.
 - **Análise:** os agents saem juntos, em segundo plano, enquanto a conversa faz a parte dela; cada um leva uma pergunta e até 10 arquivos, e devolve os 5 achados mais graves e quantos sobraram; a auditoria da "Correção grande" não tem teto. **Revisão de mudança:** o diff todo, já parado, sem teto.
 
@@ -22,13 +22,13 @@ Em todo pedido que não seja pergunta rápida, **antes da primeira ferramenta**:
 | --- | --- |
 | Pergunta rápida | Só eu, sem a linha do time: ler no código e responder |
 | Toca frete, e-mail, painel, monitoramento, fiscal ou catálogo, ou troca o serviço de um deles | 9, antes da rota que serve, menos em pergunta rápida, comentário e documento |
-| Comentário ou documento | Só eu → 5 |
+| Comentário, ou acerto pequeno num documento | Só eu → 5 |
 | Texto para a cliente ou para o dono, ou estilo | 3 → 5. Texto: a frase ao dono antes |
 | Conserto pequeno e claro | 3 → 5 |
 | Defeito, "não funciona", teste que falha às vezes | 4 → 3 → 5. Teste instável: ver a falha antes de culpar o teste ou a loja; nunca só aumentar o prazo. Muitos de uma vez: "Correção grande", no documento do Pronto |
 | Coisa nova: etapa, tela, rota, situação, coleção, campo com dado de cliente, regra de dinheiro | 1 → 2 → 3 → 5; fim de etapa, 6 |
 | Mudança pronta ou achados de uma revisão: conferir | 5 |
-| Analisar, revisar ou opinar, sem mudar nada | Eu: o estado (`docs/02-planejamento/roadmap.md`, pendências, CI) e os comandos que só leem + agents → conferir cada achado no código → responder. Opinião pequena: só eu. Um fluxo ou pasta: 1 ou 2, os do assunto. Projeto inteiro: `security-reviewer` (acesso e rotas públicas) + `pr-review-toolkit:silent-failure-hunter` (pagamento) + `database-reviewer` (estoque e travas) |
+| Analisar ou opinar, sem mudança para conferir | 5, na linha de análise do `chefe-qualidade`. Eu: o estado (`docs/02-planejamento/roadmap.md`, pendências, CI) e os comandos que só leem + agents → conferir cada achado no código → responder. Opinião pequena: só eu. Um fluxo ou pasta: 1 ou 2 agents, os do assunto. Projeto inteiro: `security-reviewer` (acesso e rotas públicas) + `pr-review-toolkit:silent-failure-hunter` (pagamento) + `database-reviewer` (estoque e travas) |
 | Simplificar código que já existe | Em pagamento, segurança ou mais de um arquivo, antes: 2, com plano curto. Testes dele verdes; faltou um, escrever → uma fatia por vez, sem mudar os testes → `/simplify`, só acima de 5 arquivos ou 300 linhas (abre 4 leitores) → 5, com um agent do assunto |
 | Atualizar pacote | 7: `docs/09-engenharia/dependencias.md` + as notas da versão (Context7) → dizer o que quebra → OK do dono → atualizar → 5, com o e2e das telas que o usam → `revisor`. De pagamento ou de acesso: todas as "Revisões" + `pnpm test:net` e `pnpm test:sandbox`, no PC |
 | Avaliar ferramenta ou plugin | 7: `research-ops` + a origem dela + o que a loja já tem e já recusou → uma recomendação. Não instalar |
@@ -39,8 +39,8 @@ Em todo pedido que não seja pergunta rápida, **antes da primeira ferramenta**:
 | Nenhuma serve | 1 → 2 → 3 → 5 |
 
 1. **Entender.** Abrir `chefe-planejamento`: ele escolhe o cargo (produto, pesquisador ou arquiteto) e a combinação de skills e subagents de cada um, e diz quando entram a `research-ops` e a `council`.
-2. **Planejar.** Pelo mesmo `chefe-planejamento`, no cargo planejador, que dá a ordem. O que nunca se pula: plano de etapa passa pela `plan-orchestrate`, todo plano passa pelo `revisor` antes do dono, e nenhum código começa sem o OK dele no plano.
-3. **Escrever.** Abrir `chefe-engenharia`: ele escolhe o cargo (telas, servidor, banco, pagamentos, testes, design ou textos) e diz quando entram `payload`, `contract-first`, `database-migrations`, `property-based-testing` e `fixing-accessibility`. O que nunca se pula: o teste que falha antes (`superpowers:test-driven-development`) e o OK do dono no plano de coisa nova.
+2. **Planejar.** Pelo mesmo `chefe-planejamento`, no cargo planejador, que dá a ordem. O que nunca se pula: plano de etapa passa pela `plan-orchestrate`, todo plano passa pelo `revisor` antes do dono, e nenhum código começa sem o OK do dono no plano.
+3. **Escrever.** Abrir `chefe-engenharia`: ele escolhe o cargo (telas, servidor, banco, pagamentos, testes, design ou textos) e diz quando entram `payload`, `contract-first`, `database-migrations`, `property-based-testing` e `fixing-accessibility`. O que nunca se pula: o teste que falha antes (`superpowers:test-driven-development`; só frase e ajuste visual sem o que medir dispensam) e o OK do dono no plano de coisa nova.
 4. **Deu errado.** O mesmo `chefe-engenharia`, no cargo depurador: `superpowers:systematic-debugging` antes de qualquer conserto de defeito, e `click-path-audit` por ele. Conflito, `main` que andou ou desfazer o que já entrou nela: `chefe-operacoes`, pela `git-workflow`.
 5. **Conferir.** A cada mudança: `verificar`. Mudança pronta, ou pedido de conferir: abrir `chefe-qualidade`, que escolhe os agents do assunto, chama uma vez, com o nível do `/code-review` escrito, e confere cada achado antes de contar. Antes do commit: `pnpm check`. "Revisões": em dinheiro ou segurança, a cada commit; no resto, até texto, antes da `main`.
 6. **Fechar a etapa.** Pelo mesmo `chefe-qualidade`: o código contra o documento (`spec-to-code-compliance`, que grava arquivos) e as telas como uma cliente (`browser-qa`, pelo `chefe-operacoes`). Depois, "Fim da etapa", abaixo, e "Fecha uma etapa", no documento do Pronto.

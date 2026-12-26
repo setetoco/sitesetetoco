@@ -84,6 +84,14 @@ const mdIn = (dir: string): string[] =>
 
 const RULES = mdIn('.claude/rules')
 /** O manual de cada chefe: diz que cargo entra e que skills e agentes ele combina. */
+/** Seções numeradas e cargos (linhas `| **Agente …**`) que cada manual tem de ter. */
+const CHIEF_SHAPE: Record<string, { sections: number; roles: number }> = {
+  'chefe-planejamento': { sections: 6, roles: 4 },
+  'chefe-engenharia': { sections: 8, roles: 8 },
+  'chefe-qualidade': { sections: 8, roles: 14 },
+  'chefe-operacoes': { sections: 6, roles: 7 },
+  'chefe-loja': { sections: 6, roles: 6 },
+}
 const CHIEF_MANUALS = [
   '.claude/skills/chefe-planejamento/SKILL.md',
   '.claude/skills/chefe-engenharia/SKILL.md',
@@ -152,7 +160,7 @@ const PLAIN_WORDS = [
 ]
 
 /** Citado entre crases que não é skill, agente, comando, palavra comum nem caminho do repositório. */
-function invented(markdown: string, { examples = false } = {}): string[] {
+function invented(markdown: string): string[] {
   const { scripts } = JSON.parse(read('package.json')) as { scripts: Record<string, string> }
   const known = new Set([
     ...SKILLS,
@@ -162,10 +170,8 @@ function invented(markdown: string, { examples = false } = {}): string[] {
     ...PLAIN_WORDS,
     ...Object.keys(scripts).map((script) => `pnpm ${script}`),
   ])
-  // caminho do repositório é conferido no teste dos caminhos; o de exemplo (`NN-nome.md`) só vale no manual
-  const isPath = (name: string): boolean =>
-    examples ? name.match(REPO_PATH) !== null : citedPaths(name).length > 0
-  return inBackticks(markdown).filter((name) => !known.has(name) && !isPath(name))
+  // caminho do repositório é conferido no teste dos caminhos
+  return inBackticks(markdown).filter((name) => !known.has(name) && citedPaths(name).length === 0)
 }
 
 describe('arquivos do Claude Code', () => {
@@ -201,7 +207,7 @@ describe('arquivos do Claude Code', () => {
     expect(invented(ours)).toEqual([])
   })
 
-  test('o manual de cada chefe tem as seções em ordem e tabelas inteiras', () => {
+  test('o manual de cada chefe tem todas as seções em ordem, todos os cargos e tabelas inteiras', () => {
     const broken = CHIEF_MANUALS.flatMap((file) => {
       if (!existsSync(path.join(ROOT, file))) return [`${file}: não existe`]
       const lines = read(file).split('\n')
@@ -214,8 +220,13 @@ describe('arquivos do Claude Code', () => {
           lines[i - 1]?.startsWith('|') &&
           cells(line) !== cells(lines[i - 1]),
       )
+      const shape = CHIEF_SHAPE[path.basename(path.dirname(file))]
+      const roles = lines.filter((line) => line.startsWith('| **Agente')).length
       return [
-        ...(sections.length >= 4 && inOrder ? [] : [`${file}: seções ${sections.join(', ')}`]),
+        ...(sections.length === shape?.sections && inOrder
+          ? []
+          : [`${file}: seções ${sections.join(', ')}`]),
+        ...(roles === shape?.roles ? [] : [`${file}: ${roles} cargos`]),
         ...ragged.map((line) => `${file}: ${line.slice(0, 40)}`),
       ]
     })
@@ -232,9 +243,7 @@ describe('arquivos do Claude Code', () => {
   test('o manual de cada chefe existe e só cita skill, agente e comando que existe', () => {
     expect(CHIEF_MANUALS.filter((file) => !existsSync(path.join(ROOT, file)))).toEqual([])
     expect(
-      CHIEF_MANUALS.flatMap((file) =>
-        invented(read(file), { examples: true }).map((n) => `${file}: ${n}`),
-      ),
+      CHIEF_MANUALS.flatMap((file) => invented(read(file)).map((n) => `${file}: ${n}`)),
     ).toEqual([])
   })
 
@@ -382,6 +391,5 @@ describe('arquivos do Claude Code', () => {
     const cited =
       'O `revisor`, o `Plan`, `pnpm check`, `docs/README.md`, `docs/NN-nome.md` e o `nao-existe`.'
     expect(invented(cited)).toEqual(['docs/NN-nome.md', 'nao-existe'])
-    expect(invented(cited, { examples: true })).toEqual(['nao-existe'])
   })
 })

@@ -69,9 +69,9 @@ O que não tem agent próprio, e quem fica com isso:
 ## 4. Como chamar
 
 - Só os cargos do assunto, nunca todos. Juntos, em segundo plano, uma vez, com o diff parado.
-- Cada um recebe: o pedido do dono, literal, os arquivos, o diff num arquivo e a saída do que rodou. Quase todos só leem arquivo: não rodam git nem teste, então tudo vai pronto. Nunca vai a conclusão de quem chama, nem "já está certo". A exceção é o `agent-evaluator`, que recebe também o rascunho da mensagem final ao dono.
-- Toda chamada leva `model: opus`, salvo onde o projeto manda outro modelo, e a ordem de só ler, menos quem grava o próprio relatório. Agent de plugin leva também o texto que o projeto guarda para ele.
-- Os comandos rodam junto com os agents, onde o projeto os exige. Conferir que cada comando leu os arquivos mudados: o que só lê o que já tem commit não vê a mudança pronta. Não leu: fica "não conferido", e isso é dito.
+- Cada um recebe: o pedido do dono, literal, os arquivos, o diff num arquivo e a saída do que rodou. Ver na hora o que cada agent consegue rodar: quem só lê arquivo recebe o diff e as saídas prontos. Nunca vai a conclusão de quem chama, nem "já está certo". A exceção é o `agent-evaluator`, que recebe também o rascunho da mensagem final ao dono.
+- Toda chamada leva `model: opus`, salvo onde o projeto manda outro modelo, e a ordem de só ler, menos quem grava o próprio relatório, e de não abrir arquivo de ambiente. Agent de plugin leva também o texto que o projeto guarda para ele.
+- Os comandos rodam junto com os agents, onde o projeto os exige. Conferir que cada comando leu os arquivos mudados: o que só lê o que já tem commit não vê a mudança pronta. Não leu: fica "não conferido", e isso é dito. Se o projeto exige o comando, o commit espera.
 - O `/code-review` sai sempre com o nível escrito, porque sem nível ele repete o último usado. Nível médio no geral e alto em dinheiro e segurança. `max` e `ultra`, só com OK do dono. Nunca com a opção de consertar sozinho nem a de publicar comentário.
 - Agent que falhou duas vezes ou não respondeu: dizer ao dono que aquela conferência não foi feita. Se o projeto a exige, o commit espera, salvo a exceção que o projeto escreve.
 - Ferramenta que não existe onde a conversa está rodando: fazer aquela parte à mão e dizer ao dono o que faltou.
