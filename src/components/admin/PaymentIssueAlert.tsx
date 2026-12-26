@@ -49,15 +49,16 @@ export const PaymentIssueAlert: SelectFieldClientComponent = ({ path }) => {
   const { value: status } = useField<string>({ path: 'status' })
   // A análise longa do Pix (item 2.9) tem o seu texto: a do cartão fala do cancelamento.
   const { value: method } = useField<string>({ path: 'mercadopago.paymentMethodId' })
-  // Dinheiro sem pedido já resolvido (reembolso inteiro, ou o pedido preenchido): a cliente não
-  // está mais bloqueada, e a marca fica como registro. Na tentativa paga com a marca "valor diferente", o
+  // Dinheiro sem pedido já resolvido (reembolso inteiro, ou a tentativa paga, ligada a um pedido): a
+  // cliente não está mais bloqueada, e a marca fica como registro. O campo "Pedido" preenchido, sozinho,
+  // não resolve (D-0099). Na tentativa paga com a marca "valor diferente", o
   // pedido é de outro pagamento: o de valor errado segue com a loja, e o alerta fica até a loja tirar a
   // marca (`clearExtraMoney`).
   const { value: detail } = useField<string>({ path: 'mercadopago.statusDetail' })
-  const { value: order } = useField<unknown>({ path: 'order' })
   if (!value) return null
-  const extraMoney = value === ATTEMPT_ISSUES.amountMismatch && status === 'succeeded'
-  if (isMoneyIssue(value) && !extraMoney && (detail === REFUNDED_DETAIL || order)) return null
+  const paid = status === 'succeeded'
+  const extraMoney = value === ATTEMPT_ISSUES.amountMismatch && paid
+  if (isMoneyIssue(value) && !extraMoney && (detail === REFUNDED_DETAIL || paid)) return null
   if (value === ATTEMPT_ISSUES.longReview && status !== 'pending') return null
   // A mesma regra que libera a cliente (`isReleasedMoney`).
   const disputed =

@@ -49,8 +49,12 @@ export const OWNER_ALERTS = {
     body: `O Mercado Pago aprovou um pagamento, mas a loja não criou pedido: a tentativa já estava encerrada, ou o pagamento não tem tentativa na loja. Confira no painel do Mercado Pago. ${HELD_MONEY_ADVICE}`,
   },
   'aprovado-com-pedido': {
-    subject: 'pagamento aprovado numa tentativa com o pedido já preenchido',
-    body: 'O Mercado Pago aprovou um pagamento de uma tentativa em que o campo "Pedido" já estava preenchido no painel. A loja ligou o pagamento a esse pedido e deu a compra como paga, sem criar outro pedido e sem baixar o estoque. Se o pedido é deste pagamento, ajuste o estoque, se ainda não ajustou, e siga com o envio. Se esse pedido já tinha sido pago de outro jeito, este pagamento é a mais: reembolse o valor inteiro no painel do Mercado Pago.',
+    subject: 'pagamento ligado ao pedido que você preencheu',
+    body: 'O Mercado Pago aprovou um pagamento de uma tentativa em que o campo "Pedido" está preenchido no painel. A cliente e o valor são os mesmos do pedido: a loja ligou os dois e deu a compra como paga, sem criar outro pedido e sem baixar o estoque. Ajuste o estoque, se ainda não ajustou, e siga com o envio. Se esse pedido já tinha sido pago de outro jeito, como em dinheiro, este pagamento é a mais: reembolse o valor inteiro no painel do Mercado Pago.',
+  },
+  'pedido-nao-confere': {
+    subject: 'o pedido preenchido não é deste pagamento',
+    body: 'O Mercado Pago aprovou um pagamento de uma tentativa em que o campo "Pedido" está preenchido no painel, mas o pedido não confere: é de outra cliente, tem outro valor ou já foi pago por outro pagamento. A loja não ligou os dois, a cliente não vê esse pedido, e nada novo é cobrado neste carrinho. Se o número está errado, corrija o campo "Pedido" da tentativa. Se não existe pedido para este pagamento, reembolse o valor inteiro no painel do Mercado Pago, e a loja libera a cliente sozinha.',
   },
   'valor-diferente': {
     subject: 'pagamento com valor diferente',

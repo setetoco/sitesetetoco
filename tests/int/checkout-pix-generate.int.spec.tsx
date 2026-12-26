@@ -584,7 +584,7 @@ describe('PixPanel — o código Pix sendo gerado (P-1106)', () => {
     expect(panel().textContent).not.toContain(GENERIC)
   })
 
-  test.each(['pago', 'em_analise', 'conferindo'])(
+  test.each(['pago', 'em_analise', 'conferindo', 'devolvido'])(
     '%s durante a espera → a Confirmação da referência',
     async (state) => {
       estado.mockReturnValue({ status: 200, body: { estado: state } })

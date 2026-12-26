@@ -160,10 +160,16 @@ const watchedUntil = (expiresAt: string) => {
 /** O fim da espera por uma tentativa em curso, contado de agora (`CONFIRMING_WAIT_MS`). */
 const confirmUntil = () => new Date(Date.now() + CONFIRMING_WAIT_MS).toISOString()
 
+/** Pago, em análise, em conferência ou já devolvido: a Confirmação diz o que houve. */
+const seeConfirmation = (
+  estado: CheckoutStatus['estado'] | undefined,
+): estado is 'pago' | 'em_analise' | 'conferindo' | 'devolvido' =>
+  estado === 'pago' || estado === 'em_analise' || estado === 'conferindo' || estado === 'devolvido'
+
 /**
  * Espera pelo pagamento de uma tentativa (spec "Telas" 15; Servidor 7), pelo
  * `useStatusWatch`. Para em estado final:
- * - `pago`/`em_analise`/`conferindo` → `paid` (a Confirmação diz o que houve);
+ * - `pago`/`em_analise`/`conferindo`/`devolvido` → `paid` (a Confirmação diz o que houve);
  * - `aguardando`/`gerando` → segue esperando (o código deste Pix ainda vem, P-1106);
  * - `expirado`/`cancelado`/`recusado`/`sem_cobranca` → `ended` com o estado;
  * - 400/404 (referência que o servidor não conhece) → `lost`;
@@ -184,7 +190,7 @@ function usePaymentWatch(
 ) {
   useStatusWatch(watch, round, {
     status: ({ estado, recusa }, reference) => {
-      if (estado === 'pago' || estado === 'em_analise' || estado === 'conferindo') {
+      if (seeConfirmation(estado)) {
         on.paid(reference)
         return true
       }
@@ -194,7 +200,7 @@ function usePaymentWatch(
     },
     expired: (status, reference) => {
       const estado = status?.estado
-      if (estado === 'pago' || estado === 'em_analise' || estado === 'conferindo') {
+      if (seeConfirmation(estado)) {
         return on.paid(reference)
       }
       on.ended(
@@ -217,7 +223,7 @@ function usePaymentWatch(
  * `useStatusWatch` a cada 5 s, até o `until`:
  * - `gerando`, ou `aguardando` sem o `pix` (a leitura do Mercado Pago falhou) → segue esperando;
  * - `aguardando` com o `pix` → `arrived` (o código entra na tela);
- * - `pago`/`em_analise`/`conferindo` → `paid` (a Confirmação diz o que houve);
+ * - `pago`/`em_analise`/`conferindo`/`devolvido` → `paid` (a Confirmação diz o que houve);
  * - `expirado`/`cancelado`/`recusado`/`sem_cobranca` → `ended` com o estado;
  * - 400/404 → `lost`; 401 → a Confirmação numa carga nova.
  * No `until`, a última consulta decide do mesmo jeito; sem o código nem um fim, a Confirmação da
@@ -242,7 +248,7 @@ function useGeneratingWatch(
       on.arrived(reference, code)
       return true
     }
-    if (estado === 'pago' || estado === 'em_analise' || estado === 'conferindo') {
+    if (seeConfirmation(estado)) {
       on.paid(reference)
       return true
     }

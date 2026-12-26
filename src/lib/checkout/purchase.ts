@@ -50,18 +50,25 @@ export async function cartPurchased(
 /**
  * A tentativa com dinheiro recebido e sem pedido (aprovada depois de encerrada, já com
  * estorno parcial, ou com valor diferente): enquanto ela existir, o carrinho não aceita cobrança
- * nova. Com o pedido que o dono preencheu no painel, está resolvida.
+ * nova. O campo "Pedido" preenchido no painel não muda isso (D-0099).
  */
-export const isUnsettledMoney = (tx: Pick<Transaction, 'order' | 'paymentIssue'>): boolean =>
-  isMoneyIssue(tx.paymentIssue) && idOf(tx.order) === undefined
+export const isUnsettledMoney = (tx: Pick<Transaction, 'status' | 'paymentIssue'>): boolean =>
+  isMoneyIssue(tx.paymentIssue) && tx.status !== 'succeeded'
 
 /**
- * A tentativa com marca de dinheiro cujo pedido o dono preencheu no painel. O "valor diferente" não
- * encerra a tentativa: ela segue `pending`, e quem olha as abertas do carrinho pula a resolvida,
- * senão a leitura no MP (aprovada, sem pedido criado aqui) barraria a cliente para sempre.
+ * A tentativa ainda não paga cujo campo "Pedido" o dono preencheu no painel: a loja só a liga ao pedido
+ * quando lê a aprovação no MP e a cliente e o valor conferem (`settlePayment`).
  */
-export const isResolvedMoney = (tx: Pick<Transaction, 'order' | 'paymentIssue'>): boolean =>
-  isMoneyIssue(tx.paymentIssue) && idOf(tx.order) !== undefined
+export const hasFilledOrder = (tx: Pick<Transaction, 'status' | 'order'>): boolean =>
+  tx.status !== 'succeeded' && tx.status !== 'processing' && idOf(tx.order) !== undefined
+
+/**
+ * A tentativa que só deixa cobrar de novo depois de lida no MP, em qualquer idade: a com dinheiro sem
+ * pedido, e a encerrada com o "Pedido" preenchido (o dono pode tê-lo posto porque viu o pagamento lá).
+ */
+export const mustBeReleased = (
+  tx: Pick<Transaction, 'status' | 'order' | 'paymentIssue'>,
+): boolean => isUnsettledMoney(tx) || (hasFilledOrder(tx) && tx.status !== 'pending')
 
 /**
  * A tentativa com marca de dinheiro cujo dinheiro já não está com a loja, pela última leitura
@@ -89,7 +96,7 @@ export async function moneyOnHold(
     collection: 'transactions',
     depth: 0,
     pagination: false,
-    select: { order: true, paymentIssue: true, mercadopago: true, status: true },
+    select: { paymentIssue: true, mercadopago: true, status: true },
     where: {
       and: [
         { cart: { equals: cartID } },

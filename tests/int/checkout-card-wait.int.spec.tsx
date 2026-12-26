@@ -135,7 +135,9 @@ describe('CardPanel — envio', () => {
 
     test.each(
       confirmingCases.flatMap(([name, outcome]) =>
-        ['pago', 'em_analise', 'conferindo'].map((estado) => [name, estado, outcome] as const),
+        ['pago', 'em_analise', 'conferindo', 'devolvido'].map(
+          (estado) => [name, estado, outcome] as const,
+        ),
       ),
     )('%s, a tentativa em curso %s → a Confirmação dela', async (_, estado, outcome) => {
       attemptState(estado)

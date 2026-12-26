@@ -41,7 +41,8 @@ vi.mock('@/payments/jobs/kick', () => ({ kickPaymentQueue: vi.fn() }))
 /**
  * Dinheiro recebido sem pedido (a tentativa marcada "aprovado sem pedido" ou "valor diferente"):
  * o carrinho não aceita cobrança nova até o Mercado Pago confirmar o reembolso inteiro ou a
- * contestação do pagamento único, ou até o dono preencher o pedido da tentativa no painel.
+ * contestação do pagamento único. O campo "Pedido" do painel não libera nada
+ * (`mercadopago-filled-order`).
  */
 
 let calls: Knobs['calls']
@@ -137,15 +138,14 @@ async function held(
   return a
 }
 
-/** Um pedido da loja, de outra compra: o que o dono põe no campo "Pedido" da tentativa. */
-async function paidOrder(): Promise<number> {
-  const paid = await attempt('pending', APPROVED)
-  await settlePayment(
-    await createLocalReq({}, payload),
-    answers.get(paid.paymentId) as PaymentResponse,
-  )
-  return (await reload(paid.old.id)).order as number
-}
+/** O pedido desta compra que o dono criou à mão: o que ele põe no campo "Pedido" da tentativa. */
+const handOrder = async ({ customer, amount }: Transaction): Promise<number> =>
+  (
+    await payload.create({
+      collection: 'orders',
+      data: { customer, amount, currency: 'BRL', status: 'processing' } as never,
+    })
+  ).id
 
 describe('tentativa marcada: nada novo é cobrado no carrinho', () => {
   test.each([
@@ -474,37 +474,6 @@ describe('fim do bloqueio', () => {
     expect(calls).toHaveLength(1)
   })
 
-  test('o dono preencheu o pedido da tentativa no painel → cobra de novo, sem ler o MP', async () => {
-    const order = await paidOrder()
-    const { cart, old, paymentId } = await held()
-    await setAttempt(old.id, { order })
-    events = []
-    expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 'approved' })
-    expect(events).not.toContain(`get:${paymentId}`)
-  })
-
-  // "Valor diferente" não encerra a tentativa: ela segue pendente, e o pedido preenchido libera igual.
-  test.each([
-    ['Pix', 'pix'],
-    ['cartão', 'master'],
-  ])(
-    'valor diferente ainda pendente (%s), com o pedido preenchido → cobra de novo, sem ler nem cancelar',
-    async (_way, paymentMethodId) => {
-      const order = await paidOrder()
-      const { cart, old, paymentId } = await held('pending', { transaction_amount: 1 })
-      const marked = await reload(old.id)
-      expect(marked).toMatchObject({ status: 'pending', paymentIssue: 'valor diferente' })
-      await setAttempt(old.id, {
-        order,
-        mercadopago: { ...marked.mercadopago, paymentMethodId },
-      })
-      events = []
-      expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 'approved' })
-      expect(events).not.toContain(`get:${paymentId}`)
-      expect(events).not.toContain(`cancel:${paymentId}`)
-    },
-  )
-
   test('valor diferente ainda pendente, sem o pedido, reembolsada inteira → fecha como estornada e cobra', async () => {
     const { cart, old, answer } = await held('pending', { transaction_amount: 1 })
     answer(REFUNDED)
@@ -513,8 +482,8 @@ describe('fim do bloqueio', () => {
   })
 
   test('pendente em "análise longa" com o pedido preenchido, estornada → fecha, e a cliente compra de novo', async () => {
-    const order = await paidOrder()
     const { cart, old, paymentId } = await attempt('pending', REFUNDED)
+    const order = await handOrder(old)
     await setAttempt(old.id, { order, paymentIssue: 'análise longa' })
     await settlePayment(
       await createLocalReq({}, payload),
@@ -566,8 +535,7 @@ describe('pendente aprovada já com estorno parcial', () => {
   test.each([
     ['Pix', 'pix'],
     ['cartão', 'master'],
-  ])('%s → a marca e 503; com o pedido preenchido pelo dono, cobra', async (_way, method) => {
-    const order = await paidOrder()
+  ])('%s → a marca e 503', async (_way, method) => {
     const { cart, old } = await attempt('pending', { ...PARTIAL, payment_method_id: method })
     await setAttempt(old.id, {
       mercadopago: { ...(await reload(old.id)).mercadopago, paymentMethodId: method },
@@ -578,75 +546,6 @@ describe('pendente aprovada já com estorno parcial', () => {
       status: 'pending',
       paymentIssue: 'aprovado sem pedido',
     })
-    await setAttempt(old.id, { order })
-    expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 'approved' })
-  })
-})
-
-// O dono preencheu o "Pedido" com o pagamento ainda em análise, e o MP o aprovou depois: a compra é
-// daquele pedido. Nada novo é cobrado, e o dono sabe.
-describe('aprovada com o pedido que o dono já tinha preenchido', () => {
-  test.each([
-    ['cartão', 'master', null],
-    ['cartão', 'master', 'análise longa'],
-    ['Pix', 'pix', null],
-    ['Pix', 'pix', 'análise longa'],
-  ] as const)(
-    '%s (%s), marca %s → paga, com aquele pedido; o carrinho fica comprado, um aviso ao dono, e nada novo é cobrado',
-    async (_way, paymentMethodId, paymentIssue) => {
-      const order = await paidOrder()
-      const { cart, old, paymentId } = await attempt('pending', APPROVED)
-      await setAttempt(old.id, {
-        order,
-        paymentIssue,
-        mercadopago: { ...(await reload(old.id)).mercadopago, paymentMethodId },
-      })
-      const orders = async () => (await payload.count({ collection: 'orders' })).totalDocs
-      const before = await orders()
-      await clearPaymentJobs(payload)
-      const settle = async () =>
-        settlePayment(await createLocalReq({}, payload), answers.get(paymentId) as PaymentResponse)
-      expect(await settle()).toBe('order-created')
-      expect(await settle()).toBe('already-settled')
-      const after = await reload(old.id)
-      expect(after).toMatchObject({ status: 'succeeded', mercadopago: { paymentId } })
-      expect(after.order).toBe(order)
-      expect(await orders()).toBe(before)
-      expect(
-        (await payload.findByID({ collection: 'carts', id: cart.id, depth: 0 })).purchasedAt,
-      ).toBeTruthy()
-      expect(await queuedOwnerAlerts(payload)).toEqual([
-        { kind: 'aprovado-com-pedido', order, transaction: old.id, payment: paymentId },
-      ])
-      const charged = calls.length
-      expect((await initiateOn(cart, CARD)).result).toMatchObject({
-        status: 409,
-        message: PURCHASED,
-      })
-      expect(calls).toHaveLength(charged)
-    },
-  )
-
-  test('o aviso do MP se perdeu: o "Pagar" acha a aprovação, responde "já comprado" e não cobra', async () => {
-    const order = await paidOrder()
-    const { cart, old } = await attempt('pending', APPROVED)
-    await setAttempt(old.id, { order })
-    const charged = calls.length
-    expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 409, message: PURCHASED })
-    expect(calls).toHaveLength(charged)
-    expect((await reload(old.id)).status).toBe('succeeded')
-  })
-
-  test('2 leituras ao mesmo tempo → um aviso só', async () => {
-    const order = await paidOrder()
-    const { old, paymentId } = await attempt('pending', APPROVED)
-    await setAttempt(old.id, { order })
-    await clearPaymentJobs(payload)
-    const settle = async () =>
-      settlePayment(await createLocalReq({}, payload), answers.get(paymentId) as PaymentResponse)
-    const results = await Promise.all([settle(), settle()])
-    expect(results.toSorted()).toEqual(['already-settled', 'order-created'])
-    expect(await queuedOwnerAlerts(payload)).toHaveLength(1)
   })
 })
 
@@ -1052,11 +951,14 @@ describe('marcada "valor diferente" sem o id gravado (achada pela referência)',
     )
 
     test('contestado, com o pedido que o dono já preencheu → o pedido ganha a marca', async () => {
-      const order = await paidOrder()
       const { old, found } = await withoutId()
+      const order = await handOrder(old)
       await setAttempt(old.id, { order })
       const other = found(`${Date.now()}7`, { ...DISPUTED, transaction_amount: old.amount! / 100 })
+      search = async () => [other]
+      getPaid = async () => other
       await settlePayment(await createLocalReq({}, payload), other)
+      await confirmHeldRefund(await createLocalReq({}, payload), fakeGateway(), other)
       const { paymentIssue } = await payload.findByID({
         collection: 'orders',
         id: order,
@@ -1093,21 +995,6 @@ describe('marcada "valor diferente" sem o id gravado (achada pela referência)',
       { kind: 'estorno-sem-pedido', ...alert },
       { kind: 'valor-diferente', ...alert },
     ])
-  })
-
-  test('ainda pendente, com o pedido preenchido → cobra, sem buscar no MP', async () => {
-    const order = await paidOrder()
-    const { cart, old, found } = await withoutId()
-    await setAttempt(old.id, { order })
-    const approved = found(`${Date.now()}66`, APPROVED)
-    let searches = 0
-    search = async () => {
-      searches++
-      return [approved]
-    }
-    getPaid = async () => approved
-    expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 'approved' })
-    expect(searches).toBe(0)
   })
 
   test('sem marca, achada pela busca já aprovada com estorno parcial → 503 `conferindo_anterior`', async () => {

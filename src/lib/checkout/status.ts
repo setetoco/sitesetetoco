@@ -1,9 +1,9 @@
 import { createLocalReq, type Payload } from 'payload'
 
-import { cartPurchased, moneyOnHold } from '@/lib/checkout/purchase'
+import { cartPurchased, isUnsettledMoney, moneyOnHold } from '@/lib/checkout/purchase'
 import { refusalKindOf } from '@/lib/checkout/cardMessages'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
-import { ATTEMPT_ISSUES, REFUNDED_DETAIL } from '@/lib/orderIssue'
+import { REFUNDED_DETAIL } from '@/lib/orderIssue'
 import { orderAmountsOf, orderDeliveryOf, paidTotalOf } from '@/lib/order/amounts'
 import { orderRefOf } from '@/lib/order/ref'
 import { idOf } from '@/lib/product/stock'
@@ -188,14 +188,9 @@ async function statusOf(
   // P-1129): o dinheiro entrou e o dono confere. A tela segue em "confirmando", nunca "vencido",
   // "cancelado", "recusado" nem um QR para pagar de novo (D-0045).
   // Nunca "o número do pedido aparece aqui": não aparece sozinho (item 2.2 da auditoria).
-  // Reembolsada inteira, a cliente já pode comprar (`isReleasedMoney`): cancelado, como a estornada sem marca.
-  if (
-    tx.paymentIssue &&
-    tx.paymentIssue !== ATTEMPT_ISSUES.longReview &&
-    tx.status !== 'succeeded'
-  ) {
-    return status(statusDetail === REFUNDED_DETAIL ? 'cancelado' : 'conferindo')
-  }
+  // Reembolsada inteira, com ou sem marca, a cliente já pode comprar (`isReleasedMoney`).
+  if (statusDetail === REFUNDED_DETAIL && tx.status !== 'succeeded') return status('devolvido')
+  if (isUnsettledMoney(tx)) return status('conferindo')
   switch (tx.status) {
     case 'succeeded': {
       const orderID = idOf(tx.order)

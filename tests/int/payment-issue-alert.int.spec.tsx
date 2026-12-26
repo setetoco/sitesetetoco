@@ -90,14 +90,26 @@ describe('alerta da tentativa aprovada sem pedido (P-1129)', () => {
     },
   )
 
-  test.each([
-    ['reembolsada inteira', { detail: 'refunded' }],
-    ['com o pedido preenchido', { order: 41 }],
-  ])('%s: a cliente não está mais bloqueada, e o alerta some', (_name, resolved) => {
+  test('reembolsada inteira: a cliente não está mais bloqueada, e o alerta some', () => {
+    field.detail = 'refunded'
     for (const issue of [ATTEMPT_ISSUES.approvedWithoutOrder, ATTEMPT_ISSUES.amountMismatch]) {
-      Object.assign(field, resolved)
       expect(renderAlert(issue, 'expired').container.textContent).toBe('')
     }
+  })
+
+  test('com o pedido preenchido e ainda não paga: a cliente segue sem comprar, e o alerta fica', () => {
+    field.order = 41
+    for (const issue of [ATTEMPT_ISSUES.approvedWithoutOrder, ATTEMPT_ISSUES.amountMismatch]) {
+      renderAlert(issue, 'expired')
+      expect(screen.getByRole('alert').textContent?.endsWith(HELD_MONEY_ADVICE)).toBe(true)
+      cleanup()
+    }
+  })
+
+  test('aprovado sem pedido, já paga com o pedido do dono: o alerta some', () => {
+    field.order = 41
+    const { container } = renderAlert(ATTEMPT_ISSUES.approvedWithoutOrder, 'succeeded')
+    expect(container.textContent).toBe('')
   })
 
   // O pedido é de outro pagamento da mesma compra: o de valor diferente segue com a loja.

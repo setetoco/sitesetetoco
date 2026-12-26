@@ -804,11 +804,15 @@ describe('encerrada com o pedido que o dono preencheu (120 dias)', () => {
   const DAY = 24 * 60
   async function resolved(
     status: Transaction['status'],
-    { marked = true, ...opts }: { marked?: boolean; paymentId?: null } = {},
+    {
+      marked = true,
+      amount = 5100,
+      ...opts
+    }: { marked?: boolean; amount?: number; paymentId?: null } = {},
   ) {
     const order = await payload.create({
       collection: 'orders',
-      data: { customerEmail: 'cliente@exemplo.com.br', amount: 5000, currency: 'BRL' },
+      data: { customerEmail: 'cliente@exemplo.com.br', amount, currency: 'BRL' },
     })
     const a = await attempt({ status, card: true, ...opts })
     await payload.update({
@@ -864,42 +868,54 @@ describe('encerrada com o pedido que o dono preencheu (120 dias)', () => {
     expect(await issue()).toBe('contestado')
   })
 
-  test('recusada aqui e aprovada no MP com o valor certo: não nasce outro pedido', async () => {
-    const { tx, read, issue } = await resolved('failed', { marked: false })
-    read({ status: 'approved', status_detail: 'accredited', transaction_amount: 50 })
+  test('recusada aqui e aprovada no MP com o valor certo: a compra é daquele pedido, e não nasce outro', async () => {
+    const { tx, order, read, issue } = await resolved('failed', { marked: false, amount: 5000 })
+    const payment = read({
+      status: 'approved',
+      status_detail: 'accredited',
+      transaction_amount: 50,
+    })
     await check(tx, DAY)
-    expect(await reload(tx.id)).toMatchObject({ status: 'failed' })
+    expect(await reload(tx.id)).toMatchObject({ status: 'succeeded', order })
     expect(await ordersFor(tx.id)).toEqual([])
     expect(await issue()).toBeFalsy()
-    expect(await queuedOwnerAlerts(payload)).toEqual([])
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'aprovado-com-pedido', order, transaction: tx.id, payment },
+    ])
   })
 
   test.each([
-    ['estorno total', REFUND],
+    ['estorno total', 2, REFUND],
+    // Ligada ao pedido e marcada: 2 avisos.
     [
       'estorno parcial',
+      3,
       { status: 'approved', status_detail: 'partially_refunded', partially_refunded: true },
     ],
-  ])(
+  ] as const)(
     'o mesmo pedido em 2 tentativas, uma com %s e outra contestada: cada uma avisa uma vez, não a cada rodada',
-    async (_name, mp) => {
+    async (_name, alerts, mp) => {
       const a = await resolved('expired')
       const b = await resolved('expired')
       await payload.update({ collection: 'transactions', id: b.tx.id, data: { order: a.order } })
       a.read(mp)
       b.read(DISPUTE)
       await check(a.tx, DAY, [a.tx, b.tx])
-      expect(await queuedOwnerAlerts(payload)).toHaveLength(2)
+      expect(await queuedOwnerAlerts(payload)).toHaveLength(alerts)
       const mark = await a.issue()
       await check(a.tx, DAY + 10, [a.tx, b.tx])
       await check(a.tx, DAY + 20, [a.tx, b.tx])
-      expect(await queuedOwnerAlerts(payload)).toHaveLength(2)
+      expect(await queuedOwnerAlerts(payload)).toHaveLength(alerts)
       expect(await a.issue()).toBe(mark)
     },
   )
 
   test('achada agora pela referência, num pedido que já tem outra marca: a contestação avisa, uma vez só', async () => {
-    const { tx, order, read, issue } = await resolved('expired', { marked: false, paymentId: null })
+    const { tx, order, read, issue } = await resolved('expired', {
+      marked: false,
+      amount: 5000,
+      paymentId: null,
+    })
     await payload.update({
       collection: 'orders',
       id: order,
@@ -931,14 +947,17 @@ describe('encerrada com o pedido que o dono preencheu (120 dias)', () => {
     ])
   })
 
-  test('segue aprovada: nada muda no pedido, nenhum aviso, nenhum pedido novo', async () => {
-    const { tx, read, issue } = await resolved('expired')
-    read({ status: 'approved', status_detail: 'accredited' })
+  test('segue aprovada: a compra é daquele pedido, com um aviso só, e nenhum pedido novo', async () => {
+    const { tx, order, read, issue } = await resolved('expired')
+    const payment = read({ status: 'approved', status_detail: 'accredited' })
     await check(tx, DAY)
+    await check(tx, DAY + 10)
+    expect(await reload(tx.id)).toMatchObject({ status: 'succeeded', order })
     expect(await issue()).toBeFalsy()
-    expect(await queuedOwnerAlerts(payload)).toEqual([])
     expect(await ordersFor(tx.id)).toEqual([])
-    expect(reads).toHaveLength(1)
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'aprovado-com-pedido', order, transaction: tx.id, payment },
+    ])
   })
 
   test('criada há mais de 120 dias: não é lida', async () => {

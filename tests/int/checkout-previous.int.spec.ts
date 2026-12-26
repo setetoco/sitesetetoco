@@ -243,6 +243,12 @@ function watchLogs() {
   return () => JSON.stringify([error.mock.calls, warn.mock.calls, consoleError.mock.calls])
 }
 
+/** Passada a janela de 10 s, a próxima pergunta lê de novo no MP. */
+const forgetPreviousRead = (cartID: number) =>
+  (payload.db as unknown as PostgresAdapter).drizzle.execute(
+    sql`delete from rate_limits where key = ${storedKey(payload, 'previousRead', `carrinho:${cartID}`)}`,
+  )
+
 describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
   test('carrinho já comprado → comprado com a referência da tentativa que o comprou, sem ler o MP', async () => {
     const { cart } = await newCart()
@@ -387,19 +393,11 @@ describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
       expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'livre' })
     })
 
-    test('valor diferente ainda pendente → conferindo; com o pedido preenchido pelo dono → livre', async () => {
-      const other = await newCart()
-      const paid = await attempt(other.cart, { minutesAgo: 5 })
-      mpOrder = () => ({
-        ...APPROVED_ORDER,
-        total_amount: '118.50',
-        external_reference: paid.reference,
+    test('valor diferente ainda pendente → conferindo; com o pedido preenchido pelo dono, também', async () => {
+      const { id: order } = await payload.create({
+        collection: 'orders',
+        data: { customerEmail: 'cliente@exemplo.com.br', amount: 11850, currency: 'BRL' },
       })
-      expect(await (await post({ cartID: other.cart.id })).json()).toMatchObject({
-        estado: 'comprado',
-      })
-      const { order } = await stored(paid.tx.id)
-
       const { cart } = await newCart()
       const { tx, reference } = await attempt(cart, { minutesAgo: 5 })
       mpOrder = () => ({ ...APPROVED_ORDER, total_amount: '99.00', external_reference: reference })
@@ -409,9 +407,10 @@ describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
         paymentIssue: 'valor diferente',
       })
       await payload.update({ collection: 'transactions', id: tx.id, data: { order } })
+      await forgetPreviousRead(cart.id)
       mpReads = []
-      expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'livre' })
-      expect(mpReads).toEqual([])
+      expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+      expect(mpReads).not.toEqual([])
     })
 
     test('marcada e contestada pela cliente → livre', async () => {
@@ -794,9 +793,7 @@ describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
     await post({ cartID: other.cart.id })
     expect(mpReads).toEqual([paymentId, second.paymentId])
     // Passada a janela (a linha do contador some), lê de novo.
-    await (payload.db as unknown as PostgresAdapter).drizzle.execute(
-      sql`delete from rate_limits where key = ${storedKey(payload, 'previousRead', `carrinho:${cart.id}`)}`,
-    )
+    await forgetPreviousRead(cart.id)
     await post({ cartID: cart.id })
     expect(mpReads).toEqual([paymentId, second.paymentId, paymentId])
   })

@@ -421,10 +421,12 @@ describe('estado a partir da transação e do pedido', () => {
   test.each([
     ['cancelled', 'aprovado sem pedido'],
     ['refunded', 'valor diferente'],
-  ] as const)('%s marcada "%s" e reembolsada inteira → cancelado', async (closed, paymentIssue) => {
+    ['refunded', null],
+    ['failed', null],
+  ] as const)('%s, marca %s, reembolsada inteira → devolvido', async (closed, paymentIssue) => {
     const { tx, reference } = await attempt({ status: closed, statusDetail: 'refunded' })
     await payload.update({ collection: 'transactions', id: tx.id, data: { paymentIssue } })
-    expect(await status(reference)).toEqual({ estado: 'cancelado' })
+    expect(await status(reference)).toEqual({ estado: 'devolvido' })
   })
 
   test.each(['partially_refunded', 'in_process', 'accredited'])(
@@ -898,7 +900,7 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     expect(await status(a.reference)).toHaveProperty('pix')
   })
 
-  test('outra tentativa aprovada sem pedido, com o pedido que o dono preencheu no painel → o QR aparece', async () => {
+  test('outra tentativa aprovada sem pedido, com um pedido que o dono preencheu no painel → o QR segue escondido', async () => {
     const order = await paid(await attempt())
     const cart = await payload.create({
       collection: 'carts',
@@ -914,7 +916,7 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     clock = a.created + 11_000
     expect(await status(a.reference)).toEqual({ estado: 'conferindo' })
     await payload.update({ collection: 'transactions', id: held.tx.id, data: { order } })
-    expect(await status(a.reference)).toHaveProperty('pix')
+    expect(await status(a.reference)).toEqual({ estado: 'conferindo' })
   })
 
   test('outra tentativa marcada e contestada pela cliente → o QR aparece; a loja ganha e ela volta a aprovada → some de novo', async () => {

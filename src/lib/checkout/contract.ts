@@ -127,6 +127,7 @@ export type CheckoutStatus = {
    * diferente: D-0045), ou o Pix pendente de um carrinho já comprado por outra tentativa ou com
    * dinheiro de outra ainda sem pedido; nunca a promessa do número do pedido (item 2.2 da
    * auditoria de 17/12/2026).
+   * `devolvido`: o valor inteiro do pagamento voltou à cliente, e a compra não tem pedido.
    */
   estado:
     | 'aguardando'
@@ -137,6 +138,7 @@ export type CheckoutStatus = {
     | 'recusado'
     | 'expirado'
     | 'cancelado'
+    | 'devolvido'
     | 'sem_cobranca'
   /** Como a cliente chama o pedido: o código curto (`orderRefOf`); o id em texto só no pedido sem código (dev). */
   pedido?: string

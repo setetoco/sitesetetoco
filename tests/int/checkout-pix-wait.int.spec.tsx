@@ -219,7 +219,7 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     expect(router.replace).toHaveBeenCalledExactlyOnceWith(PAID_URL)
   })
 
-  test.each(['pago', 'em_analise', 'conferindo'])(
+  test.each(['pago', 'em_analise', 'conferindo', 'devolvido'])(
     '%s → a Confirmação da referência, e a espera para',
     async (state) => {
       estado.mockReturnValue({ status: 200, body: { estado: state } })
@@ -266,7 +266,7 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     },
   )
 
-  test.each(['pago', 'em_analise', 'conferindo'])(
+  test.each(['pago', 'em_analise', 'conferindo', 'devolvido'])(
     'no fim da folga depois da validade confere o estado uma última vez: %s → a Confirmação, sem "venceu"',
     async (state) => {
       await generated()

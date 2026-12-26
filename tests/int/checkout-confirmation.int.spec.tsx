@@ -416,6 +416,12 @@ describe('Confirmação — cada estado', () => {
       'Pagamento cancelado',
       'Este pagamento foi cancelado. Escolha como pagar para tentar de novo.',
     ],
+    // Texto do dono (26/12/2026).
+    [
+      { estado: 'devolvido' },
+      'Pagamento devolvido',
+      'O valor inteiro deste pagamento foi devolvido. No cartão, pode demorar para aparecer na fatura. Se ainda quiser comprar, escolha como pagar.',
+    ],
   ])('%j → o motivo e "Voltar ao pagamento"; a espera para', async (value, heading, reason) => {
     answer(value)
     await renderView()
@@ -1259,6 +1265,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     ['recusado', { estado: 'recusado' }],
     ['expirado', { estado: 'expirado' }],
     ['cancelado', { estado: 'cancelado' }],
+    ['devolvido', { estado: 'devolvido' }],
     ['referência inválida', 404],
   ])('%s → o carrinho e o estado ficam; sem recarga nem leitura do carrinho', async (_, value) => {
     answer(value)

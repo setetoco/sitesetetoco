@@ -27,6 +27,8 @@ function endOf(status: CheckoutStatus, reference: string): ChallengeEnd | 'paid'
     case 'em_analise':
     // Pago e ainda em conferência (carrinho comprado, pagamento com problema): a Confirmação.
     case 'conferindo':
+    // Pago e já devolvido: a Confirmação diz.
+    case 'devolvido':
       return 'paid'
     case 'aguardando':
       return null

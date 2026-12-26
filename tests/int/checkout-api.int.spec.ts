@@ -680,11 +680,11 @@ describe('fetchCheckoutStatus', () => {
     expect(await fetchCheckoutStatus(REF)).toEqual({ ok: false, httpStatus: code })
   })
 
-  test('200 com `sem_cobranca` (fechada sem nada no Mercado Pago) → ok, com o estado', async () => {
-    json({ estado: 'sem_cobranca' })
+  test.each(['sem_cobranca', 'devolvido'])('200 com `%s` → ok, com o estado', async (estado) => {
+    json({ estado })
     expect(await fetchCheckoutStatus(REF)).toEqual({
       ok: true,
-      status: { estado: 'sem_cobranca' },
+      status: { estado },
     })
   })
 

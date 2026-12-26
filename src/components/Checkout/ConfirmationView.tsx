@@ -76,7 +76,7 @@ const watchFor = (status: CheckoutStatus): Watch => {
 }
 
 /** Estados que não mudam mais: a espera para. */
-const FINAL: readonly Estado[] = ['pago', 'recusado', 'expirado', 'cancelado']
+const FINAL: readonly Estado[] = ['pago', 'recusado', 'expirado', 'cancelado', 'devolvido']
 /**
  * Estados em que o carrinho comprado sai do navegador (`forgetPurchasedCart`): só o `pago`.
  * Em `em_analise` ele fica: a análise pode terminar em recusa, e o cliente volta ao
@@ -254,6 +254,16 @@ function screenOf(shown: CheckoutStatus | 'lost'): Screen {
         lead: 'Este pagamento foi cancelado. Escolha como pagar para tentar de novo.',
         icon: 'alert',
         tone: 'erro',
+        next: 'payment',
+      }
+    // Texto do dono (26/12/2026).
+    case 'devolvido':
+      return {
+        key: estado,
+        title: 'Pagamento devolvido',
+        lead: 'O valor inteiro deste pagamento foi devolvido. No cartão, pode demorar para aparecer na fatura. Se ainda quiser comprar, escolha como pagar.',
+        icon: 'info',
+        tone: 'info',
         next: 'payment',
       }
   }

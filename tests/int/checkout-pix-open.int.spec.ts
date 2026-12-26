@@ -942,9 +942,9 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     ).toBe('pending')
   })
 
-  // O pedido preenchido pelo dono resolveu a tentativa, que segue pendente: ela não prende a cliente
-  // na Confirmação dela, nem com o checkout igual nem com ele mudado.
-  test('esta tentativa com valor diferente e o pedido preenchido pelo dono → { reference: null }, sem ler nem cancelar', async () => {
+  // O pedido preenchido à mão não resolve a tentativa (D-0099): o dinheiro foi aprovado, e a Confirmação
+  // dela diz o que houve, com o checkout igual ou mudado.
+  test('esta tentativa com valor diferente e um pedido preenchido pelo dono → acompanhar, nunca outro Pix', async () => {
     const { body, tx, reference } = await pendingPix()
     const order = await payload.create({
       collection: 'orders',
@@ -968,12 +968,11 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
       external_reference: reference,
     })
     mpCancel = mpPayment
-    expect(await (await post(body)).json()).toEqual({ reference: null })
+    const follow = { reference, acompanhar: true }
+    expect(await (await post(body)).json()).toEqual(follow)
     expect(
       await (await post({ ...body, contact: { ...body.contact, phone: '11912345678' } })).json(),
-    ).toEqual({ reference: null })
-    expect(mpReads).toEqual([])
-    expect(mpCancels).toEqual([])
+    ).toEqual(follow)
   })
 
   test('transação já fechada (cancelada) → { reference: null }, sem ler o MP', async () => {
@@ -1018,7 +1017,7 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     expect(body).toHaveProperty('secret')
     for (const headers of [{}, undefined]) {
       const res = await post(body, headers)
-      expect(res.status).toBe(404)
+      expect(res.status).toBe(status)
       expect(await res.json()).toEqual({ reference: null })
     }
     expect(mpReads).toEqual([])
