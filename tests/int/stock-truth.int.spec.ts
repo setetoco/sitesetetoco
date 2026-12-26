@@ -435,34 +435,36 @@ describe('"Ajustar estoque": só o admin, de uma vez, sem negativo, com históri
     expect(await stockOf('products', id)).toBe(9)
   })
 
-  test('ler o estoque com a linha presa por um ajuste e depois por outro: o prazo é um só, menor que os 10 s da tela', async () => {
+  // As duas conexões prendem a linha juntas (`for share`), e a leitura espera uma e depois a outra.
+  // Em fila não serve: quando a 1ª solta, o Postgres não garante quem pega a linha, e a leitura às vezes
+  // passa na frente e responde.
+  test('ler o estoque com a linha presa por um e depois por outro: o prazo é um só, menor que os 10 s da tela', async () => {
     const id = await product(5)
-    const [first, second] = [await createLocalReq({}, payload), await createLocalReq({}, payload)]
-    await initTransaction(first)
-    await initTransaction(second)
-    let waiting: Promise<unknown> = Promise.resolve()
+    const pool = (payload.db as unknown as PostgresAdapter).pool
+    const [first, second] = [await pool.connect(), await pool.connect()]
     try {
-      await incStock(first, { collection: 'products', id }, 4)
-      waiting = incStock(second, { collection: 'products', id }, 1)
-      await vi.waitFor(async () => expect(await waitingLocks()).toBe(1), 4_000)
+      for (const holder of [first, second]) {
+        await holder.query('begin')
+        await holder.query('select id from products where id = $1 for share', [id])
+      }
       const started = Date.now()
       const reading = rest(`/products/${id}/estoque`, admin)
-      await vi.waitFor(async () => expect(await waitingLocks()).toBe(2), 4_000)
-      // O 1º termina no meio da espera, e o 2º passa a prender a linha: a leitura não recomeça a contar.
+      await vi.waitFor(async () => expect(await waitingLocks()).toBe(1), 4_000)
+      // O 1º solta no meio da espera, e a leitura passa a esperar o 2º: não recomeça a contar.
       await new Promise((resolve) => setTimeout(resolve, 2_500))
-      await commitTransaction(first)
-      await waiting
+      await first.query('rollback')
       const read = await reading
       expect(read.status).toBe(500)
       expect(read.text).not.toContain('inventory')
       expect(Date.now() - started).toBeLessThan(6_500)
       expect(await waitingLocks()).toBe(0)
     } finally {
-      await commitTransaction(first)
-      await waiting
-      await commitTransaction(second)
+      await first.query('rollback')
+      await second.query('rollback')
+      first.release()
+      second.release()
     }
-    expect((await rest(`/products/${id}/estoque`, admin)).json()).toEqual({ inventory: 10 })
+    expect((await rest(`/products/${id}/estoque`, admin)).json()).toEqual({ inventory: 5 })
   }, 15_000)
 
   test('cliente não lê o histórico do estoque', async () => {
