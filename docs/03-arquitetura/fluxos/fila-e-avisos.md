@@ -1,7 +1,7 @@
 # Fluxo: fila do pagamento e avisos ao dono
 
 > Objetivo: mostrar o trabalho que continua depois da resposta: outros Pix, conferência periódica, tarefas presas e avisos por e-mail. · Ler antes de: mexer em `src/payments/jobs/`, no cancelamento de Pix pela fila ou num alerta de dinheiro. · Fonte de verdade de: a fila do pagamento, a conferência periódica e a lista de avisos ao dono.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit c11f37b2.
 
 A fila (`pagamentos`, nos Jobs do Payload, `src/payments/jobs/index.ts`) não cria caminho novo de cobrança nem de pedido: ela lê o Mercado Pago (MP) e aplica o que ele diz pelo mesmo `settlePayment` de [pedido e pagamento](pedido-e-pagamento.md), "Quem liquida".
 
@@ -38,7 +38,7 @@ Uma tarefa por chave de cada vez (`enableConcurrencyControl`): `outrosPix`, por 
 
 - **`autoRun`:** a cada minuto, no servidor que fica de pé, mas só depois do 1º pedido à `/api` ou ao painel naquele processo. Por isso não basta sozinho na loja no ar. Nunca nos testes, nem no servidor do e2e e do perf (`PAYMENT_QUEUE_AUTORUN_OFF`, em [ambiente](../../08-operacao/ambiente.md)).
 - **A rota `/api/payload-jobs/run?queue=pagamentos`:** o agendador da hospedagem a chama com o `CRON_SECRET` (P-1156). Quem mais pode: [controle de acesso](../controle-de-acesso.md).
-- **`kickPaymentQueue`:** o webhook, o estado da compra, o pagamento anterior (`/checkout/anterior`) e o `initiate` respondem e adiantam a fila depois da resposta, sempre que puseram trabalho nela (`queuedPaymentWork`). É o `after` do Next, e é só pressa: roda só as tarefas curtas (`outrosPix`, `avisoAoDono` e `confirmarDesistencia`), nunca a conferência periódica.
+- **`kickPaymentQueue`:** o webhook, o estado da compra, o pagamento anterior (`/checkout/anterior`), o `initiate` e a desistência (`/conta/desistencia`) respondem e adiantam a fila depois da resposta, sempre que puseram trabalho nela (`queuedPaymentWork`). Os avisos de no máximo 1 por hora não a adiantam: esperam o agendador. É o `after` do Next, e é só pressa: roda só as tarefas curtas (`outrosPix`, `avisoAoDono` e `confirmarDesistencia`), nunca a conferência periódica.
 
 ## Tarefa presa
 
@@ -58,11 +58,12 @@ Pago um pagamento do carrinho, a tarefa `outrosPix` cuida dos outros Pix dele co
 | --- | --- |
 | Da mesma referência e ainda pendente | Cancelado no MP |
 | Já mudou | Aplicado como o webhook: pago vira o pedido em dobro; em análise fica aberto, com o alerta no log |
+| De outra referência, ou sem ela | Não mexe: só o erro no log, sem nova tentativa |
 | Criado sem código, que o MP ainda gera (`pixAwaitingCode`, P-1106) | Não se cancela (a API só cancela a order `created` ou `action_required`) e não é alerta. Sem falha na rodada, a mesma tarefa volta à fila marcada para 30 s depois (`waitUntil`, `GENERATING_RETRY_MS`), sem gastar novas tentativas, até o código chegar (aí é cancelado) ou a validade passar, com a folga (`generatingPixExpired`: aí só o aviso "Pix sem código passou da validade" no log, e a conferência periódica o fecha) |
 
 - **Falha** (busca, cancelamento ou gravação; Pix que segue aberto no MP): vai ao log e a tarefa tenta de novo; nunca desfaz o pedido. Nas tentativas do meio, no nível aviso; o alerta (nível erro) só na última, quando também sai o aviso `pix-aberto` ao dono (P-1157; `logFailure` em `src/payments/jobs/tries.ts`, a tentativa contada pelo registro do job, como o Payload conta).
-- **Pix novo de um carrinho comprado durante a criação** (`cancelPurchasedPix`): se veio sem código, vai direto para esta tarefa.
-- **Pix antigo de um checkout mudado:** o `pix-aberto` põe na fila a tarefa com `only`, que cancela só aquele Pix, uma vez por Pix (`queueDiscardedPix`): as recargas do Pagamento não repetem a tarefa nem o aviso. A cliente que volta ao checkout desse Pix apaga a marca de descartado (`keepPix`), e a tarefa, que leva a senha da marca, não o cancela; mudar de novo põe outra tarefa, e a de antes para.
+- **Pix novo de um carrinho comprado durante a criação** (`cancelPurchasedPix`): se veio sem código, vai direto para esta tarefa; com código, é cancelado na hora e só vem para a fila se não fechar.
+- **Pix antigo de um checkout mudado:** a rota `/checkout/pix-aberto` o cancela na hora (o cancelamento que falha vai ao log, e o pagamento novo tenta de novo). Só se o código ainda está sendo gerado ela põe na fila a tarefa com `only`, que cancela só aquele Pix, uma vez por Pix (`queueDiscardedPix`): as recargas do Pagamento não repetem a tarefa nem o aviso. A cliente que volta ao checkout desse Pix apaga a marca de descartado (`keepPix`), e a tarefa, que leva a senha da marca, não o cancela; mudar de novo põe outra tarefa, e a de antes para.
 
 ## Conferência periódica
 
@@ -113,7 +114,7 @@ O alerta de dinheiro que pede ação do dono vai também por e-mail a todas as c
 | `sem-ip` | A loja no ar recusou pedidos sem o IP do cliente (configuração da hospedagem, P-1136); no máximo 1 por hora para todos os servidores (`src/lib/rateLimit/index.ts`) |
 | `senhas-erradas` | Mais de 30 senhas erradas num mesmo e-mail numa hora, de vários IPs (com conta ou não); só avisa, nenhuma conta trava; no máximo 1 por hora (`src/lib/rateLimit/wrongPasswords.ts`, D-0057) |
 | `estornado`, `estorno-parcial`, `contestado` | Marca nova no pedido pago, ou detalhe novo da contestação (na mesma transação da marca) |
-| `estorno-sem-pedido` | Contestação ou estorno parcial de um pagamento pendente, ou qualquer estorno ou contestação de uma tentativa fechada sem pedido; uma vez por detalhe novo. O estorno total de um pagamento pendente só fecha a tentativa, sem aviso ([estorno e contestação](pedido-e-pagamento.md#estorno-e-contestação)) |
+| `estorno-sem-pedido` | Contestação ou estorno parcial de um pagamento pendente, ou qualquer estorno ou contestação de uma tentativa fechada sem pedido; uma vez por detalhe novo. O estorno total de um pagamento pendente só fecha a tentativa, sem aviso. Também sem aviso: o reembolso inteiro de uma tentativa com dinheiro sem pedido, quando quem o lê é o "Pagar" ou `/checkout/anterior`, ou quando a compra tem mais de um pagamento e a tentativa não tem o id gravado; aí só se grava o detalhe, e ela é liberada. Numa compra com mais de um pagamento e ainda sem pedido, a contestação do pagamento de valor diferente avisa uma vez por pagamento; a de outro pagamento sem pedido próprio só vai ao log (P-2080) ([estorno e contestação](pedido-e-pagamento.md#estorno-e-contestação)) |
 | `aprovado-sem-pedido`, `valor-diferente` | Marca gravada na tentativa; ou aprovado sem tentativa livre na loja ([abaixo](#aprovado-sem-tentativa-na-loja)) |
 | `total-pago-diferente` | Pedido criado (ou já criado, se a tentativa voltou a pendente) de um pagamento cujo total pago no MP (`total_paid_amount`) é diferente do valor da tentativa: juros pagos pela cliente (a loja oferece parcelas sem juros) ou arredondamento; o e-mail traz o valor da compra e o total pago, e diz que a marca do pedido (dobro, sem estoque) vale mais (na mesma transação do pedido; um aviso por liquidação) |
 | `cartao-em-analise` | Cartão em análise há mais de 48 h que o MP não deixou cancelar (conferência periódica) |

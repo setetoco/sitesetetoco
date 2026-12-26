@@ -54,6 +54,8 @@ Em 23/12/2026 entrou a `codigo.md` e mudaram `telas.md`, `payload.md`, `seguranc
 
 Em 26/12/2026 entrou a `claude.md`, que vale no `CLAUDE.md`, no `AGENTS.md` e em `.claude/`: lembra de ler este doc antes, da regra 2 acima e do teto de 200 linhas. Os dois arquivos da raiz vão no `paths:` sem barra na frente: o teste confere cada padrão com o `globSync` do Node, que lê a barra como a raiz do disco e não acha nada.
 
+No mesmo dia, a `pagamento.md` passou a valer em mais 7 arquivos, os que decidem preço, estoque e marca fora das pastas do pagamento, e a pedir no nível 2 os testes de pagamento que não importam `@/payments`.
+
 **Contra código em excesso** (dono, 23/12/2026): a parte "Ao escrever" da `codigo.md` ganhou cinco itens, e a `plan-orchestrate`, três frases em "Dividir arquivo grande". As ideias são do PStack, de Lauren Tan, e da skill `deslop` do Cursor Team Kit (`cursor/plugins`, MIT, commit `200f8312`); o texto é nosso, e o plugin não entra (abaixo, "Planejadas"). Testado no mesmo dia em cópias da loja, com `claude -p` no Opus: cada caso 2 vezes sem o texto e de 2 a 9 com ele, somando as redações, menos o do `/simplify`, que só rodou sem o texto. A redação final da `codigo.md` rodou 6 vezes, em 3 casos.
 
 - **Limpeza num arquivo de pagamento:** nenhuma das 11 cortou proteção, com ou sem o texto. Juntar uma frase repetida de dois arquivos sem o pedido dizer: 1 de 2 sem o texto, 2 de 6 com as redações anteriores e 0 de 3 com a final, que apontou a repetição em 2 delas. A história antiga saiu do comentário em todas as com o texto.

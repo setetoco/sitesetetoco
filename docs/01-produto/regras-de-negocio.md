@@ -29,17 +29,18 @@ Desconto do Pix e parcelas são **provisórios**: a decisão final é antes do l
 4. O pedido leva a foto da compra, o que a cliente viu ao pagar. Pago, o carrinho vira comprado; o que ela pôs nele depois vai para um carrinho novo da conta, para outra compra (D-0049).
 5. Estoque sem reserva: a baixa é só no pagamento pago, item a item, e nunca fica negativa (D-0040). Faltou estoque num pagamento aprovado: o pedido nasce marcado "sem estoque — reembolsar" (`STOCK_ISSUE` em `src/lib/orderIssue.ts`).
 6. Carrinho pago duas vezes: o segundo pedido nasce marcado "pagamento em dobro — reembolsar" (`DOUBLE_PAYMENT`), sem mexer no carrinho nem no estoque.
-7. Reembolso, hoje, é feito à mão no painel do Mercado Pago (etapa 15 automatiza). Estorno ou contestação no Mercado Pago depois do pedido marca o pedido ("estornado", "estorno parcial", "contestado") e avisa o dono; o estoque não volta sozinho (D-0038). Pagamento aprovado numa tentativa já encerrada, ou com valor diferente, não vira pedido sozinho: a tentativa é marcada, a cliente vê "Estamos conferindo seu pagamento" e o dono decide (D-0045). Os alertas de dinheiro que pedem ação do dono chegam por e-mail ([avisos](../03-arquitetura/fluxos/fila-e-avisos.md#aviso-ao-dono-por-e-mail)).
-8. O pedido guarda o nome e o preço do item na hora da compra; telas e e-mails mostram esses dados, não o produto atual.
+7. Reembolso, hoje, é feito à mão no painel do Mercado Pago (etapa 15 automatiza). Estorno ou contestação no Mercado Pago depois do pedido marca o pedido ("estornado", "estorno parcial", "contestado") e avisa o dono (D-0038); o estoque não volta sozinho. Pagamento aprovado numa tentativa cancelada, vencida ou estornada, com valor diferente, ou já devolvido em parte, não vira pedido sozinho: a tentativa é marcada, a cliente vê "Estamos conferindo seu pagamento" e o dono decide (D-0045, no Pix pago depois de cancelado). A tentativa que tinha falhado (recusada, ou não achada no Mercado Pago) e é aprovada depois vira pedido normal. Enquanto esse dinheiro sem pedido não volta, a loja não cobra de novo aquele carrinho: só o libera o reembolso do valor inteiro, confirmado no Mercado Pago, ou, na compra com um pagamento só, a contestação da cliente (D-0084, D-0086, D-0089; [dinheiro sem pedido](../03-arquitetura/fluxos/pedido-e-pagamento.md#dinheiro-sem-pedido-barra-a-cobrança-nova)). Os alertas de dinheiro que pedem ação do dono chegam por e-mail ([avisos](../03-arquitetura/fluxos/fila-e-avisos.md#aviso-ao-dono-por-e-mail)).
+8. O pedido guarda o nome e o preço do item na hora da compra; as telas mostram esses dados, não o produto atual (só a foto e o link são do produto de agora). Nenhum e-mail de hoje leva item; o do pedido é da etapa 12.
 9. O CPF do comprador é guardado na tentativa e no pedido; só o admin lê.
 10. Cartão recusado muitas vezes pausa só o cartão, por 1 h: 3 recusas numa hora na conta, ou 10 no mesmo IP; o Pix segue (D-0057; [teto de recusas](../03-arquitetura/fluxos/pedido-e-pagamento.md#teto-de-recusas-do-cartão)).
 11. A cliente desiste da compra pela própria loja, na tela do pedido, do pedido inteiro. O dono confere o prazo da lei (7 dias do recebimento) e, dentro dele, devolve o valor com o frete (P-1185; [desistência](../03-arquitetura/fluxos/pedido-e-pagamento.md#desistência-da-compra-pela-loja)).
+12. No painel, o dono muda só o andamento e o endereço de entrega do pedido; a tentativa de pagamento e o carrinho são só para olhar. Cancelar o pedido não devolve o dinheiro: isso é o reembolso no Mercado Pago (D-0100; [o que o dono muda à mão](../03-arquitetura/fluxos/pedido-e-pagamento.md#o-que-o-dono-muda-à-mão)).
 
 ## Estoque e catálogo
 
 | Regra | Onde |
 | --- | --- |
-| Estoque nunca negativo | `tests/int/product-model.int.spec.ts` |
+| Estoque nunca negativo | `tests/int/product-model.int.spec.ts` (no cadastro) e `tests/int/mercadopago-webhook.int.spec.ts` (na venda) |
 | Produto publicado precisa de foto | `tests/int/product-model.int.spec.ts` |
 | Variação tem exatamente uma opção para cada tipo de variação do produto, e nenhuma de outro tipo | `src/fields/variantOptions.ts` |
 | SKU único dentro de produtos e dentro de variações (não entre os dois) | `tests/int/product-model.int.spec.ts` |

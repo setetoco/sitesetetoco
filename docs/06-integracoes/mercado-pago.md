@@ -1,7 +1,7 @@
 # Mercado Pago
 
 > Objetivo: dizer como a loja fala com o Mercado Pago: API, chaves, webhook e testes. · Ler antes de: mexer em `src/payments/mercadopago/`, nas telas de pagamento ou nas chaves do Mercado Pago. · Fonte de verdade de: a integração; o fluxo da compra está em [pedido e pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md).
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit c11f37b2.
 
 ## O que usamos
 
@@ -21,7 +21,9 @@ O resto da loja fala os status da API de Payments (`approved`, `pending`, `rejec
 | --- | --- | --- |
 | `MERCADOPAGO_ACCESS_TOKEN` | Só no servidor | Todas as chamadas à API. Ausente: o pagamento responde 503 "Pagamento indisponível no momento. Nada foi cobrado. Tente de novo em alguns minutos." (`pagamento_indisponivel`). Na loja no ar, a conta dona dele é conferida antes do 1º pagamento de cada servidor (`GET /users/me`, `src/payments/mercadopago/account.ts`): a conta de teste traz a marca `test_user` (medida em 05/12/2026); com ela, sem o id, de fora do Brasil (`site_id` diferente de `MLB`) ou sem resposta, o pagamento fica indisponível, com o aviso `mp-conta` ao dono; a falha vale 1 min, e o pagamento seguinte lê de novo. A resposta traz dados pessoais da conta: nunca vai ao log |
 | `MERCADOPAGO_WEBHOOK_SECRET` | Só no servidor | Conferir a assinatura do webhook. Ausente: o webhook responde 503 |
-| `NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY` | Navegador | SDK do cartão. Em produção é obrigatória na subida; fora dela, ausente deixa o cartão sem carregar e o Pix segue |
+| `NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY` | Navegador | SDK do cartão. Fora da loja no ar, ausente deixa o cartão sem carregar e o Pix segue |
+
+Na loja no ar, as 3 são obrigatórias na subida: sem uma delas, ou com o token ou a chave pública de teste (`TEST-`), a loja não sobe (`startupProblems` em `src/lib/startup/readyToServe.ts`). Os 503 por chave ausente só valem fora dela.
 
 Nenhum valor vai para log ou para o navegador, salvo a chave pública (testes em [segurança](../03-arquitetura/seguranca.md)). No desenvolvimento e nos testes, a conta é a de teste do Mercado Pago; a conta real entra no lançamento (P-24xx em [lançamento](../02-planejamento/lancamento.md)).
 
@@ -39,7 +41,7 @@ Nenhum valor vai para log ou para o navegador, salvo a chave pública (testes em
 | 3DS (cartão, D-0039) | `config.online.transaction_security` com `validation: on_fraud_risk` (o desafio só quando o Mercado Pago vê risco; sem o campo, o padrão é `never`) e `liability_shift: required` (o único aceito com o 3DS), e `capture_mode: automatic_async`. Com o desafio, a order vem `action_required`/`pending_challenge` e a página do banco em `transactions.payments[0].payment_method.transaction_security.url`; a loja só a aceita se for https de `mercadopago.com`, `.com.br` ou `.com.ar`, sem usuário nem porta (`challengeUrl` em `src/lib/checkout/challenge.ts`), e a manda à tela (`desafio.url`). O prazo da cliente está nos [prazos](../03-arquitetura/fluxos/pedido-e-pagamento.md#prazos); a página avisa o fim por `postMessage` (`status: COMPLETE`), mas o status da order não muda na hora: quem decide é a leitura da order. Recusa: `failed`/`cc_rejected_3ds_challenge`. O vencimento a documentação dá de 3 jeitos (`canceled`/`expired`, `failed`/`3ds_challenge_expired` e `expired`): a tradução trata os 3, e a tela mostra nos 3 e na recusa o mesmo texto (`autenticacao`, D-0054). |
 | Itens, comprador, entrega, nome na fatura | Dados de apoio ao antifraude; os itens só vão quando somam o total (no Pix com desconto, não somam) |
 
-Tempo e repetição: até 3 chamadas de 7 s, com 1 s e 2 s de espera, teto de 25 s; quem repete é o SDK, sempre com a mesma chave e o mesmo corpo. Ler e buscar: uma repetição, teto de 21 s (cabe nos 22 s que o Mercado Pago dá ao webhook: os outros Pix do carrinho são cancelados pela fila, depois da resposta). Cancelar: sem repetição, 10 s. Ler a conta: sem repetição, 8 s. Os números estão em `client.ts`.
+Tempo e repetição: até 3 chamadas de 7 s, com 1 s e 2 s de espera, teto de 25 s; quem repete é o SDK, sempre com a mesma chave e o mesmo corpo. Ler e buscar: uma repetição, teto de 21 s (cabe nos 22 s que o Mercado Pago dá ao webhook: os outros Pix do carrinho são cancelados pela fila, depois da resposta). Cancelar: chave de idempotência nova a cada chamada, sem repetição, 10 s; quem chama lê a order de novo. Ler a conta: sem repetição, 8 s. Os números estão em `client.ts`.
 
 A leitura de uma order guarda também as parcelas, o total pago (`total_paid_amount`, com juros, se houver; nunca o `paid_amount` do pagamento) e a última mudança (`last_updated_date`, que a tradução chama `date_last_updated`). A API de Orders não tem `date_approved`: a hora da aprovação gravada na tentativa é essa última mudança, lida quando a loja liquida a order aprovada.
 
@@ -57,9 +59,9 @@ Cartão recusado: o Mercado Pago cria a order e responde HTTP 402. O SDK descart
 | Anti-replay | Um só `ts` no cabeçalho, dentro de 5 min (aceita segundos ou milissegundos) |
 | Resposta | 200 para tudo que não deve ser reenviado (evento ignorado, order inexistente); 400 aviso de order sem o id (com erro no log, nunca 200 calado); 401 assinatura ruim ou vencida (no log, 1 linha a cada 10 min por servidor, com quantas chegaram: `BAD_SIGNATURE_LOG_MS`); 500 só quando vale o Mercado Pago tentar de novo; 503 sem a chave |
 
-O webhook nunca usa o status do corpo: lê a order na API e chama `settlePayment`. A order lida vale se o id dela é o pedido, sem diferenciar maiúsculas (`theOrder` em `client.ts`). Valores da order são lidos em centavos exatos: casas além da 2ª só se forem zeros ("36.050" vale R$ 36,05; "36.051" não é valor, e a conferência reprova); moeda diferente de BRL também reprova (`amountMatches` em `settle.ts`): o aprovado não vira pedido, a tentativa ganha a marca `valor diferente` e o dono é avisado ([a liquidação](../03-arquitetura/fluxos/pedido-e-pagamento.md#a-liquidação-de-um-aprovado)).
+O webhook nunca usa o status do corpo: lê a order na API e chama `settlePayment`. No estorno ou na contestação de uma compra com dinheiro sem pedido, chama depois `confirmHeldRefund`, que lê os outros pagamentos dela: só aí a resposta pode passar dos 22 s (P-2096). A order lida vale se o id dela é o pedido, sem diferenciar maiúsculas (`theOrder` em `client.ts`). Valores da order são lidos em centavos exatos: casas além da 2ª só se forem zeros ("36.050" vale R$ 36,05; "36.051" não é valor, e a conferência reprova); moeda diferente de BRL também reprova (`amountMatches` em `settle.ts`): o aprovado não vira pedido, a tentativa ganha a marca `valor diferente` e o dono é avisado ([a liquidação](../03-arquitetura/fluxos/pedido-e-pagamento.md#a-liquidação-de-um-aprovado)).
 
-No desenvolvimento, o webhook só chega com um túnel público até a máquina. O dev e os testes usam a mesma conta de teste: o dev pode receber avisos de pagamentos criados pelos testes, e o log mostra "sem tentativa livre: ignorado".
+No desenvolvimento, o webhook só chega com um túnel público até a máquina. O dev e os testes usam a mesma conta de teste: o dev pode receber avisos de pagamentos criados pelos testes, e o log mostra "sem tentativa livre: ignorado" ou, se o pagamento está aprovado, o erro "Pagamento aprovado sem pedido: conferir e reembolsar", sem e-mail.
 
 ## Reembolso parcial e inteiro
 
@@ -100,7 +102,7 @@ O que a documentação não diz ou diz diferente, e a regra que ficou no código
 | `tests/int/mercadopago-client.int.spec.ts` | Repetições, tetos de tempo, erros do cliente |
 | `tests/int/mercadopago-order-mapping.int.spec.ts` | Tradução Orders ↔ loja |
 | `tests/int/mercadopago-webhook.int.spec.ts` | Assinatura, anti-replay, respostas |
-| `tests/int/mercadopago-initiate-<assunto>.int.spec.ts` (preparo comum em `tests/helpers/mercadopagoInitiate.ts`) | O `initiate` de ponta a ponta com o Mercado Pago falso, um arquivo por assunto: `create` (a criação), `retry` (nova tentativa no mesmo carrinho), `old-pix` (Pix antigo cancelado), `inputs` (o que a tela manda, o que vai ao MP e a conta do MP), `attempt` (a tentativa em curso e a corrida na criação), `card` (teto de recusas e 3DS), `guard` (limite, login e teto do corpo) |
+| `tests/int/mercadopago-initiate-<assunto>.int.spec.ts` (preparo comum em `tests/helpers/mercadopagoInitiate.ts`) | O `initiate` de ponta a ponta com o Mercado Pago falso, um arquivo por assunto: `create` (a criação), `retry` (nova tentativa no mesmo carrinho), `old-pix` (Pix antigo cancelado), `inputs` (o que a tela manda, o que vai ao MP e a conta do MP), `attempt` (a tentativa em curso e a corrida na criação), `card` (teto de recusas e 3DS), `guard` (limite, login e teto do corpo), `database` (o banco falha no meio) e `held-money` (dinheiro sem pedido) |
 | `tests/int/mercadopago-secrets.int.spec.ts` | Segredos fora do navegador e dos logs |
 | `tests/net/mercadopago.net.spec.ts`, `tests/net/card-brick.net.spec.ts` (`pnpm test:net`) | Chamadas reais à conta de teste e o formulário do cartão |
 | `tests/sandbox/compra.sandbox.spec.ts` (`pnpm test:sandbox`) | A compra inteira na loja, no navegador do computador (Chromium e Firefox) e do celular: Brick real, order na conta de teste, aviso assinado ao webhook (repetido), pedido, estoque e Confirmação; o aviso perdido resolvido pela conferência periódica |

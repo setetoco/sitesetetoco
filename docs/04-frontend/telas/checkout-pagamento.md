@@ -1,7 +1,7 @@
 # Tela: Pagamento do checkout
 
 > Objetivo: regras da tela de Pagamento (`/checkout/pagamento`): Pix, Cartão, recusas, mensagens e prazos. · Ler antes de: mexer no Pix, no Cartão ou em qualquer mensagem do pagamento. · Fonte de verdade de: a tela de Pagamento (Checkout 9).
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit c11f37b2.
 
 O que vale em todas as telas (moldura, guarda, resumo, dados guardados, foco do título): [checkout](checkout.md). O que o servidor faz: [pedido e pagamento](../../03-arquitetura/fluxos/pedido-e-pagamento.md). Código: `src/components/Checkout/` (`PaymentStep`, `PixPanel`, `PixResult`, `CardPanel`, `paymentRefusal.ts`). Desenho de partida (antigo): `docs/prototypes/checkout-pagamento.html`; em conflito vale este documento.
 
@@ -22,7 +22,8 @@ A regra que vale para tudo abaixo: **um pagamento por vez na tela, e nunca "tent
 - **Pendente, válido e com o frete que a tela mostra**: volta marcado, com o mesmo código, sem pedir o CPF.
   - O prazo de entrega do topo é o daquele Pix (o gravado na tentativa, "chega até" contado de hoje), não o da cotação da Entrega (D-0069).
   - Ele só reabre se o prazo máximo que a tela mostra não for maior que o dele: o frete recotado que chega depois (o prazo cresceu) faz a rota cancelar o Pix antigo, como o que não bate mais, e a tela segue para um código novo (D-0069).
-- **Pendente que não bate mais com o checkout da tela** (carrinho, preço, endereço, nome, celular ou frete): é cancelado no Mercado Pago quando o Pagamento o encontra (decisão do dono): o QR antigo, aberto no app do banco, não cobra o checkout de antes.
+- **Pendente que não bate mais com o checkout da tela** (carrinho, preço, endereço, nome, celular ou frete): é cancelado no Mercado Pago quando o Pagamento o encontra (decisão do dono): o QR antigo, aberto no app do banco, não cobra o checkout de antes. A variação que só perdeu uma opção no painel não o cancela (decisão do dono, 24/12/2026). Se, ao cancelar, o Mercado Pago o mostra pago, em análise ou numa situação que a loja não conhece, a tela vai à Confirmação dele.
+- **Outra tentativa do carrinho com dinheiro recebido sem pedido**: o Pix não volta nem é cancelado; as formas aparecem, e o pagamento novo responde "estamos conferindo" ([o fluxo](../../03-arquitetura/fluxos/pedido-e-pagamento.md#dinheiro-sem-pedido-barra-a-cobrança-nova)).
 - **Pago ou em análise no Mercado Pago** (a rota do Pix aberto o leu agora, ou ele foi pago no instante em que ela o cancelava; P-1128): a tela vai à Confirmação dele (`router.replace`; o roteador falhou, numa carga nova, como no Cartão: `openConfirmation`, P-1190), no esqueleto até lá, sem mostrar as formas nem voltar à Entrega; lá o estado da compra concilia e diz o que houve.
 - **Ainda sendo gerado**, com o mesmo checkout: igual, a Confirmação da referência (a rota responde `acompanhar`, P-1106). Com o checkout mudado, a rota segue sem ele e a fila cancela só esse Pix.
 - **Não se sabe** (a rota do Pix aberto no limite por IP, 429, P-1716; ou recusada na loja no ar por chegar sem o IP do cliente, 503 com `NO_CLIENT_IP`, P-1136): nenhuma forma (um Pix novo cancelaria o QR que a cliente pode ter aberto no banco) e, sem o CPF em memória, nada de voltar à Entrega.
@@ -50,7 +51,7 @@ O Pix criado sem código ainda (o `initiate` responde `pixGerando`, P-1106). No 
 | --- | --- |
 | Chegou (`aguardando` com o `pix`) | O código entra como o gerado agora (o foco no "Copiar código") e o leitor de tela ouve "Código Pix pronto.", uma vez. O foco só vai se ele ainda está no painel (ou em lugar nenhum): a cliente que foi a outro lugar fica onde está (WCAG 3.2) |
 | Sem código em 90 s | A Confirmação da referência, que segue consultando (decisão do dono) |
-| Pago, em análise ou em conferência | A Confirmação |
+| Pago, em análise, em conferência ou devolvido | A Confirmação |
 | Vencido, cancelado ou sem cobrança | O motivo de sempre e "Gerar novo código" |
 | Recusado (nenhum código foi visto) | "Não foi possível iniciar o pagamento. Tente de novo." e "Tentar de novo" |
 | Referência desconhecida (404) | "Não foi possível conferir o pagamento. Tente de novo." com "Tentar de novo", que gera de novo (o servidor confere a tentativa anterior antes de cobrar) |
@@ -72,7 +73,7 @@ Um Pix desta compra ainda sendo gerado noutra aba, ou noutro clique (`pix_gerand
   - A referência que some antes da validade também acaba em "venceu" na validade, nunca numa tela sem botão.
   - O Pix reaberto no F5 já vencido, ainda na folga, chega assim, sem o código nunca aparecer (P-1213).
   - O Cartão segue livre nesses 2 min (o servidor cancela o Pix antes de cobrar, e o pago no meio vira "já comprado").
-- **Pago, em análise ou em conferência** → a Confirmação.
+- **Pago, em análise, em conferência ou devolvido** → a Confirmação.
 - **O servidor diz vencido, ou a folga acaba sem pagamento, ou a referência some** → "Este código Pix venceu. Gere um novo para pagar." e "Gerar novo código".
 - **Venceu, cancelado ou recusado**: o motivo em 1 linha e "Gerar novo código", também quando a tela esperava esse código numa tentativa recusada (texto do dono: "Gere um novo para pagar." nunca vem com "Tentar de novo").
 - **Esperou uma tentativa anterior** que o servidor indicou (a recusa 409 com referência: outro clique, o cartão ou outra aba) e ela acabou sem cobrar (recusada, cancelada ou vencida): nenhum código Pix daqui foi recusado, e o texto é "O pagamento anterior não foi concluído. Você pode gerar um código Pix ou pagar com o cartão." (cor de aviso) e "Tentar de novo". Sem a referência, a espera é do código que saiu da tela, com o motivo dele.
@@ -116,14 +117,14 @@ O banco pede a confirmação da compra (D-0039; nada foi cobrado ainda). Textos 
 - Sem a página do banco (o servidor manda o desafio sem URL, P-1190): nada a esperar, "A confirmação no seu banco não foi concluída. Tente de novo, use outro cartão ou pague com Pix." com o foco e o Brick de volta (nunca a Confirmação, que ficaria em "Confirmando" até a order vencer).
 - A página avisa que terminou (`postMessage` `COMPLETE`, só do próprio iframe e de uma página https do Mercado Pago): ela sai, e fica "Seu pagamento está sendo confirmado. Não pague de novo." com a espera de sempre.
 - Sem esse aviso, a tela confere o estado a cada 5 s por 41 min:
-  - pago ou em análise → Confirmação;
+  - pago, em análise, em conferência ou devolvido → Confirmação;
   - recusado → o motivo (o do 3DS, também o desafio vencido: "A confirmação no seu banco não foi concluída. Tente de novo, use outro cartão ou pague com Pix.") e o Brick;
   - cancelado, vencido ou sem cobrança → "Não encontramos cobrança deste pagamento…" e o Brick;
   - sem notícia no fim, ou a tentativa desconhecida → "Não conseguimos confirmar se o pagamento passou. Não pague de novo." e "Conferir".
 
 #### Pagamento sendo confirmado
 
-- O servidor sem resposta definitiva do Mercado Pago no cartão (pode ter cobrado) responde "sendo confirmado" com a tentativa, e a tela a espera (nunca "tente de novo"). "Sendo confirmado" sem a tentativa indicada: a mesma mensagem e "Conferir".
+- O servidor sem resposta definitiva do Mercado Pago no cartão (pode ter cobrado) responde "sendo confirmado" com a tentativa, e a tela a espera (nunca "tente de novo"). "Sendo confirmado" sem a tentativa indicada, no Cartão: a mensagem da resposta perdida ("Não conseguimos confirmar se o pagamento passou. Não pague de novo.") e "Conferir" (decisão do dono, 07/12/2026). No Pix, hoje sai a mensagem do servidor em cor de erro, com "Tentar de novo" (P-2095).
 - A espera do "sendo confirmado" e do "em andamento" dura 2 min 30 s, no Pix e no Cartão (mais que os 2 min que o servidor espera antes de conferir a tentativa), sem botão de pagar no Cartão. O fim dela, no Cartão:
   - sem notícia (ou com a tentativa desconhecida): "Não conseguimos confirmar se o pagamento passou. Não pague de novo." (cor de aviso) com "Conferir", que volta a acompanhar a tentativa, nunca "Tente de novo"; até ele, o Pix mostra a mesma mensagem, sem gerar;
   - recusada de verdade: a recusa (cor de erro) e "Tentar de novo";
@@ -168,7 +169,7 @@ Pix e Cartão leem a mesma recusa (`paymentRefusal`); a mensagem fica perto do b
 | Frete indisponível, ou cidade/UF que não bate com o CEP | Volta à Entrega com a mensagem no CEP |
 | Itens, ou carrinho já comprado | O carrinho é lido de novo (comprado, o vigia da loja o tira do navegador: Checkout 4) e fica "Voltar ao carrinho" |
 | Sem login no servidor (`login`, 401: a sessão caiu, pelo e-mail trocado ou pela saída noutro aparelho, D-0052) | A conta sai da memória da tela e a Entrega abre, com o bloco da conta para entrar de novo e o mesmo carrinho (P-1151) |
-| O resto, também o carrinho que não é o da conta logada (`conta`, 403, cuja mensagem pede para atualizar a página) | "Tentar de novo" |
+| O resto, também o carrinho que não é o da conta logada (`conta`, 403, cuja mensagem pede para atualizar a página) | "Tentar de novo" no Pix; no Cartão, o Brick pronto |
 
 #### Frete ou total mudou
 
@@ -177,7 +178,7 @@ Regra: frete ou total que mudou no servidor fica marcado como não confirmado e 
 **O frete** (`frete_mudou`):
 
 - O resumo da Entrega passa a mostrar também o prazo da cotação nova. O frete também "muda" quando o preço é o mesmo e o prazo máximo cresceu.
-- Os textos: "O prazo de entrega mudou: chega até <dia>. Confira e confirme." e, com o preço, "O frete mudou para R$ X e agora chega até <dia>. Confira o novo total e confirme." (o ponto do mês abreviado fecha a frase).
+- Os textos: "O prazo de entrega mudou: chega até <dia>. Confira e confirme." e, com o preço, "O frete mudou para R$ X e agora chega até <dia>. Confira o novo total e confirme." (o ponto do mês abreviado fecha a frase). Só o preço, sem prazo maior: "O frete mudou para R$ X. Confira o novo total e confirme.".
 - A recusa que chega depois de a cliente trocar o frete, ou o CEP (mesmo com o mesmo serviço e valor: a recotação é a do endereço antigo, P-1113), não grava o frete antigo nem pede "Confirmar" (`sameDeliveryChoice` em `src/lib/checkout/pendingValidity.ts`).
 - A marca é o `shipping.confirmMessage` no estado do checkout: só a mensagem do servidor, com o valor e a data, nada da cliente. Sobrevive ao F5 e à troca entre Pix e Cartão. Até o "Confirmar", nem o "Pagar" nem o "Gerar código Pix" vão ao servidor, só mostram a mensagem e "Confirmar".
 - O "Confirmar" tira a marca só se a mensagem confirmada é a dela (a de um frete anterior ou do total dos produtos não a tira). Um frete diferente escolhido na Entrega nasce sem a marca, e o mesmo frete gravado de novo (a Entrega depois do F5) a mantém.
@@ -193,7 +194,7 @@ Regra: frete ou total que mudou no servidor fica marcado como não confirmado e 
 
 - O QR do Pix diz o valor que ele cobra, vindo do servidor (o `initiate` e o Pix aberto mandam o valor da tentativa; sem ele, nenhum QR).
 - Ele não fica na tela como pagável quando cobra outro valor que o total de agora (o frete recotado pelo Cartão, o carrinho mudado em outra aba), ou quando há uma marca de "não confirmado": a do frete, ou a do total quando é a do total de agora (gravada antes de o carrinho ser relido, ela espera as linhas novas). Com a marca nenhum código novo sai: o da tela é de antes da recotação, mesmo quando só o prazo mudou.
-- Sai o código, entra a mensagem da marca e "Confirmar". Sem marca, a marca do total nasce só com o total dos produtos, e cada forma diz o total dela com o texto do dono "O valor dos produtos mudou. O novo total é R$ X. Confira e confirme.", lido pelo leitor de tela com o foco. Uma marca do total de outro total que o do resumo dá lugar à deste total, com o aviso do total de agora.
+- Sai o código, entra a mensagem da marca e "Confirmar". Sem marca, a marca do total nasce só com o total dos produtos, e cada forma diz o total dela com o texto do dono "O valor dos produtos mudou. O novo total é R$ X. Confira e confirme.", lido pelo leitor de tela com o foco. Quando é o servidor que vê a mudança, a mensagem é a dele: "O total dos produtos mudou para R$ X. Confira o novo total e confirme.". Uma marca do total de outro total que o do resumo dá lugar à deste total, com o aviso do total de agora.
 - O código que saiu nunca volta à tela, nem depois do "Confirmar"; a espera dele segue (pago no último instante → a Confirmação).
 - Nada disso antes de o carrinho chegar (no F5 com o Pix reaberto, o total vazio não é outro total).
 - O Pagamento (também com o Cartão marcado, o painel do Pix fechado) pede à rota do Pix aberto, com o checkout de agora, o cancelamento do Pix que não bate mais, uma vez por código enquanto a tela está aberta (se para a rota ele ainda bate, ela só o reabre, e o próximo pagamento o cancela).
@@ -211,7 +212,8 @@ Resumo do que está acima. Em cor de aviso fica o que não é recusa: a tentativ
 | --- | --- | --- | --- | --- |
 | Frete ou total mudou | A mensagem com o valor novo | Aviso | "Confirmar" | "Confirmar" |
 | Cartão em envio, visto do outro painel ou na volta | "Seu pagamento com cartão está sendo enviado. Aguarde a resposta." | Aviso | Nenhum | Nenhum |
-| Sendo confirmado | "Seu pagamento está sendo confirmado. Não pague de novo." | Aviso | Nenhum | Nenhum |
+| Sendo confirmado | "Seu pagamento está sendo confirmado. Não pague de novo."; no cartão criado no Mercado Pago e não gravado aqui, "Seu pagamento foi recebido pelo Mercado Pago, mas houve uma falha ao registrá-lo aqui. Não pague de novo: o pedido será confirmado em instantes." ([o fluxo](../../03-arquitetura/fluxos/pedido-e-pagamento.md#o-que-o-initiate-devolve)) | Aviso | Nenhum | Nenhum |
+| Pagamento anterior em andamento | "Seu pagamento anterior ainda está em andamento. Aguarde um instante antes de tentar de novo." | No Cartão, aviso; no Pix, hoje sai em cor de erro, contra a regra acima (P-2095) | "Tentar de novo" | Nenhum; sem a tentativa indicada, o Brick pronto |
 | Pagamento anterior em conferência | "Estamos conferindo seu pagamento anterior. Não pague de novo. Se precisar, fale com a gente pelos contatos no fim da página." | Aviso | Nenhum | Nenhum |
 | Sem notícia, ou resposta perdida do "Pagar" | "Não conseguimos confirmar se o pagamento passou. Não pague de novo." | Aviso | "Conferir" só no pagamento anterior; na resposta perdida do Cartão, nenhum | "Conferir" |
 | O "Conferir" não achou nada | "Não encontramos pagamento nesta compra. Você pode tentar de novo." | Erro | Não se aplica | O Brick de volta |
@@ -227,6 +229,8 @@ Resumo do que está acima. Em cor de aviso fica o que não é recusa: a tentativ
 | Desafio do banco | "Seu banco pediu uma confirmação desta compra. …" | Aviso | Gerar segue liberado | "Usar outro cartão" |
 | Itens, ou carrinho já comprado | A mensagem do servidor | Erro | "Voltar ao carrinho" | "Voltar ao carrinho" |
 | O resto | A mensagem do servidor; sem ela, "Não foi possível iniciar o pagamento. Tente de novo." | Erro | "Tentar de novo" | O Brick |
+
+No Pix, a rede caída ao gerar o código mostra "Sem conexão. Confira a internet e tente de novo.", com "Tentar de novo": ali pode, porque o QR nunca foi visto e o servidor confere a tentativa anterior antes de cobrar.
 
 #### Prazos da tela
 
