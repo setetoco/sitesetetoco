@@ -91,7 +91,7 @@
 | P-2417 **L** | Chaves reais do Turnstile, criadas só para o domínio da loja (P-1721) e presentes já no build (P-2305). A subida da loja no ar recusa a chave de teste da Cloudflare (`src/lib/startup/readyToServe.ts`) | 23 |
 | P-2025 **L** | Compra conferida num celular de verdade e no Safari | [24](pendencias.md#24--compra-real) |
 | P-2427 **L** | CSP conferida no Safari e no Firefox | [24](pendencias.md#24--compra-real) |
-| P-2436 **L** | "Voltar" depois de sair da conta, conferido no Safari, e o iPhone antigo atendido ou avisado | [24](pendencias.md#24--compra-real) |
+| P-2436 **L** | "Voltar" depois de sair da conta, conferido no Safari, e a faixa de aviso no iPhone antigo | [24](pendencias.md#24--compra-real) |
 | P-2317 **L** | Contas no nome da empresa, com 2 etapas | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
 | P-1302 **L** | Avisos da conta só com texto da loja | [13](pendencias.md#13--conta-do-cliente) |
 
