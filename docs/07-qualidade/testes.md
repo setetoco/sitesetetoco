@@ -1,7 +1,7 @@
 # Testes
 
 > Objetivo: as cinco suítes, o que cada uma prova e como rodar sem estragar nada. · Ler antes de: escrever ou rodar teste. · Fonte de verdade de: suítes, configs, banco de teste, ajudantes.
-> Conferido contra o código em: 2026-12-23, commit dd901e3e.
+> Conferido contra o código em: 2026-12-26, commit cb51da05.
 
 O que precisa passar em cada momento (mudança, commit, push) está no [Pronto](pronto.md). Este doc diz como as suítes funcionam.
 
@@ -11,7 +11,7 @@ O que precisa passar em cada momento (mudança, commit, push) está no [Pronto](
 | --- | --- | --- | --- | --- |
 | `pnpm test:int` | Vitest 5.1, `vitest.config.mts`, ambiente jsdom | Os `*.int.spec.ts(x)` de `tests/int/`, mais os `*.test.ts` de `scripts/check/`, `scripts/contrast/` e `scripts/launch/` | Banco de teste. Nunca serviço de fora | Um arquivo por vez (`fileParallelism: false`); 60 s por gancho |
 | `pnpm test:net` | Vitest 5.1, `vitest.net.config.mts` (cópia da base, `include` próprio) | Os `*.net.spec.ts(x)` de `tests/net/` | Internet: sandbox do Mercado Pago, Cloudinary (pasta `test`), sandbox do Melhor Envio, ViaCEP e o `siteverify` da Cloudflare (`REAL_SITEVERIFY=1`) | 60 s por teste, 120 s por gancho |
-| `pnpm test:e2e` | Playwright 1.66, `playwright.config.ts`, Chromium de computador | Os `*.e2e.spec.ts` de `tests/e2e/` | `pnpm dev` na porta 3000 e o frete falso na 3999; o servidor chama o `siteverify` da Cloudflare (chaves de teste) no cadastro e no pagamento, e sobe fotos ao Cloudinary de teste (`admin`, `frontend` e `shop-images`) | 1 worker; 1 nova tentativa e instável reprova |
+| `pnpm test:e2e` | Playwright 1.66, `playwright.config.ts`, Chromium de computador | Os `*.e2e.spec.ts` de `tests/e2e/` | `pnpm dev` na porta 3000 e o frete falso na 3999; o servidor chama o `siteverify` da Cloudflare (chaves de teste) no cadastro (o `initiate` do pagamento é respondido pelo teste), e sobe fotos ao Cloudinary de teste (`admin`, `frontend` e `shop-images`) | 1 worker; 1 nova tentativa e instável reprova |
 | `pnpm test:sandbox` | Playwright, `playwright.sandbox.config.ts` (o do e2e, com outra pasta de testes, o segredo do aviso e a conta do Mercado Pago conferida antes, `tests/helpers/sandboxSetup.ts`) | Os `*.sandbox.spec.ts` de `tests/sandbox/`: a compra inteira de verdade (abaixo) | O mesmo servidor do e2e (portas 3000 e 3999) e a internet: sandbox do Mercado Pago (SDK, Brick e API de Orders) e a Cloudflare (o `siteverify`) | 1 worker; 1 nova tentativa e instável reprova |
 | `pnpm test:perf` | Playwright, `playwright.perf.config.ts`, celular Moto G4 (os specs do carrinho comprado e do F5, no computador) | Os `*.spec.ts` de `tests/perf/` (abaixo) | `pnpm build` + `pnpm start` na porta 3000; Cloudinary (uma foto real por rodada) | 1 worker; 1 nova tentativa e instável reprova |
 
@@ -30,7 +30,7 @@ O que precisa passar em cada momento (mudança, commit, push) está no [Pronto](
 | `playwright.config.ts` | Apaga `.next-e2e/dev/cache/fetch-cache`; grava no banco de teste a home do protótipo, o global "Frete" e o catálogo do e2e (`tests/helpers/seedHomeCli.ts --catalog-fixtures`) | Frete falso (`tests/helpers/fakeShipping.ts`, 3999) e `pnpm dev` (3000) na pasta de build própria `.next-e2e` (`E2E_DIST_DIR`), com `MELHOR_ENVIO_BASE_URL` e `VIACEP_BASE_URL` apontados para o falso. `globalSetup` (`tests/helpers/globalSetup.ts`) abre uma vez cada rota da lista dele, para nenhum teste pagar a compilação do dev | `globalTeardown` apaga o catálogo do e2e e a foto real |
 | `playwright.perf.config.ts` | Apaga `.next/cache/fetch-cache`; grava home, um aviso real e o catálogo do e2e | `pnpm build` + `pnpm start`, com as chaves de teste do Turnstile e uma chave pública fictícia do Mercado Pago (o build para sem elas), uma chave falsa do Resend e `LOCAL_PRODUCTION_TEST=1`, que com o endereço em `http://localhost` dispensa a trava da subida da loja no ar (D-0057) | O mesmo `globalTeardown` |
 
-Os dois sobem a loja sem a fila do pagamento (`PAYMENT_QUEUE_AUTORUN_OFF=1`) e nunca enviam e-mail. Também recusam servidor já de pé (`reuseExistingServer: false`): ele pode estar ligado ao banco de dev.
+Os dois sobem a loja sem o agendador da fila do pagamento (`PAYMENT_QUEUE_AUTORUN_OFF=1`; as tarefas curtas ainda rodam logo depois da resposta, pelo `kickPaymentQueue`) e nunca enviam e-mail. Também recusam servidor já de pé (`reuseExistingServer: false`): ele pode estar ligado ao banco de dev.
 
 O endereço da loja nos dois configs é um só: `STORE_URL` em `tests/helpers/storeUrl.ts` (`http://localhost:3000`), usado como `baseURL` e pelos testes.
 
@@ -58,17 +58,17 @@ Celular lento (`tests/helpers/slowPhone.ts`): Moto G4, CPU 4× mais lenta e rede
 | `tests/perf/cart-reload.prod.spec.ts` | O F5 no `/carrinho` na produção (P-1214), com a leitura do carrinho presa até o login responder: o esqueleto, nunca "vazio", para o convidado (a chave salva segura a tela) e para a cliente logada (o carrinho da conta), e o carrinho chega. Um login |
 | `tests/perf/security-headers.prod.spec.ts` | A CSP (rígida, com nonce em todo script, no checkout, na conta e no 404 de lá; básica na vitrine). Cabeçalhos de segurança (com HSTS) e sem `X-Powered-By` na loja, no painel, na API, no 404, no redirecionamento do checkout e no JS do Next. O redirecionamento do `redirects.ts` sai sem os cabeçalhos (o Next não aplica o `headers()` a ele): ali o teste confere só o destino e a falta do `X-Powered-By` |
 
-A folga do LCP é pequena (P-2004, P-1101).
+A folga do LCP só é pequena no produto (P-2004).
 
 ## Banco de teste
 
-Todo teste que toca o banco usa o banco do arquivo de ambiente de teste (`sitesetetoco_test`), nunca o de dev. Quem garante é `loadTestEnv` em `tests/helpers/testEnv.ts`, chamado pelo `vitest.setup.ts` e pelos dois configs do Playwright. Ele para a rodada quando:
+Todo teste que toca o banco usa o banco do arquivo de ambiente de teste (`sitesetetoco_test`), nunca o de dev. Quem garante é `loadTestEnv` em `tests/helpers/testEnv.ts`, chamado pelo `vitest.setup.ts` e pelos configs do Playwright (o do sandbox, ao importar o do e2e). Ele para a rodada quando:
 
 - o arquivo de ambiente de teste não existe ou não tem `DATABASE_URL`;
 - a `DATABASE_URL` de teste aponta para o mesmo banco do dev. Compara host, porta e nome como o `pg` lê a URL (`sameDatabase`), ignorando senha, parâmetros e o sufixo `-pooler` do Neon;
 - `CLOUDINARY_FOLDER` não é `test`.
 
-Provado por `tests/int/test-env.int.spec.ts` (só URLs de mentira; não lê os arquivos de ambiente).
+A comparação dos bancos é provada por `tests/int/test-env.int.spec.ts` (só URLs de mentira; não lê os arquivos de ambiente); as outras paradas ainda não têm teste (P-2438).
 
 ## Simulações
 
@@ -88,7 +88,7 @@ Provado por `tests/int/test-env.int.spec.ts` (só URLs de mentira; não lê os a
 | Mercado Pago (a API: criar, ler, cancelar, buscar e a conta), Turnstile, ViaCEP e Melhor Envio do `initiate`, sem rede | `setupInitiateTests` em `tests/helpers/mercadopagoInitiate.ts` | Int do `initiate` (`mercadopago-initiate-create`, `-retry`, `-old-pix`, `-inputs`, `-attempt` e `-card`) |
 | Limites por IP desligados (`RATE_LIMITS_OFF=1`) | `vitest.setup.ts` e o `webServer` do `playwright.config.ts`; os testes do limite os ligam de novo | `test:int`, `test:net`, e2e e `test:sandbox` (o config do `test:perf` não a define) |
 
-Os e2e do checkout não pagam de verdade: usam o SDK falso e respondem o `initiate`, o estado da compra e o Pix aberto pelo `page.route`; o carrinho comprado é marcado direto no banco (`markCartPurchased` em `tests/helpers/checkoutE2e.ts`). Pagamento real no sandbox só no `test:net` (`tests/net/mercadopago.net.spec.ts`, `tests/net/card-brick.net.spec.ts`, sem a loja no navegador) e no `test:sandbox`.
+Os e2e do checkout não pagam de verdade: usam o SDK falso e respondem o `initiate`, o estado da compra e o Pix aberto pelo `page.route`; o carrinho comprado é marcado direto no banco (`markCartPurchased` em `tests/helpers/checkoutE2e.ts`). Pagamento real no sandbox só no `test:net` (`tests/net/mercadopago.net.spec.ts`, `tests/net/card-brick.net.spec.ts`, que testa o formulário real do cartão sem cobrar; sem a loja no navegador) e no `test:sandbox`.
 
 ### A compra no sandbox
 
@@ -127,7 +127,7 @@ Tudo em `tests/helpers/`. Os principais:
 | `seedHomeCli.ts`, `catalogFixtures.ts`, `realAnnouncement.ts`, `shippingData.ts` | Dados gravados antes do e2e e do perf |
 | `cleanup.ts`, `globalTeardown.ts` | Apagam o que os testes gravaram, dependentes primeiro |
 | `seedUser.ts`, `login.ts`, `emailCode.ts` | Usuário de teste, login e o código do e-mail |
-| `devCache.ts` | Relê o cache do dev depois de mudar dados (contorno a revisar, P-2023) |
+| `devCache.ts` | Relê o cache do dev depois de mudar dados (fica: sem ele, 13 e2e leem dado velho; P-2023) |
 | `axe.ts` | axe-core no jsdom, para testes de acessibilidade no `test:int` (sem contraste: o jsdom não calcula cor) |
 | `slowPhone.ts` | Celular lento e medidas do `test:perf` |
 | `guarded.ts`, `imports.ts` | Base dos guardas de código (ver [guardas](guardas.md)) |
@@ -192,7 +192,7 @@ A rodada inteira leva uns 11 min (medido em 17/12/2026): os jobs esperam máquin
 
 O e2e roda com 1 worker (P-2006), e a divisão é por arquivo, em grupos fixos (`.github/ci/e2e-grupos.txt`), pelo tempo medido. O `--shard` do Playwright divide pela quantidade de testes, e os arquivos do checkout, os mais lentos, cairiam juntos.
 
-- Cada arquivo roda sozinho (os que usam o catálogo do e2e o gravam no `beforeAll`).
+- Cada arquivo roda sozinho (os que usam o catálogo do e2e o gravam eles mesmos).
 - O `verificar` roda `.github/ci/conferir-grupos-e2e.sh`, que reprova se um arquivo de teste de `tests/e2e/` (o padrão do Playwright, também em subpasta) ficar fora dos grupos, aparecer em dois ou não existir. Cada máquina do e2e confere também a quantidade de grupos contra a matriz (`strategy.job-total`).
 - O grupo 6 é o único que recebe o Cloudinary: `admin`, `frontend` e `shop-images` ficam nele.
 - Arquivo novo: pôr no grupo mais leve.
@@ -231,8 +231,8 @@ Fixos, sem segredo: o segredo do aviso do Mercado Pago (os testes assinam o avis
 - O túnel com o aviso real do Mercado Pago: teste de mão ([desenvolvimento local](../08-operacao/desenvolvimento-local.md)).
 - `pnpm check:launch`: fora do `check:full` também (roda antes do lançamento).
 - As revisões e os screenshots de 1440 e 320 px das telas tocadas ([Pronto](pronto.md)) e o olho do dono.
-- O e2e não fica 100% sem internet: o cadastro e o pagamento chamam o `siteverify` da Cloudflare de verdade no servidor (chaves de teste públicas), no PC e na CI.
+- O e2e não fica 100% sem internet: o cadastro chama o `siteverify` da Cloudflare de verdade no servidor (chaves de teste públicas), no PC e na CI. O `initiate` do pagamento é respondido pelo teste (o único que chega ao servidor é recusado pelo login, antes do anti-robô): quem prova o anti-robô do pagamento são o `test:net` e o `test:sandbox`.
 
 ## O que falta
 
-As pendências de teste e CI estão nas [pendências](../02-planejamento/pendencias.md): etapa 11.2 (P-2002, P-2051 e P-2052) e etapa 20 (as outras). As que mais aparecem numa rodada: instáveis no e2e (P-2002 no carrinho, P-2046 no checkout, P-2052 na home) e no `tests/int/shipping-calculator.int.spec.tsx` com a CPU ocupada (P-2038); papéis da cliente do e2e (P-2051); contornos de cache do e2e (P-2023); paralelo (P-2006).
+As pendências de teste e CI estão nas [pendências](../02-planejamento/pendencias.md): seções 11.2 e 20. As que mais aparecem numa rodada: instáveis no e2e (P-2002 no carrinho, P-2068 no catálogo, P-2046 no checkout), no `tests/int/shipping-calculator.int.spec.tsx` com a CPU ocupada (P-2038) e no `test:net` (P-2069); contornos de cache do e2e (P-2023); paralelo (P-2006).

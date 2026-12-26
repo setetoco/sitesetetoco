@@ -1,7 +1,7 @@
 # Claude Code
 
 > Objetivo: o que o Claude Code do projeto tem e como cada parte é usada. · Ler antes de: mudar o `CLAUDE.md`, o `AGENTS.md`, algo em `.claude/`, ou instalar plugin, skill ou MCP. · Fonte de verdade de: a configuração do Claude Code que vai no git.
-> Conferido contra o repositório em: 2026-12-23, commit dd901e3e.
+> Conferido contra o repositório em: 2026-12-26, commit cb51da05.
 
 Nada daqui chega ao cliente. As regras de trabalho estão no `CLAUDE.md` (D-0031); o "Pronto" em [pronto.md](../07-qualidade/pronto.md) (D-0032). Aqui só o que vai no git: o que é da máquina de cada um fica fora ([documentação](documentacao.md), regra 11).
 
@@ -22,7 +22,7 @@ Nada daqui chega ao cliente. As regras de trabalho estão no `CLAUDE.md` (D-0031
 | `.claude/skills/payload/`, `fixing-accessibility/`, `property-based-testing/`, `spec-to-code-compliance/` | Skills de terceiros (abaixo) | Quando a tarefa pede |
 | As 14 pastas do ECC em `.claude/skills/` (abaixo) | Skills de terceiros reescritas para a loja | Quando a descrição bate com a situação, ou com `/nome` |
 | As 5 pastas `chefe-*` em `.claude/skills/` | Os manuais do time por chefes, que a conversa principal segue. Por decisão do dono (26/12/2026), o conteúdo deles fica fora de `docs/` e do registro de decisões: "ele não faz parte do projeto, trabalha em cima do projeto". A porta de entrada é o `AGENTS.md`, e a forma é cobrada pelo teste (regra 3) | Quando a rota do pedido, no `AGENTS.md`, manda abrir, ou quando a descrição bate com o pedido |
-| `.claude/agents/revisor.md` | Revisor independente, Opus, esforço alto, sem `Edit`/`Write`/`NotebookEdit`. Tem Bash para rodar git e testes: não mudar arquivo é regra do prompt, não trava | Quando chamado (nível 3; dinheiro ou segurança) |
+| `.claude/agents/revisor.md` | Revisor independente, Opus, esforço alto, sem `Edit`/`Write`/`NotebookEdit`. Tem Bash para rodar git e testes: não mudar arquivo é regra do prompt, não trava | Quando chamado (plano pronto; nível 3; dinheiro ou segurança) |
 | `.claude/agents/spec-compliance-checker.md` e `.claude/workflows/spec-compliance.js` | Agente e workflow da skill `spec-to-code-compliance` (abaixo). O agente: Opus, só `Read`, `Grep`, `Glob`, `Write` | Quando a skill roda |
 | Os outros 8 arquivos `.md` de `.claude/agents/` ([abaixo](#os-8-agentes-do-ecc)) | Agentes de terceiros reescritos para a loja: Opus, só leitura, sem Bash | Quando a mudança é do assunto deles, pela descrição |
 | `.claude/referencias/formularios-web/` | 3 guias de formulário do Google (abaixo) | Pela regra das telas, ao mexer em formulário |
@@ -54,7 +54,7 @@ Em 23/12/2026 entrou a `codigo.md` e mudaram `telas.md`, `payload.md`, `seguranc
 
 Em 26/12/2026 entrou a `claude.md`, que vale no `CLAUDE.md`, no `AGENTS.md` e em `.claude/`: lembra de ler este doc antes, da regra 2 acima e do teto de 200 linhas. Os dois arquivos da raiz vão no `paths:` sem barra na frente: o teste confere cada padrão com o `globSync` do Node, que lê a barra como a raiz do disco e não acha nada.
 
-No mesmo dia, a `pagamento.md` passou a valer em mais 7 arquivos, os que decidem preço, estoque e marca fora das pastas do pagamento, e a pedir no nível 2 os testes de pagamento que não importam `@/payments`; e a `seguranca.md`, em mais 17 padrões (configuração do Next e do Payload, o que decide o log, a conta e a sessão nas telas, endereços, globais, pré-visualização), com a lista dos testes do nível 2, a leitura em nome da cliente e o que fazer com uma falha achada (D-0078); e a `payload.md`, em mais 6 padrões (os componentes do painel, a fila, a tabela dos limites e as etiquetas do cache), com a lista dos testes do nível 2 e quando gerar os tipos e o mapa; e a `telas.md`, em mais 13 arquivos (os de mensagem que a cliente lê, a fonte, as fotos), com a exceção do cartão sem resposta na regra do "tentar de novo", o alcance real do lint e os guardas de visual do nível 2.
+No mesmo dia, a `pagamento.md` passou a valer em mais 9 arquivos (2 deles num commit anterior do mesmo dia), os que decidem preço, estoque e marca fora das pastas do pagamento, e a pedir no nível 2 os testes de pagamento que não importam `@/payments`; e a `seguranca.md`, em mais 17 padrões (configuração do Next e do Payload, o que decide o log, a conta e a sessão nas telas, endereços, globais, pré-visualização), com a lista dos testes do nível 2, a leitura em nome da cliente e o que fazer com uma falha achada (D-0078); e a `payload.md`, em mais 6 padrões (os componentes do painel, a fila, a tabela dos limites e as etiquetas do cache), com a lista dos testes do nível 2 e quando gerar os tipos e o mapa; e a `telas.md`, em mais 13 arquivos (os de mensagem que a cliente lê, a fonte, as fotos), com a exceção do cartão sem resposta na regra do "tentar de novo", o alcance real do lint e os guardas de visual do nível 2; a `testes.md` passou a dizer que no `test:sandbox` o frete é falso e a valer nos testes de `scripts/`; e a `codigo.md`, a valer também nos arquivos `.ts` da raiz.
 
 **Contra código em excesso** (dono, 23/12/2026): a parte "Ao escrever" da `codigo.md` ganhou cinco itens, e a `plan-orchestrate`, três frases em "Dividir arquivo grande". As ideias são do PStack, de Lauren Tan, e da skill `deslop` do Cursor Team Kit (`cursor/plugins`, MIT, commit `200f8312`); o texto é nosso, e o plugin não entra (abaixo, "Planejadas"). Testado no mesmo dia em cópias da loja, com `claude -p` no Opus: cada caso 2 vezes sem o texto e de 2 a 9 com ele, somando as redações, menos o do `/simplify`, que só rodou sem o texto. A redação final da `codigo.md` rodou 6 vezes, em 3 casos.
 
@@ -155,7 +155,7 @@ Provado em 23/12/2026: os 8 aparecem na lista e são escolhidos pela descrição
 
 ### Os 4 do plugin pr-review-toolkit
 
-Decisão do dono de 23/12/2026: nestes quatro assuntos valem os agentes do plugin, da Anthropic, e não uma versão da loja. Só existem no PC: na nuvem o plugin não carrega. Quando chamar cada um: `AGENTS.md`. Na nuvem, o commit de pagamento sai só com o `revisor`, a resposta avisa que falta o especialista, e ele roda no PC, no `/pronto`, antes da `main`.
+Decisão do dono de 23/12/2026: nestes quatro assuntos valem os agentes do plugin, da Anthropic, e não uma versão da loja. Só existem no PC: na nuvem o plugin não carrega. Quando chamar cada um: `AGENTS.md`. Na nuvem, o commit de pagamento sai sem o especialista (com o `revisor`, o `/code-review` e o `/security-review`), a resposta avisa que falta o especialista, e ele roda no PC, no `/pronto`, antes da `main`.
 
 | Agente, pelo nome completo | Etapa principal |
 | --- | --- |

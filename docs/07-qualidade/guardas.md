@@ -1,7 +1,7 @@
 # Guardas
 
 > Objetivo: as travas automáticas que reprovam código fora das regras. · Ler antes de: mudar uma regra, um token, uma pasta vigiada ou um segredo. · Fonte de verdade de: o que cada trava cobra e onde ela mora.
-> Conferido contra o código em: 2026-12-23, commit dd901e3e.
+> Conferido contra o código em: 2026-12-26, commit cb51da05.
 
 Guarda é um teste ou comando que não prova comportamento: prova que o código segue uma regra. Quando uma regra muda, o guarda muda no mesmo commit.
 
@@ -55,7 +55,7 @@ O [Pronto](pronto.md) pede 0 erros; os avisos não reprovam.
 | Segredo do Turnstile e dados do comprador fora do navegador e do log | `tests/int/checkout-secrets.int.spec.ts` | Lê o fonte pelo TypeScript; CPF, e-mail, telefone e entrega fora de log; o link de acesso ao pedido (e-mail, token) fora de log |
 | Log de erro sem dado pessoal | `tests/int/checkout-secrets.int.spec.ts` (bloco do `safeErrorFields`), `tests/int/safe-error-fields.int.spec.ts` | Todo log do servidor (`src/payments`, `src/lib`, `src/app`, coleções, globais, campos, plugins, endpoints, utilidades; fora os módulos `'use client'`) só recebe o erro por `safeErrorFields`, que dá só o nome e o código, nunca os parâmetros da consulta, o e-mail ou o token |
 
-O grafo de imports é `tests/helpers/imports.ts`. A trava de log lê cada chamada `console.*` e `logger.*` inteira, mesmo em várias linhas: `logCalls` em `tests/helpers/logCalls.ts` (frete) e o parser do TypeScript no `checkout-secrets` (P-1703). O projeto não usa o pacote `server-only` (recusado no pagamento em 04/11/2026; proposta nova em [ADR 0001](../10-decisoes/adr/0001-marcar-modulos-de-servidor.md)).
+O grafo de imports é `tests/helpers/imports.ts`. A trava de log lê cada chamada `console.*` e `logger.*` inteira, mesmo em várias linhas: `logCalls` em `tests/helpers/logCalls.ts` (frete) e o parser do TypeScript no `checkout-secrets` (P-1703). A do Mercado Pago ainda lê linha a linha (P-2438). O projeto não usa o pacote `server-only` (recusado no pagamento em 04/11/2026; proposta nova em [ADR 0001](../10-decisoes/adr/0001-marcar-modulos-de-servidor.md)).
 
 ## Navegador e painel
 
@@ -63,8 +63,8 @@ O grafo de imports é `tests/helpers/imports.ts`. A trava de log lê cada chamad
 | --- | --- |
 | Regras que rodam no navegador (`src/lib/product/selection.ts`, `src/lib/cart/lines.ts`) não alcançam o `payload` de servidor: só `import type` | `tests/int/client-imports.int.spec.ts` |
 | `fetch` do navegador vai à API pelo mesmo endereço da página, nunca por `${process.env…}` | `tests/int/same-origin-api.int.spec.ts` |
-| Nenhuma tela da loja tem link para `/admin` | `tests/int/no-admin-links.int.spec.ts` |
-| Link de produto só por `productHref` e de categoria só por `categoryHref` | `tests/int/product-href.int.spec.ts`, `tests/int/category-href.int.spec.ts` |
+| Nenhuma tela de `src/app/(app)` e de `src/components/Account` tem link para `/admin` (as outras pastas ainda não são lidas: P-2438) | `tests/int/no-admin-links.int.spec.ts` |
+| Link de produto só por `productHref` e de categoria só por `categoryHref` (o de produto só acusa o endereço antigo, `/products/`: P-2438) | `tests/int/product-href.int.spec.ts`, `tests/int/category-href.int.spec.ts` |
 | Rota do checkout ou da conta com `maxDuration` de 120 s ou mais; a `/api`, 300 s (P-1140) | `tests/int/max-duration.int.spec.ts` |
 | GraphQL do Payload desligada (P-1712) | `tests/int/api-surface.int.spec.ts` |
 
@@ -74,12 +74,12 @@ O grafo de imports é `tests/helpers/imports.ts`. A trava de log lê cada chamad
 | --- | --- |
 | Loja no ar não sobe com variável faltando, vazia ou de teste | `tests/int/startup-guard.int.spec.ts`, sobre `src/lib/startup/readyToServe.ts` ([variáveis](../08-operacao/ambiente.md)) |
 | Todo arquivo do e2e em exatamente um grupo da CI | `.github/ci/conferir-grupos-e2e.sh` (ver [testes](testes.md), "Grupos do e2e") |
-| Testes nunca no banco de dev | `loadTestEnv` em `tests/helpers/testEnv.ts`, provado por `tests/int/test-env.int.spec.ts` (ver [testes](testes.md)) |
+| Testes nunca no banco de dev | `loadTestEnv` em `tests/helpers/testEnv.ts`, com a comparação dos bancos provada por `tests/int/test-env.int.spec.ts` (ver [testes](testes.md)) |
 | Simulação do `next/cache` cobre os usos da loja | `tests/int/next-cache-mock.int.spec.ts` |
 | Patch do plugin de e-commerce aplicado | `tests/int/plugin-refresh-cart.int.spec.tsx` falha se o patch deixar de valer (ex.: troca de versão do plugin): o `refreshCart()` do convidado volta a falhar ou o segredo volta à URL |
-| Painel todo em pt-BR | `tests/int/admin-pt-br.int.spec.ts` |
+| Painel em pt-BR, menos os textos de plugin listados em `PLUGIN_TEXT` | `tests/int/admin-pt-br.int.spec.ts` |
 | `/design-system` só no desenvolvimento | `tests/int/design-system-enabled.int.spec.ts` |
-| Conteúdo de exemplo nunca em produção | `tests/int/example-content.int.spec.tsx` e o `test:perf` (`tests/perf/not-found.prod.spec.ts`) |
+| Conteúdo de exemplo nunca em produção | `tests/int/example-content.int.spec.tsx` e o `test:perf` (`tests/perf/home.perf.spec.ts`) |
 | Docs no índice, com cabeçalho; caminho, link, âncora e seção citada que existem; sem `arquivo:linha`; sem linha de mais de 1.500 caracteres | `tests/int/docs-index.int.spec.ts` (ver [guia de escrita](../09-engenharia/documentacao.md)) |
 | Registros que não se contradizem: `P-` e `D-` citados, contas das pendências, bloqueios de lançamento, etapas, decisões (também o "Vale em", que leva a algo que vale hoje), `.env.example` | `tests/int/docs-registros.int.spec.ts` (idem) |
 | Arquivos do Claude Code: `CLAUDE.md` e `AGENTS.md` curtos, `AGENTS.md` com todo agente e toda skill e nada inventado, manuais de chefe com a forma inteira e só o que existe, regras com `paths:`, caminhos que existem, revisor só leitura, `settings.json` com bloqueio, confirmação antes do push, sem assinatura, e com o security-guidance da loja oficial | `tests/int/claude-files.int.spec.ts` (ver [Claude Code](../09-engenharia/claude-code.md)) |

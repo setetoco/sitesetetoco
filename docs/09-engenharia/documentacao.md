@@ -1,7 +1,7 @@
 # Como escrever a documentação
 
 > Objetivo: regras e modelos para todo doc do repositório. · Ler antes de: criar ou mudar um doc. · Fonte de verdade de: forma da documentação.
-> Conferido contra o repositório em: 2026-12-23, commit dd901e3e.
+> Conferido contra o repositório em: 2026-12-26, commit cb51da05.
 
 ## Regras
 
@@ -20,7 +20,7 @@
 13. **Português do Brasil**, frases curtas, listas e tabelas; nenhuma linha, nem a de uma tabela, passa de 1.500 caracteres. Nomes de código ficam como estão no código.
 14. **Termo da casa** vem do [glossário](../glossario.md); termo novo entra lá no mesmo commit.
 
-Dois testes cobram isto, e a lista de arquivos deles vem do git. O `pnpm check` os roda em toda mudança, se o arquivo de ambiente de teste existe.
+Dois testes cobram as regras 4 a 9 e o tamanho de linha da 13 (as outras ficam para quem revisa), e a lista de arquivos deles vem do git. O `pnpm check` os roda em toda mudança, se o arquivo de ambiente de teste existe.
 
 | Teste | Reprova |
 | --- | --- |
@@ -88,7 +88,7 @@ O registro só tem o que falta. Sem marca = aberta; `**em parte**` = o texto diz
 
 ### Etapa
 
-Modelo para quando uma etapa de construção abrir: um arquivo em `02-planejamento/etapas/NN-nome.md` (a pasta nasce com o primeiro). Hoje não há nenhum: as etapas 1 a 11 são de antes deste modelo, e os planos delas estão no histórico.
+Modelo para quando uma etapa de construção abrir: um arquivo em `02-planejamento/etapas/NN-nome.md` (a pasta nasce com o primeiro). Hoje não há nenhum: as etapas 1 a 11 são de antes deste modelo, e os planos das etapas 4 a 11.1 estão no histórico.
 
 ```markdown
 # Etapa NN — Nome

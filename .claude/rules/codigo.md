@@ -2,6 +2,7 @@
 paths:
   - 'src/**/*.{ts,tsx}'
   - 'scripts/**/*.ts'
+  - '*.ts'
 ---
 
 # Código em TypeScript

@@ -1,7 +1,7 @@
 # Git
 
 > Objetivo: ramos, commits e o que precisa do OK do dono. · Ler antes de: criar ramo, fazer commit, push, merge ou PR. · Fonte de verdade de: o fluxo de git da loja.
-> Conferido contra o repositório em: 2026-12-23, commit dd901e3e.
+> Conferido contra o repositório em: 2026-12-26, commit cb51da05.
 
 ## O que precisa do OK do dono
 
@@ -16,7 +16,7 @@
 | Ramo | Para quê |
 | --- | --- |
 | `main` | A loja de hoje: tudo que está pronto e conferido. Protegida (abaixo) |
-| `claude/<assunto>` ou `claude/project-thread-<id>` | Um trabalho em curso. Parte sempre da `main` |
+| `claude/<assunto>` ou `claude/project-thread-<id>` | Um trabalho em curso. Parte da `main` (a exceção está abaixo) |
 
 - Ao criar: `git config branch.<ramo>.base origin/main`. O `pnpm check` compara o ramo com essa base (sem ela, também com `origin/main`; `CHECK_BASE` passa por cima).
 - Trabalho que depende de outro ainda fora da `main`: partir do ramo dele e gravar esse nome como base.
@@ -27,7 +27,7 @@ A `main` de antes da reorganização (16/11/2026) está na tag `v0-antes-da-reor
 
 ## O caminho até a `main`
 
-1. Publicar o ramo, com OK do dono. O trabalho feito na nuvem só chega ao PC dele assim.
+1. Publicar o ramo, com OK do dono. O trabalho feito na nuvem só chega ao PC dele assim. Feito no PC e com código: o `/pronto` vem antes do push (D-0073).
 2. A CI roda sozinha no push (`.github/workflows/ci.yml` e `internet.yml`; o que cada uma confere: [testes](../07-qualidade/testes.md)). Não há `pull_request`: pull request de fork ou de ramo com outro nome não roda nada.
 3. Mudou código da loja, teste ou configuração de execução: `/pronto` no PC do dono, neste mesmo commit. Só documento: a "CI completa" verde basta no lugar dele (D-0073; a lista exata está no [Pronto](../07-qualidade/pronto.md)). Nos dois casos, a revisão final do ramo vem antes da `main`.
 4. Com o check "CI completa" verde no commit, e com outro OK do dono, avançar a `main` para **aquele mesmo commit** (avanço direto, sem commit de junção). Quem avança é o PC do dono: a sessão da nuvem só publica no ramo da própria thread.

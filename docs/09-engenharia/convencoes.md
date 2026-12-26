@@ -1,7 +1,7 @@
 # Convenções de código
 
 > Objetivo: como o código da loja é escrito e organizado. · Ler antes de: escrever ou revisar código. · Fonte de verdade de: formatação, nomes, pastas, o que é fácil de mudar, imports e formato de dinheiro e data.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit cb51da05.
 
 ## Formatação e tipos
 
@@ -18,7 +18,7 @@ As três regras de nome (tokens em português, código em inglês, texto para o 
 
 | O quê | Como | Exemplo |
 | --- | --- | --- |
-| Rotas da loja | Português, minúsculas | `/carrinho`, `/checkout/entrega`, `/busca/sugestoes` |
+| Rotas da loja | Rota nova em português, minúsculas. Seguem em inglês, do modelo inicial: `/shop`, `/login`, `/logout`, `/create-account`, `/forgot-password`, `/reset-password`, `/account`, `/orders` e `/next/*`; e `/design-system`, que é da loja | `/carrinho`, `/checkout/entrega`, `/busca/sugestoes` |
 | Coleções e globais do Payload | Slug em inglês; rótulo do painel em português | `products` "Produtos", `shipping` "Frete" |
 | Arquivo de componente React | `PascalCase.tsx` ou pasta `PascalCase/index.tsx` (dois padrões convivem; D-0009 pede um só, P-2405) | `src/components/store/StoreImage.tsx`, `src/components/Header/` |
 | Arquivo de regra | `camelCase.ts` | `src/lib/cacheTags.ts` |
@@ -32,7 +32,7 @@ Onde cada tipo de código mora e o que está fora da regra: [camadas](../03-arqu
 | Pasta | Guarda |
 | --- | --- |
 | `src/app/(app)/` | Páginas e rotas da loja; `tokens.css` |
-| `src/app/(payload)/` | Painel e API do Payload, gerados pelo Payload. A rota `/api` tem mudança da loja (`withApiGuard`): se o Payload a regerar, refazer |
+| `src/app/(payload)/` | Painel e API do Payload, gerados pelo Payload. A rota `/api` tem duas mudanças da loja (`withApiGuard` e `maxDuration`): se o Payload a regerar, refazer as duas; o `custom.scss` também é da loja |
 | `src/collections/`, `src/globals/`, `src/fields/`, `src/access/` | Modelo de dados e acesso |
 | `src/payments/mercadopago/` | Adaptador do Mercado Pago |
 | `src/lib/` | Regras de negócio sem tela |

@@ -1,7 +1,7 @@
 # Pronto
 
 > Objetivo: o que precisa passar antes de dizer "pronto", fazer commit, fazer push e fechar uma etapa. · Ler antes de: commit, push ou fechar etapa. · Fonte de verdade de: os 3 níveis de verificação e as revisões.
-> Conferido contra o código em: 2026-12-23, commit dd901e3e.
+> Conferido contra o código em: 2026-12-26, commit cb51da05.
 
 São 3 níveis (D-0032). Cada nível inclui o anterior. A bateria completa roda uma vez, antes da `main`, e não a cada lote (D-0073):
 
@@ -15,7 +15,7 @@ Fora esse último caso, a CI não troca a bateria do PC, soma: todo push num ram
 
 | Nível | Quando | O que roda | Onde |
 | --- | --- | --- | --- |
-| 1. Mudança | Depois de cada mudança (skill `/verificar`, `pnpm check --agora`) | Só o que ainda não tem commit: ESLint e Prettier nos arquivos mudados. Mudou TypeScript, `tsconfig.json` ou `package.json`: `pnpm exec tsc --noEmit`. Mudou cor (`tokens.css` ou `scripts/contrast/`): `pnpm contrast`. Sempre: `tests/int/docs-index.int.spec.ts`, `tests/int/docs-registros.int.spec.ts` e `tests/int/claude-files.int.spec.ts`. Mudou código: `knip` e os testes de `test:int` ligados ao que mudou (`vitest --changed`). Mais o teste do arquivo mudado, pelo nome | Nuvem e PC |
+| 1. Mudança | Depois de cada mudança (skill `/verificar`, `pnpm check --agora`) | Só o que ainda não tem commit: ESLint e Prettier nos arquivos mudados. Mudou TypeScript, `tsconfig.json` ou `package.json`: `pnpm exec tsc --noEmit`. Mudou cor (`tokens.css` ou `scripts/contrast/`): `pnpm contrast`. Sempre: `tests/int/docs-index.int.spec.ts`, `tests/int/docs-registros.int.spec.ts` e `tests/int/claude-files.int.spec.ts`. Mudou código: `knip` e os testes de `test:int` ligados ao que mudou (`vitest --changed`, que segue imports: os guardas que leem arquivo, de cor, escala, links, segredo e log, não são chamados; no nível 2, rodar à mão os que a regra da pasta lista em `.claude/rules/`; o `test:int` inteiro roda no nível 3 e na CI, P-2058). Mais o teste do arquivo mudado, pelo nome | Nuvem e PC |
 | 2. Commit | Antes de cada commit (`pnpm check`) | O mesmo do nível 1, sobre tudo que o ramo mudou desde o ponto de partida, mais o que não tem commit. Mudou tela: o e2e daquela tela, pelo nome (ex.: `pnpm test:e2e tests/e2e/cart.e2e.spec.ts`). Pagamento ou segurança: as revisões abaixo | Completo no PC. Fora dele, o `pnpm check` pula o que precisa dos arquivos de ambiente e avisa (abaixo) |
 | 3. `main` | Uma vez, antes do push (PC) ou antes da `main` (ramo da nuvem), com a dispensa acima (skill `/pronto`, `pnpm check:full`) | Tudo, do mais barato ao mais caro, parando na 1ª falha: lint, tsc, knip, format, contraste → `test:int` → `test:net` → `test:e2e` → `test:sandbox` → `test:perf` (que já faz o build de produção). Depois: as revisões e os screenshots | Só no PC do dono (precisa do banco de teste, das chaves de teste e da internet) |
 
@@ -37,7 +37,7 @@ O plano é `planCheck` em `scripts/check/plan.ts`; quem roda é `scripts/check/r
 2. Teste instável reprova.
 3. Falhou um teste: roda só ele até passar; no fim, o nível inteiro de novo.
 4. Nada de `tsc`, lint ou `knip` durante um e2e: a carga deixa testes instáveis.
-5. e2e, `test:sandbox` e `test:perf`: portas 3000 e 3999 livres (`ss -ltnp`). Servidor que você subiu: parar pelo PID. O `pnpm dev` do dono: só com o OK dele.
+5. e2e e `test:sandbox`: portas 3000 e 3999 livres; `test:perf`: a 3000 (`ss -ltnp`). Servidor que você subiu: parar pelo PID. O `pnpm dev` do dono: só com o OK dele.
 
 ## Revisões
 
@@ -57,7 +57,7 @@ Para não cair em ciclos de achar, corrigir e testar de novo:
 1. Uma auditoria só, completa, só leitura: revisores por área em paralelo e a documentação oficial; cada achado conferido no código, com prova.
 2. Uma lista única ao dono, que a aprova uma vez.
 3. Tudo corrigido junto, cada item com um teste que falha antes.
-4. Um `/pronto` no PC e uma revisão final; o achado da revisão final também é corrigido antes da `main`.
+4. Um `/pronto` no PC e uma revisão final; o achado da revisão final também é corrigido antes da `main`. Conserto depois do `/pronto` pede outro `/pronto`: ele vale para o commit que vai à `main`.
 
 Nada do checkout e do pagamento fica para depois do lançamento. Exceção: os riscos aceitos (D-0076, D-0082 e D-0088). Todo plano ou entrega que vai ao dono passa antes por um revisor independente.
 

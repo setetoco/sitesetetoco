@@ -1,7 +1,7 @@
 # Stack
 
 > Objetivo: as ferramentas da loja, a versão de cada uma e onde está o detalhe. · Ler antes de: adicionar, trocar ou atualizar ferramenta. · Fonte de verdade de: quais ferramentas a loja usa e em que estado estão.
-> Conferido contra o código em: 2026-12-23, commit dd901e3e.
+> Conferido contra o código em: 2026-12-26, commit cb51da05.
 
 Ferramenta nova ou troca de ferramenta: proposta com motivo, alternativas e impacto num ADR em `10-decisoes/adr/`, e o OK do dono antes de mexer no código. O dono autorizou (07/12/2026) trocar, adicionar ou substituir quando for comprovadamente melhor; cada troca continua precisando do seu ADR. Os pacotes um a um estão em [dependências](dependencias.md). As ferramentas do Claude Code estão em [claude-code.md](claude-code.md).
 
@@ -47,7 +47,7 @@ Versões lidas de `node_modules` em 23/12/2026. Onde o `package.json` usa `^`, a
 | Não usar | Por quê |
 | --- | --- |
 | Better Auth | O Payload já faz login |
-| Drizzle direto, pacote do Drizzle no `package.json` | O Payload gerencia o banco. Exceções: o SQL da busca pelo `payload.db.drizzle` do adaptador, sempre com parâmetros (D-0002), e a tabela `rate_limits`, declarada no schema do adaptador (`beforeSchemaInit`) e usada pelo `rate-limiter-flexible` com parâmetros |
+| Drizzle direto, pacote do Drizzle no `package.json` | O Payload gerencia o banco. Exceções: o SQL da busca pelo `payload.db.drizzle` do adaptador, sempre com parâmetros (D-0002), e a tabela `rate_limits`, declarada no schema do adaptador (`beforeSchemaInit`) e usada pelo `rate-limiter-flexible` com parâmetros; e, de propósito, as travas e os prazos de transação do carrinho, do estoque e da junção do login (`set local …`, `for no key update`) e as marcas de "uma vez só" na `rate_limits` |
 | TanStack Table | O painel do Payload já tem listas |
 | Cloudflare R2 | Pede cartão; as fotos ficam no Cloudinary |
 | Construir à mão o que uma ferramenta acima já faz | — |
@@ -60,7 +60,7 @@ Versões lidas de `node_modules` em 23/12/2026. Onde o `package.json` usa `^`, a
 | `experimental.turbopackServerFastRefresh: false` (o `pnpm dev` mostra "⨯") | `withPayload` do `@payloadcms/next`, não o nosso `next.config.ts` | O Payload desliga de propósito ("Server fast refresh breaks HMR"; ainda assim no 3.97.0). Só o `next dev`; não mexer enquanto o Payload desligar |
 | `experimental.inlineCss` | `next.config.ts` | Só no build de produção: o CSS vem dentro do HTML, e o 1º desenho no celular lento não espera o arquivo de estilos (medidas na P-1101). Custos: quem volta baixa os estilos de novo em cada página, o painel também recebe o CSS dele dentro do HTML, e a opção é experimental (rever a cada atualização do Next). O `tests/perf/not-found.prod.spec.ts` prova pelo conteúdo que o CSS da loja não entra no painel |
 | `src/app/(app)/[slug]` com `force-dynamic` | `src/app/(app)/[slug]/page.tsx` | No Next 16.4, ISR + `notFound()` recarregava em laço (`tests/perf/not-found.prod.spec.ts` confere) |
-| `images` | `next.config.ts`, `imagesConfig.ts` | O otimizador só busca as fotos da loja no Cloudinary, com tetos de tamanho e de cache (P-1718) |
+| `images` | `next.config.ts`, `imagesConfig.ts` | Em produção, o otimizador só busca as fotos da loja no Cloudinary, com tetos de tamanho e de cache (P-1718) |
 | `headers()` com `securityHeaders` e `poweredByHeader: false` | `next.config.ts`, `securityHeaders.ts` | Cabeçalhos de segurança em toda resposta e sem `X-Powered-By` (D-0033; [segurança](../03-arquitetura/seguranca.md), "Cabeçalhos"); `no-store` no `/checkout` ([cache](../03-arquitetura/cache.md)) |
 | `distDir` | `next.config.ts`, `distDir.ts` | O e2e compila em `.next-e2e`, longe da `.next` do `pnpm dev` (P-2005; [testes](../07-qualidade/testes.md)) |
 | `reactStrictMode` | `next.config.ts` | Efeitos rodam duas vezes no dev; o carrinho tem um contorno só fora de produção ([carrinho](../03-arquitetura/fluxos/carrinho.md)) |
@@ -70,4 +70,4 @@ Versões lidas de `node_modules` em 23/12/2026. Onde o `package.json` usa `^`, a
 | Fase | Custo |
 | --- | --- |
 | Desenvolvimento | Zero: tudo local ou em plano grátis sem cartão |
-| Lançamento | Hospedagem (~US$ 5/mês), domínio e emissor de nota fiscal |
+| Lançamento | Hospedagem, banco pago, domínio e emissor de nota fiscal; e-mail e fotos conforme a cota. O valor por mês sai na P-2319, e o dono aprova antes |
