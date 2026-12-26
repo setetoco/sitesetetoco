@@ -3353,6 +3353,7 @@ export interface TaskAvisoAoDono {
       | 'contestado'
       | 'estorno-sem-pedido'
       | 'aprovado-sem-pedido'
+      | 'aprovado-com-pedido'
       | 'valor-diferente'
       | 'total-pago-diferente'
       | 'cartao-em-analise'

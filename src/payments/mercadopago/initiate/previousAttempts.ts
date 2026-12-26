@@ -5,6 +5,7 @@ import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { isResolvedMoney, isUnsettledMoney } from '@/lib/checkout/purchase'
 import { ATTEMPT_ISSUES, DISPUTE_DETAILS, REFUNDED_DETAIL } from '@/lib/orderIssue'
 import { idOf } from '@/lib/product/stock'
+import { firstInWindow } from '@/lib/rateLimit'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { Cart, Transaction } from '@/payload-types'
 import { queueOwnerAlert } from '@/payments/jobs/ownerAlert'
@@ -15,6 +16,7 @@ import type { MercadoPagoGateway, PaymentResponse, PaymentSearchResult } from '.
 import { pixAwaitingCode } from '../orderMapping'
 import { writeAttempt } from '../history'
 import {
+  amountMatches,
   APPROVED_WITHOUT_ORDER,
   closeNotFound,
   detailOf,
@@ -94,7 +96,8 @@ const unconfirmedRead = (tx: Transaction, p: PaymentResponse) =>
 /**
  * A encerrada (vencida ou cancelada) há menos que isso, sem marca, também é lida antes de cobrar:
  * o MP pode tê-la aprovado, e o aviso dele ainda não chegou. Depois disso, a conferência periódica,
- * que a relê por 7 dias, já a marcou.
+ * que a relê por 7 dias, já marcou a aprovada; a que segue em análise, não, e se for aprovada depois o
+ * dono é avisado.
  */
 const RECENTLY_CLOSED_MS = 24 * 60 * 60_000
 
@@ -506,7 +509,15 @@ async function mayStillCharge(
   if (!undecided(p)) return false
   const generating =
     p.awaiting_code && (p.payment_method_id ?? tx.mercadopago?.paymentMethodId) === 'pix'
-  return !generating || (await lastRead(req, tx.id)) !== 'in_process'
+  const may = !generating || (await lastRead(req, tx.id)) !== 'in_process'
+  // Sem isto, a cliente ficaria em "estamos conferindo" sem nada no log que diga por quê.
+  if (may) {
+    req.payload.logger.warn({
+      msg: 'Tentativa encerrada aqui e ainda em análise no Mercado Pago: nada novo cobrado',
+      transactionID: tx.id,
+    })
+  }
+  return may
 }
 
 /**
@@ -648,6 +659,115 @@ async function confirmReleased(
   })
   if (confirmed && dispute) alertOwner(ISSUE_WITHOUT_ORDER, dispute)
   return confirmed
+}
+
+/** A tentativa com dinheiro sem pedido e sem o id gravado: os pagamentos dela, só a busca acha. */
+const isHeldWithoutId = (tx: Transaction): boolean => isUnsettledMoney(tx) && !answered(tx)
+
+/**
+ * O que os pagamentos lidos de uma tentativa com dinheiro sem pedido e sem o id gravado dizem dela, todos
+ * juntos: nenhum mais com a loja, ela é liberada (`confirmReleased`). Senão, a marca e o detalhe ficam, e
+ * com eles o alerta do painel e o bloqueio do QR; da contestação de um deles o dono é avisado uma vez.
+ */
+export async function concludeHeld(
+  req: PayloadRequest,
+  tx: Transaction,
+  payments: PaymentResponse[],
+): Promise<void> {
+  if (!isHeldWithoutId(tx) || (await confirmReleased(req, tx, payments))) return
+  for (const p of payments) {
+    if (p.status === 'charged_back' && sameReference(tx, p) && !amountMatches(tx, p)) {
+      await alertDispute(req, tx, p)
+    }
+  }
+}
+
+/** A contestação de um dos pagamentos da tentativa: o aviso ao dono, um por pagamento. */
+async function alertDispute(req: PayloadRequest, tx: Transaction, p: PaymentResponse) {
+  const payment = String(p.id)
+  const first = await inTransaction(req, async () => {
+    if (!(await firstInWindow(req, 'paymentAlert', `contestado:${payment}`))) return false
+    await queueOwnerAlert(req, { kind: 'estorno-sem-pedido', transaction: tx.id, payment })
+    return true
+  })
+  if (first) {
+    req.payload.logger.error({
+      msg: ISSUE_WITHOUT_ORDER,
+      transactionID: tx.id,
+      paymentId: payment,
+    })
+  }
+}
+
+/**
+ * O reembolso ou a contestação de um pagamento que não é o gravado na tentativa da referência dele: a
+ * compra tem mais de um, e o alerta do painel só sai com todos resolvidos. Lê todos no MP. A falha
+ * da leitura sobe: o MP reenvia o aviso, e a marca fica.
+ */
+export async function confirmHeldRefund(
+  req: PayloadRequest,
+  client: MercadoPagoGateway,
+  payment: PaymentResponse,
+): Promise<void> {
+  const reference = payment.external_reference
+  if (!reference || (payment.status !== 'refunded' && payment.status !== 'charged_back')) return
+  const { docs } = await req.payload.find({
+    collection: 'transactions',
+    depth: 0,
+    limit: 1,
+    pagination: false,
+    where: {
+      and: [
+        { 'mercadopago.reference': { equals: reference } },
+        { paymentMethod: { equals: 'mercadopago' } },
+        {
+          paymentIssue: {
+            in: [ATTEMPT_ISSUES.amountMismatch, ATTEMPT_ISSUES.approvedWithoutOrder],
+          },
+        },
+      ],
+    },
+    overrideAccess: true,
+    req,
+  })
+  const tx = docs[0]
+  if (!tx) return
+  if (tx.status === 'succeeded') return clearExtraMoney(req, client, tx)
+  if (isHeldWithoutId(tx)) {
+    await concludeHeld(req, tx, await paymentsOf(client, (id) => client.getPayment(id), tx))
+  }
+}
+
+/**
+ * A tentativa paga que ainda tem a marca "valor diferente" de outro pagamento da mesma compra: a marca, e
+ * com ela o alerta do painel, só sai quando o MP diz que todos os outros voltaram inteiros.
+ */
+export async function clearExtraMoney(
+  req: PayloadRequest,
+  client: MercadoPagoGateway,
+  tx: Transaction,
+): Promise<void> {
+  const { paymentId, reference } = tx.mercadopago ?? {}
+  if (tx.paymentIssue !== ATTEMPT_ISSUES.amountMismatch || !paymentId || !reference) return
+  const found = await client.searchPayments(reference, tx.createdAt)
+  const others = await Promise.all(
+    found.filter((p) => String(p.id) !== paymentId).map((p) => client.getPayment(String(p.id))),
+  )
+  const extra = others.filter((p) => !neverCharged(p))
+  if (extra.length === 0) return
+  if (!extra.every((p) => sameReference(tx, p) && refundedWhole(p))) return
+  await writeAttempt(
+    req,
+    {
+      and: [
+        { id: { equals: tx.id } },
+        { status: { equals: 'succeeded' } },
+        { paymentIssue: { equals: ATTEMPT_ISSUES.amountMismatch } },
+      ],
+    },
+    { paymentIssue: null },
+    'refunded',
+  )
 }
 
 /**

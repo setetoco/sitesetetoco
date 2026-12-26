@@ -8,6 +8,7 @@ import { settleByReference } from '@/payments/mercadopago/byReference'
 import type { PaymentResponse } from '@/payments/mercadopago/client'
 import {
   checkPreviousAttempts,
+  confirmHeldRefund,
   previousAttemptsOf,
 } from '@/payments/mercadopago/initiate/previousAttempts'
 import { fromOrder } from '@/payments/mercadopago/orderMapping'
@@ -582,6 +583,73 @@ describe('pendente aprovada já com estorno parcial', () => {
   })
 })
 
+// O dono preencheu o "Pedido" com o pagamento ainda em análise, e o MP o aprovou depois: a compra é
+// daquele pedido. Nada novo é cobrado, e o dono sabe.
+describe('aprovada com o pedido que o dono já tinha preenchido', () => {
+  test.each([
+    ['cartão', 'master', null],
+    ['cartão', 'master', 'análise longa'],
+    ['Pix', 'pix', null],
+    ['Pix', 'pix', 'análise longa'],
+  ] as const)(
+    '%s (%s), marca %s → paga, com aquele pedido; o carrinho fica comprado, um aviso ao dono, e nada novo é cobrado',
+    async (_way, paymentMethodId, paymentIssue) => {
+      const order = await paidOrder()
+      const { cart, old, paymentId } = await attempt('pending', APPROVED)
+      await setAttempt(old.id, {
+        order,
+        paymentIssue,
+        mercadopago: { ...(await reload(old.id)).mercadopago, paymentMethodId },
+      })
+      const orders = async () => (await payload.count({ collection: 'orders' })).totalDocs
+      const before = await orders()
+      await clearPaymentJobs(payload)
+      const settle = async () =>
+        settlePayment(await createLocalReq({}, payload), answers.get(paymentId) as PaymentResponse)
+      expect(await settle()).toBe('order-created')
+      expect(await settle()).toBe('already-settled')
+      const after = await reload(old.id)
+      expect(after).toMatchObject({ status: 'succeeded', mercadopago: { paymentId } })
+      expect(after.order).toBe(order)
+      expect(await orders()).toBe(before)
+      expect(
+        (await payload.findByID({ collection: 'carts', id: cart.id, depth: 0 })).purchasedAt,
+      ).toBeTruthy()
+      expect(await queuedOwnerAlerts(payload)).toEqual([
+        { kind: 'aprovado-com-pedido', order, transaction: old.id, payment: paymentId },
+      ])
+      const charged = calls.length
+      expect((await initiateOn(cart, CARD)).result).toMatchObject({
+        status: 409,
+        message: PURCHASED,
+      })
+      expect(calls).toHaveLength(charged)
+    },
+  )
+
+  test('o aviso do MP se perdeu: o "Pagar" acha a aprovação, responde "já comprado" e não cobra', async () => {
+    const order = await paidOrder()
+    const { cart, old } = await attempt('pending', APPROVED)
+    await setAttempt(old.id, { order })
+    const charged = calls.length
+    expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 409, message: PURCHASED })
+    expect(calls).toHaveLength(charged)
+    expect((await reload(old.id)).status).toBe('succeeded')
+  })
+
+  test('2 leituras ao mesmo tempo → um aviso só', async () => {
+    const order = await paidOrder()
+    const { old, paymentId } = await attempt('pending', APPROVED)
+    await setAttempt(old.id, { order })
+    await clearPaymentJobs(payload)
+    const settle = async () =>
+      settlePayment(await createLocalReq({}, payload), answers.get(paymentId) as PaymentResponse)
+    const results = await Promise.all([settle(), settle()])
+    expect(results.toSorted()).toEqual(['already-settled', 'order-created'])
+    expect(await queuedOwnerAlerts(payload)).toHaveLength(1)
+  })
+})
+
 describe('marcada "valor diferente" sem o id gravado (achada pela referência)', () => {
   /** Sem resposta do MP na criação, há 3 min, já marcada. */
   async function withoutId(status: Transaction['status'] = 'pending') {
@@ -705,6 +773,108 @@ describe('marcada "valor diferente" sem o id gravado (achada pela referência)',
     })
   })
 
+  // O alerta do painel e o bloqueio do QR só saem quando todos os pagamentos daquela compra estão resolvidos.
+  describe('2 pagamentos de valor diferente', () => {
+    async function two(a: Partial<PaymentResponse>, b: Partial<PaymentResponse>) {
+      const { cart, old, found } = await withoutId()
+      await setAttempt(old.id, { paymentIssue: null })
+      const list = [found(`${Date.now()}1`, a), found(`${Date.now()}2`, b)]
+      search = async () => list
+      getPaid = async (id) => list.find((p) => p.id === id)!
+      await clearPaymentJobs(payload)
+      const req = () => createLocalReq({}, payload)
+      return {
+        cart,
+        old,
+        list,
+        /** O aviso do MP de um deles, como o webhook o aplica. */
+        notify: async (p: PaymentResponse) => {
+          await settlePayment(await req(), p)
+          await confirmHeldRefund(await req(), fakeGateway(), p)
+        },
+        check: async () =>
+          settleByReference(await req(), fakeGateway(), await reload(old.id), {
+            now: Date.now(),
+            via: 'conferência periódica',
+          }),
+        held: async () => ({
+          alert: !isReleasedMoney(await reload(old.id)),
+          onHold: await moneyOnHold(payload, cart.id, 0),
+        }),
+      }
+    }
+    const HELD = { alert: true, onHold: true }
+    const FREE = { alert: false, onHold: false }
+
+    test.each(['pelo aviso do MP', 'pela conferência periódica'] as const)(
+      'um aprovado e o outro reembolsado, %s → segue barrando; os dois reembolsados → libera',
+      async (way) => {
+        const { cart, old, list, notify, check, held } = await two(APPROVED, REFUNDED)
+        const read = async () => {
+          if (way === 'pela conferência periódica') return check()
+          for (const p of list) await notify(p)
+        }
+        await read()
+        await read()
+        expect(await held()).toEqual(HELD)
+        expect(await reload(old.id)).toMatchObject({
+          status: 'pending',
+          paymentIssue: 'valor diferente',
+        })
+        expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+        Object.assign(list[0]!, REFUNDED)
+        await read()
+        expect(await held()).toEqual(FREE)
+        expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 'approved' })
+      },
+    )
+
+    test('um aprovado e o outro contestado → segue barrando, e o dono é avisado da contestação uma vez só', async () => {
+      const { old, list, notify, check, held } = await two(APPROVED, DISPUTED)
+      for (const p of list) await notify(p)
+      await notify(list[1]!)
+      await check()
+      expect(await held()).toEqual(HELD)
+      expect(await queuedOwnerAlerts(payload)).toEqual([
+        { kind: 'valor-diferente', transaction: old.id, payment: String(list[0]!.id) },
+        { kind: 'estorno-sem-pedido', transaction: old.id, payment: String(list[1]!.id) },
+      ])
+    })
+
+    test('a busca do MP falha ao conferir → segue barrando, sem perder o alerta', async () => {
+      const { list, notify, held } = await two(APPROVED, REFUNDED)
+      await notify(list[0]!)
+      search = async () => {
+        throw new Error('MP fora')
+      }
+      await expect(notify(list[1]!)).rejects.toThrow('MP fora')
+      expect(await held()).toEqual(HELD)
+    })
+
+    test('o de valor certo vira o pedido: a marca do outro fica até ele ser reembolsado inteiro', async () => {
+      const { old, list, notify } = await two(APPROVED, APPROVED)
+      Object.assign(list[1]!, { transaction_amount: old.amount! / 100 })
+      for (const p of list) await notify(p)
+      expect(await reload(old.id)).toMatchObject({
+        status: 'succeeded',
+        paymentIssue: 'valor diferente',
+        mercadopago: { paymentId: list[1]!.id },
+      })
+      Object.assign(list[0]!, PARTIAL)
+      await notify(list[0]!)
+      expect((await reload(old.id)).paymentIssue).toBe('valor diferente')
+      // Contestado não é devolvido inteiro.
+      Object.assign(list[0]!, { ...DISPUTED, partially_refunded: undefined })
+      await notify(list[0]!)
+      expect((await reload(old.id)).paymentIssue).toBe('valor diferente')
+      Object.assign(list[0]!, REFUNDED)
+      await notify(list[0]!)
+      const after = await reload(old.id)
+      expect(after.paymentIssue ?? null).toBeNull()
+      expect(after).toMatchObject({ status: 'succeeded', mercadopago: { paymentId: list[1]!.id } })
+    })
+  })
+
   // A conferência periódica acha 2 pagamentos: o aprovado de outro valor marca a tentativa, e o que tem
   // o valor dela não pode ficar com ela: a loja deixaria de olhar o primeiro.
   describe('com outro pagamento, do valor certo, na mesma referência', () => {
@@ -794,8 +964,11 @@ describe('marcada "valor diferente" sem o id gravado (achada pela referência)',
 
     test('aprovado depois de o outro ser reembolsado inteiro → barra de novo também o QR, com um aviso, e sem ficar com a tentativa', async () => {
       const { cart, old, wrong, other } = await checked(REFUSED)
-      const settle = async (p: PaymentResponse) =>
-        settlePayment(await createLocalReq({}, payload), p)
+      const settle = async (p: PaymentResponse) => {
+        const applied = await settlePayment(await createLocalReq({}, payload), p)
+        await confirmHeldRefund(await createLocalReq({}, payload), fakeGateway(), p)
+        return applied
+      }
       Object.assign(wrong, REFUNDED)
       await settle(wrong)
       // O recusado lido de novo não é dinheiro: segue liberada.
@@ -813,8 +986,8 @@ describe('marcada "valor diferente" sem o id gravado (achada pela referência)',
       expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
     })
 
-    test('aprovado, com o outro contestado → o "Pagar" barra, e as conferências não repetem o aviso', async () => {
-      const { cart, wrong, other, check } = await checked(REFUSED)
+    test('aprovado, com o outro contestado → vira o pedido; as conferências não repetem aviso, e nada novo é cobrado', async () => {
+      const { cart, old, wrong, other, check } = await checked(REFUSED)
       Object.assign(wrong, DISPUTED)
       Object.assign(other, APPROVED)
       await settlePayment(await createLocalReq({}, payload), wrong)
@@ -823,7 +996,15 @@ describe('marcada "valor diferente" sem o id gravado (achada pela referência)',
       await check()
       await check()
       expect(await queuedOwnerAlerts(payload)).toEqual([])
-      expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+      // A marca fica: o contestado ainda não voltou inteiro.
+      expect(await reload(old.id)).toMatchObject({
+        status: 'succeeded',
+        paymentIssue: 'valor diferente',
+        mercadopago: { paymentId: other.id },
+      })
+      const charged = calls.length
+      expect((await initiateOn(cart, CARD)).result).toMatchObject({ status: 409 })
+      expect(calls).toHaveLength(charged)
     })
 
     test.each([

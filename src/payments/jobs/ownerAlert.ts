@@ -48,6 +48,10 @@ export const OWNER_ALERTS = {
     subject: 'pagamento aprovado sem pedido',
     body: `O Mercado Pago aprovou um pagamento, mas a loja não criou pedido: a tentativa já estava encerrada, ou o pagamento não tem tentativa na loja. Confira no painel do Mercado Pago. ${HELD_MONEY_ADVICE}`,
   },
+  'aprovado-com-pedido': {
+    subject: 'pagamento aprovado numa tentativa com o pedido já preenchido',
+    body: 'O Mercado Pago aprovou um pagamento de uma tentativa em que o campo "Pedido" já estava preenchido no painel. A loja ligou o pagamento a esse pedido e deu a compra como paga, sem criar outro pedido e sem baixar o estoque. Se o pedido é deste pagamento, ajuste o estoque, se ainda não ajustou, e siga com o envio. Se esse pedido já tinha sido pago de outro jeito, este pagamento é a mais: reembolse o valor inteiro no painel do Mercado Pago.',
+  },
   'valor-diferente': {
     subject: 'pagamento com valor diferente',
     body: `O Mercado Pago aprovou um pagamento com valor ou moeda diferente da tentativa. A loja não criou pedido. Confira no painel do Mercado Pago. ${HELD_MONEY_ADVICE}`,

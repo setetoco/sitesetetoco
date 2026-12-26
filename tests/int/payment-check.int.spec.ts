@@ -7,6 +7,7 @@ import { PAYMENT_CHECK_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
 import { paymentCheckTask, runPaymentCheck } from '@/payments/jobs/paymentCheck'
 import { releaseStuckJobs } from '@/payments/jobs/stuckJobs'
 import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
+import { confirmHeldRefund } from '@/payments/mercadopago/initiate/previousAttempts'
 import { markAttempt, NOT_FOUND_IN_MP, settlePayment } from '@/payments/mercadopago/settle'
 import type { Transaction } from '@/payload-types'
 import config from '@/payload.config'
@@ -720,7 +721,11 @@ describe('marcada e contestada (120 dias)', () => {
       status_detail: detail,
       ...(opts.paymentId === null ? { transaction_amount: 51 } : {}),
     }) as PaymentResponse
+    // Como o aviso do MP a aplica.
+    payments.set(String(dispute.id), dispute)
+    found.set(a.tx.mercadopago!.reference!, [dispute])
     await settlePayment(await createLocalReq({}, payload), dispute)
+    await confirmHeldRefund(await createLocalReq({}, payload), gateway(), dispute)
     await clearPaymentJobs(payload)
     return { ...a, dispute }
   }
@@ -847,6 +852,17 @@ describe('encerrada com o pedido que o dono preencheu (120 dias)', () => {
       ])
     },
   )
+
+  // Resolvida pelo dono, ela segue `pending`: não pode ocupar para sempre a vez das que seguram a cliente.
+  test('"valor diferente" ainda pendente: lida por 120 dias, como a de uma paga, e depois não mais', async () => {
+    const { tx, read, issue } = await resolved('pending')
+    read(DISPUTE)
+    await check(tx, 121 * DAY)
+    expect(reads).toEqual([])
+    await check(tx, 60 * DAY)
+    expect(reads).not.toEqual([])
+    expect(await issue()).toBe('contestado')
+  })
 
   test('recusada aqui e aprovada no MP com o valor certo: não nasce outro pedido', async () => {
     const { tx, read, issue } = await resolved('failed', { marked: false })

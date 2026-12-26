@@ -81,8 +81,11 @@ const gateway = (): MercadoPagoGateway => ({
     cancelled.push(id)
     return (await cancelPaid(id)) as PaymentResponse
   },
-  async searchPayments() {
-    throw new Error('não usado aqui')
+  // Só o reembolso e a contestação de uma compra marcada buscam (`confirmHeldRefund`).
+  async searchPayments(reference) {
+    return [...payments.values()].filter(
+      (p): p is PaymentResponse => !(p instanceof Error) && p.external_reference === reference,
+    )
   },
 })
 const handler = mercadoPagoAdapter({ gateway }).endpoints!.find(

@@ -9,7 +9,7 @@ import type { Transaction } from '@/payload-types'
 import { settleByReference } from '@/payments/mercadopago/byReference'
 import type { MercadoPagoGateway } from '@/payments/mercadopago/client'
 import { jobRequest } from '@/payments/mercadopago/history'
-import { cancelPix } from '@/payments/mercadopago/initiate/previousAttempts'
+import { cancelPix, clearExtraMoney } from '@/payments/mercadopago/initiate/previousAttempts'
 import { pixAwaitingCode } from '@/payments/mercadopago/orderMapping'
 import {
   generatingPixExpired,
@@ -145,6 +145,9 @@ const before = (now: number, ms: number) => new Date(now - ms).toISOString()
 /** Encerradas sem virar pedido sozinhas. */
 const CLOSED: Transaction['status'][] = ['failed', 'cancelled', 'expired', 'refunded']
 const withId: Where = { 'mercadopago.paymentId': { exists: true } }
+const moneyIssue: Where = {
+  paymentIssue: { in: [ATTEMPT_ISSUES.approvedWithoutOrder, ATTEMPT_ISSUES.amountMismatch] },
+}
 
 /** Os grupos de tentativas da conferência, na ordem em que são lidos. */
 const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = [
@@ -154,6 +157,8 @@ const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = 
       and: [
         { status: { equals: 'pending' } },
         { paymentMethod: { equals: 'mercadopago' } },
+        // A de dinheiro sem pedido que o dono resolveu não segura ninguém: é do grupo `paid`.
+        { or: [withoutMoneyIssue, { order: { exists: false } }] },
         {
           or: [
             { and: [withId, { createdAt: { less_than: before(now, CHECK_AFTER_MS) } }] },
@@ -198,11 +203,7 @@ const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = 
             {
               and: [
                 { status: { in: CLOSED } },
-                {
-                  paymentIssue: {
-                    in: [ATTEMPT_ISSUES.approvedWithoutOrder, ATTEMPT_ISSUES.amountMismatch],
-                  },
-                },
+                moneyIssue,
                 { 'mercadopago.statusDetail': { not_in: NOT_IN_DISPUTE } },
                 { 'mercadopago.reference': { exists: true } },
               ],
@@ -216,8 +217,8 @@ const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = 
     }),
   },
   {
-    // Com pedido: a paga, e a encerrada cujo pedido o dono preencheu no painel (com ou sem o id do
-    // pagamento). O estorno e a contestação dela também são daquele pedido.
+    // Com pedido: a paga, e a encerrada, ou a com dinheiro sem pedido, cujo pedido o dono preencheu no
+    // painel (com ou sem o id do pagamento). O estorno e a contestação dela também são daquele pedido.
     name: 'paid',
     where: (now): Where => ({
       and: [
@@ -226,7 +227,12 @@ const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = 
             { and: [{ status: { equals: 'succeeded' } }, withId] },
             {
               and: [
-                { status: { in: CLOSED } },
+                {
+                  or: [
+                    { status: { in: CLOSED } },
+                    { and: [{ status: { equals: 'pending' } }, moneyIssue] },
+                  ],
+                },
                 { order: { exists: true } },
                 { 'mercadopago.reference': { exists: true } },
               ],
@@ -349,6 +355,8 @@ async function checkAttempt(
     return
   }
   await settlePayment(req, payment)
+  // Paga, com outro pagamento de valor diferente da mesma compra: o aviso do reembolso dele pode se perder.
+  if (tx.status === 'succeeded') await clearExtraMoney(req, client, tx)
 }
 
 /** O carrinho da tentativa já foi comprado (`purchasedAt`), ou nem existe mais. */

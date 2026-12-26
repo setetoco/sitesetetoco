@@ -7,6 +7,7 @@ import { queuedPaymentWork } from '@/payments/jobs/queued'
 
 import type { MercadoPagoGateway, PaymentResponse } from './client'
 import { setPaymentSource } from './history'
+import { confirmHeldRefund } from './initiate/previousAttempts'
 import { settlePayment } from './settle'
 
 /** Janela aceita entre o `ts` da assinatura e agora (anti-replay). */
@@ -155,6 +156,7 @@ export const webhookEndpoint = (gateway: () => MercadoPagoGateway): Endpoint => 
     let result
     try {
       result = await settlePayment(req, payment)
+      await confirmHeldRefund(req, gateway(), payment)
     } catch (error) {
       // Falha do banco na liquidação: a mensagem dela repete os parâmetros da consulta (CPF,
       // e-mail, endereço da tentativa) e não vai ao log (P-1120). 500: o MP reenvia o aviso.

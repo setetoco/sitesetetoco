@@ -3,7 +3,7 @@ import { createLocalReq, type Payload } from 'payload'
 import { cartPurchased, moneyOnHold } from '@/lib/checkout/purchase'
 import { refusalKindOf } from '@/lib/checkout/cardMessages'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
-import { ATTEMPT_ISSUES } from '@/lib/orderIssue'
+import { ATTEMPT_ISSUES, REFUNDED_DETAIL } from '@/lib/orderIssue'
 import { orderAmountsOf, orderDeliveryOf, paidTotalOf } from '@/lib/order/amounts'
 import { orderRefOf } from '@/lib/order/ref'
 import { idOf } from '@/lib/product/stock'
@@ -188,12 +188,13 @@ async function statusOf(
   // P-1129): o dinheiro entrou e o dono confere. A tela segue em "confirmando", nunca "vencido",
   // "cancelado", "recusado" nem um QR para pagar de novo (D-0045).
   // Nunca "o número do pedido aparece aqui": não aparece sozinho (item 2.2 da auditoria).
+  // Reembolsada inteira, a cliente já pode comprar (`isReleasedMoney`): cancelado, como a estornada sem marca.
   if (
     tx.paymentIssue &&
     tx.paymentIssue !== ATTEMPT_ISSUES.longReview &&
     tx.status !== 'succeeded'
   ) {
-    return status('conferindo')
+    return status(statusDetail === REFUNDED_DETAIL ? 'cancelado' : 'conferindo')
   }
   switch (tx.status) {
     case 'succeeded': {
@@ -208,6 +209,9 @@ async function statusOf(
               disableErrors: true,
             })
       if (!order) return status('aguardando')
+      // O pedido que o dono preencheu à mão, com o número trocado: a compra de outra conta não aparece.
+      const owner = idOf(order.customer)
+      if (owner !== undefined && owner !== idOf(tx.customer)) return status('conferindo')
       const resumo = summaryOf(payload, tx, order)
       return { ...status('pago'), pedido: orderRefOf(order), ...(resumo ? { resumo } : {}) }
     }

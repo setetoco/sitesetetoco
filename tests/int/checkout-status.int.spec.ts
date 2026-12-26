@@ -417,6 +417,49 @@ describe('estado a partir da transação e do pedido', () => {
     },
   )
 
+  // O dinheiro voltou inteiro, e a loja já deixa comprar: "não pague de novo" seria mentira.
+  test.each([
+    ['cancelled', 'aprovado sem pedido'],
+    ['refunded', 'valor diferente'],
+  ] as const)('%s marcada "%s" e reembolsada inteira → cancelado', async (closed, paymentIssue) => {
+    const { tx, reference } = await attempt({ status: closed, statusDetail: 'refunded' })
+    await payload.update({ collection: 'transactions', id: tx.id, data: { paymentIssue } })
+    expect(await status(reference)).toEqual({ estado: 'cancelado' })
+  })
+
+  test.each(['partially_refunded', 'in_process', 'accredited'])(
+    'marcada, com o detalhe %s → segue conferindo',
+    async (statusDetail) => {
+      const { tx, reference } = await attempt({ status: 'expired', statusDetail })
+      await payload.update({
+        collection: 'transactions',
+        id: tx.id,
+        data: { paymentIssue: 'aprovado sem pedido' },
+      })
+      expect(await status(reference)).toEqual({ estado: 'conferindo' })
+    },
+  )
+
+  // O dono preenche o "Pedido" à mão: um número trocado não pode mostrar a compra de outra pessoa.
+  test('paga com o pedido de outra conta no campo → conferindo, sem nada daquele pedido', async () => {
+    const other = await payload.create({
+      collection: 'users',
+      data: {
+        email: `outra-${Date.now()}@exemplo.com.br`,
+        password: 'senha-de-teste-123',
+        roles: ['customer'],
+      },
+    })
+    const first = await attempt()
+    const order = await paid(first)
+    await payload.db.updateOne({
+      collection: 'orders',
+      where: { id: { equals: order } },
+      data: { customer: other.id },
+    })
+    expect(await status(first.reference)).toEqual({ estado: 'conferindo' })
+  })
+
   test.each([
     ['não encontrada no MP', NOT_FOUND_IN_MP],
     ['aprovada no MP depois', 'accredited'],

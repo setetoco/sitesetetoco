@@ -42,6 +42,7 @@ import type { PaymentResponse } from './client'
 import { openTransaction, type TransactionWrite, writeAttempt } from './history'
 
 export type SettleResult =
+  /** Pago agora: com o pedido criado aqui, ou com o que o dono já tinha preenchido. */
   | 'order-created'
   | 'already-settled'
   | 'failed'
@@ -71,8 +72,9 @@ export async function settlePayment(
     return 'ignored'
   }
   const found = docs.length > 0 ? docs[0] : await recoverByReference(req, payment)
-  // Aprovado que não vira pedido, já marcado e avisado (`recoverByReference`).
-  if (found === ALREADY_MARKED) return 'ignored'
+  // Aprovado que não vira pedido, já marcado e avisado, ou devolvido que sozinho não resolve a
+  // tentativa (`recoverByReference`).
+  if (found === ALREADY_MARKED || found === ONE_OF_MANY) return 'ignored'
   const transaction = found
   if (!transaction) {
     // Sem tentativa livre: nenhuma transação com a referência dele, ou a que existe já é
@@ -643,6 +645,12 @@ const MISMATCH_FOUND_BY_SEARCH =
 
 /** O aprovado não vira o pedido da tentativa da referência, e ela já foi marcada e avisada. */
 const ALREADY_MARKED = Symbol('já marcada')
+/**
+ * Reembolsado ou contestado, numa tentativa com dinheiro sem pedido e sem o id gravado: pode haver outro
+ * pagamento da mesma compra ainda com a loja. Quem tem o Mercado Pago à mão lê todos e conclui
+ * (`confirmHeldRefund`, `settleByReference`).
+ */
+const ONE_OF_MANY = Symbol('um de vários')
 
 /**
  * O initiatePayment criou o pagamento no MP mas não recebeu a resposta (rede,
@@ -654,7 +662,7 @@ const ALREADY_MARKED = Symbol('já marcada')
 async function recoverByReference(
   req: PayloadRequest,
   payment: PaymentResponse,
-): Promise<Transaction | typeof ALREADY_MARKED | undefined> {
+): Promise<Transaction | typeof ALREADY_MARKED | typeof ONE_OF_MANY | undefined> {
   const { payload } = req
   const reference = payment.external_reference
   if (!reference) return undefined // `equals: undefined` acharia transações sem referência
@@ -675,10 +683,13 @@ async function recoverByReference(
   const transaction = docs[0]
   if (!transaction) return undefined
   if (!amountMatches(transaction, payment)) {
-    // Já marcada, ou com o pedido que o dono preencheu: o estorno e a contestação seguem o caminho de
-    // sempre (`applyIssue`), sem gravar o id.
-    const known = isMoneyIssue(transaction.paymentIssue) || idOf(transaction.order) !== undefined
-    if (known && paymentIssueOf(payment)) return transaction
+    // Com o pedido que o dono preencheu, o estorno e a contestação seguem o caminho de sempre
+    // (`applyIssue`), sem gravar o id. Já marcada e sem pedido, só o estorno parcial, que não libera nada.
+    const issue = paymentIssueOf(payment)
+    if (issue && idOf(transaction.order) !== undefined) return transaction
+    if (issue && isMoneyIssue(transaction.paymentIssue)) {
+      return issue === PAYMENT_ISSUES.partiallyRefunded ? transaction : ONE_OF_MANY
+    }
     // Aprovado: dinheiro recebido sem pedido. A marca e o aviso ao dono uma vez só (a tela
     // consulta a cada 5 s, e a leitura da tentativa sem id, no máximo a cada 10 s, acha o mesmo
     // pagamento).
@@ -937,6 +948,11 @@ async function approve(
         })
       const now = reread ?? transaction
       const ordered = idOf(now.order) !== undefined
+      if (now.status === 'pending' && ordered && !isMoneyIssue(now.paymentIssue)) {
+        const settled = await settleFilledOrder(req, now, payment, approval, queuePaidAlert)
+        if (settled) alertPaid()
+        return settled ? 'order-created' : 'already-settled'
+      }
       if (CLOSED_UNPAID.has(now.status) && !ordered) {
         // A marca na tentativa (a tela mostra "confirmando", P-1129), o alerta e o aviso ao
         // dono uma vez só: o mesmo aviso do MP de novo não repete.
@@ -1021,19 +1037,9 @@ async function approve(
       status: 'succeeded',
       mercadopago: { statusDetail: payment.status_detail, ...approval },
     })
-    // Os outros Pix abertos do carrinho são cancelados pela fila (P-1127), enfileirada nesta
-    // transação: com o pedido, a tarefa existe; sem ele, não. Quem respondeu ao MP não espera.
     // O pagamento em dobro não enfileira: a compra que vale já enfileirou a do carrinho (e a
     // fila, ao achar o dobro, não começa outra varredura).
-    if (cartID !== undefined && !doublePayment) {
-      await payload.jobs.queue({
-        task: OTHER_PIX_TASK,
-        queue: PAYMENT_QUEUE,
-        input: { cart: cartID, paid: transaction.id },
-        req,
-      })
-      markPaymentWork(req)
-    }
+    if (cartID !== undefined && !doublePayment) await queueOtherPix(req, cartID, transaction.id)
     if (doublePayment) {
       // O estorno (manual até a etapa 15) precisa dos 2 pagamentos do MP e dos 2 pedidos. A
       // referência da tentativa fica fora: ela abre o estado e a confirmação da compra.
@@ -1090,6 +1096,86 @@ async function approve(
     throw error
   }
   return 'order-created'
+}
+
+/** Alerta de dinheiro: aprovado numa tentativa cujo pedido o dono já tinha preenchido. */
+const APPROVED_WITH_FILLED_ORDER =
+  'Pagamento aprovado numa tentativa com o pedido já preenchido no painel: conferir'
+
+/**
+ * O MP aprovou a tentativa ainda pendente cujo "Pedido" o dono preencheu no painel (o cartão em análise
+ * que ele resolveu à mão): a compra é daquele pedido. A tentativa fica paga e o carrinho, comprado, na
+ * mesma transação: a cliente vê o pedido, e nada novo é cobrado. Nenhum outro pedido nasce, e o estoque
+ * não baixa (a loja não sabe se o dono já o acertou): o aviso a ele diz isso. Devolve se gravou; numa
+ * corrida, só um grava.
+ */
+async function settleFilledOrder(
+  req: PayloadRequest,
+  transaction: Transaction,
+  payment: PaymentResponse,
+  approval: NonNullable<TransactionWrite['mercadopago']>,
+  queuePaidAlert: (order: number) => Promise<void>,
+): Promise<boolean> {
+  const order = idOf(transaction.order)!
+  const settled = await inTransaction(req, async () => {
+    const written = await writeAttempt(
+      req,
+      {
+        and: [
+          { id: { equals: transaction.id } },
+          { status: { equals: 'pending' } },
+          { order: { equals: order } },
+          withoutMoneyIssue,
+        ],
+      },
+      {
+        status: 'succeeded',
+        mercadopago: { statusDetail: payment.status_detail, ...approval },
+      },
+      payment.status,
+    )
+    if (!written) return false
+    const cartID = idOf(written.cart)
+    const items = (transaction.items ?? []).map(({ product, variant, quantity }) => ({
+      product: idOf(product),
+      variant: idOf(variant),
+      quantity,
+    }))
+    if (cartID !== undefined && !(await settleCart(req, cartID, items))) {
+      await queueOtherPix(req, cartID, transaction.id)
+    }
+    await queueOwnerAlert(req, {
+      kind: 'aprovado-com-pedido',
+      order,
+      transaction: transaction.id,
+      payment: String(payment.id),
+    })
+    await queuePaidAlert(order)
+    return true
+  })
+  if (settled) {
+    req.payload.logger.error({
+      msg: APPROVED_WITH_FILLED_ORDER,
+      transactionID: transaction.id,
+      orderID: order,
+      paymentId: String(payment.id),
+    })
+  }
+  return settled
+}
+
+/**
+ * Os outros Pix abertos do carrinho comprado são cancelados pela fila (P-1127), enfileirada na
+ * transação da compra: com ela, a tarefa existe; sem ela, não. Quem respondeu ao MP não espera.
+ */
+async function queueOtherPix(req: PayloadRequest, cart: number, paid: number): Promise<void> {
+  await req.payload.jobs.queue({
+    task: OTHER_PIX_TASK,
+    queue: PAYMENT_QUEUE,
+    input: { cart, paid },
+    req,
+  })
+  markPaymentWork(req)
 }
 
 /**

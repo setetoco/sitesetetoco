@@ -5,6 +5,7 @@ import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { Transaction } from '@/payload-types'
 
 import type { MercadoPagoGateway, PaymentResponse, PaymentSearchResult } from './client'
+import { concludeHeld } from './initiate/previousAttempts'
 import { closeNotFound, PREVIOUS_ATTEMPT_GRACE_MS, settlePayment } from './settle'
 
 /** Quem confere: o estado da compra (a tela) ou a conferência periódica (a fila). */
@@ -23,7 +24,8 @@ const LOG_PREFIX: Record<ReferenceVia, string> = {
  * tentativa de um pagamento aprovado ou que o MP ainda pode aprovar. Nada no MP depois da
  * espera do servidor (`PREVIOUS_ATTEMPT_GRACE_MS`): a tentativa nunca chegou lá e fecha como não
  * cobrada, com o alerta (decisão do dono, 07/12/2026). A falha da busca sobe; a de cada
- * pagamento achado vai ao log.
+ * pagamento achado vai ao log. A que tem dinheiro sem pedido só é liberada com todos eles resolvidos
+ * (`concludeHeld`).
  */
 export async function settleByReference(
   req: PayloadRequest,
@@ -52,6 +54,7 @@ export async function settleByReference(
     }
   }
   let failed = false
+  const read: PaymentResponse[] = []
   for (const found of byChargeState(results)) {
     // Cada achado com a sua falha: a de um não impede os aprovados de serem aplicados. Os
     // outros param na 1ª falha: o pagamento que falhou pode ser o desta tentativa, e um
@@ -59,7 +62,9 @@ export async function settleByReference(
     // deixando um aprovado sem pedido. A leitura seguinte tenta de novo.
     if (failed && found.status !== 'approved') break
     try {
-      await settle(await client.getPayment(String(found.id)))
+      const payment = await client.getPayment(String(found.id))
+      read.push(payment)
+      await settle(payment)
     } catch (error) {
       failed = true
       payload.logger.error({
@@ -70,6 +75,16 @@ export async function settleByReference(
       })
     }
   }
+  if (failed || read.length === 0) return
+  // Com dinheiro sem pedido, nenhum deles sozinho a resolve: todos juntos.
+  const asLeft = await payload.findByID({
+    collection: 'transactions',
+    id: tx.id,
+    depth: 0,
+    overrideAccess: true,
+    req,
+  })
+  await concludeHeld(req, asLeft, read)
 }
 
 /** 0: aprovado; 1: ainda pode cobrar (em análise, pendente, autorizado, desconhecido); 2: não cobra. */
