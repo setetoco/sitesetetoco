@@ -10,6 +10,7 @@
 | Push, merge na `main`, abrir PR | Só com aprovação explícita do dono, a cada vez (instruções do projeto) |
 | Force push, reescrever histórico já enviado, apagar ramo remoto | Só com OK do dono |
 | Commit | Livre durante o trabalho, no ramo da tarefa |
+| `git push` no PC | O Claude Code pergunta antes de cada um (`.claude/settings.json`, D-0075). É um lembrete: não troca o OK do dono |
 
 ## Ramos
 
@@ -36,7 +37,7 @@ A regra "Proteger main" (D-0064; Settings > Rules > Rulesets, desde 21/12/2026, 
 
 ## Commits
 
-- Formato Conventional Commits: `tipo(escopo): resumo`. Tipos em uso: `feat`, `fix`, `refactor`, `test`, `docs`, `style`, `perf`, `ci`, `chore`. Escopo é a área, em português nos commits novos (`segurança`, `mini-carrinho`, `pendências`, `deps`); no histórico em inglês, `cart`, `shipping`, `stage-10`.
+- Formato Conventional Commits: `tipo(escopo): resumo`. Tipos em uso: `feat`, `fix`, `refactor`, `test`, `docs`, `style`, `perf`, `ci`, `chore`. Escopo é a área, em português e sem acento nos commits novos (`seguranca`, `mini-carrinho`, `pendencias`, `deps`); no histórico em inglês, `cart`, `shipping`, `stage-10`.
 - Um assunto por commit; teste e código da mesma mudança juntos.
 - Resumo em português do Brasil (D-0026). O histórico até a etapa 11 fica em inglês, como está.
 - Autor: `setetoco`, o mesmo do histórico (D-0026). No ambiente na nuvem, o padrão é `Claude <noreply@anthropic.com>`: configurar `user.name` e `user.email` do repositório antes do primeiro commit.

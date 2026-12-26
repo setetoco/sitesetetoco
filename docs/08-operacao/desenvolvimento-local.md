@@ -1,7 +1,7 @@
 # Desenvolvimento local
 
 > Objetivo: subir a loja na máquina e trabalhar sem estragar o banco nem o cache. · Ler antes de: rodar a loja ou os testes pela primeira vez numa máquina. · Fonte de verdade de: requisitos, comandos do dia a dia, portas, a nuvem e o túnel do webhook.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit cb51da05.
 
 ## Requisitos
 
@@ -10,7 +10,7 @@
 | Node.js | `^22.23.5 \|\| ^24.22.3 \|\| >=26.13.1` | `engines` do `package.json` |
 | pnpm | 12.29.0, fixo | `packageManager` do `package.json`: um pnpm mais velho baixa e roda essa versão sozinho ([ADR 0002](../10-decisoes/adr/0002-fixar-versao-do-pnpm.md)), mas sem o binário nativo (aviso "pnpm is running through Node.js"). Instalar o global já na versão fixa e com o script dele liberado: `npm install -g pnpm@12.29.0 --allow-scripts=pnpm` |
 | Postgres | 18, local, no PC do dono. A CI usa 16.15 e a nuvem tem 16 | [banco e migrações](banco-e-migracoes.md) |
-| Navegadores do Playwright | Chromium (`test:e2e`, `test:perf`, `test:sandbox`) e Firefox (o `test:sandbox`, D-0059, e o `sign-out-cache` do `test:perf`): `pnpm exec playwright install chromium firefox`, uma vez e de novo a cada versão nova do Playwright | `playwright.config.ts`, `playwright.perf.config.ts`, `playwright.sandbox.config.ts` |
+| Navegadores do Playwright | Chromium (`test:e2e`, `test:perf`, `test:sandbox` e o `card-brick` do `test:net`) e Firefox (o `test:sandbox`, D-0059, e o `sign-out-cache` do `test:perf`): `pnpm exec playwright install chromium firefox`, uma vez e de novo a cada versão nova do Playwright | `playwright.config.ts`, `playwright.perf.config.ts`, `playwright.sandbox.config.ts` |
 | Contas de teste | Mercado Pago, Cloudinary, Melhor Envio sandbox | [lançamento](../02-planejamento/lancamento.md) para as reais |
 
 ## Primeira vez
@@ -32,7 +32,7 @@
 | `pnpm brand` | Regera logo e favicon a partir de `src/lib/brand.ts` e dos tokens ([logo](../04-frontend/logo.md)) |
 | `pnpm payload` | CLI do Payload (migrações na etapa 16) |
 | `pnpm mp:test-account` | Confere que o Access Token do Mercado Pago do arquivo de ambiente é de uma conta de TESTE (só "ok" ou o motivo; nunca a chave). Antes da compra de teste pelo túnel |
-| `pnpm check:launch` | Procura o que não pode ir ao ar: restos do template, valor de exemplo ou de teste (`scripts/launch/`; [lançamento](../02-planejamento/lancamento.md)) |
+| `pnpm check:launch` | Procura o que não pode ir ao ar: restos do template (marca, Stripe, inglês, dados de fora do Brasil) e exemplos do protótipo. Não reconhece chave de teste: essa, a subida da loja no ar recusa (`scripts/launch/`; [lançamento](../02-planejamento/lancamento.md)) |
 | `node --import=tsx/esm scripts/backfill-search-index.ts` | Põe no índice de busca os produtos publicados que faltam (uso único; pode repetir; `--test` usa o banco de teste) |
 
 Verificação (`pnpm check`, `pnpm check:full`): [Pronto](../07-qualidade/pronto.md). Testes e travas: [testes](../07-qualidade/testes.md) e [guardas](../07-qualidade/guardas.md).
@@ -68,7 +68,7 @@ Para rodar `test:int` e `knip` lá, como a CI faz:
 E2e na nuvem, com o mesmo Postgres e o mesmo arquivo de valores falsos:
 
 - O Playwright do projeto pede um Chromium mais novo que o da nuvem. Rodar com uma configuração de fora do git, que copia a `playwright.config.ts` e troca, no projeto `chromium`, o `channel` por `launchOptions: { executablePath: '/opt/pw-browsers/chromium' }`: `NODE_OPTIONS="--no-deprecation --import=tsx/esm" pnpm exec playwright test --config=<cópia> <arquivos>`.
-- Ficam de fora o grupo 6 de `.github/ci/e2e-grupos.txt` (fotos: pede o Cloudinary de teste) e o cadastro com o Turnstile.
+- Ficam de fora o grupo 6 de `.github/ci/e2e-grupos.txt` (fotos: pede o Cloudinary de teste), o cadastro com o Turnstile e a foto do design system (`design-system-visual`, no grupo 5): na nuvem ela compara com a referência do PC, e as letras saem diferentes.
 - É conferência parcial: não vale como o `/pronto`.
 
 ## Worktrees do Claude Code
@@ -97,4 +97,4 @@ Depois, o Mercado Pago pode reenviar avisos dos testes para o dev por algumas ho
 
 ## Dados de exemplo
 
-O botão do painel inicial chama `POST /next/seed` e recria os dados de exemplo do template (só admin; 403 em produção). Apaga o que existe: nunca usar com dados reais ([rotas](../05-backend/rotas-e-api.md)).
+O botão do painel inicial chama `POST /next/seed` e recria o conteúdo de exemplo da loja (só admin; 403 em produção). Apaga produtos, páginas, pedidos, carrinhos, tentativas e fotos (as fotos, também no Cloudinary da pasta do ambiente; a lista é `SEED_CLEARS`, em `src/endpoints/seed/index.ts`) e regrava cabeçalho, rodapé, "Catálogo" e "Frete". As contas ficam, menos a cliente de exemplo, que é recriada. Nunca usar com dados reais ([rotas](../05-backend/rotas-e-api.md)).

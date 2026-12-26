@@ -10,7 +10,7 @@
 3. CTA: verbo + objeto, sem pressão ("Adicionar ao carrinho"). Vetado: "Compre já!", "Última chance", contagem regressiva.
 4. Erro: o que houve + como resolver, sem culpar ("Informe um CEP válido (8 números).").
 5. Descrever o que o produto **é** (material, tamanho, uso prático, origem), nunca o que "faz" espiritualmente.
-6. Preço, frete e prazo claros antes dos dados pessoais. Sem custo escondido, sem opção pré-marcada contra o cliente.
+6. Preço sempre à vista; frete e prazo podem ser calculados no carrinho, só com o CEP, antes de qualquer dado pessoal. Sem custo escondido, sem opção pré-marcada contra o cliente.
 7. Discrição: confirmação e e-mail não detalham conteúdo religioso além do necessário.
 8. Dúvida de prática espiritual → "converse com quem te orienta". A loja responde sobre o produto.
 9. Os textos fixos das telas de compra ficam no código na 1ª venda: não há tela "Textos da loja" no painel (decisão do dono, 12/11/2026).

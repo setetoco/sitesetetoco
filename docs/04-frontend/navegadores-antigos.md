@@ -3,7 +3,7 @@
 > Objetivo: o que acontece com quem usa Safari de antes do 16.4 e o que a loja faz. · Ler antes de: mudar o alvo do build, o login ou o aviso de navegador antigo. · Fonte de verdade de: a medição do Safari 15.
 > Conferido contra o código em: 2026-12-26, commit 0523b6d1.
 
-**Decisão do dono (26/12/2026, D-0095): a loja não atende o Safari de antes do 16.4 e mostra uma faixa de aviso a esses aparelhos.** A faixa ainda não existe: entra antes da etapa 12 (P-2436). Nada foi mudado na loja: abaixo está a medição.
+**Decisão do dono (26/12/2026, D-0095): a loja não atende o Safari de antes do 16.4 e mostra uma faixa de aviso a esses aparelhos.** A faixa ainda não existe: entra antes da etapa 12 (P-2441). Nada foi mudado na loja: abaixo está a medição.
 
 Quem: iPhone parado no iOS 15 (6s, 7, SE de 1ª geração) e Mac sem atualizar. No iPhone, o Chrome e os outros navegadores usam o mesmo motor do Safari. Quantas clientes são: não se sabe.
 

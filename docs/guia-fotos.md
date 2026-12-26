@@ -1,7 +1,7 @@
 # Guia de fotos dos produtos
 
 > Objetivo: ensinar a fotografar e enviar as fotos dos produtos. · Ler antes de: fotografar um produto ou subir foto no painel. · Fonte de verdade de: como fotografar e os tamanhos mínimos das fotos.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit cb51da05.
 
 Para quem vai fotografar os produtos da loja. Dá para fazer com o celular.
 

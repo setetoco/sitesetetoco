@@ -1,7 +1,7 @@
 # Visão da loja
 
 > Objetivo: dizer o que a loja é, para quem, e o que ela nunca faz. · Ler antes de: qualquer tarefa nova. · Fonte de verdade de: o propósito e os limites da loja.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit cb51da05.
 
 ## O que é
 
@@ -21,7 +21,7 @@ Praticantes de Umbanda e Candomblé que compram pela internet artigos para a sua
 
 ## Promessas ao cliente
 
-1. Preço, frete e prazo claros antes de pedir dados pessoais.
+1. Preço sempre à vista; frete e prazo podem ser calculados no carrinho, só com o CEP, antes de qualquer dado pessoal.
 2. Nenhum número, avaliação, selo ou escassez inventados.
 3. Descrever o que o produto é (material, tamanho, uso prático, origem), nunca o que ele "faz" espiritualmente.
 4. Discrição: confirmação e e-mail não detalham conteúdo religioso além do necessário.

@@ -56,13 +56,13 @@ O patch vale só para a versão exata. Ao trocar a versão do plugin, refazer as
 | `@jhb.software/payload-cloudinary-plugin`, `@payloadcms/plugin-cloud-storage` | Mídia no Cloudinary (o segundo é exigido pelo primeiro) |
 | `next-cloudinary` | Foto da loja, pelo `StoreImage` (exceções em [guardas](../07-qualidade/guardas.md), "Imports proibidos") |
 | `sharp` | `pnpm brand` (`scripts/brand/generate.ts`) e testes de foto (`tests/int/brand-assets.int.spec.ts`, `tests/int/media-rules.int.spec.ts`, `tests/net/store-image-cloudinary.net.spec.tsx`). O Payload não o recebe: as fotos não são redimensionadas no servidor |
-| `@radix-ui/react-checkbox`, `-dialog`, `-label`, `-select`, `-slot`, `class-variance-authority`, `clsx`, `tailwind-merge` | Base dos componentes shadcn (`src/components/ui/`) e do `cn` |
+| `@radix-ui/react-checkbox`, `-dialog`, `-label`, `-select`, `-slot`, `class-variance-authority`, `clsx`, `tailwind-merge` | Base dos componentes shadcn (`src/components/ui/`) e do `cn`. O `class-variance-authority` e o `-slot` também em `src/components/store/` (`Chip.tsx`; o primeiro, também em `Badge.tsx`), e o `clsx`, em `src/components/Message/index.tsx` |
 | `lucide-react` | Ícones, pelo `Icon` (exceções em [guardas](../07-qualidade/guardas.md)) |
 | `sonner` | Toast, só pelo `src/components/ui/sonner.tsx` |
 | `embla-carousel-react`, `embla-carousel-autoplay` | Carrossel com autoplay e pausa |
 | `react-hook-form`, `@hookform/resolvers`, `zod` | Formulários e validação |
 | `@brazilian-utils/brazilian-utils`, `react-number-format` | CPF, CEP, celular e máscara |
-| `mercadopago` | SDK do Mercado Pago, só no servidor: criar, ler, cancelar e buscar orders; validar a assinatura do webhook. `tests/int/mercadopago-secrets.int.spec.ts` impede import por componente de navegador |
+| `mercadopago` | SDK do Mercado Pago, só no servidor: criar, ler, cancelar e buscar orders; ler a conta (`getAccount`); validar a assinatura do webhook. `tests/int/mercadopago-secrets.int.spec.ts` impede import por componente de navegador |
 | `rate-limiter-flexible` | Limite de chamadas por IP, contadores na tabela `rate_limits` do Postgres (`src/lib/rateLimit/`) |
 | `dotenv` | `dotenv/config` no `payload.config.ts`, no `vitest.setup.ts`, nos configs do Playwright, no seed dos testes (`tests/helpers/seedHomeCli.ts`), em `scripts/backfill-search-index.ts` e em `scripts/mp-test-account.ts` |
 
@@ -70,7 +70,7 @@ O patch vale só para a versão exata. Ao trocar a versão do plugin, refazer as
 
 | Pacote | Para quê |
 | --- | --- |
-| `typescript`, `@types/*` | Tipos |
+| `typescript`, `@types/*` | Tipos. O `typescript` também lê código: em `scripts/launch/english.ts` e em `tests/int/checkout-secrets.int.spec.ts` |
 | `tsx` | Carrega o TypeScript do e2e, do `test:sandbox` e do `test:perf` (`--import=tsx/esm`), roda o seed dos testes (`tests/helpers/seedHomeCli.ts`), o frete falso (`tests/helpers/fakeShipping.ts`), `scripts/backfill-search-index.ts` e `pnpm mp:test-account` |
 | `eslint`, `eslint-config-next`, `prettier` | Lint e formatação (`pnpm format` e `pnpm format:check`) |
 | `vitest`, `@vitejs/plugin-react`, `vite-tsconfig-paths`, `jsdom`, `@testing-library/react` | `test:int` e `test:net`. O `vite` vem como par do `vitest` 5 (instalado sozinho pelo pnpm, versão fixa no `pnpm-lock.yaml`) |

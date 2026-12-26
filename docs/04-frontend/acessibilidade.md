@@ -7,6 +7,8 @@
 
 1. Contraste: texto ≥ 4,5:1, borda/ícone/foco ≥ 3:1 (gate de contraste).
 2. Foco sempre visível (anel do token `foco`, 2 px, opaco) e nunca escondido por header fixo ou modal. Componente não usa `outline-none` nem anel translúcido, e nenhum CSS próprio apaga o outline (o gate reprova, inclusive `outline: none` em `.css/.scss` e estilo inline).
+   - Sobre superfície escura (`.superficie-escura`) o anel usa o token `foco-inverso`; painel claro dentro dela leva `foco-claro`, que devolve o anel normal.
+   - Exceção: o `<main>` da moldura da loja (`StoreChrome.tsx`), que recebe o foco do "Ir para o conteúdo" e não mostra anel; a lista de exceções do gate fica em `scripts/contrast/focus.ts`.
    - Exceção: o `h1` `sr-only` das telas do checkout ("Entrega" e "Pagamento"; na Confirmação, o "Pedido" enquanto nenhum estado chegou) recebe o foco por script (Checkout 14) e não mostra anel, porque o título não aparece. Não é controle nem parada do Tab (`tabIndex={-1}`): o foco ali leva o leitor de tela ao título da tela nova, e o próximo Tab segue a partir dele.
 3. Teclado faz tudo que o mouse faz. Alvo de toque ≥ 44 px em todo elemento clicável (chip, quantidade, botão de ícone, checkbox), medido por e2e em 320 px: a área clicável, a partir do centro, soma 44 px na largura e na altura (a medida é em cruz, e as telas de entrar, criar conta, senha e Minha conta, e o contato, ainda não a têm: P-1331). Visual menor (checkbox de 16 px) ganha área invisível (`::after`). Vale para o que abre em portal: opção de select (`min-h-11`, e2e com a lista aberta) e botão de fechar de modal e gaveta (`size-11`).
 4. HTML semântico primeiro; ARIA só quando não basta. `lang="pt-BR"`.

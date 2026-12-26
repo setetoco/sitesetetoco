@@ -1,11 +1,11 @@
 # Variáveis de ambiente
 
 > Objetivo: toda variável que o código lê, para que serve e o que acontece sem ela. · Ler antes de: mexer em configuração, criar um ambiente ou subir a loja. · Fonte de verdade de: os nomes das variáveis e quem as lê.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit cb51da05.
 
 Os valores nunca entram em doc, log, commit ou mensagem. O modelo é o `.env.example` na raiz: só nomes e comentários. Cada ambiente tem o seu arquivo: o arquivo de ambiente local (dev) e o arquivo de ambiente de teste (testes; ver [testes](../07-qualidade/testes.md)). Os dois ficam fora do git.
 
-Variável com `NEXT_PUBLIC_` vai ao navegador e fica fixada no `pnpm build`: trocar o valor exige novo build.
+Variável com `NEXT_PUBLIC_` vai ao navegador. O endereço da loja, a chave pública do Turnstile e o nome da nuvem do Cloudinary ficam fixados no `pnpm build`: trocar o valor exige novo build. A chave pública do Mercado Pago é lida a cada pedido.
 
 **A loja no ar** (produção, fora do build e do teste local) não sobe com nenhuma variável da tabela abaixo faltando, com valor de teste nem com segredo curto ou repetido: a lista inteira do que ela recusa está em [visão geral](../03-arquitetura/visao-geral.md#conferências-na-subida) (`startupProblems` em `src/lib/startup/readyToServe.ts`). A coluna "Sem ela" diz o que acontece fora da loja no ar e no build.
 
@@ -14,14 +14,14 @@ Variável com `NEXT_PUBLIC_` vai ao navegador e fica fixada no `pnpm build`: tro
 | Variável | Para quê | Lida em | Sem ela |
 | --- | --- | --- | --- |
 | `PAYLOAD_SECRET` | Assina o login do Payload; é a base do resumo protegido das chaves dos limites e do código do e-mail da conta (trocá-lo encerra as sessões, zera os contadores e invalida os códigos já enviados) | `src/payload.config.ts` | O Payload para na subida ("missing secret key") |
-| `DATABASE_URL` | Postgres | `src/payload.config.ts`, `scripts/backfill-search-index.ts` | Falha ao conectar |
-| `NEXT_PUBLIC_SERVER_URL` | Endereço público da loja: links absolutos, metadados, links dos e-mails, lista `csrf` do Payload. O navegador não a usa: login, conta, barra do admin e pré-visualização chamam pelo mesmo endereço da página | `getServerSideURL` em `src/utilities/getURL.ts` | `getServerSideURL` cai em `http://localhost:3000` sem aviso |
+| `DATABASE_URL` | Postgres | `src/payload.config.ts`; nos testes, também `loadTestEnv` (`tests/helpers/testEnv.ts`) | Falha ao conectar |
+| `NEXT_PUBLIC_SERVER_URL` | Endereço público da loja: links absolutos, metadados, links dos e-mails, lista `csrf` do Payload. O navegador não a usa: login, conta, barra do admin e pré-visualização chamam pelo mesmo endereço da página | `getServerSideURL` em `src/utilities/getURL.ts` | `getServerSideURL` cai em `http://localhost:3000` sem aviso. Na loja no ar, tem de ser igual à do build, senão a subida para (`builtPublicValues`); o build sem ela passa calado (P-2305) |
 | `PREVIEW_SECRET` | Segredo da pré-visualização de rascunho (`/next/preview`) | `src/lib/preview/previewPath.ts`, `src/app/(app)/next/preview/route.ts` | Pré-visualização recusada (403) |
 | `MERCADOPAGO_ACCESS_TOKEN` | Token de acesso do Mercado Pago (só servidor) | `src/payments/mercadopago/client.ts` | O pagamento responde 503 no corpo (HTTP 200, como todo erro do `initiate`): "Pagamento indisponível no momento. Nada foi cobrado. Tente de novo em alguns minutos." Na loja no ar, conta de teste também deixa o pagamento indisponível ([Mercado Pago](../06-integracoes/mercado-pago.md)) |
 | `MERCADOPAGO_WEBHOOK_SECRET` | Confere a assinatura do webhook (só servidor) | `src/payments/mercadopago/webhook.ts` | O webhook responde 503 a todo aviso e grava um erro no log |
 | `CRON_SECRET` | Segredo do agendador da hospedagem que roda a fila do pagamento pela rota `/api/payload-jobs/run?queue=pagamentos` (cabeçalho `Authorization: Bearer <valor>`); obrigatória na loja no ar (P-1156): sem ela a rota recusa o agendador, e a fila não cancela os outros Pix, não confere os pagamentos nem limpa os limites | `canRunJobs` em `src/payments/jobs/access.ts` | Só o admin roda a fila pela rota |
 | `NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY` | Chave pública do Card Payment Brick | `src/lib/mercadoPagoPublicKey.ts`, `src/components/Checkout/CardPanel.tsx` | Produção: a subida e o build param. Fora dela: o Cartão mostra a falha de carga e o Pix segue |
-| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Fotos no Cloudinary | `cloudinaryEnv` em `src/lib/cloudinaryEnv.ts` | A subida para |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Fotos no Cloudinary | `cloudinaryEnv` em `src/lib/cloudinaryEnv.ts`; `CLOUDINARY_CLOUD_NAME` também em `imagesConfig.ts`, que libera as fotos no otimizador de imagem | A subida para |
 | `CLOUDINARY_FOLDER` | Pasta do ambiente: `dev`, `test` ou `prod` | `cloudinaryEnv` | A subida para; valor fora da lista também |
 | `MELHOR_ENVIO_TOKEN`, `MELHOR_ENVIO_CONTACT_EMAIL` | Cotação de frete; o e-mail vai no `User-Agent` | `melhorEnvioEnv` em `src/lib/shipping/env.ts` | A subida para |
 | `MELHOR_ENVIO_ENV` | `sandbox` ou `production` | `melhorEnvioEnv` | A subida para; valor fora da lista também |
@@ -30,7 +30,7 @@ Variável com `NEXT_PUBLIC_` vai ao navegador e fica fixada no `pnpm build`: tro
 | `EMAIL_FROM` | Endereço do remetente, num domínio verificado no Resend (o nome é o da marca, `brand.name`) | `emailAdapter` | Produção: a subida e o build param; também se não for só um endereço ou for o de teste do Resend. Fora dela: o de teste do Resend (`onboarding@resend.dev`), que só entrega no e-mail da conta |
 | `TRUSTED_IP_HEADER` | Nome do cabeçalho com o IP do cliente que a hospedagem põe e o cliente não forja (ex.: `cf-connecting-ip`), para os limites por IP | `clientAddress` e `checkTrustedIpHeaderAtStartup` em `src/lib/rateLimit/clientIp.ts` | Produção: a subida para (o `next build` não confere); `x-forwarded-for` e `forwarded` a loja no ar recusa, porque o cliente os escreve. Fora dela: usa o último item do `x-forwarded-for` |
 
-Valor com espaço no começo ou no fim também para a subida (Cloudinary e Melhor Envio sempre; Turnstile e chave pública do Mercado Pago em qualquer ambiente quando a variável está definida, por `readKey` em `src/lib/envKey.ts`; fora de produção, só a variável ausente ou vazia cai na chave de teste).
+Valor com espaço no começo ou no fim também para a subida (Cloudinary e Melhor Envio sempre; Turnstile e chave pública do Mercado Pago em qualquer ambiente quando a variável está definida, e `RESEND_API_KEY` fora dos testes, por `readKey` e `requiredEnv` em `src/lib/envKey.ts`; fora de produção, só a variável ausente ou vazia cai na chave de teste, no Turnstile, ou fica vazia, na chave pública do Mercado Pago).
 
 ## Derivada
 

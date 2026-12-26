@@ -12,7 +12,7 @@
 5. **Sem `arquivo:linha`.** Citar arquivo + símbolo: `settlePayment` em `src/payments/mercadopago/settle.ts`. Número de linha envelhece a cada mudança.
 6. **Todo caminho citado existe.** Vale para caminhos entre crases e para links.
 7. **Todo doc está no índice.**
-8. **Pendência tem ID e status**, numa tabela só. Nada de nota solta em parágrafo.
+8. **Pendência tem ID e status**, num registro só, com uma tabela por etapa; os itens de conta e chave do lançamento ficam só em `02-planejamento/lancamento.md`. Nada de nota solta em parágrafo.
 9. **Decisão tem número** no registro de decisões; o texto cita o número.
 10. **Fluxo tem diagrama** em Mermaid (texto versionado que o GitHub desenha).
 11. **Nada da máquina de alguém.** Caminhos `~/`, sistema operacional, plugins de escopo usuário ficam fora.
@@ -20,7 +20,7 @@
 13. **Português do Brasil**, frases curtas, listas e tabelas; nenhuma linha, nem a de uma tabela, passa de 1.500 caracteres. Nomes de código ficam como estão no código.
 14. **Termo da casa** vem do [glossário](../glossario.md); termo novo entra lá no mesmo commit.
 
-Dois testes cobram as regras 4 a 9 e o tamanho de linha da 13 (as outras ficam para quem revisa), e a lista de arquivos deles vem do git. O `pnpm check` os roda em toda mudança, se o arquivo de ambiente de teste existe.
+Dois testes cobram as regras 4 a 9 e o tamanho de linha da 13 (as outras ficam para quem revisa), e a lista de arquivos deles vem do git. O `pnpm check` os roda em toda mudança, se o arquivo de ambiente de teste existe. O que eles deixam passar: doc dentro de pasta que o índice liga inteira (`historico/`, `prototypes/`, `10-decisoes/adr/`) não precisa de linha própria; caminho com `*`, `<>`, `{}` ou `NN` não é conferido (P-2438); e `arquivo:linha` só é visto entre crases. O dos registros reprova também número pulado ou linha sem as 5 colunas no registro de decisões, faixa de IDs ao contrário e variável repetida no `.env.example`.
 
 | Teste | Reprova |
 | --- | --- |
@@ -84,11 +84,11 @@ O registro fica em `02-planejamento/pendencias.md`, uma tabela por etapa (a seç
 | P-2306 **L** | O que falta, numa frase | `arquivo` + símbolo | D-0000, revisão ou etapa |
 ```
 
-O registro só tem o que falta. Sem marca = aberta; `**em parte**` = o texto diz o que falta; `**feita no código**` = falta conferir fora do código. Ao fechar, a linha sai do registro e entra em `historico/pendencias-fechadas.md`, com `**feita**` (e o commit) ou `**descartada**` (e o motivo), no mesmo commit do trabalho; a contagem do resumo muda junto.
+O registro só tem o que falta. Sem marca = aberta; `**em parte**` = o texto diz o que falta; `**feita no código**` = falta conferir fora do código; `**Começa já**` e `**Prazo: data**` = aparecem também no roadmap (as outras marcas estão no cabeçalho do registro). Ao fechar, a linha sai do registro e entra em `historico/pendencias-fechadas.md`, com `**feita**` (e o commit), `**descartada**` (e o motivo) ou `**juntada à P-NNNN**`, no mesmo commit do trabalho; a contagem do resumo muda junto.
 
 ### Etapa
 
-Modelo para quando uma etapa de construção abrir: um arquivo em `02-planejamento/etapas/NN-nome.md` (a pasta nasce com o primeiro). Hoje não há nenhum: as etapas 1 a 11 são de antes deste modelo, e os planos das etapas 4 a 11.1 estão no histórico.
+Modelo para quando uma etapa de construção abrir: um arquivo em `02-planejamento/etapas/NN-nome.md` (a pasta nasce com o primeiro). Hoje não há nenhum: as etapas 1 a 11 são de antes deste modelo, e os planos das etapas 4 a 11.1 estão no histórico; a 11.2, só de acertos, começou sem ele, e o que falta dela é a seção das pendências.
 
 ```markdown
 # Etapa NN — Nome

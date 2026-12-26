@@ -22,6 +22,8 @@ flowchart LR
 | Pasta por ambiente: `dev`, `test` ou `prod` | `cloudinaryEnv` em `src/lib/cloudinaryEnv.ts` |
 | Arquivo servido direto do CDN, sem passar pelo Payload | `disablePayloadAccessControl: true` no plugin |
 | Id público = nome do arquivo sem extensão: `vela.jpg` e `vela.png` seriam o mesmo arquivo, por isso nome repetido com outra extensão é recusado | `baseName` em `src/collections/Media.ts` |
+| Imagem de compartilhamento do produto: a do SEO do painel, se houver; senão, a 1ª foto, numa URL do Cloudinary montada à parte, fora do `StoreImage` (1200 × 630, JPG, a foto inteira) | `ogImage` em `src/lib/product/seo.ts` |
+| Trocar ou apagar uma foto limpa o cache do catálogo e da vitrine da home (tags `catalog` e `home-showcase`) | `src/collections/Media.ts` |
 | Apagar foto só pelo `payload.delete`, cujo hook apaga o arquivo no Cloudinary; `payload.db.deleteMany` pula o hook e deixa o arquivo órfão | Plugin; usado assim no seed e nos testes |
 | Foto na loja | `StoreImage` em `src/components/store/StoreImage.tsx`, com `CldImage` do `next-cloudinary` |
 | Otimizador do Next (`/_next/image`): lista fechada do que ele busca; as fotos da loja não passam por ele, vão do CDN pelo `CldImage` (P-1718) | `imagesConfig.ts` |
@@ -53,11 +55,12 @@ As quatro são exigidas na subida.
 
 | Teste | O que cobre |
 | --- | --- |
-| `tests/int/media-rules.int.spec.ts` | Regras de envio e exclusão |
+| `tests/int/media-rules.int.spec.ts` | Regras de envio e exclusão, as variáveis do Cloudinary e a limpeza do cache ao mudar ou apagar uma foto |
 | `tests/int/store-image.int.spec.tsx` | `StoreImage` |
 | `tests/int/media-image.int.spec.tsx` | `components/Media` do template (só os heros o usam) |
 | `tests/net/media-cloudinary.net.spec.ts`, `tests/net/store-image-cloudinary.net.spec.tsx` | Envio e URL reais na pasta de teste |
 | `tests/int/images-config.int.spec.ts` | O que o otimizador do Next aceita |
+| `tests/int/image-sizes.int.spec.ts` | O teto de densidade da foto no celular (`capPhoneDensity`) |
 | `pnpm test:e2e` | `admin`, `frontend` e `shop-images` enviam fotos reais à pasta de teste |
 | `pnpm test:perf` | A página de produto envia uma foto real à pasta de teste por rodada |
 

@@ -1,7 +1,7 @@
 # Regras de negócio
 
 > Objetivo: reunir num lugar os números e as regras comerciais da loja. · Ler antes de: mexer em preço, pagamento, estoque, frete ou pedido. · Fonte de verdade de: as regras; os números vivem no código citado em cada linha.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit cb51da05.
 
 O código é a fonte dos números. Esta página diz o que cada um significa e onde ele mora; mudou o número, muda o código e esta página no mesmo commit.
 
@@ -42,11 +42,12 @@ Desconto do Pix e parcelas são **provisórios**: a decisão final é antes do l
 | --- | --- |
 | Estoque nunca negativo | `tests/int/product-model.int.spec.ts` (no cadastro) e `tests/int/mercadopago-webhook.int.spec.ts` (na venda) |
 | Produto publicado precisa de foto | `tests/int/product-model.int.spec.ts` |
-| Variação tem exatamente uma opção para cada tipo de variação do produto, e nenhuma de outro tipo | `src/fields/variantOptions.ts` |
+| Publicar exige SKU, peso e medidas do pacote já embalado: em cada variação e no produto sem variações | `withShippingValidation` em `src/fields/shippingData.ts`, `tests/int/shipping-data.int.spec.ts` |
+| Variação tem exatamente uma opção para cada tipo de variação do produto, e nenhuma de outro tipo. A que perde uma opção depois (apagada ou na lixeira) deixa de ser vendida | `src/fields/variantOptions.ts`; `hasEveryOption` em `src/lib/product/variantLabel.ts` |
 | SKU único dentro de produtos e dentro de variações (não entre os dois) | `tests/int/product-model.int.spec.ts` |
 | 8 categorias iniciais; a lista do painel é a fonte de verdade | `CATEGORIES` em `src/lib/categories.ts` (só o seed e a vitrine do design system) |
-| Foto: tipos e tamanho mínimo do [guia de fotos](../guia-fotos.md) | `src/collections/Media.ts` |
-| Carrinho com até 50 produtos diferentes (variação conta como produto); o 51º é recusado com "Seu carrinho já tem 50 produtos diferentes, o máximo permitido." A junção do login não passa do teto; o carrinho que já passou só tira e muda quantidade | `MAX_STOCK_IDS` e `CART_FULL` em `src/lib/cart/rules.ts`, `src/collections/Carts/guardCartStock.ts`, `tests/int/cart-stock-guard.int.spec.ts` |
+| Foto: os tipos do [guia de fotos](../guia-fotos.md) e no mínimo 1200 × 900; os 1200 × 1200 do produto são orientação do guia, o servidor não cobra | `src/collections/Media.ts` |
+| Carrinho com até 50 produtos diferentes (variação conta como produto); o 51º é recusado com "Seu carrinho já tem 50 produtos diferentes, o máximo permitido." A junção do login não passa do teto; o carrinho que já passou só tira e muda quantidade | `MAX_STOCK_IDS` e `CART_FULL` em `src/lib/cart/rules.ts`, `src/collections/Carts/guardCartStock.ts`, `src/collections/Carts/normalizeCartItems.ts`, `mergeLines` em `src/lib/cart/mergeGuestCart.ts`, `tests/int/cart-stock-guard.int.spec.ts` |
 
 ## Frete
 
@@ -55,7 +56,7 @@ Desconto do Pix e parcelas são **provisórios**: a decisão final é antes do l
 | Transportadora | Correios PAC e SEDEX, cotados pelo Melhor Envio | `SHIPPING_SERVICES` em `src/lib/shipping/services.ts` |
 | CEP de origem | Configurado no painel ("Frete") | `src/globals/Shipping.ts` |
 | Dias para postar | 0 a 30 dias úteis, somados ao prazo do serviço | `MAX_HANDLING_DAYS` em `src/lib/shipping/services.ts`, `deliveryWindow` em `src/lib/shipping/deliveryDate.ts` |
-| Prazo | Dias úteis, sem feriados nacionais e os da cidade de origem | `brazilNationalHolidays`, `originHolidays` |
+| Prazo | Dias úteis, sem os feriados nacionais (o Carnaval incluso) nem os da origem, cidade e estado, fixos no código para Santo André (P-2422) | `brazilNationalHolidays`, `originHolidays` |
 | Cotação | Só no servidor; preço e prazo do Melhor Envio, cidade pelo ViaCEP | `quoteCart` em `src/lib/shipping/quote.ts` |
 
 ## Conteúdo

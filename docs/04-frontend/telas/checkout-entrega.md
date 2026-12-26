@@ -21,6 +21,7 @@ Só compra quem tem conta (D-0036).
 
 - Três cartões numerados: "Identificação" (E-mail, Nome completo, Celular / WhatsApp, CPF), "Endereço de entrega" e "Forma de envio". Embaixo, "Voltar ao carrinho" e o dourado "Continuar para o pagamento", com "Você ainda não será cobrado nesta etapa.".
 - E-mail: o da conta, só leitura ("É o e-mail da sua conta e não muda aqui.").
+- Nome completo: nome e sobrenome, com 3 caracteres ou mais; senão, "Digite seu nome e sobrenome.". Acima de 80 caracteres, "Use no máximo 80 caracteres." (`contactSchema` em `src/lib/checkout/contract.ts`).
 - Os textos que o esqueleto da página repete ficam num lugar só (`deliveryCopy.ts`).
 
 #### CEP e endereço

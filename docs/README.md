@@ -1,7 +1,7 @@
 # Documentação da loja
 
 > Objetivo: mapa de toda a documentação. · Ler antes de: qualquer tarefa. · Fonte de verdade de: onde cada assunto está escrito.
-> Conferido contra o repositório em: 2026-12-23, commit dd901e3e.
+> Conferido contra o repositório em: 2026-12-26, commit cb51da05.
 
 A documentação segue a estrutura abaixo (D-0023). Todo doc do repositório aparece neste índice. Dois testes reprovam doc fora dele, caminho, link ou ID citado que não existe e registros que se contradizem ([guia de escrita](09-engenharia/documentacao.md)).
 
@@ -18,7 +18,10 @@ A documentação segue a estrutura abaixo (D-0023). Todo doc do repositório apa
 | Mudar algo que já foi decidido | [decisões](10-decisoes/README.md) |
 | Entender como as partes se ligam | [visão geral da arquitetura](03-arquitetura/visao-geral.md) e [camadas](03-arquitetura/camadas.md) |
 | Mexer em pagamento, carrinho, frete ou busca | o fluxo em `03-arquitetura/fluxos/` e a integração em `06-integracoes/` |
-| Mexer em coleção, campo, acesso, rota ou painel | [modelo de dados](03-arquitetura/modelo-de-dados.md), [controle de acesso](03-arquitetura/controle-de-acesso.md), [rotas e API](05-backend/rotas-e-api.md), [painel](05-backend/painel-admin.md) |
+| Mexer em coleção, campo, acesso, rota ou painel | [modelo de dados](03-arquitetura/modelo-de-dados.md), [controle de acesso](03-arquitetura/controle-de-acesso.md), [rotas e API](05-backend/rotas-e-api.md), [painel](05-backend/painel-admin.md), [dados pessoais](03-arquitetura/dados-pessoais.md) |
+| Guardar, logar ou mandar para fora dado de cliente | [dados pessoais](03-arquitetura/dados-pessoais.md) |
+| Mexer na configuração do Payload ou nos plugins | [Payload](05-backend/payload.md) |
+| Mexer em e-mail, foto ou anti-robô | [Resend](06-integracoes/resend.md), [Cloudinary](06-integracoes/cloudinary.md) e o [guia de fotos](guia-fotos.md), [Turnstile](06-integracoes/turnstile.md) |
 | Mexer em cache, log, segredo ou cabeçalho | [cache](03-arquitetura/cache.md) e [segurança](03-arquitetura/seguranca.md) |
 | Mexer em tela, texto ou componente | [frontend](04-frontend/README.md) |
 | Mexer em pacote ou ferramenta | [stack](09-engenharia/stack.md) e [dependências](09-engenharia/dependencias.md) |

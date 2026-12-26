@@ -13,7 +13,7 @@ O que precisa passar em cada momento (mudança, commit, push) está no [Pronto](
 | `pnpm test:net` | Vitest 5.1, `vitest.net.config.mts` (cópia da base, `include` próprio) | Os `*.net.spec.ts(x)` de `tests/net/` | Internet: sandbox do Mercado Pago, Cloudinary (pasta `test`), sandbox do Melhor Envio, ViaCEP e o `siteverify` da Cloudflare (`REAL_SITEVERIFY=1`) | 60 s por teste, 120 s por gancho |
 | `pnpm test:e2e` | Playwright 1.66, `playwright.config.ts`, Chromium de computador | Os `*.e2e.spec.ts` de `tests/e2e/` | `pnpm dev` na porta 3000 e o frete falso na 3999; o servidor chama o `siteverify` da Cloudflare (chaves de teste) no cadastro (o `initiate` do pagamento é respondido pelo teste), e sobe fotos ao Cloudinary de teste (`admin`, `frontend` e `shop-images`) | 1 worker; 1 nova tentativa e instável reprova |
 | `pnpm test:sandbox` | Playwright, `playwright.sandbox.config.ts` (o do e2e, com outra pasta de testes, o segredo do aviso e a conta do Mercado Pago conferida antes, `tests/helpers/sandboxSetup.ts`) | Os `*.sandbox.spec.ts` de `tests/sandbox/`: a compra inteira de verdade (abaixo) | O mesmo servidor do e2e (portas 3000 e 3999) e a internet: sandbox do Mercado Pago (SDK, Brick e API de Orders) e a Cloudflare (o `siteverify`) | 1 worker; 1 nova tentativa e instável reprova |
-| `pnpm test:perf` | Playwright, `playwright.perf.config.ts`, celular Moto G4 (os specs do carrinho comprado e do F5, no computador) | Os `*.spec.ts` de `tests/perf/` (abaixo) | `pnpm build` + `pnpm start` na porta 3000; Cloudinary (uma foto real por rodada) | 1 worker; 1 nova tentativa e instável reprova |
+| `pnpm test:perf` | Playwright, `playwright.perf.config.ts`, celular Moto G4 (os specs do carrinho comprado, do F5 e do "Voltar" depois de sair, no computador; o `sign-out-cache`, no Moto G4 e também no Firefox de computador) | Os `*.spec.ts` de `tests/perf/` (abaixo) | `pnpm build` + `pnpm start` na porta 3000; Cloudinary (uma foto real por rodada) | 1 worker; 1 nova tentativa e instável reprova |
 
 `pnpm test` roda só `test:int` e depois `test:e2e`.
 
@@ -47,7 +47,7 @@ Celular lento (`tests/helpers/slowPhone.ts`): Moto G4, CPU 4× mais lenta e rede
 
 | Arquivo | Mede |
 | --- | --- |
-| `tests/perf/home.perf.spec.ts` | Home: LCP ≤ 2500 ms, CLS ≤ 0,1, INP ≤ 200 ms |
+| `tests/perf/home.perf.spec.ts` | Home: LCP ≤ 2500 ms, CLS ≤ 0,1, INP ≤ 200 ms; e nenhum conteúdo de exemplo na home de produção |
 | `tests/perf/category.perf.spec.ts` | Categoria do catálogo do e2e; INP ao abrir a gaveta de filtros e marcar uma Linha |
 | `tests/perf/product.perf.spec.ts` | Produto 13 do catálogo do e2e, LCP na foto principal real (meta provisória de 2700 ms até a etapa 20, D-0061); INP ao trocar de Grande para Pequena |
 | `tests/perf/not-found.prod.spec.ts` | 404 da loja (rota sem página, produto inexistente e rascunho); produto à venda com 200; painel sem CSS nem fontes da loja |
@@ -76,16 +76,17 @@ A comparação dos bancos é provada por `tests/int/test-env.int.spec.ts` (só U
 | --- | --- | --- |
 | `next/cache`: `revalidateTag` e `revalidatePath` viram `vi.fn()`, `unstable_cache` vira passagem direta | `vitest.setup.ts` (provado por `tests/int/next-cache-mock.int.spec.ts`) | Todo o `test:int` e o `test:net` |
 | O `siteverify` da Cloudflare (só o token de teste passa) | `installFakeSiteverify` em `tests/helpers/fakeSiteverify.ts`, ligado pelo `vitest.setup.ts` | Todo o `test:int`; o `test:net` usa o de verdade |
-| Melhor Envio e ViaCEP | `tests/helpers/fakeShipping.ts`, `tests/helpers/fakeShippingRoutes.ts` | E2e |
+| Melhor Envio e ViaCEP | `tests/helpers/fakeShipping.ts`, `tests/helpers/fakeShippingRoutes.ts` | E2e e `test:sandbox` (o servidor falso); `tests/net/mercadopago.net.spec.ts` (as mesmas respostas, pelo `fakeShippingFetch`) |
 | A rota da cotação da loja (`POST /carrinho/frete`) no `fetch` da página, com o `signal` abortado rejeitando como o de verdade | `fakeQuoteRoute` em `tests/helpers/fakeQuoteRoute.ts` | Int da Entrega e do frete |
-| SDK JS do Mercado Pago e o Card Payment Brick | `tests/helpers/fakeMercadoPagoSdk.ts`, `tests/helpers/brickMarkup.ts` | E2e do checkout |
-| Turnstile na tela | `tests/helpers/fakeTurnstile.ts` | E2e do checkout e `test:sandbox` |
-| Provider React do plugin de e-commerce | `tests/helpers/fakeEcommerce.tsx` | Int dos componentes do carrinho e do checkout |
+| SDK JS do Mercado Pago e o Card Payment Brick | `tests/helpers/fakeMercadoPagoSdk.ts`, `tests/helpers/brickMarkup.ts` | E2e do checkout; o `brickMarkup.ts`, também no int (`brick-a11y`, `checkout-card-brick`) |
+| Turnstile na tela | `tests/helpers/fakeTurnstile.ts` | E2e do checkout e do cadastro (`frontend.e2e.spec.ts`) e `test:sandbox` |
+| Provider React do plugin de e-commerce | `tests/helpers/fakeEcommerce.tsx` | Int dos componentes do carrinho e do checkout, e de quem mostra o botão de compra (`catalog-results`, `product-showcase`, `product-view`, `shipping-calculator`) |
 | O painel do Cartão no Pagamento: a guarda, o carrinho do plugin, o roteador, o Turnstile, a identificação do aparelho e o cliente do pagamento falsos (ligados pelo `vi.mock` de cada arquivo), o SDK do Mercado Pago falso em `window.MercadoPago` e o preparo de cada teste (`setupCardPanel`) | `tests/helpers/cardPanelFakes.ts`, `tests/helpers/cardPanel.tsx`; o comum aos dois painéis em `tests/helpers/paymentStep.tsx` | Int do Cartão (`checkout-card-*`) |
 | O painel do Pix no Pagamento: a guarda, o carrinho do plugin, o roteador, a conta, o Turnstile e a identificação do aparelho falsos (ligados pelo `vi.mock` de cada arquivo), o `fetch` falso (o `initiate`, o Pix aberto, o estado da compra e o pagamento anterior), o relógio falso e o preparo de cada teste (`setupPixPanel`) | `tests/helpers/pixPanelFakes.ts`, `tests/helpers/pixPanel.tsx`; o comum aos dois painéis em `tests/helpers/paymentStep.tsx` | Int do painel do Pix (`checkout-pix-generate`, `-errors`, `-wait` e `-turnstile`) |
 | Foto sem arquivo nem Cloudinary | `fakeMedia` em `tests/helpers/media.ts` | Int que precisa de produto com foto |
 | Aviso de webhook assinado | `tests/helpers/mercadopagoWebhook.ts` | Int e net do pagamento, `test:sandbox` |
-| Mercado Pago (a API: criar, ler, cancelar, buscar e a conta), Turnstile, ViaCEP e Melhor Envio do `initiate`, sem rede | `setupInitiateTests` em `tests/helpers/mercadopagoInitiate.ts` | Int do `initiate` (`mercadopago-initiate-create`, `-retry`, `-old-pix`, `-inputs`, `-attempt` e `-card`) |
+| Mercado Pago (a API: criar, ler, cancelar, buscar e a conta), Turnstile, ViaCEP e Melhor Envio do `initiate`, sem rede | `setupInitiateTests` em `tests/helpers/mercadopagoInitiate.ts` | Int do `initiate` (`mercadopago-initiate-*`, menos o `-guard`) e mais 3: `checkout-paid-pix-other-account`, `order-cancelled` e `mercadopago-two-payments` |
+| O e-mail: com `NODE_ENV=test` a loja usa o adaptador que nunca envia (`QUIET_EMAIL_ADAPTER`, `src/lib/email.ts`), provado por `tests/int/email-adapter.int.spec.ts` | `src/lib/email.ts` | Todo o `test:int` e o `test:net`; o e2e sobe com a chave do Resend vazia e o perf com uma falsa |
 | Limites por IP desligados (`RATE_LIMITS_OFF=1`) | `vitest.setup.ts` e o `webServer` do `playwright.config.ts`; os testes do limite os ligam de novo | `test:int`, `test:net`, e2e e `test:sandbox` (o config do `test:perf` não a define) |
 
 Os e2e do checkout não pagam de verdade: usam o SDK falso e respondem o `initiate`, o estado da compra e o Pix aberto pelo `page.route`; o carrinho comprado é marcado direto no banco (`markCartPurchased` em `tests/helpers/checkoutE2e.ts`). Pagamento real no sandbox só no `test:net` (`tests/net/mercadopago.net.spec.ts`, `tests/net/card-brick.net.spec.ts`, que testa o formulário real do cartão sem cobrar; sem a loja no navegador) e no `test:sandbox`.
@@ -124,13 +125,18 @@ Tudo em `tests/helpers/`. Os principais:
 | Ajudante | Para quê |
 | --- | --- |
 | `testEnv.ts` | Banco e pasta de teste (acima) |
-| `seedHomeCli.ts`, `catalogFixtures.ts`, `realAnnouncement.ts`, `shippingData.ts` | Dados gravados antes do e2e e do perf |
+| `seedHomeCli.ts`, `catalogFixtures.ts`, `realAnnouncement.ts` | Dados gravados antes do e2e e do perf |
+| `shippingData.ts` | SKU, peso e medidas que um produto publicado exige |
+| `checkoutData.ts`, `checkoutDelivery.tsx`, `paidOrder.ts` | Int: endereço, frete e contato válidos de um checkout; o preparo da Entrega (par do `cardPanel` e do `pixPanel`); e um pedido pago da conta, gravado como a liquidação o grava |
+| `memoryStorage.ts`, `dropsSavedCartKeys.tsx` | Int de componente: um `localStorage` de memória (o do Node esconde o do jsdom) e o efeito do StrictMode que apaga as chaves do carrinho |
+| `sandboxPurchase.ts` | O segredo com que o `test:sandbox` assina o aviso do Mercado Pago |
+| `docs.ts` | Leitura dos documentos para os testes que os protegem (`docs-*.int.spec.ts`) |
 | `cleanup.ts`, `globalTeardown.ts` | Apagam o que os testes gravaram, dependentes primeiro |
 | `seedUser.ts`, `login.ts`, `emailCode.ts` | Usuário de teste, login e o código do e-mail |
 | `devCache.ts` | Relê o cache do dev depois de mudar dados (fica: sem ele, 13 e2e leem dado velho; P-2023) |
 | `axe.ts` | axe-core no jsdom, para testes de acessibilidade no `test:int` (sem contraste: o jsdom não calcula cor) |
 | `slowPhone.ts` | Celular lento e medidas do `test:perf` |
-| `guarded.ts`, `imports.ts` | Base dos guardas de código (ver [guardas](guardas.md)) |
+| `guarded.ts`, `imports.ts`, `guardedFiles.mjs` | Base dos guardas de código (ver [guardas](guardas.md)) |
 | `tokens.ts` | Cor de um token como o navegador a calcula (e2e do design system) |
 | `productPhoto.ts` | Foto real no Cloudinary de teste e a limpeza dela (`test:perf`) |
 | `touch.ts`, `browserFocus.ts`, `scriptless.ts` | Alvo de toque, foco e página sem JavaScript |
@@ -145,7 +151,8 @@ Tudo em `tests/helpers/`. Os principais:
 ## Acessibilidade nos testes
 
 - E2e: `@axe-core/playwright` em 8 arquivos (home, catálogo, busca, produto, carrinho, frete, 404, design system) e no ajudante do checkout (`tests/helpers/checkoutE2e.ts`). No checkout o fundo do `<main>` (e o número das etapas da Entrega) é um gradiente, e o axe deixa o contraste do texto em `incomplete`: o ajudante mede esse texto à parte, contra cada cor do gradiente, e reprova abaixo do mínimo (P-1216).
-- Int: o mesmo axe-core pelo `tests/helpers/axe.ts`, nos testes de tela (por exemplo `error-summary`, `brick-a11y`, `checkout-card-*` e `checkout-delivery-*`).
+- Int: o mesmo axe-core pelo `tests/helpers/axe.ts`, nos testes de tela (por exemplo `error-summary`, `brick-a11y`, `checkout-card-*` e `checkout-delivery-*`). O `vitest.setup.ts` põe no jsdom o `AnimationEvent` que falta nele: sem isso o `onAnimationEnd` nunca dispara no teste.
+- Com o Brick real do Mercado Pago: o axe roda também no `tests/net/card-brick.net.spec.ts` e no `test:sandbox`.
 - Contraste: o gate `pnpm contrast` (ver [guardas](guardas.md)).
 
 ## Portas e cuidados

@@ -1,18 +1,18 @@
 # Escopo
 
 > Objetivo: dizer o que se constrói agora e o que fica para depois. · Ler antes de: qualquer tarefa nova. · Fonte de verdade de: o escopo da 1ª venda.
-> Conferido contra o roadmap em: 2026-12-23, commit 03f5385.
+> Conferido contra o roadmap em: 2026-12-26, commit cb51da05.
 
 ## Regras
 
 1. Construir **somente** os itens da "1ª venda".
-2. Itens de "Depois da 1ª venda" **não** são criados agora, nem em parte.
+2. Itens de "Depois da 1ª venda" **não** são criados agora, nem em parte. Exceção: os blocos só de exemplo da home (ofertas, newsletter), que nunca aparecem em produção ([marca](../04-frontend/marca.md), item 9).
 3. Algo novo parece necessário: perguntar ao dono antes de criar.
 4. "Elite" é fazer muito bem o que está no escopo (rápido, bonito, seguro, testado), não ter mais funcionalidades.
 
 ## 1ª venda — 27 itens
 
-A coluna "Etapas" diz quais etapas do [roadmap](../02-planejamento/roadmap.md) constroem o item. Os números dos itens são fixos: o roadmap e os outros docs citam "escopo N".
+A coluna "Etapas" diz quais etapas do [roadmap](../02-planejamento/roadmap.md) constroem o item. Parte dos itens 26 e 30 já veio com a etapa 11; o roadmap diz qual, nos objetivos da 14 e da 17. Os números dos itens são fixos: o roadmap e os outros docs citam "escopo N".
 
 | Nº | Bloco | Item | Etapas |
 | --- | --- | --- | --- |
@@ -65,7 +65,7 @@ A coluna "Etapas" diz quais etapas do [roadmap](../02-planejamento/roadmap.md) c
 
 Também ficaram para depois, por decisão do dono:
 
-- Boleto (03/11/2026) e cartão de débito (pedido em 03/12/2026; D-0077).
+- Boleto (03/11/2026, D-0001) e cartão de débito (pedido em 03/12/2026; D-0077).
 - Login com Google (03/12/2026).
 - Frete grátis, motoboy, transportadora, retirada na loja e cotação na página do produto ([desenho do frete](../historico/superpowers/specs/2026-11-13-frete-design.md), 13/11/2026; D-0066).
 - Cache novo do Next (P-2009, D-0077).

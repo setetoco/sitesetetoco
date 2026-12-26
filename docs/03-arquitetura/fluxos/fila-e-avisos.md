@@ -145,4 +145,4 @@ Um aviso por pagamento, só com o id dele, e só com a loja no ar. Fora dela, s�
 
 ### Os que ficam só no log
 
-Os alertas fora da tabela não vão por e-mail. Exemplos: Pix de carrinho já comprado que não entrou na fila, desafio do 3DS sem endereço, pagamento que aparece depois de a tentativa fechar, Pix sem código que venceu. Listar todos e decidir um por um quais vão ao Sentry ou ao e-mail: P-1914.
+Os alertas fora da tabela não vão por e-mail. Exemplos: Pix de carrinho já comprado que não entrou na fila, desafio do 3DS sem endereço, pagamento que aparece depois de a tentativa fechar, Pix sem código que venceu. Listar todos e decidir um por um quais vão ao Sentry ou ao e-mail: P-2442.

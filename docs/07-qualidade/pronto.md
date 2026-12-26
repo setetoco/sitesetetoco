@@ -26,6 +26,7 @@ O build com o ambiente real (`pnpm build`) roda antes do deploy, não no "Pronto
 O plano é `planCheck` em `scripts/check/plan.ts`; quem roda é `scripts/check/run.ts`, parando na 1ª falha.
 
 - Ponto de partida do ramo, nesta ordem: a variável `CHECK_BASE`; o `git config branch.<ramo>.base`; o `origin/main` (o certo para ramo novo, que parte da `main`). Com `--agora`, o `HEAD`.
+- Conta como código (`CODE` em `scripts/check/plan.ts`): `src/`, `tests/`, `scripts/`, os `.ts`, `.mts`, `.mjs` e `.js` da raiz e o `package.json`. Mudança só em `patches/`, `knip.json`, `pnpm-lock.yaml` ou `.github/` não chama `knip` nem teste de código: mudou `patches/`, rodar `tests/int/plugin-refresh-cart.int.spec.tsx` à mão (P-2438).
 - Arquivo apagado não passa por ESLint nem Prettier, mas conta para os outros passos (quem o usava precisa conferir).
 - Os testes dos docs rodam em toda mudança: doc cita caminho do código, e código cita pendência e decisão.
 - Sem o arquivo de ambiente local ou sem o de teste: pula `knip` e os testes ligados ao ramo. Sem o de teste: pula também os testes dos docs. O `pnpm check` só confere se os arquivos existem; nunca lê o conteúdo.
@@ -59,7 +60,7 @@ Para não cair em ciclos de achar, corrigir e testar de novo:
 3. Tudo corrigido junto, cada item com um teste que falha antes.
 4. Um `/pronto` no PC e uma revisão final; o achado da revisão final também é corrigido antes da `main`. Conserto depois do `/pronto` pede outro `/pronto`: ele vale para o commit que vai à `main`.
 
-Nada do checkout e do pagamento fica para depois do lançamento. Exceção: os riscos aceitos (D-0076, D-0082 e D-0088). Todo plano ou entrega que vai ao dono passa antes por um revisor independente.
+Nada do checkout e do pagamento fica para depois do lançamento. Exceção: os riscos aceitos pelo dono (D-0076, D-0082 e D-0088). Os riscos dessas 3 decisões estão em [riscos aceitos](../02-planejamento/pendencias.md#riscos-aceitos); os dois de lá sem decisão registrada esperam a confirmação dele (P-2443). Todo plano ou entrega que vai ao dono passa antes por um revisor independente.
 
 ## Fecha uma etapa
 
@@ -70,3 +71,4 @@ Nada do checkout e do pagamento fica para depois do lançamento. Exceção: os r
 5. Docs batem com o código: [roadmap](../02-planejamento/roadmap.md), [stack](../09-engenharia/stack.md), [frontend](../04-frontend/README.md) e o doc do que mudou.
 6. Pendências da etapa: um revisor procura cada `P-` dela no repositório inteiro (`git grep`, nos docs, no código e nos testes) e confere que nada ainda a trata como aberta.
 7. Foco na 1ª venda: se o trabalho cresceu além do pedido, parar e avisar o dono.
+8. Os agents e as skills do fim da etapa, e a ordem deles: `AGENTS.md`, passo 6 e "Fim da etapa".

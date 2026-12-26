@@ -9,18 +9,18 @@
 | --- | --- |
 | Aspas simples, sem ponto e vírgula, vírgula no fim, linha de até 100 | `.prettierrc.json` |
 | TypeScript `strict`; sem emitir arquivos (`noEmit`) | `tsconfig.json` |
-| Imports do código por `@/` (= `src/`) e a config do Payload por `@payload-config` | `paths` do `tsconfig.json` |
+| Imports do código por `@/` (= `src/`) entre pastas, e `./` ou `../` dentro do mesmo assunto; `scripts/`, por caminho relativo com `.ts`. A config do Payload: `@payload-config` em `src/`; nos testes, quase sempre `@/payload.config` | `paths` do `tsconfig.json` |
 | `any`, `@ts-ignore` e objeto vazio como tipo dão aviso, não erro; variável sem uso dá aviso, menos com `_` no começo | `eslint.config.mjs` |
 
 ## Nomes
 
-As três regras de nome (tokens em português, código em inglês, texto para o cliente em português) estão em [design system](../04-frontend/design-system.md), "Nomes". Além delas, no código de hoje:
+As três regras de nome (tokens em português, código em inglês, texto para o cliente em português) estão em [design system](../04-frontend/design-system.md), "Nomes". Os campos e os valores das respostas das rotas da loja são em português, como os de hoje (`estado: 'comprado'`, `precoCentavos`). Além delas, no código de hoje:
 
 | O quê | Como | Exemplo |
 | --- | --- | --- |
 | Rotas da loja | Rota nova em português, minúsculas. Seguem em inglês, do modelo inicial: `/shop`, `/login`, `/logout`, `/create-account`, `/forgot-password`, `/reset-password`, `/account`, `/orders` e `/next/*`; e `/design-system`, que é da loja | `/carrinho`, `/checkout/entrega`, `/busca/sugestoes` |
-| Coleções e globais do Payload | Slug em inglês; rótulo do painel em português | `products` "Produtos", `shipping` "Frete" |
-| Arquivo de componente React | `PascalCase.tsx` ou pasta `PascalCase/index.tsx` (dois padrões convivem; D-0009 pede um só, P-2405) | `src/components/store/StoreImage.tsx`, `src/components/Header/` |
+| Coleções e globais do Payload | Slug em inglês (exceção: `orixas`, termo próprio); rótulo do painel em português | `products` "Produtos", `shipping` "Frete" |
+| Arquivo de componente React | `PascalCase.tsx` ou pasta `PascalCase/index.tsx` (dois padrões convivem; D-0009 pede um só, P-2405). Em `src/components/ui/`, o arquivo é em minúscula (`button.tsx`), e parte dos componentes de navegador termina em `.client.tsx` | `src/components/store/StoreImage.tsx`, `src/components/Header/` |
 | Arquivo de regra | `camelCase.ts` | `src/lib/cacheTags.ts` |
 | Teste | `nome.int.spec.ts(x)`, `nome.net.spec.ts(x)`, `nome.e2e.spec.ts`, `nome.sandbox.spec.ts`, `nome.perf.spec.ts` ou `nome.prod.spec.ts`; nos `scripts/`, `nome.test.ts` ao lado do script | [testes](../07-qualidade/testes.md) |
 | Comentário | Os da loja em português; os do template ainda em inglês | — |
@@ -70,4 +70,4 @@ Toast, cache, ícone e foto têm um caminho só, cobrado pelo ESLint: tabela em 
 | --- | --- | --- |
 | `src/payload-types.ts` | `pnpm generate:types` | Nunca |
 | `src/app/(payload)/admin/importMap.js` | `pnpm generate:importmap` | Nunca |
-| `public/brand/`, `public/icon.svg`, `public/favicon.ico`, `public/apple-icon.png` | `pnpm brand` | Nunca: mudar `src/lib/brand.ts` ou os tokens e regerar |
+| `public/brand/`, `public/icon.svg`, `public/favicon.ico`, `public/apple-icon.png`, `src/app/(app)/themeColor.generated.ts`, `src/components/brand/logoGeometry.generated.ts` | `pnpm brand` | Nunca: mudar `src/lib/brand.ts` ou os tokens e regerar |

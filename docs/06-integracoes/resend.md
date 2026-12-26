@@ -1,7 +1,7 @@
 # Resend (e-mail)
 
 > Objetivo: dizer como a loja envia e-mail. · Ler antes de: mexer em `src/lib/email.ts`, nas variáveis do Resend ou num e-mail novo. · Fonte de verdade de: a integração.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit cb51da05.
 
 ## Onde entra
 
@@ -32,7 +32,8 @@ O nome do remetente é o da marca (`brand.name` em `src/lib/brand.ts`). O `test:
 ## Falha e log
 
 - O adaptador que nunca envia loga só "E-mail não enviado: este ambiente não envia e-mail", sem destinatário, assunto nem corpo.
-- Falha do Resend sobe como `cleanError` (`src/lib/safeErrorFields.ts`): sem a mensagem dele (pode citar endereço) e sem `status`. O oficial sobe um `APIError` com o status do Resend, e um 4xx viraria erro público: a resposta do "esqueci a senha" mostraria a mensagem. Com o erro limpo, o Payload responde 500 sem a mensagem. O status do Resend fica no código (`http_403`); falha de rede, no código da causa (`ECONNRESET`).
+- Falha do Resend sobe como `cleanError` (`src/lib/safeErrorFields.ts`): sem a mensagem dele (pode citar endereço) e sem `status`. O oficial sobe um `APIError` com o status do Resend, e um 4xx viraria erro público, com a mensagem na resposta de uma rota que esperasse o envio. O status do Resend fica no código (`http_403`); falha de rede, no código da causa (`ECONNRESET`).
+- Hoje nenhuma tela espera o envio. Os e-mails da conta saem depois da resposta, sem nova tentativa e com cota por endereço ([cotas dos e-mails da conta](../05-backend/rotas-e-api.md#cotas-dos-e-mails-da-conta)); a falha deles e a do formulário de contato só vão ao log. A desistência e os avisos ao dono vão pela fila, que tenta de novo ([fila e avisos](../03-arquitetura/fluxos/fila-e-avisos.md)).
 - Testes: `tests/int/email-adapter.int.spec.ts`.
 
 ## Conta e domínio

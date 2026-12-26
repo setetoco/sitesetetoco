@@ -61,6 +61,8 @@ O sandbox dá preço até para CEP que não existe: preço no teste não prova q
 | `tests/int/shipping-quote.int.spec.ts`, `tests/int/shipping-route.int.spec.ts` | A cotação e a rota |
 | `tests/int/shipping-secrets.int.spec.ts` | Token fora do navegador e dos logs |
 | `tests/int/checkout-shipping-charge.int.spec.ts`, `tests/int/delivery-date.int.spec.ts`, `tests/e2e/shipping.e2e.spec.ts` | O frete cobrado no pagamento, a data de entrega e a tela |
+| `tests/int/shipping-calculator.int.spec.tsx`, `tests/int/shipping-options.int.spec.tsx`, `tests/int/checkout-delivery-cep.int.spec.tsx`, `tests/int/checkout-delivery-shipping.int.spec.tsx` | O CEP do carrinho, a lista de opções, e o CEP e a forma de envio na Entrega |
+| `tests/int/shipping-settings.int.spec.ts`, `tests/int/shipping-data.int.spec.ts` | O global "Frete", e o peso e as medidas exigidos para publicar |
 | `tests/net/melhor-envio.net.spec.ts` | Chamada real ao sandbox do Melhor Envio e ao ViaCEP |
 | e2e e `test:sandbox` | Servidor falso do Melhor Envio e do ViaCEP na porta 3999 (`tests/helpers/fakeShipping.ts`, ligado no `playwright.config.ts`) |
 

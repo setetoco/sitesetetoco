@@ -1,7 +1,7 @@
 # Roadmap
 
 > Objetivo: painel das etapas de construção da loja, do começo ao lançamento. · Ler antes de: começar ou fechar qualquer trabalho. · Fonte de verdade de: a ordem das etapas e o estado de cada uma.
-> Conferido contra o código e o git em: 2026-12-23, commit dd901e3e.
+> Conferido contra o código e o git em: 2026-12-26, commit cb51da05.
 
 ## Onde estamos
 
@@ -9,7 +9,7 @@
 | --- | --- |
 | Etapas fechadas | 1 a 11 e 11.1, todas na `main` |
 | Última etapa fechada | 11 e 11.1, checkout e pagamento, em 21/12/2026. Com ela terminou a organização do repositório inteiro (D-0022). O que cada parte fez está no [histórico](../historico/roadmap-historico.md) |
-| Trabalho atual | 11.2, aberta em 23/12/2026 só para correções de segurança e de pagamento (pedido do dono). As pendências da [seção 11.2](pendencias.md#112--acertos) seguem abertas e esperam o OK dele |
+| Trabalho atual | Revisão dos documentos, um assunto por vez, aberta em 26/12/2026 (a rodada de segurança e pagamento da 11.2 entrou na `main` nesse dia). As pendências da [seção 11.2](pendencias.md#112--acertos) seguem abertas e esperam o OK do dono |
 | Próxima etapa | O resto da 11.2, acertos. Só começa com o OK do dono |
 | No ar | Não. O que bloqueia está no [lançamento](lancamento.md) |
 
@@ -56,11 +56,11 @@ Legenda: ✅ fechada · ▶ em curso · ○ futura. As fechadas vêm primeiro, p
 
 ### O que falta, na ordem de execução
 
-A ordem é da decisão do dono de 23/12/2026; **os números das etapas não mudam**. Por que não é a dos números: a 22 enche o banco de produção, que só existe depois da 23; a 19 pode precisar do aviso de cookies, que é da 21; e a 1ª migração (16) vem depois das etapas que ainda mudam o banco.
+A ordem é da decisão do dono de 23/12/2026 (ainda sem número no registro: P-2444); **os números das etapas não mudam**. Por que não é a dos números: a 22 enche o banco de produção, que só existe depois da 23; a 19 pode precisar do aviso de cookies, que é da 21; e a 1ª migração (16) vem depois das etapas que ainda mudam o banco.
 
 | Ordem | Nº | Etapa | Escopo | Estado | Pendências |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 11.2 | Acertos: defeitos pequenos e testes que enfraquecem ou travam a CI | 24 | ▶ | [seção 11.2](pendencias.md#112--acertos) |
+| 1 | 11.2 | Acertos: defeitos pequenos, testes que enfraquecem ou travam a CI, e os acertos de pagamento, conta e estoque que o dono pôs antes da etapa 12 | 24 | ▶ | [seção 11.2](pendencias.md#112--acertos) |
 | 2 | 12 | E-mails de pedido: Resend + React Email | 24 | ○ | [seção 12](pendencias.md#12--e-mails-de-pedido) |
 | 3 | 13 | Conta do cliente | 25 | ○ | [seção 13](pendencias.md#13--conta-do-cliente) |
 | 4 | 14 | Admin: pedidos, estoque, clientes | 14, 26 | ○ | [seção 14](pendencias.md#14--admin-pedidos-estoque-clientes) |
@@ -84,6 +84,7 @@ Demoram ou dependem de fora: começam já, sem esperar a vez da etapa.
 - [P-2110](pendencias.md#21--políticas-lgpd-trocas): empresa pronta para vender (escopo 11).
 - [P-2311](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja): escolher a hospedagem antes da etapa 21 e comprar o domínio logo depois do nome.
 - [P-2314](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja): nota fiscal, com o contador; o que pedir campo no banco se decide antes da etapa 16.
+- [P-2318](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja): botão "pausar vendas" ou só os dias para postar; se pedir campo no banco, decide-se antes da etapa 16.
 - [P-2113](pendencias.md#21--políticas-lgpd-trocas): consulta ao advogado, antes de fechar a etapa 21.
 - [P-1419](pendencias.md#14--admin-pedidos-estoque-clientes): o que a loja vende, não vende e por onde envia.
 - [P-2210](pendencias.md#22--produtos-reais-dono-da-loja): embalagem escolhida e testada (escopo 13).
@@ -94,15 +95,15 @@ Demoram ou dependem de fora: começam já, sem esperar a vez da etapa.
 
 ## Etapas: objetivo e critério de saída
 
-Cada etapa futura ganha, quando começar, um arquivo só, `docs/02-planejamento/etapas/NN-nome.md`, no modelo "Etapa" do [guia de escrita](../09-engenharia/documentacao.md#etapa), com o desenho e o plano como seções dele (os das etapas fechadas estão em `docs/historico/superpowers/`, que não recebe mais nada). O critério de saída de toda etapa é o "Pronto", com as pendências da seção dela resolvidas, mais o que a tabela abaixo pede. O dono confirma objetivo e critério ao começar cada etapa.
+Cada etapa futura ganha, quando começar, um arquivo só, `docs/02-planejamento/etapas/NN-nome.md`, no modelo "Etapa" do [guia de escrita](../09-engenharia/documentacao.md#etapa), com o desenho e o plano como seções dele (os das etapas fechadas estão em `docs/historico/superpowers/`, que não recebe mais nada). A 11.2, só de acertos, não tem esse arquivo: o que falta dela é a seção das pendências. O critério de saída de toda etapa é o "Pronto", com as pendências da seção dela resolvidas, mais o que a tabela abaixo pede. O dono confirma objetivo e critério ao começar cada etapa.
 
 | Nº | Objetivo | Sai quando |
 | --- | --- | --- |
-| 11.2 | Tirar o que já incomoda a cliente e o que deixa a CI instável | As pendências da seção resolvidas, cada defeito com um teste que falhava antes |
+| 11.2 | Tirar o que já incomoda a cliente e o que deixa a CI instável, e fazer os acertos de pagamento, conta e estoque que o dono pôs antes da etapa 12 | As pendências da seção resolvidas, cada defeito com um teste que falhava antes. Entre elas, dois bloqueios da abertura: a P-1740 (envio seguro dos formulários de senha) e a P-2441 (a faixa de aviso a quem usa Safari antigo) |
 | 12 | A cliente e o dono ficam sabendo do pedido por e-mail | Saem o e-mail do pedido pago, o do Pix pendente e o aviso ao dono, com os dados gravados no pedido; pedido com marca (sem estoque, em dobro) não recebe o "confirmado" comum. O domínio e a chave de produção são a P-1201 |
 | 13 | Conta completa: endereço salvo no checkout e as sobras do template fora (entrar, criar conta, Minha conta e Meus pedidos já foram refeitos na 11) | Nenhuma tela do template na conta; endereço salvo e escolhido no checkout |
 | 14 | O dono opera pedidos e estoque pelo painel (entrega, frete e contato no pedido, "Ajustar estoque" e o alerta da desistência já existem, da 11) | O dono marca enviado e entregue com o código de rastreio, e a cliente o vê no e-mail e em Meus pedidos; painel todo em português, preço com vírgula, desistência com desfecho |
-| 15 | Reembolso pela loja | Desistência e pedidos "sem estoque", "pagamento em dobro", "aprovado sem pedido" e "valor diferente" reembolsáveis sem ir ao painel do Mercado Pago |
+| 15 | Reembolso pela loja | Desistência e pedidos "sem estoque", "pagamento em dobro", "aprovado sem pedido" e "valor diferente" reembolsáveis sem ir ao painel do Mercado Pago; a P-1510 e a P-1914 fechadas |
 | 17 | Superfície pública protegida (limite por IP, cabeçalhos, CSP e anti-robô já existem, da 11) | 2 etapas no painel; a P-1183 e a P-1733 fechadas; `/security-review` limpo. O que depende da hospedagem é da 23: esta etapa não a espera |
 | 21 | Loja legal | Textos das políticas, dos Termos e da ajuda aprovados, e a parte de código pronta. Publicar é da 22 |
 | 19 | Erros e funil visíveis | Sentry com os alertas da seção; PostHog com o funil, sem dado que revele a religião da cliente |
@@ -118,13 +119,16 @@ Cada etapa futura ganha, quando começar, um arquivo só, `docs/02-planejamento/
 
 Nesta ordem, porque cada passo precisa do anterior. A trava da subida (`src/lib/startup/readyToServe.ts`) exige domínio, e-mail, contas e chaves reais: por isso eles vêm antes da 1ª subida.
 
-1. Plano pago e região da hospedagem (P-2311, P-2319).
+1. Plano pago e região da hospedagem (P-2311, P-2319), com o tempo máximo de função que o pagamento pede (P-2303).
 2. Domínio comprado e e-mail verificado (P-1201).
-3. Contas e chaves reais: Mercado Pago com o segredo do aviso (P-2408, P-2410, P-2411), Melhor Envio (P-2418), Turnstile (P-2417) e Cloudinary (P-2313).
+3. Contas e chaves reais, no nome da empresa e com 2 etapas (P-2317): Mercado Pago com o segredo do aviso (P-2408, P-2410, P-2411; a aplicação criada com a API de Orders, P-2435), Melhor Envio (P-2418), Turnstile (P-2417) e Cloudinary (P-2313).
 4. Banco de produção, na mesma região (P-2312).
 5. Segredos e as outras variáveis da subida (P-2313), com o nome do cabeçalho do IP que a hospedagem grava: sem ele a loja não sobe.
 6. `payload migrate` (P-1601).
 7. Build já com o endereço final (P-2305).
 8. Subir com a loja fechada (P-2320).
 9. Conta do dono (P-2407).
-10. Agendador (P-1156), prova de que só o proxy chega à loja (P-2306), monitor (P-2315) e backup (P-1706).
+10. Um endereço só, com o login e uma gravação testados nele (P-2321).
+11. Agendador (P-1156), prova de que só o proxy chega à loja (P-2306), monitor (P-2315) e backup (P-1706).
+
+Fora da ordem, antes de a etapa fechar: o guia do dono (P-2316).

@@ -15,7 +15,7 @@
 
 ## Fotos
 
-1. Um componente só: `StoreImage` (`src/components/store/StoreImage.tsx`), next/image + Cloudinary (`CldImage` quando a foto tem `publicId`; `src` local só para arquivo do próprio site). Nada de `<img>` ou `next/image` solto em página da loja: o lint reprova `next/image` e `next-cloudinary` nas pastas base (exceções: a vitrine da marca, que mostra os arquivos do logo, e o QR do Pix, que chega pronto em base64 na resposta do pagamento, `Checkout/PixResult.tsx`).
+1. Um componente só: `StoreImage` (`src/components/store/StoreImage.tsx`), next/image + Cloudinary (`CldImage` quando a foto tem `publicId`; `src` local só para arquivo do próprio site). Nada de `<img>` ou `next/image` solto em página da loja: o lint reprova `next/image` e `next-cloudinary` nas pastas base (exceções: a vitrine da marca, que mostra os arquivos do logo, o QR do Pix, que chega pronto em base64 na resposta do pagamento, `Checkout/PixResult.tsx`; e a imagem de compartilhamento do produto, que não é desenhada na página: `ogImage`, em `src/lib/product/seo.ts`; os detalhes estão em [Cloudinary](../06-integracoes/cloudinary.md), "Caminho de uma foto").
 2. O uso define tudo (`src/lib/imageUsages.ts`). Proporções são tokens (`aspect-produto`, `aspect-categoria`, `aspect-blog`).
    - Produto (1:1):
      - `productCard`; `catalogCard`, o card na grade do catálogo (3 colunas ao lado dos filtros);
@@ -23,7 +23,7 @@
      - `productThumb`, a miniatura da galeria, 72 px;
      - `productZoom`, a foto do zoom, maior que a principal e baixada só ao abrir;
      - `cartThumb`, a miniatura do carrinho: 68 px na linha da página, 84 px a partir de `md`, e é esse o `sizes` dela; a do mini-carrinho (52 px), a da busca (44 px), a do resumo do checkout e a da tela do pedido cabem nele.
-   - `category` (4:3, `.fin-media`) e `blog` (16:9, `.b-media`).
+   - `category` (4:3, `.fin-media`) e `blog` (16:9, `.b-media`; ainda sem uso na loja, só na vitrine `/design-system`).
    - Sem proporção fixa: `heroSlide` (slide do hero, preenche a caixa de altura `altura-hero`/`altura-hero-movel`) e `editorial` (foto de "A história por trás", `.story-media`, preenche a coluna; no celular, a caixa de 220 px no topo).
 3. Espaço reservado: a caixa tem a proporção antes de a foto chegar e a foto preenche por cima (`fill`). Nada pula (e2e mede a caixa com a rede lenta).
 4. `sizes` pela largura real mostrada em cada faixa, contando 1176 px de conteúdo (1240 − 2 × 32) e o vão de 20 px das grades (os respiros laterais ainda não são um só: P-2026). Mudou a grade → atualizar o `sizes` do uso.
