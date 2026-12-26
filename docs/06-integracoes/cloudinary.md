@@ -1,7 +1,7 @@
 # Cloudinary
 
 > Objetivo: dizer como as fotos sobem, ficam guardadas e chegam ao cliente. · Ler antes de: mexer em `src/collections/Media.ts`, no plugin de armazenamento, em `StoreImage` ou nas chaves do Cloudinary. · Fonte de verdade de: a integração; as regras de foto para o dono estão no [guia de fotos](../guia-fotos.md).
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit 11ec8230.
 
 ## Caminho de uma foto
 
@@ -45,7 +45,7 @@ O ponto focal do Payload fica desligado (`focalPoint: false`): o recorte é do C
 | --- | --- | --- |
 | `CLOUDINARY_CLOUD_NAME` | Servidor; copiado no build para `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME` (`next.config.ts`) | Nome da nuvem; é público (está em toda URL). Trocar exige novo build |
 | `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Só servidor | Envio e exclusão |
-| `CLOUDINARY_FOLDER` | Servidor | `dev`, `test` ou `prod`; outro valor para a subida |
+| `CLOUDINARY_FOLDER` | Servidor | `dev`, `test` ou `prod`; outro valor para a subida. Na loja no ar, só `prod` |
 
 As quatro são exigidas na subida.
 

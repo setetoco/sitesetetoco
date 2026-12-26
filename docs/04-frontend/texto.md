@@ -1,7 +1,7 @@
 # Texto para o cliente
 
 > Objetivo: tom, palavras e o que bloqueia publicação. · Ler antes de: escrever qualquer texto que o cliente lê. · Fonte de verdade de: o texto para o cliente.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit 11ec8230.
 
 ## Texto para o cliente
 

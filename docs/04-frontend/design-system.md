@@ -1,14 +1,14 @@
 # Design system
 
 > Objetivo: regras de token, camada, ícone e nome. · Ler antes de: criar ou mudar token, cor, raio, tamanho, camada, ícone ou nome no CSS. · Fonte de verdade de: tokens, camadas, ícones e nomes.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit 11ec8230.
 
 ## Tokens
 
-1. Cor, raio, sombra e tipografia só por token. Nada de valor solto em componente. Guardas: `tests/int/no-hardcoded-color.int.spec.ts` (cor, inclusive nos e2e, que leem a cor do token por `tests/helpers/tokens.ts`) e `tests/int/no-loose-scale.int.spec.ts` (raio, sombra, tamanho, peso, família, altura de linha, inclusive o sufixo `text-sm/6`, e espaçamento de letra, em classe, CSS e estilo inline). Exceção só no guarda de escala, na própria linha, com `token-ok: <motivo>`; o guarda de cor tem lista fixa com motivo (`ALLOWED`, hoje vazia).
+1. Cor, raio, sombra e tipografia só por token. Nada de valor solto em componente. Os guardas valem nas pastas base (`tests/helpers/guardedFiles.mjs`; as de fora, P-1304): `tests/int/no-hardcoded-color.int.spec.ts` (cor, inclusive nos e2e, que leem a cor do token por `tests/helpers/tokens.ts`) e `tests/int/no-loose-scale.int.spec.ts` (raio, sombra, tamanho, peso, família, altura de linha, inclusive o sufixo `text-sm/6`, e espaçamento de letra, em classe, CSS e estilo inline). Exceção só no guarda de escala, na própria linha, com `token-ok: <motivo>`; o guarda de cor tem lista fixa com motivo (`ALLOWED`, hoje vazia).
 2. Token tem nome pelo papel (`acao-primaria`), nunca pela cor (`marrom-500`).
 3. Onde o CSS não chega, a cor sai do token por gerador: `themeColor` vem de `src/app/(app)/themeColor.generated.ts` (`pnpm brand`); a imagem OG segue a mesma regra quando for feita (etapa 18).
-4. Tema único (sem dark mode no MVP). O modo escuro do sistema nunca muda a loja; `dark:` só vale dentro de um bloco escuro (`.superficie-escura`).
+4. Tema único (sem dark mode no MVP). O modo escuro do sistema nunca muda a loja; `dark:` só vale dentro de um bloco escuro (`.superficie-escura`). Painel claro dentro dele leva `foco-claro`, que devolve o anel de foco à cor normal.
 5. Quatro raios, só os dos protótipos: `miudo` (6 px, selo e amostra), `controle` (10 px, todo controle), `cartao` (16 px, cartão e painel) e `pill` (chip, busca). A ponte shadcn em `globals.css` ainda deriva `rounded-sm…xl` para as páginas do template; sai com os namespaces padrão (P-1304).
 6. Texto corrido 16 px. Uma escala de tamanho para a loja toda, checkout incluído: xs…4xl + `mini` (`4xl`, 40 px, só no título do hero, o teto do `clamp` de `home.html`). Título com `text-balance` e texto corrido com `text-pretty` (a última linha não fica com uma palavra só; nada é cortado): regra para tela nova (as mais antigas ainda não seguem todas).
 7. Larguras: loja `container-loja` (1240 px); checkout `container-estreito` (1080 px); conta na largura da loja, com os formulários de entrar, criar conta e senha em `max-w-lg`; texto corrido `container-leitura` (42rem = 672 px, a `.desc` de `produto.html`); resumo do pedido `coluna-resumo` (340 px). Espaço entre seções da página: `secao` (48 px, `gap-secao`/`mt-secao`); na home, cada bloco carrega a margem do protótipo (categorias 8 px, hero 20 px, cartões 40 px) em vez do vão uniforme. Breakpoints: ver Layout.
@@ -19,7 +19,7 @@
     - Cores quase iguais (ΔE < 3) viram uma só. Mesmo valor com papéis diferentes pode (ex.: `acao-primaria` e `superficie-inversa-elevada`).
     - Nome é papel genérico, nunca de uma página (funil, cabeçalho, miniatura…). Específico só com motivo escrito no `tokens.css`, ao lado do token (as alturas do cabeçalho, do menu de categorias, da barra de avisos e do hero; `coluna-resumo`, `aspect-blog` e `duracao-longa`).
     - Superfície escura em 3 camadas, como a clara: `superficie-inversa` (rodapé, avisos), `-elevada` (cabeçalho, gaveta), `-realce` (hover, miniatura sem foto).
-12. `borda-enfase` (campo, chip, quadro): tom suave, mas ≥ 3:1 sobre base, cartão e elevada (gate). `borda-padrao` é só divisória e contorno de cartão (e o contorno do botão "Limpar filtros" do catálogo, como o `.f-clear` do protótipo: o texto identifica o controle, a borda não precisa dos 3:1). O dourado `acao-destaque-forte` como borda ou anel só alcança 3:1 sobre `superficie-cartao` (2,8:1 sobre base): a seleção dourada (`shadow-selecionado`) soma espessura ao anel e vive em cartão.
+12. `borda-enfase` (campo, chip, quadro): tom suave, mas ≥ 3:1 sobre base, cartão e elevada (gate). `borda-padrao` é divisória e contorno de cartão, e contorno de controle que o texto, a foto ou o ícone já identifica (a paginação, as miniaturas e o "Ampliar foto", a caixa da forma de pagamento, e o botão "Limpar filtros" do catálogo, como o `.f-clear` do protótipo: o texto identifica o controle, a borda não precisa dos 3:1). O dourado `acao-destaque-forte` como borda ou anel só alcança 3:1 sobre `superficie-cartao` (2,8:1 sobre base): a seleção dourada (`shadow-selecionado`) soma espessura ao anel e vive em cartão.
 13. `texto-desabilitado` também valida 4,5:1. Por isso difere do secundário pela cor (cinza neutro × marrom) e, sempre, por pista fora da cor: fundo elevado, borda tracejada e o motivo em texto ("Esgotado").
 
 ## Camadas (z-index)

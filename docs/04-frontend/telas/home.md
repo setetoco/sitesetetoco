@@ -1,16 +1,16 @@
 # Tela: home
 
 > Objetivo: regras da página inicial e dos blocos dela. · Ler antes de: mexer em `/`, em `src/blocks/home/` ou na vitrine. · Fonte de verdade de: a tela da home e o que cada bloco mostra ou esconde.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit 11ec8230.
 
 Código: `src/app/(app)/page.tsx` (que usa `src/app/(app)/[slug]/page.tsx`), `src/blocks/RenderBlocks.tsx`, `src/blocks/home/` e `src/lib/showcase.ts`. Desenho de partida (antigo): `docs/prototypes/home.html`; em conflito vale este documento.
 
 ## Home
 
-1. O dono monta a home no painel, na página `home` da coleção `pages`: escolhe os blocos e a ordem. A loja usa só os blocos, nunca o hero do template. A página é estática e se refaz quando a home, os produtos ou o estoque mudam ([cache](../../03-arquitetura/cache.md)).
+1. O dono monta a home no painel, na página `home` da coleção `pages`: escolhe os blocos e a ordem. A loja usa só os blocos, nunca o hero do template. A página é estática e se refaz quando muda algo que ela mostra: a home, os produtos, o estoque, as categorias, as fotos, o cabeçalho e o rodapé ([cache](../../03-arquitetura/cache.md)).
 2. Sem a página `home` publicada: "Loja em preparação", "A página inicial ainda está sendo montada. Enquanto isso, veja os produtos da loja." e "Ver produtos" → `/shop`. Nunca uma página em branco.
 3. Um `h1` só: o título do hero. Sem hero (bloco ausente, sem título ou sem slide), o `h1` é o nome da loja, só para o leitor de tela.
-4. Bloco sem dado some, e bloco que quebra some sozinho, com os outros de pé (`BlockBoundary`). Se a leitura da vitrine ou das categorias falhar, a página segue sem ela.
+4. Bloco sem dado some, e bloco que quebra some sozinho, com os outros de pé (`BlockBoundary`; para robô de busca, o Next sobe o erro para a página). Se a leitura da vitrine ou das categorias falhar, a página segue sem ela.
 5. Conteúdo de exemplo nunca vai para o ar: a regra é a [marca](../marca.md), item 9.
 
 ### Blocos com dado real
@@ -22,7 +22,7 @@ Código: `src/app/(app)/page.tsx` (que usa `src/app/(app)/[slug]/page.tsx`), `sr
 | `featureCards` | Até 3 cartões, cada um com um produto e o "a partir de" | Sem cartão visível |
 | `productShowcase` | A vitrine: "Mais vendidos" ou "Destaques" | Sem produto |
 | `purposeCards` | "Compre por finalidade": até 4 cartões livres com foto, texto e link (sem destino, vai a `/shop`) | Sem cartão |
-| `editorialStory` | Texto, foto e até 2 links | Sem título; em produção, se estiver marcado como exemplo |
+| `editorialStory` | Texto, foto, até 2 links e, se preenchido no painel, um "a partir de" digitado, que não vem de produto (P-1326) | Sem título; em produção, se estiver marcado como exemplo |
 
 Texto rico (`content`) e formulário (`formBlock`) também entram na home, como nas [páginas do painel](paginas-e-erros.md).
 
@@ -41,7 +41,7 @@ Texto rico (`content`) e formulário (`formBlock`) também entram na home, como 
 ### Vitrine
 
 - "Mais vendidos" (o título do painel) só com vendas pagas de 8 ou mais produtos diferentes nos últimos 30 dias (`BEST_SELLERS`): os 8 mais vendidos por quantidade. Esgotado aparece, como "Esgotado".
-- Abaixo disso, um sorteio de 8 produtos com estoque, o mesmo o dia inteiro, trocado à meia-noite de São Paulo, com o título "Destaques": chamar sorteio de "mais vendidos" seria número inventado.
+- Abaixo disso, um sorteio de 8 produtos com estoque, o mesmo o dia inteiro, trocado com o dia de São Paulo, quando a home se refaz (o cache dura até 1 h), com o título "Destaques": chamar sorteio de "mais vendidos" seria número inventado.
 - Abas por categoria (`tabs` no painel): até 4, as dos primeiros cards, e só com 2 ou mais categorias (Componentes 6).
 - Em desenvolvimento, a vitrine marcada como exemplo mostra os cartões do protótipo, com o selo.
 - Âncora fixa `#mais-vendidos` na 1ª vitrine; as seguintes, `#mais-vendidos-2`, `-3`….

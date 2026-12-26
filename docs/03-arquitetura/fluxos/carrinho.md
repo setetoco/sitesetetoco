@@ -1,7 +1,7 @@
 # Fluxo: carrinho
 
 > Objetivo: mostrar como o carrinho é guardado, mudado e protegido. · Ler antes de: mexer em `src/components/Cart/`, `src/lib/cart/`, `src/collections/Carts/` ou nos campos de carrinho em `src/plugins/index.ts`. · Fonte de verdade de: o desenho do fluxo; a regra de verdade é o código citado.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit 11ec8230.
 
 ## Onde o carrinho vive
 
@@ -34,7 +34,7 @@ sequenceDiagram
   API->>API: guardCartStock: quantidade inteira ≥ 1, e item que sobe precisa estar à venda e ter estoque
   API->>DB: grava a lista inteira e o subtotal
   API-->>P: carrinho novo, ou 400 em pt-BR (o provider mantém o anterior)
-  T->>T: falhou? lê GET /carrinho/estoque e mostra o limite certo
+  T->>T: falhou? relê o carrinho (o limite é o dele) e, se não der, usa GET /carrinho/estoque
 ```
 
 | Regra | Onde |
@@ -46,12 +46,12 @@ sequenceDiagram
 | Edição trava a linha do carrinho até o commit, para não desfazer um pagamento que tirou itens no meio | `lockCartEdits` em `src/collections/Carts/lockCartEdits.ts` |
 | A espera pela trava tem prazo nas escritas do cliente; passou, 409 e nada muda (P-1728): [quem espera, e quanto](#espera-pela-trava) | `takeCartTurn` em `src/collections/Carts/cartQueue.ts`, `lockCartForClient` e `CART_LOCK_WAIT_MS` em `src/collections/Carts/lockCart.ts` |
 | O id do carrinho na URL só como o banco o grava: [id fora do formato](#id-do-carrinho-na-url) não acha carrinho (P-1729) | `parseDbId` em `lockCartEdits` e `lockCartUpdate` |
-| Apagar vários de uma vez pela API (`DELETE /api/carts?where=`, o botão da lista no painel) não existe (403): cada um esperaria a trava sem prazo. Apagar a conta segue apagando os carrinhos dela pelo servidor | `disableBulkDelete` em `src/plugins/index.ts`; `refuseDeleteWithTransactions` |
+| Apagar vários de uma vez pela API (`DELETE /api/carts?where=`, o botão da lista no painel) não existe (403): cada um esperaria a trava sem prazo. Apagar a conta segue apagando, pelo servidor, os carrinhos abertos dela que não têm tentativa | `disableBulkDelete` em `src/plugins/index.ts`; `refuseDeleteWithTransactions` |
 | Linha nova sem produto (só a variação) recusada com "Este produto não está disponível." (P-1730); a que já está gravada (produto apagado de vez: o banco põe `null`) não prende as outras. O subtotal soma só preço de produto e variação publicados | `guardCartStock`, `cartSubtotal` em `src/collections/Carts/cartSubtotal.ts` |
 | Na porta da `/api` (`/api/carts` e tudo abaixo): limite de escritas por IP próprio (`cart`) e corpo de no máximo 16 KB (`MAX_CART_BODY_BYTES`); a leitura de outro carrinho pela lista tem teto de `limit` (P-1134) | `src/lib/http/apiGuard.ts`, `src/lib/http/readCaps.ts` |
-| Linhas juntadas (mesmo produto e variação) e, vindas de fora, no máximo 50, antes de consultar produto; o produto é lido uma vez por escrita | `normalizeCartItems` em `src/collections/Carts/normalizeCartItems.ts`, `guardCartStock` |
+| Linhas juntadas (mesmo produto e variação) e, vindas de fora, no máximo 50, antes de consultar produto; uma consulta por coleção no estoque e outra no subtotal, a cada escrita (P-1134) | `normalizeCartItems` em `src/collections/Carts/normalizeCartItems.ts`, `guardCartStock` |
 | Sem cópia pelo Payload (`POST /api/carts/:id/duplicate`) | `disableDuplicate` em `src/plugins/index.ts` |
-| Itens só pelas 4 rotas acima (marca `cartItemsLocked` no `req.context`): o `PATCH /api/carts/:id` que muda `items` recebe 403; no painel, o carrinho é só para olhar (D-0100); várias de uma vez pela API, 403. O `PATCH` trava a linha antes de o Payload ler o carrinho, só para quem pode editá-lo. A Local API do servidor (junção do login, seed) não passa por isso | `lockCartUpdate` e `guardCartItems` em `src/collections/Carts/guardCartUpdate.ts` |
+| Itens só pelas 4 rotas acima (marca `cartItemsLocked` no `req.context`; o 1º item cria o carrinho por `POST /api/carts`, já com ele, sob as mesmas regras de venda, estoque e 50 linhas): o `PATCH /api/carts/:id` que muda `items` recebe 403; no painel, o carrinho é só para olhar (D-0100); várias de uma vez pela API, 403. O `PATCH` trava a linha antes de o Payload ler o carrinho, só para quem pode editá-lo. A Local API do servidor (junção do login, seed) não passa por isso | `lockCartUpdate` e `guardCartItems` em `src/collections/Carts/guardCartUpdate.ts` |
 
 O `guardCartStock` não roda no seed, nos scripts nem no admin (a junção do login confere o estoque ela mesma, abaixo). Dois pedidos ao mesmo tempo podem passar os dois: o pagamento confere de novo (`cartCharge`).
 
@@ -61,9 +61,9 @@ Sem prazo, uns poucos pedidos no mesmo carrinho segurariam todas as conexões do
 
 | Quem | Quanto espera |
 | --- | --- |
-| Edição de item (as 4 rotas), depois de conferir quem pode editar | Fila no processo, sem conexão do banco: no máximo 20 esperando, até 8 s cada |
+| Edição de item (as 4 rotas), depois de conferir quem pode editar | Fila no processo, sem conexão do banco: no máximo 20 por carrinho, contando a que está na vez, até 8 s cada |
 | A 1ª dessa fila | A linha do carrinho, por até 2 s (`lock_timeout`): uma edição de outro processo, a liquidação ou a junção do login |
-| `PATCH` e `DELETE /api/carts/:id` (o painel; a loja não os usa para editar) | 50 ms: já têm a conexão quando o hook roda |
+| `PATCH` e `DELETE /api/carts/:id` (a dona ou o convidado, direto pela API; nem a loja nem o painel os usam, D-0100) | 50 ms: já têm a conexão quando o hook roda |
 | A liquidação e a tentativa de pagamento (o servidor) | Sem esse prazo |
 | A junção do login | O prazo dela, [abaixo](#prazos-da-junção) |
 
@@ -78,7 +78,7 @@ Sem prazo, uns poucos pedidos no mesmo carrinho segurariam todas as conexões do
 
 ## Login com carrinho de convidado
 
-Logo depois do login, o navegador manda o carrinho de convidado do aparelho (id e segredo) à rota da loja `POST /conta/carrinho` (`useJoinGuestCart` em `src/components/Cart/useJoinGuestCart.ts`; a regra em `mergeGuestCart`, `src/lib/cart/mergeGuestCart.ts`) e só então o provider lê o carrinho da conta, sem o segredo. A rota `/:id/merge` do plugin não existe na loja (`withoutPluginMerge`). Tudo numa transação, com a conta travada (`for no key update`: duas entradas ao mesmo tempo vão uma depois da outra, e o pagamento, que grava linhas que apontam para a conta, não espera por ela) e os dois carrinhos travados (`lockCart`, na ordem do id) e relidos depois da trava. Se o carrinho da conta foi comprado enquanto a junção esperava, ela vai para o carrinho aberto de agora (a sobra da compra), nunca deixa a conta com dois:
+Logo depois do login, o navegador manda o carrinho de convidado do aparelho (id e segredo) à rota da loja `POST /conta/carrinho` (menos na conta com o papel de admin, que não junta: o carrinho fica no aparelho, P-1737) (`useJoinGuestCart` em `src/components/Cart/useJoinGuestCart.ts`; a regra em `mergeGuestCart`, `src/lib/cart/mergeGuestCart.ts`) e só então o provider lê o carrinho da conta, sem o segredo. A rota `/:id/merge` do plugin não existe na loja (`withoutPluginMerge`). Tudo numa transação, com a conta travada (`for no key update`: duas entradas ao mesmo tempo vão uma depois da outra, e o pagamento, que grava linhas que apontam para a conta, não espera por ela) e os dois carrinhos travados (`lockCart`, na ordem do id) e relidos depois da trava. Se o carrinho da conta foi comprado enquanto a junção esperava, ela vai para o carrinho aberto de agora (a sobra da compra), nunca deixa a conta com dois:
 
 | Situação | Resultado |
 | --- | --- |
@@ -108,7 +108,7 @@ A folga de 2 s existe porque no navegador o relógio anda alguns ms entre um pra
 Falha da rota, sem rede ou fora do prazo: o navegador guarda cada carrinho de convidado que falhou, numa lista (`cart_join_pending`), com a conta e a data da 1ª falha.
 
 - **Na próxima entrada da mesma conta**, em 24 horas. Os guardados de outra conta no mesmo aparelho ficam como estão.
-- **Com a loja aberta já logada** (`CartJoinWatch`, P-1163): uma vez por carga, fora do checkout e das páginas com formulário, e o aviso sai na carga nova.
+- **Com a loja aberta já logada** (`CartJoinWatch`, P-1163): uma vez por carga, fora do checkout e das páginas com formulário, e o aviso sai na carga nova (a junção recusada avisa na hora, sem recarga; a que falha de novo fica sem aviso).
 - **Sair da conta** apaga a lista inteira do aparelho (`useSignOut`): cada guardado leva o segredo de um carrinho de convidado.
 
 ## Depois do pagamento

@@ -1,16 +1,16 @@
 # Acessibilidade
 
 > Objetivo: regras de WCAG 2.2 AA da loja. · Ler antes de: qualquer tela ou componente. · Fonte de verdade de: as regras de acessibilidade.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit 11ec8230.
 
 ## Acessibilidade (WCAG 2.2 AA)
 
 1. Contraste: texto ≥ 4,5:1, borda/ícone/foco ≥ 3:1 (gate de contraste).
 2. Foco sempre visível (anel do token `foco`, 2 px, opaco) e nunca escondido por header fixo ou modal. Componente não usa `outline-none` nem anel translúcido, e nenhum CSS próprio apaga o outline (o gate reprova, inclusive `outline: none` em `.css/.scss` e estilo inline).
    - Exceção: o `h1` `sr-only` das telas do checkout ("Entrega" e "Pagamento"; na Confirmação, o "Pedido" enquanto nenhum estado chegou) recebe o foco por script (Checkout 14) e não mostra anel, porque o título não aparece. Não é controle nem parada do Tab (`tabIndex={-1}`): o foco ali leva o leitor de tela ao título da tela nova, e o próximo Tab segue a partir dele.
-3. Teclado faz tudo que o mouse faz. Alvo de toque ≥ 44 px em todo elemento clicável (chip, quantidade, botão de ícone, checkbox), medido por e2e em 320 px como um círculo de 44 px em volta do centro. Visual menor (checkbox de 16 px) ganha área invisível (`::after`). Vale para o que abre em portal: opção de select (`min-h-11`, e2e com a lista aberta) e botão de fechar de modal e gaveta (`size-11`).
+3. Teclado faz tudo que o mouse faz. Alvo de toque ≥ 44 px em todo elemento clicável (chip, quantidade, botão de ícone, checkbox), medido por e2e em 320 px: a área clicável, a partir do centro, soma 44 px na largura e na altura (a medida é em cruz, e as telas de entrar, criar conta, senha e Minha conta, e o contato, ainda não a têm: P-1331). Visual menor (checkbox de 16 px) ganha área invisível (`::after`). Vale para o que abre em portal: opção de select (`min-h-11`, e2e com a lista aberta) e botão de fechar de modal e gaveta (`size-11`).
 4. HTML semântico primeiro; ARIA só quando não basta. `lang="pt-BR"`.
-5. Link "Ir para o conteúdo" em toda página, apontando para `<main id tabIndex={-1}>`.
+5. Link "Ir para o conteúdo" em toda página com a moldura da loja, apontando para `<main id tabIndex={-1}>` (as páginas de erro soltas não têm cabeçalho a pular).
 6. Botão só com ícone tem rótulo em PT-BR (ex.: "Fechar" no modal e na gaveta). Ícone decorativo fica oculto do leitor de tela.
 7. Estado nunca só por cor: sempre com texto.
 8. Modal/gaveta: foco entra, fundo inerte, Esc fecha, foco volta ao gatilho.

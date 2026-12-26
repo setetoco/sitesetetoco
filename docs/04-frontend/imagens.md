@@ -1,7 +1,7 @@
 # Estados e imagens
 
 > Objetivo: regras de estados (vazio, carregando, erro) e de fotos. · Ler antes de: mexer em foto, estado vazio, carregando ou erro. · Fonte de verdade de: os estados e as fotos.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit 11ec8230.
 
 ## Estados e imagens
 
@@ -9,8 +9,8 @@
 2. Carregando conteúdo → skeleton com tamanho reservado. Ação do usuário → indicador inline. Nunca os dois no mesmo bloco. Exceção: a cotação do frete (no carrinho, Carrinho 13, e na Entrega do checkout) mostra o esqueleto depois da ação, para o resumo não pular.
 3. Erro de pagamento: o que houve + o que fazer, dados preservados.
 4. Imagem de produto 1:1, fundo claro neutro, foto real, sem moldura pesada. Como fotografar: `docs/guia-fotos.md`.
-5. Alt vem do cadastro do produto; nunca vazio nem nome de arquivo. Alt diferente por ângulo da galeria. Se o cadastro vier vazio, o `StoreImage` usa o `fallbackLabel` (nome do produto): a foto nunca fica decorativa.
-6. Imagem que falhou: fundo `superficie-elevada` + ícone neutro + nome do produto. Nunca ícone de imagem quebrada.
+5. Alt vem do cadastro do produto; nunca vazio nem nome de arquivo. Alt diferente por ângulo da galeria. Se o cadastro vier vazio, o `StoreImage` usa o `fallbackLabel` (nome do produto): a foto nunca fica decorativa (exceção: a miniatura ao lado do nome do produto, no carrinho, no resumo, na busca e no pedido, fica oculta do leitor).
+6. Imagem que falhou: fundo `superficie-elevada` + o desenho da 1ª categoria do produto (Fotos 6) + nome do produto. Nunca ícone de imagem quebrada.
 7. Sempre com dimensões declaradas (no `StoreImage`, pela caixa com token de proporção + `fill`, não por `width`/`height`). Imagem principal da página de produto com `preload` e `fetchPriority="high"` (o `priority` do next/image está obsoleto no Next 16); miniaturas e zoom não têm nenhum dos dois; o resto, lazy abaixo da dobra.
 
 ## Fotos

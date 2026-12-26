@@ -1,7 +1,7 @@
 # Tela: checkout
 
 > Objetivo: o que vale em todas as telas do checkout e o mapa das regras de cada uma. · Ler antes de: mexer em qualquer tela de `/checkout`. · Fonte de verdade de: endereços, moldura, grade, guarda, resumo, dados entre as telas e foco do checkout.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit 11ec8230.
 
 Código: `src/app/(app)/checkout/`, `src/components/Checkout/`, `src/lib/checkout/`. Desenho de partida (antigo): `docs/prototypes/checkout-entrega.html` e `docs/prototypes/checkout-pagamento.html`; em conflito vale este documento. O porquê do desenho: `docs/historico/superpowers/specs/2026-11-16-checkout-design.md`.
 
@@ -51,10 +51,10 @@ Layout 5: `container-estreito`; abaixo de `lg`, 1 coluna com o resumo acima da t
 
 `useCheckoutGuard`. Confere nesta ordem:
 
-1. **Carrinho já comprado**: sai do navegador e o `/carrinho` abre numa carga nova, com o aviso. Quem o tira é o vigia único da loja, e a guarda só mostra o esqueleto enquanto a página sai (se ela não sair em 30 s, o erro do carrinho com "recarregar"). A regra inteira, com o que segura a saída no Pagamento: [carrinho já comprado](carrinho.md#carrinho-já-comprado).
-2. **Carrinho vazio ou com linha que não pode ser paga** → `/carrinho` (que mostra o motivo na linha). Exceção: enquanto o Pagamento acompanha um pagamento, ou não se sabe se há Pix aberto (a pergunta em curso, ou o limite de perguntas), a variação que só perdeu uma opção no painel não tira ninguém da tela (`pixOpen` em `toCartLines`; decisão do dono, 24/12/2026). O comprado que o vigia não conseguiu tirar (o navegador não deixou apagar as chaves) → `/carrinho`, com o "Finalizar compra" travado e o aviso (Carrinho 3 e 10).
+1. **Carrinho já comprado**: sai do navegador e o `/carrinho` abre numa carga nova, com o aviso. Quem o tira é o vigia único da loja, e a guarda só mostra o esqueleto enquanto a página sai (se ela não sair em 30 s, o erro do carrinho, com "Tentar de novo", que recarrega a página). A regra inteira, com o que segura a saída no Pagamento: [carrinho já comprado](carrinho.md#carrinho-já-comprado).
+2. **Carrinho vazio ou com linha que não pode ser paga** → `/carrinho` (que mostra o motivo na linha). Exceção: enquanto o Pagamento acompanha um pagamento, ou não se sabe se há Pix aberto (a pergunta em curso, ou o limite de perguntas), a variação que só perdeu uma opção no painel não tira ninguém da tela (`pixOpen` em `toCartLines`; decisão do dono, 24/12/2026). O comprado que o vigia não conseguiu tirar (o navegador não deixou apagar as chaves) mostra o erro do carrinho (item 1).
 3. **No Pagamento, sem login** (a sessão ainda conferida: esqueleto) **ou com a Entrega incompleta** → Entrega.
-4. **No Pagamento, sem o CPF em memória e sem Pix a reabrir** → Entrega, com o foco no CPF.
+4. **No Pagamento, sem o CPF em memória e sem Pix a reabrir** → Entrega, com o foco no CPF. Enquanto a pergunta do Pix corre, o esqueleto; se não dá para saber (limite de perguntas), a tela abre sem o CPF e não volta à Entrega ([Pagamento](checkout-pagamento.md)). Exceção às 4 regras: quem entra na conta pelo bloco da Entrega fica com as linhas de antes, sem redirecionamento, até a recarga (a junção esvazia o carrinho de convidado, e isso não pode mandá-la ao `/carrinho`).
 
 As idas de 2 a 4 são por `router.replace`.
 
@@ -84,7 +84,7 @@ As idas de 2 a 4 são por `router.replace`.
   - O endereço dele é do CEP dele (a resposta desse CEP só preenche o campo vazio).
   - Se o carrinho cotou outro CEP depois do rascunho (ela voltou e trocou lá), vale o CEP novo do carrinho, como o frete escolhido lá: o CEP e o endereço do rascunho saem, o resto fica (o rascunho guarda o CEP do carrinho de quando foi gravado). O carrinho que cotou o mesmo CEP que ela digitou na Entrega não muda nada.
   - O frete marcado não entra no rascunho: continua vindo do estado, senão do carrinho (Checkout 7).
-- **Entrega já enviada**: o CEP, o endereço e o frete vêm juntos do estado (o que ela enviou e conferiu), mesmo que o carrinho cote outro CEP depois: nunca um CEP de um lugar e o frete de outro.
+- **Entrega já enviada**: o CEP, o endereço e o frete vêm juntos do estado (o que ela enviou e conferiu), mesmo que o carrinho cote outro CEP depois: nunca um CEP de um lugar e o frete de outro. É a regra; hoje, nesse caminho, a rua corrigida pode ser trocada pela do CEP (P-1324).
 - O rascunho sai com o estado: na compra paga (`clear`, Checkout 13) e na saída da conta.
 - **De uma conta só**: o estado (também o CPF em memória) e o rascunho guardam a conta que os digitou. Enquanto não se sabe a conta, a tela espera. Sem conta (a sessão venceu sem o "Sair"), nada aparece e nada se apaga: a mesma conta que entra de novo continua de onde parou. Outra conta que entra os apaga. Quando cada dado sai: [dados pessoais](../../03-arquitetura/dados-pessoais.md#no-aparelho-da-cliente).
 

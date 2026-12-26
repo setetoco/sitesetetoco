@@ -1,7 +1,7 @@
 # Tela: carrinho
 
 > Objetivo: regras do carrinho e do mini-carrinho. · Ler antes de: mexer em `/carrinho`, linha, resumo ou cálculo de entrega. · Fonte de verdade de: as telas do carrinho e o que acontece com o carrinho já comprado.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit 11ec8230.
 
 Código: `src/app/(app)/carrinho/`, `src/components/Cart/`, `src/lib/cart/`. Desenho de partida (antigo): `docs/prototypes/carrinho.html`; em conflito vale este documento. "Carrinho N" é o título de mesmo número.
 
@@ -13,7 +13,7 @@ Código: `src/app/(app)/carrinho/`, `src/components/Cart/`, `src/lib/cart/`. Des
 
 ### Carrinho 2: ordem da página
 
-1. Caminho (`Breadcrumb`: Início › Carrinho).
+1. Caminho (`Breadcrumb`: Início / Carrinho).
 2. `h1` "Seu carrinho" com a contagem ao lado ("1 item" / "N itens", "1.234 itens": `itemsLabel` de `src/lib/cart/lines.ts`, a mesma do carrinho do cabeçalho; a soma das quantidades de todas as linhas, indisponíveis inclusive; nada enquanto carrega nem com o carrinho vazio; `aria-live` educado).
 3. O estado (Carrinho 3). Pronto: lista ("Itens do carrinho") × resumo do pedido (Layout 5).
 
@@ -26,7 +26,7 @@ Código: `src/app/(app)/carrinho/`, `src/components/Cart/`, `src/lib/cart/`. Des
 Esqueleto com as caixas reais (2 linhas e o resumo, na mesma grade: nada pula), "Carregando…" anunciado uma vez, **nunca "vazio"**.
 
 - Espera enquanto a página não hidratou, o login responde, o cliente logado tem carrinho na conta ou há carrinho salvo no navegador.
-- Exceção única à regra de não ler o `localStorage` do plugin: `hasSavedCart()` (`useCartState.ts`) olha só se a chave `cart` existe (`tests/int/cart-state.int.spec.tsx` trava o nome contra o plugin instalado). Não logado e sem a chave: "vazio" na hora; chave que o plugin descarta no meio da espera (conferida a cada 250 ms): "vazio".
+- Para saber o estado do carrinho, a loja não lê o `localStorage` do plugin: `hasSavedCart()` (`useCartState.ts`) olha só se a chave `cart` existe; o vigia do comprado e a junção do login também leem as chaves do plugin (`tests/int/cart-state.int.spec.tsx` trava o nome contra o plugin instalado). Não logado e sem a chave: "vazio" na hora; chave que o plugin descarta no meio da espera (conferida a cada 250 ms): "vazio".
 - No dev, o StrictMode do React (`reactStrictMode`, `next.config.ts`) roda de novo os efeitos do provider do plugin ao montar e apaga a chave `cart` (ela volta com o id do carrinho): só fora de produção, a chave vista no 1º desenho segue valendo até a chave ou o carrinho aparecerem (`awaitingMountKey`); sem isso, um F5 na Entrega do checkout voltava ao `/carrinho`. Na produção a espera não existe e nada muda.
 
 #### Erro
@@ -59,9 +59,9 @@ De convidado ou da conta (`purchasedAt`; a Confirmação não chegou a ver o `pa
 - **Na carga nova**, o carrinho vazio e o toast de erro "Este carrinho já foi comprado." (o texto do servidor), uma vez, em qualquer página.
 - **As chaves só saem se ainda são as do carrinho comprado** (as abas dividem o `localStorage`): com as de um carrinho novo, montado noutra aba, nada sai e nada é avisado; a página só recarrega no lugar e mostra o carrinho atual (a chave é conferida de novo depois de o plugin gravar a do carrinho que chegou: a chave antiga de um carrinho de convidado de antes do login não conta como "outro carrinho").
 - **A saída é pedida uma vez só.** Se o cliente navega pela loja antes de a recarga acontecer, só o destino dela muda (a página nova, também uma com formulário, ou o `/carrinho` a partir do checkout; a troca só de variação, filtro ou busca na mesma página não muda o destino).
-- **Se a recarga não vier em 30 s** (cancelada, ou o navegador não deixou apagar as chaves; nesse caso a página nem recarrega, para não recarregar sem fim), o carrinho mostra o erro com "recarregar", nunca o esqueleto para sempre.
+- **Se a recarga não vier em 30 s** (cancelada, ou o navegador não deixou apagar as chaves; nesse caso a página nem recarrega, para não recarregar sem fim), o carrinho mostra o erro, com "Tentar de novo", que recarrega a página, nunca o esqueleto para sempre.
 - **O "Voltar ao carrinho"** que o Pagamento mostra quando o servidor recusa o carrinho abre o `/carrinho` numa carga nova (o carrinho é lido de novo, e o comprado sai com o aviso).
-- **O comprado que ainda está na tela** (página com formulário, ou o navegador não deixou apagar as chaves) fica com o "Finalizar compra" travado e ligado a "Este carrinho já foi comprado." no resumo, na barra e no mini-carrinho (Carrinho 10).
+- **O comprado que ainda está na tela** (página com formulário, ou o navegador não deixou apagar as chaves) fica com o "Finalizar compra" travado e ligado a "Este carrinho já foi comprado." no mini-carrinho das páginas com formulário; no `/carrinho`, a página mostra o esqueleto e, em 30 s, o erro (Carrinho 10).
 - **O carrinho da conta** (P-1149) sai do mesmo jeito. Na carga nova o plugin abre o carrinho aberto mais novo da conta (o da sobra, D-0049) ou nenhum: o carrinho da conta lista só os abertos, então o comprado não volta pelo login e a página não recarrega sem fim.
 
 #### Entrou na conta com um carrinho de convidado
@@ -114,7 +114,7 @@ Uma ação por vez na página inteira (uma fila só, `useCartActions`). Enquanto
 
 Anel `foco` em `focus:`; o nome sem link ganha `tabindex` só na hora (`focusCartLineName`).
 
-- Depois de remover, o nome da próxima linha, senão da anterior, senão o `h1` (`tabIndex={-1}`).
+- Depois de remover, se o foco se perdeu com a linha: o nome da próxima linha, senão da anterior, senão o `h1` (`tabIndex={-1}`). Quem já foi a outro controle fica onde está.
 - Depois do "Desfazer", se o foco se perdeu ou estava no toast, o nome do item devolvido. "Desfazer" recusado pelo servidor (o toast de erro avisa) com o foco perdido: o `undoFocusFallback` de `useCartRemoval` (no mini-carrinho, o botão do carrinho); na página, o `h1` "Seu carrinho" (o mesmo de quando a última linha sai), nunca o `body`.
 - No `− n +`, só depois da ação do próprio cliente: se a nova quantidade travou o botão em foco, o foco vai para o par. Estoque que muda por baixo não move o foco (WCAG 3.2).
 - Linha que sai de venda com o foco no `− n +` (ele some): o foco vai ao "Remover" dela, não ao `body`.
@@ -138,7 +138,7 @@ Foco no CEP do "Calcular entrega":
 ### Carrinho 10: trava do "Finalizar compra"
 
 - Com alguma linha acima do estoque, "Indisponível" ou "Produto indisponível" (`canCheckout`: só com linhas e todas à venda), o pagamento (`cartCharge`) recusaria o carrinho inteiro. Então o botão fica `aria-disabled` (focável) e ligado por `aria-describedby` ao motivo, logo acima dele: "Remova os itens indisponíveis ou ajuste a quantidade para continuar." Nada sai do carrinho sozinho. Livre, é o link. A mesma trava vale na barra do celular e no mini-carrinho.
-- O carrinho da conta já comprado (Carrinho 3) trava do mesmo jeito no `/carrinho`, no resumo e na barra do celular (`CartSummary` `purchased`), com "Este carrinho já foi comprado." no lugar do motivo (vale mais que o das linhas: tirar itens não destrava); sem a trava, a Entrega devolvia o cliente ao `/carrinho` a cada clique, sem dizer por quê. O mini-carrinho trava igual, com o mesmo aviso.
+- O carrinho já comprado (Carrinho 3) trava do mesmo jeito no mini-carrinho das páginas com formulário, com "Este carrinho já foi comprado." no lugar do motivo (vale mais que o das linhas: tirar itens não destrava); sem a trava, a Entrega devolvia o cliente ao `/carrinho` a cada clique, sem dizer por quê. No `/carrinho`, a página mostra o esqueleto e, em 30 s, o erro de carregar o carrinho; a trava do resumo e da barra do celular (`CartSummary` `purchased`) ficou só como reserva (P-1330).
 
 ### Carrinho 11: barra do celular
 
@@ -197,10 +197,10 @@ Abaixo do campo, com ícone + texto.
 
 #### O que fica no aparelho e quando recota
 
-- `localStorage['frete']` guarda o CEP e o serviço, **nunca o preço** (leitura e escrita em `try/catch`; sem armazenamento, só não lembra). O preço mostrado é sempre o da última cotação do servidor.
+- `localStorage['frete']` guarda o CEP, o serviço e a conta de quem é o CEP, **nunca o preço**, e sai no "Sair" (leitura e escrita em `try/catch`; sem armazenamento, só não lembra). O preço mostrado é sempre o da última cotação do servidor.
 - O CEP é da conta que o digitou (só um CEP novo troca a dona): enquanto não se sabe a conta, ele não aparece nem é cotado; outra conta que entra não o recebe, e ele sai do aparelho. O digitado sem conta passa à conta que entrar (`claimSavedShipping`).
 - Na volta ao carrinho, recota com o CEP guardado; itens à venda mudaram → recota 400 ms depois da última mudança, cancelando a anterior.
-- A rota recusa os itens (400 `itens`: um saiu de venda ou do estoque depois que a página leu o carrinho; P-1118): o carrinho e o estoque são lidos de novo (`reread` do `useCartActions`, na fila das ações, que ficam ocupadas enquanto ela roda; uma vez por CEP, tentativa e itens: outro CEP relê de novo; P-1189), sem mostrar o erro, e a cotação sai sozinha com as linhas de agora. Se nada mudou, "Não foi possível calcular o frete agora…", e "Tentar de novo" relê outra vez. O mesmo vale para a Entrega do checkout (a releitura vem da guarda).
+- A rota recusa os itens (400 `itens`: um saiu de venda ou do estoque depois que a página leu o carrinho; P-1118): o carrinho e o estoque são lidos de novo (`reread` do `useCartActions`, na fila das ações, que ficam ocupadas enquanto ela roda; uma vez por CEP, tentativa e itens: outro CEP relê de novo; P-1189), sem mostrar o erro, e a cotação sai sozinha com as linhas de agora. Se nada mudou, "Não foi possível calcular o frete agora…", e "Calcular" (na Entrega, "Tentar de novo") relê outra vez. A tela também desiste sozinha da cotação em 15 s (`QUOTE_TIMEOUT_MS` em `src/components/Shipping/useShippingQuoteFor.ts`). O mesmo vale para a Entrega do checkout (a releitura vem da guarda).
 - Outro CEP não herda a escolha; o serviço que some na nova cotação deixa de ser a escolha.
 
 #### Linha "Entrega", Total, Pix e parcelas

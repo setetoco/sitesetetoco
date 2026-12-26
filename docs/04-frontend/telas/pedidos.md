@@ -1,7 +1,7 @@
 # Telas da conta: entrar, Minha conta, Meus pedidos e o pedido
 
 > Objetivo: regras das telas da conta: entrar, criar conta, senha, Minha conta, Meus pedidos e o pedido, com a desistência. · Ler antes de: mexer em `/login`, `/create-account`, `/forgot-password`, `/reset-password`, `/logout`, `/account`, `/orders`, `src/components/Account/` ou `src/components/Orders/`. · Fonte de verdade de: as telas da conta e de pedido da cliente.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit 11ec8230.
 
 Textos em `src/components/Orders/copy.ts` (D-0056) e, nas telas de entrar e da conta, no topo de cada formulário (D-0052).
 
@@ -16,12 +16,14 @@ Os pedidos são só da conta: sem convidado, sem link com chave (D-0036; P-1178)
 
 Código: `src/components/Account/`. Quem pode o quê, limites e prazos no servidor: [controle de acesso](../../03-arquitetura/controle-de-acesso.md). "Entrar", "Criar conta" e "Esqueci minha senha" são os mesmos formulários no bloco da conta da Entrega ([Entrega](checkout-entrega.md), Checkout 7).
 
-1. As respostas são neutras: nenhuma tela diz se um e-mail tem conta.
+1. As respostas são neutras: nenhuma tela diz se um e-mail tem conta. "Criar conta", "Reenviar código" e "Esqueci minha senha" pedem o anti-robô antes de enviar; o "Entrar", não ([Turnstile](../../06-integracoes/turnstile.md)).
 2. Entrar (`/login`, `SignInForm`): uma recusa só para e-mail sem conta, senha errada e conta por confirmar; abaixo, "Criou a conta e não confirmou o e-mail? Faça o cadastro de novo com o mesmo e-mail e enviaremos um novo código."
 3. Criar conta (`/create-account`, `SignUpForm`): nome, e-mail e senha (8 caracteres ou mais) → "Confirme o seu e-mail", com o código de 6 números que vale 15 minutos, "Confirmar e entrar", "Reenviar código" (1 minuto entre dois envios) e "Corrigir o e-mail" (o formulário volta preenchido). Outra senha para o mesmo e-mail dentro desse minuto é recusada na tela com o porquê: o código recebido só vale com a senha anterior (P-1166).
 4. Esqueci minha senha (`/forgot-password`, `ForgotPasswordForm`): o link do e-mail vale 1 hora, e só o último vale. Nova senha (`/reset-password`, `ResetPasswordForm`): o token vem depois do `#` e sai do endereço ao abrir; link vencido, usado ou incompleto diz isso e oferece "Pedir novo link"; salvou, já entra.
 5. Depois de entrar (`useFinishSignIn`), a página abre numa carga nova no destino, com os itens do carrinho de convidado na conta (Carrinho 3). O `?redirect=` só vale para caminho da própria loja, nunca `/admin` nem `/logout` (`redirectOf`); quem já entrou não vê "Entrar" nem "Criar conta".
 6. Sair (`/logout`, D-0052): pelo "Sair" do menu, sai ao abrir; aberta por um link ou favorito, pergunta "Quer sair da sua conta neste aparelho?". Diz o que houve (saiu, já tinha saído ou não conseguiu, com "Tentar de novo"). O "Sair" do menu abre a tela numa carga nova; "Voltar" depois de sair não mostra nada da conta, e antes de a saída terminar leva de volta a ela (D-0091, `src/components/Account/signOutRequest.ts`).
+
+As páginas da conta também somem e recarregam quando a conta sai, ou troca, em outra aba ([segurança](../../03-arquitetura/seguranca.md#csp)).
 
 ## Meus pedidos (`/orders`)
 
@@ -38,7 +40,7 @@ Código: `src/components/Account/`. Quem pode o quê, limites e prazos no servid
 
 ## Situação do pedido
 
-Uma regra só, no servidor (`orderSituation`, `src/lib/order/situation.ts`), lida das marcas e do status, nunca só do status cru (o estorno e a contestação não mudam o status). O texto vai sempre junto da cor:
+Uma regra só, no servidor (`orderSituation`, `src/lib/order/situation.ts`; a ordem de força das situações está em [pedido e pagamento](../../03-arquitetura/fluxos/pedido-e-pagamento.md#situação-do-pedido-para-a-cliente), e "Pagamento devolvido" só sai com a marca lida no Mercado Pago), lida das marcas e do status, nunca só do status cru (o estorno e a contestação não mudam o status). O texto vai sempre junto da cor:
 
 | Situação | Cor | Botão de desistir |
 | --- | --- | --- |
@@ -53,7 +55,7 @@ Uma regra só, no servidor (`orderSituation`, `src/lib/order/situation.ts`), lid
 1. O endereço é o código do pedido (D-0055; `parseOrderRef`); só o pedido anterior ao código, nos bancos de dev, abre pelo número. Endereço torto, pedido que não existe ou de outra conta: o mesmo 404. Falha do banco: a tela de erro (P-1315). Título da aba: "Pedido <código>" (endereço torto: "Meus pedidos").
 2. Topo: "Meus pedidos" (voltar, 44 px), `h1` "Pedido <código>", "Feito em <data por extenso>" e a situação.
 3. Só o que a compra gravou (o retrato), nunca o produto de agora:
-   - "Itens": foto da loja (`cartThumb`; P-1309), o nome gravado (link para o produto com `?variacao`, P-1310, enquanto ele existir; apagado, só o nome; sem nome, "Item do pedido"), a variação gravada, "Quantidade: N" e o valor da linha;
+   - "Itens": foto da loja (`cartThumb`; P-1309), o nome gravado (link para o produto com `?variacao`, P-1310, enquanto ele estiver publicado; apagado, na lixeira ou fora do ar, só o nome; sem nome, "Item do pedido"), a variação gravada, "Quantidade: N" e o valor da linha;
    - "Resumo": Subtotal, Entrega, "Desconto Pix" (no cartão, "Desconto"), "Juros do parcelamento" quando a cliente pagou mais que o pedido (o cartão parcelado com juros do Mercado Pago), "Total pago" e "Forma de pagamento" ("Pix", "Cartão de crédito", "Cartão de crédito em Nx"), pela mesma regra do resumo da Confirmação (`orderAmountsOf` e, para os juros e o total pago, `paidTotalOf`, em `src/lib/order/amounts.ts`);
    - "Entrega": "Para <nome>", o endereço, "CEP …", "Referência: …", o serviço e o prazo ("N a M dias úteis após a confirmação", "chega até …").
 4. Impressão e PDF: a moldura da loja e o menu saem, os cartões perdem a borda, e o pedido fica limpo para a cliente guardar a compra (Decreto 7.962, art. 4º, IV; `data-imprimir-pedido`).

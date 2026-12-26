@@ -1,7 +1,7 @@
 # Frontend: regras da loja
 
 > Objetivo: mapa das regras de visual, texto e acessibilidade da loja. · Ler antes de: qualquer trabalho de tela, componente ou texto para o cliente. · Fonte de verdade de: onde cada regra de design está.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit 11ec8230.
 
 ## Mapa das regras
 
@@ -38,7 +38,7 @@ Outros docs de frontend: o [guia de fotos](../guia-fotos.md) (para o dono), o [l
 - Protótipos: `docs/prototypes/` (home, categoria, produto, carrinho, checkout-entrega, checkout-pagamento). São o desenho de partida, antigo: **vale o doc da tela; se o código divergir dele, apontar**. Dado, preço e texto deles nunca vão para a loja
 - Tokens do app: `src/app/(app)/tokens.css` (fonte única; ponte shadcn em `globals.css`)
 - Auditoria dos protótipos (histórica; em conflito, valem as regras de `04-frontend/`): `docs/historico/design-audit.md`
-- Logo e favicon: gerados por `pnpm brand` ([logo](logo.md)); `Logo.tsx` desenha a geometria gerada, e no celular vai sem slogan (`<Logo tagline={false} />`, símbolo + nome). Não editar os gerados à mão
+- Logo e favicon: gerados por `pnpm brand` ([logo](logo.md)); `Logo.tsx` desenha a geometria gerada, e no celular, no rodapé e no topo do checkout vai sem slogan (`<Logo tagline={false} />`, símbolo + nome). Não editar os gerados à mão
 - Marca (nome, tagline, WhatsApp): `src/lib/brand.ts` · categorias: coleção `categories` do painel (lista inicial do seed em `src/lib/categories.ts`) · pagamento (Pix, parcelas): `src/lib/payment.ts`
 - Componentes base: `src/components/ui/` (shadcn: botão, campo, rótulo, toast, ícone…) e `src/components/store/` (loja) · vitrine: `/design-system` (fora de produção; em produção responde 404), com estados, layout, camadas, ícones e fotos
 - Guia de fotos para o dono: `docs/guia-fotos.md`

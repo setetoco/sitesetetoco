@@ -1,7 +1,7 @@
 # Marca e identidade
 
 > Objetivo: dizer o que a identidade da loja é e o que é proibido no visual. · Ler antes de: mudar cor, logo, fonte, tom visual ou conteúdo de exemplo. · Fonte de verdade de: a identidade visual (decisão do dono).
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit 11ec8230.
 
 ## Identidade (decisão do dono)
 
@@ -14,8 +14,8 @@
 7. Mood: sóbrio, acolhedor, digno, confiável. Não é premium nem luxuoso.
 8. Proibido no visual: caveiras, vermelho-e-preto agressivo, letra gótica, visual esotérico genérico, contador de urgência, escassez fabricada, pop-up agressivo, selo ou credencial inventados, símbolos só da linha de esquerda.
 9. Nunca avaliação ou número fictício no ar. O fictício do protótipo (preços, notas, depoimentos, números, cupom, CNPJ, WhatsApp) é **exemplo visual**:
-   - Cada item ou bloco de exemplo tem no painel o campo "Conteúdo de exemplo" (`isExample`, `src/fields/isExample.ts`). Em desenvolvimento aparece com o selo "EXEMPLO" (`ExampleSeal`, `src/components/store/ExampleSeal.tsx`); em produção não é renderizado (`isVisible` de `src/lib/example.ts`), nem se o banco de dev for para o ar.
-   - Bloco ou item que só existe como exemplo (Ofertas da semana, Quem compra recomenda, Saberes do axé, Newsletter, Favoritos, as redes sociais da gaveta; no catálogo, as ordens "Mais avaliados" e "Melhor nota", os filtros "Últimas unidades" e "Sob encomenda" e o coração do card) nunca renderiza em produção, mesmo com a caixa desmarcada (`isExampleOnlyVisible`). No catálogo esses itens são inertes: escolher só mostra o aviso de exemplo, sem mudar endereço nem resultado.
+   - O item ou bloco que pode ser real ou exemplo tem no painel o campo "Conteúdo de exemplo" (`isExample`, `src/fields/isExample.ts`); o bloco que só existe como exemplo não tem a caixa, só o aviso na descrição. Em desenvolvimento aparece com o selo "EXEMPLO" (`ExampleSeal`, `src/components/store/ExampleSeal.tsx`); em produção não é renderizado (`isVisible` de `src/lib/example.ts`), nem se o banco de dev for para o ar.
+   - Bloco ou item que só existe como exemplo (Ofertas da semana, Quem compra recomenda, Saberes do axé, Newsletter, Favoritos, as redes sociais da gaveta; no catálogo, as ordens "Mais avaliados" e "Melhor nota", os filtros "Últimas unidades" e "Sob encomenda" e o coração do card) nunca renderiza em produção (`isExampleOnlyVisible`, que só lê o ambiente). No catálogo esses itens são inertes: escolher só mostra o aviso de exemplo, sem mudar endereço nem resultado.
    - Produção decidida no componente de servidor (`process.env.NODE_ENV === 'production'`), que passa `isProduction` como prop; nenhum componente lê `NODE_ENV` sozinho para mostrar ou esconder exemplo. Exceções que não são exemplo (a espera do carrinho que só o StrictMode do dev pede): `useCartState` (`src/components/Cart/useCartState.ts`) e `ConfirmationView` (`src/components/Checkout/ConfirmationView.tsx`, `devMountKey`).
-   - Os textos fictícios ficam num arquivo só, `src/endpoints/seed/homeExamples.ts`; o `pnpm check:launch` acusa `BEMVINDO`, o CNPJ e o WhatsApp de exemplo e o "+12 mil" até ele sair (etapa 24).
+   - Os textos fictícios ficam num arquivo só, `src/endpoints/seed/homeExamples.ts`; o `pnpm check:launch` acusa `BEMVINDO`, o CNPJ e o WhatsApp de exemplo e o "+12 mil" até ele sair (etapa 24; o comando também lê os testes, e um deles ainda traz o WhatsApp de exemplo: P-1331).
    - Sem dado real, o bloco some (nada de seção vazia). A vitrine da home sem vendas suficientes sorteia produtos 1 vez por dia com o título "Destaques"; "Mais vendidos" só com 8+ produtos vendidos em 30 dias (`BEST_SELLERS`, `src/lib/showcase.ts`).
