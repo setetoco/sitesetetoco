@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 
+import { lastSignOut } from '@/components/Account/signOutRequest'
 import {
   useShippingQuoteFor,
   type ShippingQuoteView,
@@ -130,8 +131,8 @@ export function useShippingQuote(
    * mais a do CEP guardado.
    */
   const [asked, setAsked] = useState(false)
-  /** O CEP do último "Calcular", até ser guardado. */
-  const calculated = useRef<string | null>(null)
+  /** O CEP do último "Calcular", até ser guardado, e a última saída de conta até ali. */
+  const calculated = useRef<{ cep: string; lastSignOut: string } | null>(null)
   const quote = useShippingQuoteFor(target, lines, {
     initialService: saved?.servico ?? null,
     onStaleItems,
@@ -166,7 +167,9 @@ export function useShippingQuote(
     // que está guardado, sem mudar a dona, ou trocam outro CEP da mesma dona. Sem dona, não trocam:
     // noutra aba, a conta pode ter saído (o CEP também), e quem está lá pode ser outra pessoa.
     const kept = readSaved(null)
-    const asking = calculated.current === view.cep
+    const asking = calculated.current?.cep === view.cep
+    // A conta saiu, noutra aba, com esta cotação no ar: o "Sair" já tirou o CEP do aparelho.
+    if (asking && calculated.current?.lastSignOut !== lastSignOut()) return
     const same = kept?.cep === view.cep
     const mine = owner ?? account
     const own = mine !== null && kept?.account === mine
@@ -203,7 +206,7 @@ export function useShippingQuote(
         quote.choose(null)
         setOwner(account)
       }
-      calculated.current = next
+      calculated.current = { cep: next, lastSignOut: lastSignOut() }
       setCep(next)
       setAsked(true)
       setTarget(next)

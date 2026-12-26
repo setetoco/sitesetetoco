@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import { signedInOrLogin } from '@/components/Account/pageSetup'
 import { confirmationPath } from '@/components/Checkout/openConfirmation'
 import { ConfirmationView } from '@/components/Checkout/ConfirmationView'
+import { PageOwner } from '@/providers/Auth/PageOwner'
 
 type Args = {
   params: Promise<{ ref: string }>
@@ -17,8 +18,13 @@ type Args = {
  */
 export default async function Confirmacao({ params }: Args) {
   const { ref } = await params
-  await signedInOrLogin(confirmationPath(ref))
-  return <ConfirmationView reference={ref} />
+  const { user } = await signedInOrLogin(confirmationPath(ref))
+  return (
+    <>
+      <PageOwner account={user.id} />
+      <ConfirmationView reference={ref} />
+    </>
+  )
 }
 
 export const metadata: Metadata = {

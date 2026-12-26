@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { noteAccountChange } from '@/components/Account/signOutRequest'
 import {
   JOIN_TIMEOUT_MS,
   JOIN_TOTAL_TIMEOUT_MS,
@@ -120,6 +121,20 @@ describe('junção do carrinho depois do login (useJoinGuestCart)', () => {
     expect(await run(9)).toEqual({ status: 'joined', adjusted: false })
     expect(sent().at(-1)).toEqual({ cartID: '41', secret: 'segredo-do-aparelho' })
     expect(localStorage.getItem(PENDING_JOIN_KEY)).toBeNull()
+  })
+
+  // O "Sair" já tirou as junções do aparelho: a que falha depois traria de volta o segredo do carrinho.
+  test.each([
+    ['a conta sai em outra aba', true],
+    ['outra entrada, sem saída', false],
+  ])('%s com a junção no ar, e ela falha', async (_, left) => {
+    guest()
+    fetchMock.mockImplementation(async () => {
+      noteAccountChange({ left })
+      return new Response('{}', { status: 503 })
+    })
+    expect(await run()).toEqual({ status: 'failed' })
+    expect(localStorage.getItem(PENDING_JOIN_KEY) === null).toBe(left)
   })
 
   test('a junção guardada é só da conta que a tentou, e só por 24 horas', async () => {

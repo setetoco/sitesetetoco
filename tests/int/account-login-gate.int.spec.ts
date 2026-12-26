@@ -1,5 +1,8 @@
 // @vitest-environment node
+import { globSync, readFileSync } from 'node:fs'
+
 import { getPayload } from 'payload'
+import type { ReactElement } from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import config from '@/payload.config'
@@ -43,6 +46,18 @@ beforeAll(async () => {
       data: { email, password: 'senha-de-teste-longa' },
     })
   ).token!
+})
+
+// Sem dizer de quem são os dados, a página de quem saiu em outra aba ficaria à vista.
+test('toda página que só abre com login diz de qual conta são os dados (`PageOwner`)', () => {
+  const pages = globSync('src/app/**/page.tsx').filter((file) =>
+    readFileSync(file, 'utf8').includes('signedInOrLogin('),
+  )
+  expect(pages.length).toBeGreaterThanOrEqual(4)
+  const silent = pages.filter(
+    (file) => !readFileSync(file, 'utf8').includes('<PageOwner account={user.id} />'),
+  )
+  expect(silent).toEqual([])
 })
 
 describe('signedInOrLogin', () => {
@@ -90,6 +105,9 @@ describe('signedInOrLogin', () => {
 describe('a Confirmação do checkout', () => {
   const REF = '0b9d4c4e-3f43-4d6e-9d55-1f0c3f9b7a10'
   const open = () => ConfirmationPage({ params: Promise.resolve({ ref: REF }) })
+  /** O que a página manda ao navegador: de quem ela é e a referência, mais nada. */
+  const sent = async () =>
+    ((await open()).props as { children: ReactElement[] }).children.map(({ props }) => props)
 
   test('sem login: vai a "Entrar", e o destino depois de entrar é a mesma compra', async () => {
     nav.auth = ''
@@ -125,15 +143,15 @@ describe('a Confirmação do checkout', () => {
     const payload = await getPayload({ config })
     const once = vi.spyOn(payload.db, 'findOne').mockRejectedValueOnce(new Error('caiu 1 vez'))
     try {
-      expect((await open()).props).toEqual({ reference: REF })
+      expect(await sent()).toEqual([{ account: userId }, { reference: REF }])
       expect(once).toHaveBeenCalled()
     } finally {
       once.mockRestore()
     }
   })
 
-  test('com login: a tela, só com a referência', async () => {
+  test('com login: a tela, só com a conta e a referência', async () => {
     nav.auth = `JWT ${token}`
-    expect((await open()).props).toEqual({ reference: REF })
+    expect(await sent()).toEqual([{ account: userId }, { reference: REF }])
   })
 })

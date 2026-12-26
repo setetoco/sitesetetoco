@@ -9,6 +9,7 @@ import { OrderCard } from '@/components/Orders/OrderCard'
 import { EmptyState } from '@/components/store/EmptyState'
 import { Button } from '@/components/ui/button'
 import { listMyOrders } from '@/lib/order/read'
+import { PageOwner } from '@/providers/Auth/PageOwner'
 
 /** O número da página no endereço (`?pagina=2`); ausente ou torto, a 1ª. */
 const PAGE_PARAM = 'pagina'
@@ -39,6 +40,7 @@ export default async function OrdersPage({
 
   return (
     <section aria-labelledby="meus-pedidos" className="flex flex-col gap-6">
+      <PageOwner account={user.id} />
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1
           id="meus-pedidos"

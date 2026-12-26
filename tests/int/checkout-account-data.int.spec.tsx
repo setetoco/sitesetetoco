@@ -10,6 +10,7 @@ import {
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { noteAccountChange } from '@/components/Account/signOutRequest'
 import { useFinishSignIn } from '@/components/Account/useFinishSignIn'
 import { ShippingCalculator } from '@/components/Cart/ShippingCalculator'
 import { readSaved, useShippingQuote } from '@/components/Cart/useShippingQuote'
@@ -469,6 +470,28 @@ describe('CEP do frete no carrinho (useShippingQuote)', () => {
     become(bia)
     expect(stored().frete).toEqual({ cep: CEP, account: bia.id })
   })
+
+  // Quem saiu já tirou o CEP do aparelho: a cotação que ainda ia chegar aqui o traria de volta.
+  test.each<[string, Account]>([
+    ['a conta', ana],
+    ['a aba aberta antes do login', null],
+  ])(
+    'a conta sai em outra aba com a cotação no ar (%s): o CEP não volta ao aparelho',
+    async (_, user) => {
+      auth.user = user
+      let reply = (_: ReturnType<typeof quoteOk>) => {}
+      route.mockReturnValue(new Promise((resolve) => (reply = resolve)))
+      const { quote } = openCart()
+      act(() => quote.current.calculate('09010000'))
+      noteAccountChange({ left: true })
+      await act(async () => reply(quoteOk({ ...PAULISTA, opcoes: [PAC] })))
+      await quoted(quote)
+      expect(stored().frete).toBeNull()
+      // O pedido seguinte, já depois da saída, é guardado.
+      act(() => quote.current.calculate('20040002'))
+      await waitFor(() => expect(stored().frete).toMatchObject({ cep: '20040002' }))
+    },
+  )
 
   test('CEP novo digitado: sem conta, de ninguém; com conta, dela', async () => {
     leftByAna()

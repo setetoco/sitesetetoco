@@ -1,11 +1,12 @@
 'use client'
 
 import { type AccountOutcome, postAccount } from '@/components/Account/accountApi'
-import { noteAccountChange, postSignOut } from '@/components/Account/signOutRequest'
+import { lastSignOut, noteAccountChange, postSignOut } from '@/components/Account/signOutRequest'
 import type { User } from '@/payload-types'
 
 import React, { createContext, use, useCallback, useEffect, useRef, useState } from 'react'
 
+import { forgetDataOfOthers, noteSignOutSeen } from './storedData'
 import { useStoredPageGuard } from './useStoredPageGuard'
 
 /** Texto para a cliente (aprovado pelo dono: D-0052). */
@@ -48,21 +49,25 @@ export const ME_RETRY_MS = [1_000, 3_000] as const
  */
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUserState] = useState<User | null>()
-  // O servidor disse quem está logado, ou a loja decidiu aqui: só então `null` é visitante de verdade.
-  const confirmed = useRef(false)
-  useStoredPageGuard(user, confirmed)
+  // De quem são os dados que a página pode ter: `undefined`, não se sabe; `null`, de uma visitante, só com a
+  // resposta do servidor ou o "Sair" feito aqui. Com a sessão vencida (`setUser(null)`), a conta fica: o
+  // carrinho dela segue na tela.
+  const owner = useRef<User['id'] | null>(undefined)
+  useStoredPageGuard(user, owner)
   // Login, saída ou troca feita aqui vencem a 1ª leitura do `/me` ainda a caminho
   // (servidor frio): a resposta velha não apaga quem acabou de entrar.
   const decided = useRef(false)
   // A conta de agora: mudar o nome ou o e-mail dela não é trocar de conta.
   const current = useRef<User['id'] | null>(null)
-  const setUser = useCallback((next: User | null) => {
+  const change = useCallback((next: User | null, left: boolean) => {
     decided.current = true
-    confirmed.current = true
-    if (!next || next.id !== current.current) noteAccountChange()
+    if (next) owner.current = next.id
+    else if (left) owner.current = null
+    if (!next || next.id !== current.current) noteAccountChange({ left })
     current.current = next?.id ?? null
     setUserState(next)
   }, [])
+  const setUser = useCallback((next: User | null) => change(next, false), [change])
 
   const login = useCallback<AuthContext['login']>(
     async ({ email, password }) => {
@@ -85,21 +90,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ? ((await res.json().catch(() => null)) as { status?: unknown } | null)?.status
       : null
     if (status !== 'signedOut' && status !== 'alreadyOut') throw new Error('Falha ao sair')
-    setUser(null)
+    change(null, true)
     return status
-  }, [setUser])
+  }, [change])
 
   useEffect(() => {
     let active = true
     let timer: ReturnType<typeof setTimeout> | undefined
     const fetchMe = async (attempt: number) => {
       try {
+        const last = lastSignOut()
         const res = await fetch('/api/users/me', { credentials: 'include', method: 'GET' })
         if (res.ok) {
           const me = ((await res.json()) as { user?: User | null }).user
-          confirmed.current = true
           if (active && !decided.current) {
-            current.current = me?.id ?? null
+            const account = me?.id ?? null
+            // A conta pode ter saído com a aba em outro site, ou uma resposta atrasada, gravado depois da saída.
+            forgetDataOfOthers(account, last)
+            noteSignOutSeen(last)
+            owner.current = account
+            current.current = account
             setUserState(me ?? null)
           }
           return

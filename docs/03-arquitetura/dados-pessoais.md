@@ -37,10 +37,11 @@ O CPF nunca é gravado no navegador: fica só na memória da página.
 | Rascunho da Entrega: a conta, nome, celular, CEP, endereço, destinatário, referência; nunca o e-mail | `sessionStorage` (`checkout_entrega`) | "Sair", outra conta entrar, compra paga ou fechar a aba |
 | Código e hora dos últimos 20 cliques em "Pagar" | `sessionStorage` (`checkout-envios`) | Fechar a aba |
 | Pedido de sair da conta, sem nada da cliente | Cookie `sair_pedido` (em https, `__Host-sair_pedido`) | Quando a saída termina, ou em 2 minutos |
-| Marca sorteada a cada conta que entra ou sai, sem nada da cliente | `localStorage` (`conta_trocas`) | Fica |
+| Marca sorteada a cada conta que entra ou sai, com a da última saída, sem nada da cliente | `localStorage` (`conta_trocas`) | Fica |
+| A última saída que a aba já viu, sem nada da cliente | `sessionStorage` (`conta_saida_vista`) | Fechar a aba |
 | Os 2 avisos do carrinho (juntado e já comprado) | `sessionStorage` (`cart_join_notice`, `cart_purchased_notice`) | Ao aparecer, ou fechar a aba |
 
-Os dados da Entrega são da conta que os digitou: sem conta (a sessão venceu), ficam guardados sem aparecer, menos o CEP do frete no carrinho; a mesma conta que volta os recupera, e outra que entra os apaga (`useFinishSignIn`, `src/components/Account/useFinishSignIn.ts`). O CEP digitado sem conta passa à conta que entrar.
+Os dados da Entrega são da conta que os digitou: sem conta (a sessão venceu), ficam guardados sem aparecer, menos o CEP do frete no carrinho; a mesma conta que volta os recupera, e outra que entra os apaga (`useFinishSignIn`, `src/components/Account/useFinishSignIn.ts`). O CEP digitado sem conta passa à conta que entrar. A conta que sai com a aba em outro site: os dados da Entrega saem na volta à loja (`src/providers/Auth/storedData.ts`).
 
 O "Sair" é o `useSignOut` (`src/components/Account/useSignOut.ts`). O cookie de login está em [segurança](seguranca.md#conta-e-senha). O que o Mercado Pago e o Turnstile gravam por conta própria falta conferir (P-2104).
 

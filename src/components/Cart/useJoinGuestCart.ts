@@ -3,6 +3,8 @@
 import { useEcommerce } from '@payloadcms/plugin-ecommerce/client/react'
 import { useCallback } from 'react'
 
+import { lastSignOut } from '@/components/Account/signOutRequest'
+
 /** Onde o provider do plugin guarda o carrinho do aparelho (o padrão dele, `syncLocalStorage`). */
 const CART_KEY = 'cart'
 const SECRET_KEY = `${CART_KEY}_secret`
@@ -140,6 +142,7 @@ function joinGuests(owner: string, device: GuestCart | null): Promise<JoinResult
 
 async function joinGuestsNow(owner: string, device: GuestCart | null): Promise<JoinResult> {
   const saved = pendingJoins()
+  const signOut = lastSignOut()
   const others = saved.filter((entry) => entry.userID !== owner)
   const guests: PendingJoin[] = saved.filter((entry) => entry.userID === owner)
   if (device && !guests.some((guest) => guest.cartID === device.cartID))
@@ -162,7 +165,8 @@ async function joinGuestsNow(owner: string, device: GuestCart | null): Promise<J
     // O prazo conta da 1ª falha: tentar de novo não o renova.
     if (result.status === 'failed') failed.push(guest)
   }
-  const keep = [...others, ...failed]
+  // A conta saiu, noutra aba, com a junção no ar: o "Sair" já tirou tudo (`forgetPendingJoins`).
+  const keep = lastSignOut() === signOut ? [...others, ...failed] : []
   write(PENDING_JOIN_KEY, keep.length > 0 ? JSON.stringify(keep) : null)
   return worst(results)
 }

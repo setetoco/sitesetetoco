@@ -8,6 +8,7 @@ import { OrderCard } from '@/components/Orders/OrderCard'
 import { EmptyState } from '@/components/store/EmptyState'
 import { Button } from '@/components/ui/button'
 import { listMyOrders } from '@/lib/order/read'
+import { PageOwner } from '@/providers/Auth/PageOwner'
 
 /** Quantos pedidos o resumo da Minha conta mostra. */
 const RECENT = 3
@@ -23,6 +24,7 @@ export default async function AccountPage() {
 
   return (
     <>
+      <PageOwner account={user.id} />
       {/* Só o que a tela usa: a conta inteira iria no HTML da página. */}
       <AccountSettings account={{ id: user.id, name: user.name, email: user.email }} />
 

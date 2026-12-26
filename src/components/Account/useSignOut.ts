@@ -33,7 +33,7 @@ function forgetDeviceData() {
  */
 export function requestSignOut(): void {
   markSignOut('conta')
-  noteAccountChange()
+  noteAccountChange({ left: true })
   forgetDeviceData()
   postSignOut({ early: true }).catch(() => {
     // Sem resposta: a /logout pede de novo, com "Tentar de novo" se falhar.

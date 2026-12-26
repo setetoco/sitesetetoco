@@ -11,7 +11,7 @@ import { SIGN_OUT_EARLY, signOutCookie } from '@/lib/auth/signOutCookie'
  * não prende ninguém.
  */
 const REQUEST_SECONDS = 120
-const LOGOUT_PATH = '/logout'
+export const LOGOUT_PATH = '/logout'
 
 const isHttps = () => location.protocol === 'https:'
 const setRequest = (value: string, seconds: number) => {
@@ -65,6 +65,8 @@ export function openLogout(): void {
  * Uma marca que muda a cada conta que entra ou sai neste aparelho. A página de uma visitante a compara
  * ao voltar da memória (`useStoredPageGuard`). No `localStorage`, que ela lê como está agora. Bloqueado:
  * sempre `null`, e a página reaparece como o navegador a guardou.
+ *
+ * Antes do `|`, a última saída (`lastSignOut`): só muda com o "Sair", nunca com a sessão que venceu.
  */
 const CHANGES_KEY = 'conta_trocas'
 export function accountChanges(): string | null {
@@ -76,9 +78,13 @@ export function accountChanges(): string | null {
 }
 /** A marca mudou em outra aba (o navegador só avisa as outras). */
 export const isAccountChange = ({ key }: StorageEvent): boolean => key === CHANGES_KEY
-export function noteAccountChange(): void {
+const newMark = () => `${Date.now()}-${Math.random()}`
+/** A última vez que uma conta saiu neste aparelho; vazia, nenhuma. */
+export const lastSignOut = (): string => accountChanges()?.split('|')[0] ?? ''
+/** `left`: a conta saiu pelo "Sair". */
+export function noteAccountChange({ left = false } = {}): void {
   try {
-    localStorage.setItem(CHANGES_KEY, `${Date.now()}-${Math.random()}`)
+    localStorage.setItem(CHANGES_KEY, `${left ? newMark() : lastSignOut()}|${newMark()}`)
   } catch {
     // Bloqueado: ver acima.
   }

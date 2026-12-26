@@ -16,6 +16,7 @@ import { getMyOrder, type MyOrder } from '@/lib/order/read'
 import { parseOrderRef } from '@/lib/order/ref'
 import { arrival, deliveryRange } from '@/lib/shipping/deliveryText'
 import { shippingName } from '@/lib/shipping/services'
+import { PageOwner } from '@/providers/Auth/PageOwner'
 import { cn } from '@/utilities/cn'
 import { formatDateTime } from '@/utilities/formatDateTime'
 
@@ -45,6 +46,7 @@ export default async function OrderPage({ params }: PageProps) {
   const name = ORDERS_COPY.orderName(order.ref)
   return (
     <article data-imprimir-pedido aria-labelledby="pedido-titulo" className="flex flex-col gap-8">
+      <PageOwner account={user.id} />
       <div className="flex flex-col gap-3">
         <Link
           href="/orders"

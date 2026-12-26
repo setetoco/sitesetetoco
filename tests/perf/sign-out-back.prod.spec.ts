@@ -129,8 +129,8 @@ const accountShown = (page: Page) =>
   expect(page.locator('header a[href="/account"]').first()).toBeAttached()
 
 /** Entra pelo formulário da tela "Entrar", já aberta. */
-async function submitSignIn(page: Page) {
-  await page.getByLabel('E-mail').first().fill(EMAIL)
+async function submitSignIn(page: Page, email = EMAIL) {
+  await page.getByLabel('E-mail').first().fill(email)
   await page.getByLabel('Senha', { exact: true }).first().fill(PASSWORD)
   await page.getByRole('main').getByRole('button', { name: 'Entrar', exact: true }).click()
   await page.waitForURL('**/account')
@@ -424,5 +424,169 @@ test('a resposta atrasada da 1ª saída não tira quem já entrou de novo', asyn
   } finally {
     await context.close()
     proxy.close()
+  }
+})
+
+// A aba que a loja abriu para uma visitante também pode ter dados da conta que entrou em outra.
+test.describe('a conta entra em outra aba, e depois sai', () => {
+  // As entradas daqui não gastam o limite por IP e e-mail das de cima (5 em 15 minutos).
+  const block = Math.floor(Math.random() * 0xffff).toString(16)
+  test.use({ extraHTTPHeaders: { 'x-forwarded-for': `2001:db8:${block}::2` } })
+
+  /** Uma aba aberta antes do login, em `path`, já confirmada como de visitante. */
+  async function openAsVisitor(page: Page, path: string) {
+    const answered = page.waitForResponse('**/api/users/me')
+    await page.goto(path)
+    await (await answered).finished()
+    await expect(page.locator('header a[href="/login"]').first()).toBeAttached()
+  }
+
+  test('esta chegou a Minha conta por um link: some, e pede para entrar', async ({
+    page,
+    context,
+  }) => {
+    const other = await context.newPage()
+    await addWatcher(other)
+    await openAsVisitor(other, '/login')
+    await page.goto('/login')
+    await submitSignIn(page)
+    await other.getByRole('main').getByRole('link', { name: /criar/i }).first().click()
+    await expect(other.getByText(`O e-mail da conta é ${EMAIL}.`)).toBeVisible()
+    await signOutFromMenu(page)
+    await signedOut(page)
+    await watch(page)
+    await expectNothingOfTheAccount(other, /^\/login$/)
+  })
+
+  test('esta mostrava o carrinho de antes do login: some', async ({ page, context }) => {
+    await openCartWithGuide(page)
+    const other = await context.newPage()
+    await addWatcher(other, [GUIDE.title])
+    await openAsVisitor(other, '/carrinho')
+    const line = other.getByRole('main').getByRole('link', { name: GUIDE.title })
+    await expect(line).toBeVisible()
+    await page.goto('/login')
+    await submitSignIn(page)
+    await signOutFromMenu(page)
+    await signedOut(page)
+    await expect(line).toHaveCount(0)
+    await watch(page)
+    await expectNothingOfTheAccount(other, /^\/carrinho$/)
+  })
+
+  test('esta só tem um formulário: quem entra em outra aba não apaga o que foi digitado', async ({
+    page,
+    context,
+  }) => {
+    const other = await context.newPage()
+    await openAsVisitor(other, '/create-account')
+    const name = other.getByRole('main').getByLabel('Nome completo')
+    await name.fill('Maria das Dores')
+    await page.goto('/login')
+    await submitSignIn(page)
+    await expect(name).toHaveValue('Maria das Dores')
+    expect(await read(other, 'document.documentElement.style.visibility')).toBe('')
+  })
+})
+
+for (const [name, fails] of [
+  ['internet lenta', false],
+  ['internet que falha e depois volta', true],
+] as const) {
+  test(`${name}: a conta sai em outra aba antes de os pedidos desta terminarem de abrir`, async ({
+    page,
+    context,
+  }) => {
+    await signIn(page)
+    await page.goto('/account')
+    const orders = await context.newPage()
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    await orders.route('**/_next/static/**/*.js*', async (route) => {
+      await held
+      await route.continue().catch(() => {})
+    })
+    let failed = 0
+    if (fails)
+      await orders.route('**/api/users/me', (route) => {
+        failed++
+        return route.fulfill({ status: 429, body: '{}' })
+      })
+    await orders.goto('/orders', { waitUntil: 'commit' })
+    await expect(orders.getByRole('link', { name: `Ver pedido ${code}` })).toBeVisible()
+    await signOutFromMenu(page)
+    await signedOut(page)
+    release()
+    if (fails) {
+      // A leitura e as 2 novas tentativas.
+      await expect.poll(() => failed, { timeout: 15_000 }).toBeGreaterThanOrEqual(3)
+      await orders.unroute('**/api/users/me')
+      await orders.waitForURL('**/login?**', { timeout: 15_000 })
+    }
+    await expectNothingOfTheAccount(orders, /^\/login$/)
+  })
+}
+
+/** A Entrega da conta, com um nome digitado e ainda não enviado. */
+async function typeDelivery(page: Page) {
+  await page.goto('/checkout/entrega')
+  const name = page.getByRole('main').getByLabel('Nome completo')
+  await name.fill('Maria das Dores')
+  await expect.poll(() => read<string>(page, DRAFT)).toContain('Maria das Dores')
+  return name
+}
+const DRAFT = `sessionStorage.getItem('checkout_entrega')`
+
+for (const [name, leaves] of [
+  ['a conta sai enquanto esta aba está em outro site: o que foi digitado na Entrega sai', true],
+  ['ninguém sai: o que foi digitado na Entrega continua', false],
+] as const) {
+  test(name, async ({ page, context }) => {
+    await signIn(page)
+    await page.goto('/account')
+    const delivery = await context.newPage()
+    const field = await typeDelivery(delivery)
+    await delivery.goto('about:blank')
+    if (leaves) {
+      await signOutFromMenu(page)
+      await signedOut(page)
+      await delivery.goto('/')
+      await expect.poll(() => read(delivery, DRAFT)).toBeNull()
+    } else {
+      await page.goto('/carrinho')
+      await accountShown(page)
+      await delivery.goto('/checkout/entrega')
+      await expect(field).toHaveValue('Maria das Dores')
+    }
+  })
+}
+
+test('outra conta entra em outra aba: os pedidos desta passam a ser os dela', async ({
+  page,
+  context,
+}) => {
+  const payload = await getPayload({ config })
+  const second = `segunda-${Date.now()}@example.com`
+  try {
+    const hers = await createFullAccount(payload, {
+      email: second,
+      password: PASSWORD,
+      name: 'Belmira Teste',
+    })
+    await signIn(page)
+    const orders = await context.newPage()
+    await orders.goto('/orders')
+    await expect(orders.getByRole('link', { name: `Ver pedido ${code}` })).toBeVisible()
+    await accountShown(orders)
+    await page.goto('/account')
+    await signOutFromMenu(page)
+    await signedOut(page)
+    await page.getByRole('main').getByRole('link', { name: LOGOUT_COPY.signIn }).click()
+    await submitSignIn(page, second)
+    await expect(orders.getByRole('link', { name: `Ver pedido ${code}` })).toHaveCount(0)
+    await orders.goto('/orders')
+    await expect(orders.getByRole('link', { name: `Ver pedido ${hers}` })).toBeVisible()
+  } finally {
+    await deleteFullAccount(payload, second)
   }
 })
