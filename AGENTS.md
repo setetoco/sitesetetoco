@@ -10,6 +10,7 @@ Em todo pedido que não seja pergunta rápida, **antes da primeira ferramenta**:
 
 > **Time:** quem entra e para quê. **Fora:** quem a rota pede e não entra, e por quê.
 
+- Rota com chefe: a linha diz qual chefe abre; o cargo e as ferramentas vêm na linha **Cargo:**, depois de aberto o manual dele.
 - "Só eu" vale, com o motivo, para texto e conserto pequeno fora de dinheiro e segurança. Nesses dois, nem uma linha dispensa "Revisões", nem com pressa. Na entrega: quem conferiu o quê e o que faltou. **Deixar alguém da rota de fora para economizar, sem dizer, é erro.**
 - Skill da rota se abre com a ferramenta Skill, antes de agir. O assunto só apareceu depois: refazer a linha.
 - **Análise:** os agents saem juntos, em segundo plano, enquanto a conversa faz a parte dela; cada um leva uma pergunta e até 10 arquivos, e devolve os 5 achados mais graves e quantos sobraram; a auditoria da "Correção grande" não tem teto. **Revisão de mudança:** o diff todo, já parado, sem teto.
@@ -20,7 +21,8 @@ Em todo pedido que não seja pergunta rápida, **antes da primeira ferramenta**:
 | O pedido | A rota |
 | --- | --- |
 | Pergunta rápida | Só eu, sem a linha do time: ler no código e responder |
-| Texto, comentário, estilo ou documento | Só eu → 5, sem a skill do 3. Texto para a cliente: a frase ao dono antes |
+| Comentário ou documento | Só eu → 5 |
+| Texto para a cliente ou para o dono, ou estilo | 3 → 5. Texto: a frase ao dono antes |
 | Conserto pequeno e claro | 3 → 5 |
 | Defeito, "não funciona", teste que falha às vezes | 4 → 3 → 5. Teste instável: ver a falha antes de culpar o teste ou a loja; nunca só aumentar o prazo. Muitos de uma vez: "Correção grande", no documento do Pronto |
 | Coisa nova: etapa, tela, rota, situação, coleção, campo com dado de cliente, regra de dinheiro | 1 → 2 → 3 → 5; fim de etapa, 6 |
@@ -35,8 +37,8 @@ Em todo pedido que não seja pergunta rápida, **antes da primeira ferramenta**:
 
 1. **Entender.** Abrir `chefe-planejamento`: ele escolhe o cargo (produto, pesquisador ou arquiteto) e a combinação de skills e subagents de cada um, e diz quando entram a `research-ops` e a `council`.
 2. **Planejar.** Pelo mesmo `chefe-planejamento`, no cargo planejador, que dá a ordem. O que nunca se pula: plano de etapa passa pela `plan-orchestrate`, todo plano passa pelo `revisor` antes do dono, e nenhum código começa sem o OK dele no plano.
-3. **Escrever.** `superpowers:test-driven-development`. Coleção, campo, acesso ou hook do Payload: `payload`. Resposta de rota ou situação nova: `contract-first`. Mudar o banco sem perder dado: `database-migrations`. Conta de dinheiro com muitos casos: `property-based-testing`. Controle, formulário ou gaveta: `fixing-accessibility`.
-4. **Deu errado.** `superpowers:systematic-debugging`; se nenhuma função tem erro e o botão segue sem funcionar, `click-path-audit`. Conflito, `main` que andou, desfazer o que já entrou nela ou CI vermelha: `git-workflow`.
+3. **Escrever.** Abrir `chefe-engenharia`: ele escolhe o cargo (telas, servidor, banco, pagamentos, testes, design ou textos) e diz quando entram `payload`, `contract-first`, `database-migrations`, `property-based-testing` e `fixing-accessibility`. O que nunca se pula: o teste que falha antes (`superpowers:test-driven-development`) e o OK do dono no plano de coisa nova.
+4. **Deu errado.** O mesmo `chefe-engenharia`, no cargo depurador: `superpowers:systematic-debugging` antes de qualquer conserto de defeito, e `click-path-audit` por ele. Conflito, `main` que andou ou desfazer o que já entrou nela: direto à `git-workflow`.
 5. **Conferir.** A cada mudança: `verificar`. Mudou estado compartilhado do carrinho, do checkout ou da conta: `click-path-audit`. Mudança pronta: os agents cuja linha, abaixo, a descreve, uma vez. Antes do commit: `pnpm check`. "Revisões": em dinheiro ou segurança, a cada commit; no resto, até texto, antes da `main`.
 6. **Fechar a etapa.** O código contra o documento: `spec-to-code-compliance`, que grava arquivos. As telas, como uma cliente: `browser-qa`. Depois, "Fim da etapa", abaixo, e "Fecha uma etapa", no documento do Pronto.
 7. **Registrar.** O dono escolheu: `architecture-decision-records`. Erro que pode voltar: num teste ou em `.claude/rules/`. A etapa entrou na `main`: `config-gc`. Adotar, trocar ou tirar um agent: medir antes, com `agent-eval`.

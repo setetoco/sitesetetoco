@@ -84,7 +84,10 @@ const mdIn = (dir: string): string[] =>
 
 const RULES = mdIn('.claude/rules')
 /** O manual de cada chefe: diz que cargo entra e que skills e agentes ele combina. */
-const CHIEF_MANUALS = ['.claude/skills/chefe-planejamento/SKILL.md']
+const CHIEF_MANUALS = [
+  '.claude/skills/chefe-planejamento/SKILL.md',
+  '.claude/skills/chefe-engenharia/SKILL.md',
+]
 const OUR_SKILLS = [
   '.claude/skills/verificar/SKILL.md',
   '.claude/skills/pronto/SKILL.md',
@@ -108,7 +111,6 @@ const PLUGIN_AGENTS = [
  */
 const FROM_OUTSIDE = [
   '/code-review',
-  '/security-review',
   '/simplify',
   '/mp-review',
   '/pr-review-toolkit:review-pr',
@@ -117,8 +119,10 @@ const FROM_OUTSIDE = [
   'claude-code-guide',
   'code-reviewer',
   'code-simplifier',
+  'frontend-design:frontend-design',
   'general-purpose',
   'mercadopago:mp-integration-expert',
+  'mercadopago:mp-test-cards',
   'mp-integrate',
   'superpowers:brainstorming',
   'superpowers:dispatching-parallel-agents',
@@ -137,10 +141,8 @@ const PLAIN_WORDS = [
   'main',
   'max',
   'model: opus',
-  'node_modules',
   'pr-review-toolkit',
   'pr-review-toolkit:',
-  'tsc',
   'ultra',
 ]
 
