@@ -36,6 +36,8 @@ const user = (name: string) =>
       password: 'senha-de-teste-longa',
       roles: ['customer'],
     },
+    // Num banco sem contas, a 1ª viraria admin.
+    context: { publicSignup: true },
   })
 
 /** Uma tentativa paga, como a liquidação a deixa (a forma e as parcelas vêm dela). */

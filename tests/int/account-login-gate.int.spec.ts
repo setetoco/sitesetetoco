@@ -38,6 +38,8 @@ beforeAll(async () => {
   const user = await payload.create({
     collection: 'users',
     data: { email, password: 'senha-de-teste-longa', roles: ['customer'] },
+    // Num banco sem contas, a 1ª viraria admin.
+    context: { publicSignup: true },
   })
   userId = user.id
   token = (

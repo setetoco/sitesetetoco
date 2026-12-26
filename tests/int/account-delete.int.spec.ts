@@ -50,6 +50,8 @@ const customer = () =>
       password: 'senha-de-teste-123',
       roles: ['customer'],
     },
+    // Num banco sem contas, a 1ª viraria admin.
+    context: { publicSignup: true },
   })
 
 const address = (id: number) =>

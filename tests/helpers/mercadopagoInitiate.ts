@@ -325,6 +325,8 @@ export function setupInitiateTests(links: KnobLinks): void {
     buyer = await payload.create({
       collection: 'users',
       data: { email: BUYER_EMAIL, password: 'senha-de-teste', roles: ['customer'] },
+      // Como no cadastro da loja: num banco sem contas (o da CI), a 1ª viraria admin (`ensureFirstUserIsAdmin`).
+      context: { publicSignup: true },
     })
     // A cotação lê o painel "Frete": CEP de origem e os dois serviços ligados.
     shippingBefore = await payload.findGlobal({ slug: 'shipping', depth: 0, overrideAccess: true })

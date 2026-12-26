@@ -172,6 +172,8 @@ beforeAll(async () => {
       password: 'senha-de-teste',
       roles: ['customer'],
     },
+    // Num banco sem contas, a 1ª viraria admin.
+    context: { publicSignup: true },
   })
   // O frete falso só cota a partir da origem do seed: o global "Frete" do banco de teste é
   // gravado com ela aqui (o seed do e2e pode não ter rodado) e volta ao que era no fim, se já

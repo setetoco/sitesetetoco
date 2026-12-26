@@ -46,6 +46,8 @@ async function account(roles: ('admin' | 'customer')[] = ['customer']): Promise<
   const user = await payload.create({
     collection: 'users',
     data: { email, password: PASSWORD, roles },
+    // Num banco sem contas, a 1ª viraria admin.
+    context: { publicSignup: true },
   })
   const res = await handleEndpoints({
     config,

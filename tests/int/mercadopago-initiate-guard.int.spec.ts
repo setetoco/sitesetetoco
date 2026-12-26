@@ -249,6 +249,8 @@ describe('POST /api/payments/mercadopago/initiate de verdade (config da loja)', 
     const user = await payload.create({
       collection: 'users',
       data: { email, password, roles: ['customer'] },
+      // Num banco sem contas, a 1ª viraria admin.
+      context: { publicSignup: true },
     })
     token = (await payload.login({ collection: 'users', data: { email, password } })).token!
     cart = await payload.create({

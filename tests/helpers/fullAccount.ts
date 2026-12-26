@@ -18,7 +18,8 @@ export async function createFullAccount(
   const { id: customer } = await payload.create({
     collection: 'users',
     data: { email, password, name, roles: ['customer'] },
-    context,
+    // Como no cadastro da loja: num banco sem contas (o da CI), a 1ª viraria admin (`ensureFirstUserIsAdmin`).
+    context: { ...context, publicSignup: true },
   })
   const { docs } = await payload.find({
     collection: 'products',

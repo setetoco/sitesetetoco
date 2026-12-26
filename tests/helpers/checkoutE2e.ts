@@ -330,7 +330,8 @@ export async function newCustomer(): Promise<{ email: string; password: string }
   await payload.create({
     collection: 'users',
     data: { email, password, name: 'Cliente do e2e', roles: ['customer'] },
-    context: { disableRevalidate: true },
+    // Como no cadastro da loja: num banco sem contas (o da CI), a 1ª viraria admin (`ensureFirstUserIsAdmin`).
+    context: { disableRevalidate: true, publicSignup: true },
   })
   return { email, password }
 }

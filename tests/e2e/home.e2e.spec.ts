@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { getPayload } from 'payload'
 
 import config from '../../src/payload.config.js'
+import { waitForFiniteAnimations } from '../helpers/checkoutE2e'
 import { smallTouchTargets } from '../helpers/touch'
 import { STORE_URL } from '../helpers/storeUrl'
 import { expectHydrated } from '../helpers/hydration'
@@ -31,6 +32,8 @@ async function open(page: Page, viewport: { width: number; height: number }) {
 
 /** Página inteira (cabeçalho, conteúdo e rodapé), WCAG 2.2 AA. */
 async function expectNoAxeViolations(page: Page) {
+  // O submenu e a gaveta já contam como visíveis no começo da entrada, ainda quase transparentes.
+  await waitForFiniteAnimations(page)
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze()
   expect(
     results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`),
