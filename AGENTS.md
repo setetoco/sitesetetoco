@@ -10,7 +10,7 @@ Em todo pedido que não seja pergunta rápida, **antes da primeira ferramenta**:
 
 > **Time:** quem entra e para quê. **Fora:** quem a rota pede e não entra, e por quê.
 
-- Rota com chefe: a linha diz qual chefe abre; o cargo e as ferramentas vêm na linha que o manual dele pede, depois de aberto.
+- Rota com chefe: a linha diz quais chefes abrem, na ordem; o cargo e as ferramentas vêm na linha que o manual dele pede, depois de aberto.
 - "Só eu" vale, com o motivo, para texto e conserto pequeno fora de dinheiro e segurança. Nesses dois, nem uma linha dispensa "Revisões", nem com pressa. Na entrega: quem conferiu o quê e o que faltou. **Deixar alguém da rota de fora para economizar, sem dizer, é erro.**
 - Skill da rota se abre com a ferramenta Skill, antes de agir. O assunto só apareceu depois: refazer a linha.
 - **Análise:** os agents saem juntos, em segundo plano, enquanto a conversa faz a parte dela; cada um leva uma pergunta e até 10 arquivos, e devolve os 5 achados mais graves e quantos sobraram; a auditoria da "Correção grande" não tem teto. **Revisão de mudança:** o diff todo, já parado, sem teto.
@@ -21,6 +21,7 @@ Em todo pedido que não seja pergunta rápida, **antes da primeira ferramenta**:
 | O pedido | A rota |
 | --- | --- |
 | Pergunta rápida | Só eu, sem a linha do time: ler no código e responder |
+| Toca frete, e-mail, painel, monitoramento, fiscal ou catálogo, ou troca o serviço de um deles | 9, antes da rota que serve, menos em pergunta rápida, comentário e documento |
 | Comentário ou documento | Só eu → 5 |
 | Texto para a cliente ou para o dono, ou estilo | 3 → 5. Texto: a frase ao dono antes |
 | Conserto pequeno e claro | 3 → 5 |
@@ -30,7 +31,7 @@ Em todo pedido que não seja pergunta rápida, **antes da primeira ferramenta**:
 | Analisar, revisar ou opinar, sem mudar nada | Eu: o estado (`docs/02-planejamento/roadmap.md`, pendências, CI) e os comandos que só leem + agents → conferir cada achado no código → responder. Opinião pequena: só eu. Um fluxo ou pasta: 1 ou 2, os do assunto. Projeto inteiro: `security-reviewer` (acesso e rotas públicas) + `pr-review-toolkit:silent-failure-hunter` (pagamento) + `database-reviewer` (estoque e travas) |
 | Simplificar código que já existe | Em pagamento, segurança ou mais de um arquivo, antes: 2, com plano curto. Testes dele verdes; faltou um, escrever → uma fatia por vez, sem mudar os testes → `/simplify`, só acima de 5 arquivos ou 300 linhas (abre 4 leitores) → 5, com um agent do assunto |
 | Atualizar pacote | 7: `docs/09-engenharia/dependencias.md` + as notas da versão (Context7) → dizer o que quebra → OK do dono → atualizar → 5, com o e2e das telas que o usam → `revisor`. De pagamento ou de acesso: todas as "Revisões" + `pnpm test:net` e `pnpm test:sandbox`, no PC |
-| Avaliar ferramenta, plugin ou serviço de fora | 7: `research-ops` + a origem dela + o que a loja já tem e já recusou → uma recomendação. Não instalar |
+| Avaliar ferramenta ou plugin | 7: `research-ops` + a origem dela + o que a loja já tem e já recusou → uma recomendação. Não instalar |
 | Continuar um trabalho parado | 7: Git (ramo, o que não tem commit) + "Trabalho atual" do roadmap + o plano → dizer onde parou → a rota do que falta |
 | Caso de cliente, subir ou abrir a loja, loja no ar, lei, ou usar a loja como cliente | 8 |
 | Git ou CI vermelha | 7; a causa da falha, 4 |
@@ -45,6 +46,7 @@ Em todo pedido que não seja pergunta rápida, **antes da primeira ferramenta**:
 6. **Fechar a etapa.** Pelo mesmo `chefe-qualidade`: o código contra o documento (`spec-to-code-compliance`, que grava arquivos) e as telas como uma cliente (`browser-qa`, pelo `chefe-operacoes`). Depois, "Fim da etapa", abaixo, e "Fecha uma etapa", no documento do Pronto.
 7. **Registrar e manter.** Abrir `chefe-operacoes`: decisão do dono (`architecture-decision-records`), faxina depois que a etapa entra na `main` (`config-gc`), git, pacote e documento. Erro que pode voltar: num teste ou em `.claude/rules/`. Adotar, trocar ou tirar um agent: medir antes, com `agent-eval`, pelo `chefe-qualidade`.
 8. **Loja na internet.** Pelo mesmo `chefe-operacoes`: pode abrir (`production-audit`), a segurança vista de fora (`web-perimeter-owasp-2025-audit`), usar a loja como cliente e versão nova publicada (`browser-qa`), caso de cliente ou de dinheiro (`customer-billing-ops`), lei e privacidade.
+9. **Assunto da loja.** Abrir `chefe-loja`: ele diz o que o assunto exige, o que ler e que risco avisar a quem confere, e passa ao chefe da fase.
 
 **Caros, só com OK do dono:** `council`, `production-audit`, `agent-eval`, `/code-review` em `max` ou `ultra` e o Claude Security.
 

@@ -89,6 +89,7 @@ const CHIEF_MANUALS = [
   '.claude/skills/chefe-engenharia/SKILL.md',
   '.claude/skills/chefe-qualidade/SKILL.md',
   '.claude/skills/chefe-operacoes/SKILL.md',
+  '.claude/skills/chefe-loja/SKILL.md',
 ]
 const OUR_SKILLS = [
   '.claude/skills/verificar/SKILL.md',

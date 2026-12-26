@@ -34,6 +34,7 @@ A tabela vai do pedido mais específico ao mais geral.
 - Vários defeitos de uma vez: investigar todos, levar a lista ao dono e só então consertar.
 - Volta ao `chefe-planejamento`: coisa nova sem desenho aprovado, plano citado que não se acha em lugar nenhum, ou trabalho que no meio vira coisa nova. Pressa não muda isso.
 - Conserto pequeno e claro entra direto, sem plano.
+- O trabalho tocou um assunto do negócio e ele ainda não foi aberto: `chefe-loja`, que diz o que o assunto exige.
 
 ## 2. Todo cargo começa vendo como está hoje
 

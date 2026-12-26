@@ -24,6 +24,8 @@ Se a leitura do passo 2 mostrar que o pedido é de outro cargo, escrever a linha
 
 Coisa nova passa pelos quatro, e o trilho é a `superpowers:brainstorming`: ela entende o pedido, compara os caminhos, escreve o desenho e pede a aprovação. O pesquisador entra dentro dela, quando falta um fato. O arquiteto entra na hora de comparar os caminhos. O planejador entra depois do desenho aprovado.
 
+O pedido toca um assunto do negócio e ele ainda não foi aberto: `chefe-loja`, antes do cargo.
+
 Dois caminhos bons e caros em disputa, com os fatos já pesquisados: propor a `council` em uma linha e esperar o OK do dono.
 
 ## 2. Todo cargo começa vendo como está hoje
