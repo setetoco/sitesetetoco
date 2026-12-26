@@ -12,7 +12,7 @@ import {
 } from '@/lib/auth/accountRoute'
 import { requestEmailChange } from '@/lib/auth/emailChange'
 import { passwordMatches } from '@/lib/auth/password'
-import { refundLimit } from '@/lib/rateLimit'
+import { limitedResponse, spendLimit } from '@/lib/rateLimit'
 import { limitRoute } from '@/lib/rateLimit/route'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { CURRENT_PASSWORD_WRONG } from '@/collections/Users/hooks/requireCurrentPassword'
@@ -45,15 +45,15 @@ export async function POST(request: Request): Promise<Response> {
     // (`requireCurrentPassword`): quem tem a sessão e não a senha não adivinha por esta rota. A
     // certa devolve o que gastou (D-0052).
     const accountKey = normalizeEmail(user.email)
-    const limitedAccount = await limitRoute('loginEmail', request, accountKey)
-    if (limitedAccount) return limitedAccount
+    const { result, refund } = await spendLimit(payload, 'loginEmail', request.headers, accountKey)
+    if (!result.ok) return limitedResponse(result)
     const self = await payload.db.findOne<{ id: number; hash?: string; salt?: string }>({
       collection: 'users',
       where: { id: { equals: user.id } },
     })
     if (!self || !(await passwordMatches(self, body.password)))
       return accountFail(400, CURRENT_PASSWORD_WRONG, { field: 'password' })
-    await refundLimit(payload, 'loginEmail', request.headers, accountKey)
+    await refund()
     await afterResponse(() => requestEmailChange(payload, user.id, body.email))
     return accountOk()
   } catch (error) {

@@ -143,13 +143,31 @@ class Limiter {
 }
 
 /**
- * Limites que barram na memória depois de gastos (`inMemoryBlockOnConsumed`). O `refundLimit`
- * (`reward`) não solta uma chave já barrada: não devolver pedidos destes limites. O `ownerAlarm`
+ * Limites que barram na memória depois de gastos (`inMemoryBlockOnConsumed`). A devolução
+ * (`spendLimit`) não solta uma chave já barrada: não devolver pedidos destes limites. O `ownerAlarm`
  * também: numa falha da hospedagem, cada pedido sem IP iria ao banco só para saber que o alarme
  * já saiu.
  */
 const MEMORY_BLOCK = new Set<LimitName>(['api', 'apiRead', 'cart', 'ownerAlarm'])
 type PgPool = PostgresAdapter['pool']
+
+/**
+ * O que foi contado na memória, com o banco fora ou ocupado: a devolução é no banco e tiraria o gasto de
+ * outro pedido. Esses ficam gastos até a janela da memória virar.
+ */
+const countedInMemory = new WeakSet<RateLimiterRes>()
+class MemoryLimiter extends RateLimiterMemory {
+  override async consume(key: string | number, points?: number) {
+    try {
+      const counted = await super.consume(key, points)
+      countedInMemory.add(counted)
+      return counted
+    } catch (rejection) {
+      if (rejection instanceof RateLimiterRes) countedInMemory.add(rejection)
+      throw rejection
+    }
+  }
+}
 
 const limiters = new Map<LimitName, Limiter>()
 let ownPool: PgPool | undefined
@@ -195,7 +213,7 @@ export function limiterFor(payload: Payload, name: LimitName): Limiter {
       keyPrefix: name,
       points,
       duration,
-      insuranceLimiter: new RateLimiterMemory({ keyPrefix: name, points, duration }),
+      insuranceLimiter: new MemoryLimiter({ keyPrefix: name, points, duration }),
       // Os limites gerais da `/api`: quem passou fica barrado na memória do servidor até a janela
       // virar, sem uma ida ao banco por pedido de uma enxurrada.
       ...(MEMORY_BLOCK.has(name) ? { inMemoryBlockOnConsumed: points } : {}),
@@ -400,67 +418,98 @@ function limitKey(name: LimitName, headers: Headers, extra?: string): string {
   return extra ? `${ip}|${extra}` : ip
 }
 
+/** Um pedido gasto: o resultado e como devolvê-lo (`spendLimit`). */
+export type SpentLimit = { result: LimitResult; refund: () => Promise<void> }
+
+const nothingSpent = async () => undefined
+
 /**
  * Gasta 1 pedido do limite `name` para esta chave (o IP, mais `extra`; no banco, o resumo). Passou
  * do limite: `{ ok: false, retryAfter }` em segundos, para o `Retry-After`. Na loja no ar, o
  * pedido sem IP é recusado sem contar (`noIp`, decisão 3 da parte 6): numa chave só, a loja inteira dividiria
  * cada limite.
+ *
+ * `refund` devolve este pedido, quando ele se mostrou legítimo (a senha certa) ou não testou nada (o
+ * recusado também conta). Gasta antes e devolve depois, e não confere antes para gastar só no erro:
+ * pedidos ao mesmo tempo não passam do limite.
  */
-export async function consumeLimit(
+export async function spendLimit(
   payload: Payload,
   name: LimitName,
   headers: Headers,
   extra?: string,
-): Promise<LimitResult> {
-  if (rateLimitsOff()) return { ok: true }
+): Promise<SpentLimit> {
+  if (rateLimitsOff()) return { result: { ok: true }, refund: nothingSpent }
   if (!clientIp(headers) && isStoreLive(process.env)) {
     await alarmOwner(payload, 'sem-ip', NO_IP_ALARM)
-    return { ok: false, retryAfter: NO_IP_RETRY_SECONDS, noIp: true }
+    const result = { ok: false, retryAfter: NO_IP_RETRY_SECONDS, noIp: true } as const
+    return { result, refund: nothingSpent }
   }
   const key = limitKey(name, headers, extra)
+  const refundOf = (counted: RateLimiterRes) => {
+    const windowEnd = Date.now() + counted.msBeforeNext
+    return countedInMemory.has(counted)
+      ? nothingSpent
+      : () => refundSpent(payload, name, key, windowEnd)
+  }
   try {
-    await limiterFor(payload, name).consume(key)
-    return { ok: true }
+    const counted = await limiterFor(payload, name).consume(key)
+    return { result: { ok: true }, refund: refundOf(counted) }
   } catch (rejection) {
     if (rejection instanceof RateLimiterRes) {
-      return { ok: false, retryAfter: Math.max(1, Math.ceil(rejection.msBeforeNext / 1000)) }
+      const retryAfter = Math.max(1, Math.ceil(rejection.msBeforeNext / 1000))
+      return { result: { ok: false, retryAfter }, refund: refundOf(rejection) }
     }
     // Erro do banco e da memória juntos: deixa passar e registra (nunca a chave, que tem o IP).
     console.error('Limite de pedidos: falha ao contar', {
       limit: name,
       ...safeErrorFields(rejection),
     })
-    return { ok: true }
+    return { result: { ok: true }, refund: nothingSpent }
   }
 }
 
+/** Quanto o fim da janela, calculado pelo relógio do servidor, pode diferir do gravado. */
+const WINDOW_SLACK_MS = 1_000
+
 /**
- * Devolve o pedido que `consumeLimit` gastou nesta mesma chamada, quando ele se mostrou legítimo:
- * a senha atual certa na troca de senha ou de e-mail não gasta o limite do login da conta
- * (D-0052). Gasta antes e devolve depois, e não confere antes para gastar só no erro: pedidos ao
- * mesmo tempo não passam do limite. A janela já venceu (a chave sumiu ou não tem gasto): nada a
- * devolver, senão a chave nasceria com -1 e a janela seguinte ganharia 1 pedido a mais (P-1184).
- * Falha ao devolver: só o registro (o pedido fica gasto).
+ * Tira 1 do gasto, nunca abaixo de zero, e só da janela em que ele entrou (a que acaba em
+ * `windowEnd`): a seguinte ganharia pedidos a mais (P-1184). Um comando só do banco, para devoluções
+ * juntas não passarem do gasto. Falha: só o registro (o pedido fica gasto).
  */
-export async function refundLimit(
+async function refundSpent(
   payload: Payload,
   name: LimitName,
-  headers: Headers,
-  extra?: string,
+  key: string,
+  windowEnd: number,
 ): Promise<void> {
-  if (rateLimitsOff()) return
   try {
-    const limiter = limiterFor(payload, name)
-    const key = limitKey(name, headers, extra)
-    const spent = await limiter.get(key)
-    if (!spent || spent.consumedPoints <= 0) return
-    await limiter.reward(key)
+    await limiterPool(payload).query(
+      `UPDATE ${RATE_LIMIT_TABLE} SET points = points - 1
+       WHERE key = $1 AND points > 0 AND expire > $2 AND expire BETWEEN $3 AND $4`,
+      [
+        storedKey(payload, name, key),
+        Date.now(),
+        windowEnd - WINDOW_SLACK_MS,
+        windowEnd + WINDOW_SLACK_MS,
+      ],
+    )
   } catch (error) {
     console.error('Limite de pedidos: falha ao devolver', {
       limit: name,
       ...safeErrorFields(error),
     })
   }
+}
+
+/** Gasta 1 pedido, sem devolução: só o resultado do `spendLimit`. */
+export async function consumeLimit(
+  payload: Payload,
+  name: LimitName,
+  headers: Headers,
+  extra?: string,
+): Promise<LimitResult> {
+  return (await spendLimit(payload, name, headers, extra)).result
 }
 
 /**
@@ -514,16 +563,19 @@ export function limitedResponse(result: Extract<LimitResult, { ok: false }>): Re
 
 /**
  * O limite dentro do Payload (hooks e endpoints): passou dele, erro 429 público com a frase e o
- * `Retry-After`. A Local API (servidor, seed, testes) não conta: não vem de fora.
+ * `Retry-After`. A Local API (servidor, seed, testes) não conta: não vem de fora. Devolve o `refund` do
+ * pedido gasto. `refundRefused`: o que passou do limite também volta (o login, D-0097).
  */
 export async function limitPayloadRequest(
   req: PayloadRequest,
   name: LimitName,
   extra?: string,
-): Promise<void> {
-  if (req.payloadAPI === 'local' || !req.headers) return
-  const result = await consumeLimit(req.payload, name, req.headers, extra)
-  if (result.ok) return
+  { refundRefused = false }: { refundRefused?: boolean } = {},
+): Promise<SpentLimit['refund']> {
+  if (req.payloadAPI === 'local' || !req.headers) return nothingSpent
+  const { result, refund } = await spendLimit(req.payload, name, req.headers, extra)
+  if (result.ok) return refund
+  if (refundRefused) await refund()
   req.responseHeaders ??= new Headers()
   req.responseHeaders.set('Retry-After', String(result.retryAfter))
   req.responseHeaders.set('Cache-Control', 'no-store')

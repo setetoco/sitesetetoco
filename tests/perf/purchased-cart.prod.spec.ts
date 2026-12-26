@@ -33,7 +33,7 @@ import {
  * marcado como comprado no banco como o webhook faz (`markCartPurchased`). Nenhum precisa do
  * frete (não há frete falso no perf): o carrinho novo vai até a Entrega, não ao Pagamento.
  *
- * Um login só no arquivo (o limite do login na produção é 10 por IP a cada 15 min, e vale na
+ * Um login só no arquivo (o limite na produção é de 5 entradas por conta no mesmo IP a cada 15 min, e vale na
  * tabela do banco de teste entre rodadas): uma cliente, logada no `beforeAll`, cujo cookie
  * entra em cada teste. Os carrinhos dela saem depois de cada teste (o plugin abriria o carrinho
  * aberto da conta no teste seguinte); ela e os carrinhos, no `afterAll`.

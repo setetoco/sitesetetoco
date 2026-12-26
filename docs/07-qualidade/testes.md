@@ -41,7 +41,7 @@ No `test:perf`, o `next start` roda em produção, que exige `TRUSTED_IP_HEADER`
 Nome do arquivo: `*.perf.spec.ts` mede velocidade no celular lento; `*.prod.spec.ts` confere o comportamento do build de produção, sem medir tempo. Os dois rodam no mesmo `pnpm test:perf`.
 
 - Os `*.prod.spec.ts` usam o catálogo que a subida grava, uma vez. Nenhum deles o regrava nem o apaga: na produção o cache do catálogo não se refaz pelo `no-cache` dos ajudantes do dev (`tests/helpers/devCache.ts`).
-- O limite do login (10 por IP a cada 15 min) vale na produção e fica na tabela do banco de teste entre rodadas. A rodada inteira faz 2 logins, e 1 a mais em cada nova tentativa depois de uma falha.
+- Os limites do login valem na produção e ficam na tabela do banco de teste entre rodadas: 10 senhas erradas por IP e 5 entradas por conta no mesmo IP, a cada 15 min. Teste que entra muitas vezes sorteia o IP (`signInFromNewIp` em `tests/helpers/fullAccount.ts`).
 
 Celular lento (`tests/helpers/slowPhone.ts`): Moto G4, CPU 4× mais lenta e rede "Fast 3G" por CDP; LCP, CLS e INP medidos por `PerformanceObserver`.
 

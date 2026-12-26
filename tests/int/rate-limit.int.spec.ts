@@ -12,8 +12,8 @@ import {
   limitPayloadRequest,
   clearExpiredLimits,
   rateLimitsOff,
-  refundLimit,
   resetRateLimiters,
+  spendLimit,
   storedKey,
   TOO_MANY_REQUESTS,
 } from '@/lib/rateLimit'
@@ -566,29 +566,115 @@ describe('limite do pagamento por conta', () => {
   })
 })
 
-/** P-1184: devolver o pedido gasto só enquanto a janela dele vale. */
-describe('refundLimit', () => {
-  test('devolve o pedido gasto na mesma janela', async () => {
+/** P-1184: devolver o pedido gasto só no lugar e na janela em que ele entrou. */
+describe('spendLimit: a devolução', () => {
+  const POINTS = LIMITS.contact.points
+  const spend = (headers: Headers, from = payload) => spendLimit(from, 'contact', headers)
+  /** Quantos pedidos ainda cabem na janela. */
+  const left = async (headers: Headers) => {
+    let passed = 0
+    while (passed <= POINTS && (await consumeLimit(payload, 'contact', headers)).ok) passed += 1
+    return passed
+  }
+
+  /** A loja com o banco dos limites que cai e volta (`down`). O limite abre conexões próprias com ele. */
+  function shakyPayload() {
+    const store = (payload.db as unknown as PostgresAdapter).pool
+    const state = { down: false, payload }
+    class ShakyPool {
+      options = {}
+      query = (...args: unknown[]) =>
+        state.down
+          ? Promise.reject(new Error('banco ocupado'))
+          : (store.query as (...all: unknown[]) => unknown).apply(store, args)
+      on() {}
+      end = async () => undefined
+    }
+    resetRateLimiters()
+    state.payload = { db: { pool: new ShakyPool() }, secret: payload.secret } as unknown as Payload
+    return state
+  }
+
+  test('devolve o pedido gasto na mesma janela, e só ele', async () => {
     const headers = fromIp(freshIp())
-    for (let i = 0; i < LIMITS.contact.points; i++) await consumeLimit(payload, 'contact', headers)
-    await refundLimit(payload, 'contact', headers)
-    expect(await consumeLimit(payload, 'contact', headers)).toEqual({ ok: true })
-    expect((await consumeLimit(payload, 'contact', headers)).ok).toBe(false)
+    for (let i = 1; i < POINTS; i++) await spend(headers)
+    const { refund } = await spend(headers)
+    await refund()
+    expect(await left(headers)).toBe(1)
   })
 
-  test('a janela venceu: nada a devolver, e a janela seguinte não ganha pedido a mais', async () => {
+  test('o pedido recusado também conta, e também volta', async () => {
+    const headers = fromIp(freshIp())
+    const spent = []
+    for (let i = 0; i < POINTS * 2; i++) spent.push(await spend(headers))
+    expect(spent.filter(({ result }) => !result.ok)).toHaveLength(POINTS)
+    for (const { refund } of spent) await refund()
+    expect(await left(headers)).toBe(POINTS)
+  })
+
+  test('a janela venceu: nada a devolver, e a seguinte não ganha pedido a mais', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     try {
       const headers = fromIp(freshIp())
-      await consumeLimit(payload, 'contact', headers)
+      const { refund } = await spend(headers)
       vi.setSystemTime(Date.now() + (LIMITS.contact.duration + 60) * 1000)
-      await refundLimit(payload, 'contact', headers)
-      for (let i = 0; i < LIMITS.contact.points; i++) {
-        expect(await consumeLimit(payload, 'contact', headers)).toEqual({ ok: true })
-      }
-      expect((await consumeLimit(payload, 'contact', headers)).ok).toBe(false)
+      await refund()
+      expect(await left(headers)).toBe(POINTS)
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  test('a janela virou no mesmo instante, e a nova já tem gastos: ela não perde nenhum', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      const headers = fromIp(freshIp())
+      await spend(headers)
+      // Gasto no último milissegundo da janela.
+      vi.setSystemTime(Date.now() + LIMITS.contact.duration * 1000 - 1)
+      const { refund } = await spend(headers)
+      vi.setSystemTime(Date.now() + 2)
+      for (let i = 0; i < POINTS; i++) await spend(headers)
+      await refund()
+      expect(await left(headers)).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('devoluções ao mesmo tempo nunca deixam saldo a mais', async () => {
+    const headers = fromIp(freshIp())
+    const { refund } = await spend(headers)
+    await Promise.all(Array.from({ length: 6 }, () => refund()))
+    expect(await left(headers)).toBe(POINTS)
+  })
+
+  test('contado na memória, com o banco fora: a devolução não tira o que está no banco', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const shaky = shakyPayload()
+    const headers = fromIp(freshIp())
+    for (let i = 1; i < POINTS; i++) await spend(headers, shaky.payload)
+    shaky.down = true
+    const { result, refund } = await spend(headers, shaky.payload)
+    expect(result).toEqual({ ok: true })
+    shaky.down = false
+    await refund()
+    expect(await left(headers)).toBe(1)
+  })
+
+  test('o banco falha na devolução: não derruba quem chamou, e o log sai sem a chave', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const ip = freshIp()
+    const shaky = shakyPayload()
+    const { refund } = await spend(fromIp(ip), shaky.payload)
+    shaky.down = true
+    await expect(refund()).resolves.toBeUndefined()
+    expect(errors).toHaveBeenCalledWith(
+      'Limite de pedidos: falha ao devolver',
+      expect.objectContaining({ limit: 'contact' }),
+    )
+    expect(JSON.stringify(errors.mock.calls)).not.toMatch(
+      new RegExp(`${ip}|${storedKey(payload, 'contact', ip)}`),
+    )
   })
 })

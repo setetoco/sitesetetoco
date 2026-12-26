@@ -3,7 +3,7 @@ import { type CollectionBeforeOperationHook, ValidationError } from 'payload'
 import { checkRole } from '@/access/utilities'
 import { normalizeEmail } from '@/lib/auth/account'
 import { passwordMatches } from '@/lib/auth/password'
-import { limitPayloadRequest, refundLimit } from '@/lib/rateLimit'
+import { limitPayloadRequest } from '@/lib/rateLimit'
 
 /** Texto para a cliente. */
 export const CURRENT_PASSWORD_WRONG = 'Senha atual incorreta.'
@@ -37,8 +37,7 @@ export const requireCurrentPassword: CollectionBeforeOperationHook = async ({
     salt?: string
   }>({ collection: 'users', where: { id: { equals: req.user.id } }, req })
   if (!self) return args
-  const limitKey = normalizeEmail(self.email)
-  await limitPayloadRequest(req, 'loginEmail', limitKey)
+  const refund = await limitPayloadRequest(req, 'loginEmail', normalizeEmail(self.email))
   if (typeof current !== 'string' || !(await passwordMatches(self, current))) {
     throw new ValidationError(
       {
@@ -50,6 +49,6 @@ export const requireCurrentPassword: CollectionBeforeOperationHook = async ({
       req.t,
     )
   }
-  if (req.headers) await refundLimit(req.payload, 'loginEmail', req.headers, limitKey)
+  await refund()
   return args
 }

@@ -25,8 +25,8 @@ import { base, holdCartReads, responseUsed } from '../helpers/checkoutE2e'
  * (logado) ou a chave salva no navegador (convidado, que monta o carrinho sem conta; D-0036).
  *
  * O catálogo do e2e é o que a subida do perf grava, uma vez: nada aqui o regrava nem o apaga
- * (na produção o `no-cache` dos ajudantes do dev não refaz o cache). Um login só (o limite do
- * login na produção é 10 por IP a cada 15 min). O `afterAll` apaga a cliente e os carrinhos
+ * (na produção o `no-cache` dos ajudantes do dev não refaz o cache). Um login só (o limite na
+ * produção é de 5 entradas por conta no mesmo IP a cada 15 min). O `afterAll` apaga a cliente e os carrinhos
  * criados aqui.
  */
 

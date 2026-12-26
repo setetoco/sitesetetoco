@@ -4,7 +4,7 @@ import { getPayload, handleEndpoints, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import { POST as signupRoute } from '@/app/(app)/conta/cadastro/route'
-import { LIMITS, resetRateLimiters, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
+import { LIMITS, resetRateLimiters, storedKey, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
 import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
@@ -117,6 +117,120 @@ describe('login', () => {
       expect((await post('/login', { email, password: 'errada' }, freshIp())).status).toBe(401)
     }
     expect((await post('/login', { email, password: PASSWORD }, freshIp())).status).toBe(200)
+  })
+})
+
+// O limite por IP conta só senha errada: muitas clientes dividem o IP da operadora ou de um Wi-Fi. A certa
+// devolve o que gastou, e só isso: quem tem uma conta própria não ganha tentativas nas dos outros.
+describe('a senha certa e o limite por IP', { timeout: 30_000 }, () => {
+  const POINTS = LIMITS.login.points
+  /** O gasto do IP agora (`login`). */
+  const spent = async (ip: string) => {
+    const { rows } = await db().execute<{ points: number }>(
+      sql`select points from rate_limits where key = ${storedKey(payload, 'login', ip)}`,
+    )
+    return rows[0]?.points ?? 0
+  }
+  let seq = 0
+  /** A senha errada num e-mail nunca usado: só o limite por IP a conta. */
+  const wrong = async (ip: string) =>
+    (await post('/login', { email: `alvo-${++seq}-${email}`, password: 'errada' }, ip)).status
+  const right = async (ip: string, own = email) =>
+    (await post('/login', { email: own, password: PASSWORD }, ip)).status
+  const account = async (data: { emailUnconfirmed?: boolean } = {}) => {
+    const own = `propria-${++seq}-${email}`
+    await payload.create({
+      collection: 'users',
+      data: { email: own, password: PASSWORD, roles: ['customer'], ...data },
+    })
+    return own
+  }
+
+  test('mais clientes que o limite entram certo pelo mesmo IP: todas entram, e nada fica gasto', async () => {
+    const ip = freshIp()
+    const accounts = await Promise.all(Array.from({ length: POINTS + 1 }, () => account()))
+    for (const own of accounts) expect(await right(ip, own)).toBe(200)
+    expect(await spent(ip)).toBe(0)
+  })
+
+  test('muitas entram certo no mesmo instante: as recusadas também não gastam, e quem tenta de novo entra', async () => {
+    const ip = freshIp()
+    const accounts = await Promise.all(Array.from({ length: POINTS * 2 }, () => account()))
+    const statuses = await Promise.all(accounts.map((own) => right(ip, own)))
+    // O teste só vale se alguma passou do limite.
+    expect(statuses).toContain(429)
+    expect(await spent(ip)).toBe(0)
+    expect(await right(ip, accounts[0])).toBe(200)
+  })
+
+  test('a senha certa não apaga as erradas: a conta própria não dá tentativas nas dos outros', async () => {
+    const ip = freshIp()
+    for (let i = 0; i < POINTS - 1; i++) expect(await wrong(ip)).toBe(401)
+    for (let i = 0; i < 3; i++) expect(await right(ip)).toBe(200)
+    expect(await spent(ip)).toBe(POINTS - 1)
+    expect(await wrong(ip)).toBe(401)
+    expect(await wrong(ip)).toBe(429)
+    // Nem a conta própria passa agora: a recusa vem antes da senha.
+    expect(await right(ip)).toBe(429)
+  })
+
+  test('tudo ao mesmo tempo, com 3 contas próprias entrando no meio: nunca passa do limite de erradas', async () => {
+    const ip = freshIp()
+    const own = await Promise.all([account(), account(), account()])
+    const tries = Array.from({ length: 30 }, (_, i) =>
+      i % 3 === 0 ? right(ip, own[(i / 3) % 3]) : wrong(ip),
+    )
+    const statuses = await Promise.all(tries)
+    expect(statuses).toContain(200)
+    let tested = statuses.filter((status) => status === 401).length
+    // E segue insistindo, uma conta própria a cada errada, até a loja parar.
+    for (let i = 0; i < POINTS * 2; i++) {
+      await right(ip, own[i % 3])
+      if ((await wrong(ip)) === 401) tested += 1
+    }
+    expect(tested).toBe(POINTS)
+    expect(await wrong(ip)).toBe(429)
+  })
+
+  test('erradas ao mesmo tempo: exatamente o limite chega à conferência da senha', async () => {
+    const ip = freshIp()
+    const statuses = await Promise.all(Array.from({ length: POINTS * 2 }, () => wrong(ip)))
+    expect(statuses.filter((status) => status === 401)).toHaveLength(POINTS)
+  })
+
+  test('o limite por conta continua: depois de 5 entradas certas, a 6ª no mesmo IP é recusada', async () => {
+    const ip = freshIp()
+    for (let i = 0; i < LIMITS.loginEmail.points; i++) expect(await right(ip)).toBe(200)
+    expect(await right(ip)).toBe(429)
+  })
+
+  test('a tentativa que o limite por conta recusou não testou senha: não gasta o do IP', async () => {
+    const ip = freshIp()
+    for (let i = 0; i < POINTS; i++) await post('/login', { email, password: 'errada' }, ip)
+    expect(await spent(ip)).toBe(LIMITS.loginEmail.points)
+    // Quem divide o IP com ela ainda entra.
+    expect(await right(ip, await account())).toBe(200)
+  })
+
+  test('conta por confirmar, com a senha certa: conta como errada (não revela que existe)', async () => {
+    const ip = freshIp()
+    expect(await right(ip, await account({ emailUnconfirmed: true }))).toBe(401)
+    expect(await spent(ip)).toBe(1)
+  })
+
+  test('a nova senha do "esqueci a senha", que também entra na conta, não devolve o que não gastou', async () => {
+    const ip = freshIp()
+    for (let i = 0; i < 3; i++) await post('/login', { email, password: 'errada' }, ip)
+    const all = async () =>
+      (await db().execute(sql`select key, points from rate_limits order by key`)).rows
+    const before = await all()
+    const token = await payload.forgotPassword({
+      collection: 'users',
+      data: { email },
+      disableEmail: true,
+    })
+    expect((await post('/reset-password', { token, password: PASSWORD }, ip)).status).toBe(200)
+    expect(await all()).toEqual(before)
   })
 })
 
