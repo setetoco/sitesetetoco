@@ -13,7 +13,7 @@
 
 ## Resumo
 
-Contado em 26/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois da 1ª venda e 15 riscos aceitos. As etapas 11 e 11.1 (checkout) não têm nenhuma aberta: o que sobrou delas está na etapa que resolve.
+Contado em 26/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois da 1ª venda e 16 riscos aceitos. As etapas 11 e 11.1 (checkout) não têm nenhuma aberta: o que sobrou delas está na etapa que resolve.
 
 | Etapa | Abertas | Bloqueiam o lançamento |
 | --- | --- | --- |
@@ -334,3 +334,4 @@ Decididos: não há nada a fazer, só saber que existem. Rever se aparecer um ca
 | P-1227 | **Aceito** (D-0088). A frase do pagamento para a variação que perdeu uma opção quase não é vista: a tela costuma voltar antes ao carrinho, onde a linha aparece "Indisponível". Nada é cobrado | `useCheckoutGuard` em `src/components/Checkout/useCheckoutGuard.ts` | dono (24/12/2026) |
 | P-1228 | **Aceito** (D-0088; raro). Tirar um tipo ("Cor") de um produto que já tem variações: a página não oferece mais a variação antiga, mas quem já a tem no carrinho ainda a compra. O pedido sai com o nome completo dela: enviar o que ele diz | `hasEveryOption` em `src/lib/product/variantLabel.ts` | dono (24/12/2026) |
 | P-1229 | **Aceito** (D-0088; raro). Visitante com 2 abas do carrinho fica com o CEP do último "Calcular". A Entrega confere o CEP e o frete de novo | `src/components/Cart/useShippingQuote.ts` | dono (24/12/2026) |
+| P-1230 | **Aceito** (D-0094). Na tela "Entrar", o preenchimento dos campos é do navegador da cliente, e a loja não o muda. Rever se aparecer um caso | `src/components/Account/SignInForm.tsx`, `tests/perf/sign-out-back.prod.spec.ts` | dono (26/12/2026) |

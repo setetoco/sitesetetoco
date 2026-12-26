@@ -90,7 +90,7 @@ async function addWatcher(page: Page, more: string[] = []) {
         const fields = [...document.querySelectorAll('input')].filter((field) =>
           field.checkVisibility({ visibilityProperty: true }),
         )
-        // Os campos da "Entrar" ficam de fora: quem os preenche é o navegador.
+        // Os campos da "Entrar" ficam de fora: quem os preenche é o navegador (P-1230).
         const typed = location.pathname === '/login' ? [] : fields.map(({ value }) => value)
         const text = [document.body.innerText, ...typed].join('\n')
         const leaked = secrets.filter((secret) => text.includes(secret))
