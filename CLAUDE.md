@@ -1,7 +1,7 @@
 # Loja setetoco
 
 Loja online de artigos de Umbanda e Candomblé. Só Brasil, preços em R$, estoque físico.
-Ainda não está no ar. Mapa de toda a documentação: `docs/README.md`.
+Ainda não está no ar. Feita em Next, Payload e Postgres. Mapa de toda a documentação: `docs/README.md`.
 
 ## Regras de ouro
 

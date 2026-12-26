@@ -17,7 +17,7 @@ Nada daqui chega ao cliente. As regras de trabalho estão no `CLAUDE.md` (D-0031
 | --- | --- | --- |
 | `CLAUDE.md` | Regras de ouro, git, como trabalhar, onde roda, quando parar, comandos | Toda sessão, inteiro |
 | `AGENTS.md` | Quem faz o quê: agentes, skills por momento, ferramentas e o que fazer com a resposta (D-0081). No fim, os blocos `BEGIN:nextjs`, que o `next dev` escreve e recria ([abaixo](#o-agentsmd)) | Toda sessão, importado pela última linha do `CLAUDE.md` |
-| `.claude/rules/*.md` ([abaixo](#as-regras-por-pasta)) | Regra de uma pasta (código TypeScript, pagamento, segurança, telas, Payload, testes, CI, docs) | Quando um arquivo que bate com o `paths:` é lido ou editado |
+| `.claude/rules/*.md` ([abaixo](#as-regras-por-pasta)) | Regra de uma pasta (código TypeScript, pagamento, segurança, telas, Payload, testes, CI, docs, arquivos do Claude Code) | Quando um arquivo que bate com o `paths:` é lido ou editado |
 | `.claude/skills/verificar/` e `.claude/skills/pronto/` | Os níveis 1 e 3 do "Pronto" | `/verificar`: pelo dono ou quando o Claude vê que se aplica. `/pronto`: só quando o dono digita (`disable-model-invocation`) |
 | `.claude/skills/payload/`, `fixing-accessibility/`, `property-based-testing/`, `spec-to-code-compliance/` | Skills de terceiros (abaixo) | Quando a tarefa pede |
 | As 14 pastas do ECC em `.claude/skills/` (abaixo) | Skills de terceiros reescritas para a loja | Quando a descrição bate com a situação, ou com `/nome` |
@@ -50,6 +50,8 @@ No PC do dono, o Claude Code roda por Remote Control, aberto na pasta principal 
 Um assunto por arquivo, de preferência com o que o `tsc`, o lint e os testes não acusam. O campo `paths:` diz em que arquivos cada uma entra: um componente `.tsx`, por exemplo, traz `codigo.md` e `telas.md` juntas. Na pasta `.claude/rules/`, todo `.md` é lido como regra: por isso o registro da origem fica aqui.
 
 Em 23/12/2026 entrou a `codigo.md` e mudaram `telas.md`, `payload.md`, `seguranca.md`, `pagamento.md` e `testes.md`; a de segurança e a de telas passaram a valer em mais arquivos. A base foram as regras de TypeScript, React e web do `affaan-m/ECC` (© 2026 Affaan Mustafa, licença MIT, texto em `.claude/agents/LICENSE`, commit `6dbeeef5`), reescritas com os erros que este projeto já cometeu. Ficou de fora o que contraria a loja: `tsc` a cada edição, biblioteca de log, Repository e resposta única com `success`.
+
+Em 26/12/2026 entrou a `claude.md`, que vale no `CLAUDE.md`, no `AGENTS.md` e em `.claude/`: lembra de ler este doc antes, de mudá-lo no mesmo commit e do teto de 200 linhas. Os dois arquivos da raiz vão no `paths:` sem barra na frente: o teste confere cada padrão com o `globSync` do Node, que lê a barra como a raiz do disco e não acha nada.
 
 **Contra código em excesso** (dono, 23/12/2026): a parte "Ao escrever" da `codigo.md` ganhou cinco itens, e a `plan-orchestrate`, três frases em "Dividir arquivo grande". As ideias são do PStack, de Lauren Tan, e da skill `deslop` do Cursor Team Kit (`cursor/plugins`, MIT, commit `200f8312`); o texto é nosso, e o plugin não entra (abaixo, "Planejadas"). Testado no mesmo dia em cópias da loja, com `claude -p` no Opus: cada caso 2 vezes sem o texto e de 2 a 9 com ele, somando as redações, menos o do `/simplify`, que só rodou sem o texto. A redação final da `codigo.md` rodou 6 vezes, em 3 casos.
 
