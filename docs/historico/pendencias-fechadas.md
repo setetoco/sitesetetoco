@@ -3,7 +3,7 @@
 > Objetivo: guardar o que foi feito, descartado ou juntado a outra pendência. · Ler antes de: entender por que algo ficou como está, ou achar um `P-xxxx` citado no código. · Fonte de verdade de: nada; em conflito, vale a documentação de regra.
 > Separado do registro em: 2026-12-23 (base: commit 03f5385). Os caminhos e os ramos citados são os da época.
 
-171 pendências. O texto é o do registro no dia em que cada uma fechou (parte riscada = já feita antes). O que falta fica em [pendências](../02-planejamento/pendencias.md).
+172 pendências. O texto é o do registro no dia em que cada uma fechou (parte riscada = já feita antes). O que falta fica em [pendências](../02-planejamento/pendencias.md).
 
 ## 11 e 11.1 — Checkout e pagamento
 
@@ -144,6 +144,7 @@
 | --- | --- | --- | --- |
 | P-1501 | **juntada à P-1506** (23/12/2026): o pagamento em dobro, que nunca baixou o estoque, é um dos 2 casos do reembolso de lá. Antes: "Pagamento em dobro" hoje é: pagamento aprovado num carrinho já comprado (D-0049; sem baixa de estoque nem sobra). Refletir no estorno | `approve` em `src/payments/mercadopago/settle.ts` | decisão do dono (07/12/2026) |
 | P-1505 | **feita.** ~~Feito no passo 2.4 (11/12/2026): fecha como `refunded`.~~ Cartão `pending` que vira `refunded` ou `charged_back` no Mercado Pago deixa o carrinho recusado para sempre: `closedStatus` só fecha recusado e cancelado. Fechar também nos outros status de `NOT_CHARGING` | `closedStatus` em `src/payments/mercadopago/settle.ts`, `src/lib/checkout/notCharging.ts` | `/code-review` da G1b (03/12/2026) |
+| P-1509 | **feita** (26/12/2026): medido na conta de teste, no cartão e no Pix. Devolvido em 2 partes, a loja barra depois da 1ª e libera depois da 2ª; nada a mudar no código. Antes: medir como a order fica quando o valor inteiro volta em mais de uma parte | `refundedInPart` em `src/payments/mercadopago/orderMapping.ts`, [Mercado Pago](../06-integracoes/mercado-pago.md) | revisões da 11.2; dono (26/12/2026) |
 
 ## 16 — Migrações do banco
 

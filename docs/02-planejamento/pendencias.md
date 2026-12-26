@@ -17,11 +17,11 @@ Contado em 26/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 
 | Etapa | Abertas | Bloqueiam o lançamento |
 | --- | --- | --- |
-| 11.2 — Acertos | 19 | — |
+| 11.2 — Acertos | 21 | — |
 | 12 — E-mails de pedido | 6 | P-1204, P-1220 |
 | 13 — Conta do cliente | 14 | P-1302, P-1182 |
 | 14 — Admin: pedidos, estoque, clientes | 15 | P-1418, P-1419 |
-| 15 — Estorno e reembolso | 9 | P-1508 |
+| 15 — Estorno e reembolso | 8 | P-1508 |
 | 16 — Migrações do banco | 3 | P-1601 |
 | 17 — Segurança | 8 | P-1183, P-1733 |
 | 18 — SEO técnico | 3 | — |
@@ -34,7 +34,7 @@ Contado em 26/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 5 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **204** | **55 itens** |
+| **Total em aberto** | **205** | **55 itens** |
 
 ## 11.2 — Acertos
 
@@ -60,6 +60,8 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 | P-2074 | Com o banco fora do ar, 3 rotas do carrinho da conta respondem "não encontrado" (404) em vez de "tente de novo" (503): a falha é lida como falta de login. Usar a regra que a Confirmação já usa (`signedInUser`). **Antes da etapa 12** (dono, 26/12/2026) | `ownedCart` em `src/lib/checkout/ownedCart.ts`, `src/lib/auth/signedInUser.ts` | revisões da 11.2 (26/12/2026) |
 | P-2075 | A página da conta ou da compra que já está aberta numa aba deve sair da vista quando a conta sai em outra aba (Confirmação, Minha conta e Meus pedidos). **Antes da etapa 12** (dono, 26/12/2026) | `src/providers/Auth/`, `src/components/Account/signOutRequest.ts` | revisões da 11.2 (26/12/2026) |
 | P-2076 | A conta sai durante a espera do Pix e a Confirmação não chega a abrir (a cliente cancela a troca de página): a tela do Pagamento fica parada, sem botão, até recarregar. Dar o "Atualizar", como na Confirmação. **Antes da etapa 12** (dono, 26/12/2026) | `signedOut` do `usePixWatch` em `src/components/Checkout/PixPanel.tsx` | revisões da 11.2 (26/12/2026) |
+| P-2077 | A troca de senha precisa de um limite próprio, como a troca de e-mail já tem (`emailChange`). O número é do dono. **Antes da etapa 12** (dono, 26/12/2026) | `requireCurrentPassword` em `src/collections/Users/hooks/requireCurrentPassword.ts`, `LIMITS` em `src/lib/rateLimit/index.ts` | `security-reviewer` (26/12/2026) |
+| P-2078 | Limites por IP que barram cliente de verdade quando muitas dividem a mesma internet (o celular, o Wi-Fi de um terreiro ou evento): criar conta (5 por hora), pagar (10 em 10 minutos) e "Esqueci a senha" (5 por hora); ver também os outros de `LIMITS` com o mesmo problema. Trocar por limites que não abram espaço para robô, conta em massa, teste de cartão roubado nem caixa de e-mail cheia. O dono aprova os números. **Antes da etapa 12** (dono, 26/12/2026). Conferir com tráfego real continua na P-1701 | `LIMITS` em `src/lib/rateLimit/index.ts` | dono (26/12/2026) |
 | P-2002 | Instáveis do carrinho, em observação. "Produto despublicado" falhou em 09 e 17/12/2026; a causa de 17/12, a 1ª compilação de `/busca/sugestoes`, já é aquecida no `globalSetup`. No mini-carrinho, em 17/12/2026, o aviso "Item adicionado ao carrinho." não apareceu em 5 s depois do clique, com o `next dev` gravando o cache em disco perto dali (causa provável, não provada; antiga P-2047). Falta ligar `trace: 'retain-on-first-failure'` no `cart.e2e.spec.ts`, como no `checkout.e2e.spec.ts`: hoje só a repetição, que passa, é gravada. Se um deles voltar, ler o trace antes de mexer e pôr registro de tempo no servidor só na falha | `tests/e2e/cart.e2e.spec.ts`, `playwright.config.ts` (`failOnFlakyTests`) | etapa 9; atualização dos pacotes (17/12/2026) |
 
 ## 12 — E-mails de pedido
@@ -124,7 +126,6 @@ O estorno de um pedido não devolve itens ao carrinho. A P-1210 e a P-1194 são 
 | P-1506 | Reembolsar pela loja os pedidos com `STOCK_ISSUE` e `DOUBLE_PAYMENT`. O pagamento em dobro (aprovado num carrinho já comprado, D-0049) nunca baixou o estoque: o reembolso dele não devolve itens | `src/lib/orderIssue.ts`, `approve` em `src/payments/mercadopago/settle.ts` | etapa 5; decisão do dono (07/12/2026) |
 | P-1507 | Fechar o reembolso inteiro: a desistência (valor total, com o frete), o parcial, "valor diferente" e "aprovado sem pedido". Decisões do dono ao abrir a etapa: o reembolso parcial entra? (recomendado: sim); o estoque volta sozinho? (recomendado: não, ele escolhe a cada reembolso); criar o pedido em vez de reembolsar? (P-1503). A cliente recebe um e-mail quando o dinheiro volta. Trocar os textos que mandam reembolsar no painel do Mercado Pago e ligar ao desfecho da desistência (P-1417) | `OWNER_ALERTS` em `src/payments/jobs/ownerAlert.ts`, `src/components/admin/WithdrawalAlert.tsx`, `src/components/admin/StockIssueAlert.tsx`, `src/components/admin/PaymentIssueAlert.tsx` | revisão geral (23/12/2026) |
 | P-1508 **L** | Preencher o "Pedido" de uma tentativa com dinheiro sem pedido (D-0084) deve marcar o carrinho dela como comprado. Hoje ele segue aberto, com os mesmos itens, e a tela da compra continua em "Estamos conferindo". Até lá, avisar a cliente ao preencher o campo | `isResolvedMoney` em `src/lib/checkout/purchase.ts`, `src/lib/checkout/status.ts` | revisão final da 11.2; dono (24/12/2026) |
-| P-1509 | **em parte** (26/12/2026). O valor inteiro devolvido em 2 partes. Medido no cartão, na conta de teste, em 1x e em 3x: depois da 1ª parte a order fica `processed`/`partially_refunded`, e a loja barra; depois da 2ª, `refunded`/`refunded`, e a loja libera. Falta medir no Pix: nesse dia a conta de teste não gerou o código de nenhum Pix (família da P-2036). Até lá, reembolsar o Pix de uma vez só. Se a marca de parcial continuar na order, decidir pelo valor devolvido (`refunded_amount`, que o Mercado Pago manda) | `refundedInPart` em `src/payments/mercadopago/orderMapping.ts` | revisões da 11.2; dono (26/12/2026) |
 | P-1210 | Leitura do MP que não confirma a tentativa (sem a referência dela) e ainda pode cobrar: o pagamento responde 503 `conferindo_anterior` enquanto o MP a der assim, só com o alerta no log, sem aviso ao dono. Avaliar o aviso ao dono uma vez (`firstInWindow`) | `src/payments/mercadopago/initiate/previousAttempts.ts` | revisor da auditoria (17/12/2026) |
 | P-1194 | Publicar ou salvar vários produtos de uma vez no painel trava as linhas em ordem qualquer (o Payload grava em paralelo numa transação): uma venda de 2 desses itens ao mesmo tempo pode dar deadlock, e o Postgres desfaz uma das duas (a venda volta pelo reenvio do MP). Provar, com um `test:int` de duas conexões, que a liquidação reprocessa bem depois de um 40P01 | `src/collections/Products/keepRealStock.ts`, `settle.ts` | especialista do passo 3 da parte 5 |
 
@@ -296,7 +297,7 @@ Começa por abrir a porta: tirar a senha da P-2320. Estas pedem a loja aberta ou
 | ID | O que falta | Onde | Origem |
 | --- | --- | --- | --- |
 | P-2501 | Google Search Console: cadastrar a loja e mandar o `sitemap.xml` (P-1801), só depois de abrir a porta (P-2320) | — | escopo 34; revisão geral (23/12/2026) |
-| P-1701 | Conferir os números de `LIMITS` com tráfego real (muitas clientes atrás do mesmo IP da operadora). O limite por IP já vale no código nas rotas públicas, no login, no cadastro, no "esqueci a senha", no contato, no carrinho e na leitura e na escrita da `/api`; o cabeçalho do IP na hospedagem é a P-2306 | `src/lib/rateLimit/index.ts` | decisão do dono (07/12/2026) e etapas 7, 9, 10, 11 |
+| P-1701 | Conferir os números de `LIMITS` com tráfego real (muitas clientes atrás do mesmo IP da operadora). Os que já se sabe apertados mudam antes, na P-2078. O limite por IP já vale no código nas rotas públicas, no login, no cadastro, no "esqueci a senha", no contato, no carrinho e na leitura e na escrita da `/api`; o cabeçalho do IP na hospedagem é a P-2306 | `src/lib/rateLimit/index.ts` | decisão do dono (07/12/2026) e etapas 7, 9, 10, 11 |
 | P-1903 | Recusa parcial de serviço (ex.: PAC fora, SEDEX cotado) não deixa log; serviço não pedido cai no log de "resposta fora do formato": decidir com dados reais, junto com a P-1904 | `quoteMelhorEnvio` e `toQuoted` em `src/lib/shipping/melhorEnvio.ts` | revisão final da etapa 10 |
 | P-1904 | "Serviço indisponível no momento" do Melhor Envio conta como recusa e vira "Não entregamos neste CEP pelos Correios.": decidir a mensagem com os motivos reais do log, junto com P-1903 | `NO_DELIVERY` em `src/lib/shipping/messages.ts` | revisão final da etapa 10 |
 | P-1212 | Acompanhar quantos Pix nascem sem código e quanto o código leva para chegar: o log "Código Pix chegou" já leva os segundos (`recordPixCode` em `settle.ts`); falta o painel ou alerta que conte (Sentry/PostHog). Com a taxa alta, rever a espera de ~90 s (decisão B do dono) | `src/payments/mercadopago/settle.ts`, `src/components/Checkout/PixPanel.tsx` | revisão de 20/12/2026 |
