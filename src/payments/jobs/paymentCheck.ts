@@ -1,6 +1,6 @@
 import type { PayloadRequest, TaskConfig, Where } from 'payload'
 
-import { cartPurchased, hasFilledOrder } from '@/lib/checkout/purchase'
+import { cartPurchased } from '@/lib/checkout/purchase'
 import { ATTEMPT_ISSUES, REFUNDED_DETAIL } from '@/lib/orderIssue'
 import { PAYMENT } from '@/lib/payment'
 import { safeErrorFields } from '@/lib/safeErrorFields'
@@ -45,7 +45,7 @@ const CHECK_UNANSWERED_AFTER_MS = PAYMENT.pixExpirationMinutes * MIN + PIX_EXPIR
 const CHECK_EVERY_MS = 10 * MIN
 
 /** Tentativas lidas por rodada, no máximo, em cada grupo: as rodadas seguintes pegam o resto, em rodízio. */
-const PER_RUN = { open: 25, filled: 10, closed: 10, refunded: 5, paid: 15 } as const
+const PER_RUN = { open: 25, closed: 10, refunded: 5, paid: 15 } as const
 
 /** Tentativa encerrada sem pedido: relida por esse tempo, para pegar a aprovação tardia. */
 const RECHECK_CLOSED_MS = 7 * 24 * 60 * MIN
@@ -105,8 +105,6 @@ const PIX_LONG_REVIEW = 'ALERTA: Pix em análise no Mercado Pago há mais de 24 
  * - estornadas ou contestadas sem pedido, criadas nos últimos 120 dias: a que volta a aprovada
  *   ganha a mesma marca, e a contestação que anda avisa o dono; também a marcada que a cliente
  *   contestou, que está liberada e, aprovada de novo, volta a barrar;
- * - encerradas com o pedido que o dono preencheu, criadas nos últimos 120 dias: a aprovada é ligada a ele
- *   (D-0099);
  * - pagas, criadas nos últimos 120 dias: o estorno e a contestação marcam o pedido (D-0038).
  * As abertas primeiro: são as que seguram a cliente. A falha de uma tentativa vai ao log, só com
  * o id, e não para as outras: a rodada seguinte tenta de novo. `now`: o relógio das idades;
@@ -143,7 +141,7 @@ export async function runPaymentCheck(
 }
 
 const before = (now: number, ms: number) => new Date(now - ms).toISOString()
-/** Encerradas sem virar pedido sozinhas. */
+/** Encerradas sem pedido. */
 const CLOSED: Transaction['status'][] = ['failed', 'cancelled', 'expired', 'refunded']
 const withId: Where = { 'mercadopago.paymentId': { exists: true } }
 const moneyIssue: Where = {
@@ -174,20 +172,6 @@ const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = 
     }),
   },
   {
-    // A encerrada cujo "Pedido" o dono preencheu no painel (com ou sem o id do pagamento): segura a cliente
-    // até a loja a ligar ao pedido ou saber que nada foi pago (D-0099). Na frente das pagas.
-    name: 'filled',
-    where: (now): Where => ({
-      and: [
-        { status: { in: CLOSED } },
-        { order: { exists: true } },
-        { 'mercadopago.reference': { exists: true } },
-        { paymentMethod: { equals: 'mercadopago' } },
-        { createdAt: { greater_than: before(now, RECHECK_PAID_MS) } },
-      ],
-    }),
-  },
-  {
     // Sem marca de dinheiro: a marcada já foi avisada. A "análise longa" segue lida: o cartão
     // aprovado depois que ela fechou é dinheiro sem pedido (P-1160). A não encontrada (sem id) é
     // buscada pela referência.
@@ -205,7 +189,7 @@ const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = 
     }),
   },
   {
-    // Com o pedido que o dono preencheu no painel, é do grupo `filled`. A com marca de dinheiro só é relida
+    // A com marca de dinheiro só é relida
     // enquanto contestada: a cliente pode comprar, e a que volta a aprovada tem de barrar e avisar.
     name: 'refunded',
     where: (now): Where => ({
@@ -224,7 +208,6 @@ const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = 
           ],
         },
         { paymentMethod: { equals: 'mercadopago' } },
-        { order: { exists: false } },
         { createdAt: { greater_than: before(now, RECHECK_REFUNDED_MS) } },
       ],
     }),
@@ -325,11 +308,8 @@ async function checkAttempt(
     await cancelPix(req, client, tx, payment)
     return
   }
-  // A encerrada com o "Pedido" preenchido também barra a cobrança nova enquanto está em análise
-  // (`mustBeReleased`): o dono é avisado no mesmo prazo.
-  const bars = open || (hasFilledOrder(tx) && sameReference(tx, payment) && !payment.awaiting_code)
   if (
-    bars &&
+    open &&
     payment.status === 'in_process' &&
     !pix &&
     now - Date.parse(tx.createdAt) >= LONG_REVIEW_MS &&
@@ -342,7 +322,7 @@ async function checkAttempt(
   // (item 2.9): passadas 24 h, a marca "análise longa" e o aviso ao dono, uma vez. Não fecha a
   // tentativa nem pede o cancelamento: pode virar pago, e a liquidação segue valendo.
   if (
-    bars &&
+    open &&
     payment.status === 'in_process' &&
     pix &&
     now - Date.parse(tx.createdAt) >= PIX_LONG_REVIEW_MS &&

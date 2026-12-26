@@ -2,12 +2,14 @@ import type { CollectionBeforeChangeHook } from 'payload'
 
 import type { Order } from '@/payload-types'
 
-/** Os campos do pedido que só o servidor grava (`SERVER_ONLY_FIELD` em src/plugins/index.ts). */
+/** Os campos do pedido que só o servidor grava e que podem mudar depois de ele nascer. */
 const SERVER_MARKS = [
   'stockIssue',
   'paymentIssue',
   'withdrawalRequestedAt',
   'withdrawalReason',
+  // A data da compra: o Payload aceita a que vier na API.
+  'createdAt',
 ] as const satisfies readonly (keyof Order)[]
 
 type Marks = Pick<Order, (typeof SERVER_MARKS)[number]>

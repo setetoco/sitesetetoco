@@ -324,18 +324,19 @@ describe('loadShowcase: vendas e produtos no banco de teste', () => {
     // rascunho mais barato e com estoque: nem o preço nem o estoque contam
     await variant(ids.variantsSoldOut, 5, 790, true)
 
-    const order = (status: string, items: { product: number; quantity: number }[]) =>
-      payload.create({
+    const order = async (status: string, items: { product: number; quantity: number }[]) => {
+      const { id } = await payload.create({
         collection: 'orders',
-        data: {
-          amount: 1000,
-          currency: 'BRL',
-          customerEmail: 'teste@exemplo.com.br',
-          status,
-          items,
-        },
+        data: { amount: 1000, currency: 'BRL', customerEmail: 'teste@exemplo.com.br', items },
         context,
       } as never)
+      // Direto no banco: o "devolvido" não se escolhe mais (D-0100).
+      await payload.db.updateOne({
+        collection: 'orders',
+        where: { id: { equals: id } },
+        data: { status },
+      })
+    }
     await order('processing', [
       { product: ids.inStock, quantity: 2 },
       { product: ids.soldOut, quantity: 1 },

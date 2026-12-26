@@ -14,7 +14,7 @@ import type { User } from '@/payload-types'
  *
  * Só na criação, só sem dono no pedido e só para quem tem o papel de cliente, a mesma regra de
  * quem paga (`buyerOf`, src/payments/mercadopago/initiate/attempt.ts): a conta que também é
- * admin compra como cliente; o admin só admin, no painel, segue como antes. O dono enviado
+ * admin compra como cliente; o admin só admin segue sem dono. O dono enviado
  * continua passando pela regra do campo (`ownCustomer`, src/fields/cartServerFields.ts), que
  * aceita a própria conta. Antes da regra do campo e do segredo do convidado (`cartSubtotal`, que
  * só gera o segredo para o carrinho sem dono).

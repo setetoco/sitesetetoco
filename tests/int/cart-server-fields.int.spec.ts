@@ -125,7 +125,7 @@ describe('carrinho: dono e data da compra só pelo servidor', () => {
     expect(customerId(await ownerOf(cart.id))).toBe(both.id)
   })
 
-  test('sem login, ou o admin pelo painel, sem dono → segue sem dono (o convidado com segredo)', async () => {
+  test('sem login, ou a conta só de admin, sem dono → segue sem dono (o convidado com segredo)', async () => {
     const guest = await payload.create({
       collection: 'carts',
       overrideAccess: false,

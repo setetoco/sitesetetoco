@@ -282,8 +282,9 @@ describe('carrinho travado por outra transação', () => {
   }, 60_000)
 
   test('apagar vários carrinhos de uma vez direto na API → 403, nada apagado (cada um esperaria a trava)', async () => {
+    // A dona: o admin já é recusado antes, pela regra de acesso (D-0100).
     const cart = await newCart()
-    const res = await rest('DELETE', `carts?where[id][equals]=${cart.id}`, undefined, adminToken)
+    const res = await rest('DELETE', `carts?where[id][equals]=${cart.id}`, undefined, token)
     expect(res.status).toBe(403)
     expect(await read(cart.id)).toBeTruthy()
   })

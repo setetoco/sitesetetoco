@@ -393,11 +393,7 @@ describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
       expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'livre' })
     })
 
-    test('valor diferente ainda pendente → conferindo; com o pedido preenchido pelo dono, também', async () => {
-      const { id: order } = await payload.create({
-        collection: 'orders',
-        data: { customerEmail: 'cliente@exemplo.com.br', amount: 11850, currency: 'BRL' },
-      })
+    test('valor diferente ainda pendente → conferindo', async () => {
       const { cart } = await newCart()
       const { tx, reference } = await attempt(cart, { minutesAgo: 5 })
       mpOrder = () => ({ ...APPROVED_ORDER, total_amount: '99.00', external_reference: reference })
@@ -406,11 +402,6 @@ describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
         status: 'pending',
         paymentIssue: 'valor diferente',
       })
-      await payload.update({ collection: 'transactions', id: tx.id, data: { order } })
-      await forgetPreviousRead(cart.id)
-      mpReads = []
-      expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
-      expect(mpReads).not.toEqual([])
     })
 
     test('marcada e contestada pela cliente → livre', async () => {

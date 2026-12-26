@@ -1,7 +1,6 @@
 import type { Payload, PayloadRequest } from 'payload'
 
 import { DISPUTE_DETAILS, DOUBLE_PAYMENT, isMoneyIssue, REFUNDED_DETAIL } from '@/lib/orderIssue'
-import { idOf } from '@/lib/product/stock'
 import type { Cart, Transaction } from '@/payload-types'
 
 /**
@@ -50,25 +49,10 @@ export async function cartPurchased(
 /**
  * A tentativa com dinheiro recebido e sem pedido (aprovada depois de encerrada, já com
  * estorno parcial, ou com valor diferente): enquanto ela existir, o carrinho não aceita cobrança
- * nova. O campo "Pedido" preenchido no painel não muda isso (D-0099).
+ * nova.
  */
 export const isUnsettledMoney = (tx: Pick<Transaction, 'status' | 'paymentIssue'>): boolean =>
   isMoneyIssue(tx.paymentIssue) && tx.status !== 'succeeded'
-
-/**
- * A tentativa ainda não paga cujo campo "Pedido" o dono preencheu no painel: a loja só a liga ao pedido
- * quando lê a aprovação no MP e a cliente e o valor conferem (`settlePayment`).
- */
-export const hasFilledOrder = (tx: Pick<Transaction, 'status' | 'order'>): boolean =>
-  tx.status !== 'succeeded' && tx.status !== 'processing' && idOf(tx.order) !== undefined
-
-/**
- * A tentativa que só deixa cobrar de novo depois de lida no MP, em qualquer idade: a com dinheiro sem
- * pedido, e a encerrada com o "Pedido" preenchido (o dono pode tê-lo posto porque viu o pagamento lá).
- */
-export const mustBeReleased = (
-  tx: Pick<Transaction, 'status' | 'order' | 'paymentIssue'>,
-): boolean => isUnsettledMoney(tx) || (hasFilledOrder(tx) && tx.status !== 'pending')
 
 /**
  * A tentativa com marca de dinheiro cujo dinheiro já não está com a loja, pela última leitura

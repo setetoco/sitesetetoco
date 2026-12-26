@@ -56,18 +56,16 @@ const situation = (
  * A situação do pedido, numa regra só (passo 5 da parte 5). Sai das marcas, nunca só do status
  * cru: o estorno e a contestação não mudam o status, só gravam a marca (D-0038). Da mais forte
  * para a mais fraca:
- * 1. dinheiro devolvido inteiro (marca ou status `refunded`): nada a fazer;
+ * 1. dinheiro devolvido inteiro (só a marca, lida no Mercado Pago, D-0100): nada a fazer;
  * 2. contestação e estorno parcial: sem o botão, com o contato (decisão 1);
  * 3. problema interno (pago sem estoque, em dobro): "Em análise pela loja", sem o botão
  *    (decisão 6); o termo interno nunca chega à cliente;
  * 4. desistência já pedida: sem o botão (repetir mostra a mesma confirmação);
- * 5. cancelado;
+ * 5. cancelado (e o andamento `refunded` sem a marca: ninguém disse que o dinheiro voltou);
  * 6. pago ou concluído: o botão aparece; o prazo da lei o dono confere (decisão 1).
  */
 export function orderSituation(order: SituationInput): Situation {
-  if (order.paymentIssue === PAYMENT_ISSUES.refunded || order.status === 'refunded') {
-    return situation('refunded')
-  }
+  if (order.paymentIssue === PAYMENT_ISSUES.refunded) return situation('refunded')
   if (order.paymentIssue === PAYMENT_ISSUES.chargedBack) {
     return situation('chargedBack', { showContact: true })
   }
@@ -79,7 +77,7 @@ export function orderSituation(order: SituationInput): Situation {
     return situation('inReview')
   }
   if (order.withdrawalRequestedAt) return situation('withdrawalRequested')
-  if (order.status === 'cancelled') return situation('cancelled')
+  if (order.status === 'cancelled' || order.status === 'refunded') return situation('cancelled')
   if (order.status === 'completed') return situation('completed', { canWithdraw: true })
   return situation('paid', { canWithdraw: true })
 }

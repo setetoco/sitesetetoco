@@ -159,23 +159,4 @@ describe('marcas internas do pedido: só o admin lê; só o servidor grava', () 
     expect(stored.stockIssue).toBe(STOCK_ISSUE)
     expect(stored.paymentIssue).toBe(PAYMENT_ISSUES.chargedBack)
   })
-
-  test('o admin criando um pedido pela API não grava marca', async () => {
-    const created = await rest('/orders?depth=0', admin.email, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        customer: customer.id,
-        amount: 100,
-        currency: 'BRL',
-        stockIssue: STOCK_ISSUE,
-        paymentIssue: PAYMENT_ISSUES.refunded,
-      }),
-    })
-    expect(created.status).toBe(201)
-    const { doc } = JSON.parse(created.text) as { doc: Order }
-    const stored = await payload.findByID({ collection: 'orders', id: doc.id, depth: 0 })
-    expect(stored.stockIssue ?? null).toBeNull()
-    expect(stored.paymentIssue ?? null).toBeNull()
-  })
 })

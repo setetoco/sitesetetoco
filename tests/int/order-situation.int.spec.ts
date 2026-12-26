@@ -17,7 +17,8 @@ const rows: Row[] = [
   ['sem status', { status: null }, 'paid', true, false],
   ['concluído', { status: 'completed' }, 'completed', true, false],
   ['cancelado', { status: 'cancelled' }, 'cancelled', false, false],
-  ['status devolvido', { status: 'refunded' }, 'refunded', false, false],
+  // Só a marca, que vem do Mercado Pago, diz que o dinheiro voltou; o andamento, nunca (D-0100).
+  ['andamento devolvido, sem a marca', { status: 'refunded' }, 'cancelled', false, false],
   [
     'estornado (marca), status ainda pago',
     { status: 'processing', paymentIssue: PAYMENT_ISSUES.refunded },

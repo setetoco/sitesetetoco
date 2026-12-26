@@ -15,6 +15,7 @@ import { cartSecretFromHeader } from '@/collections/Carts/cartSecretFromHeader'
 import { normalizeCartItems } from '@/collections/Carts/normalizeCartItems'
 import { guardCartStock } from '@/collections/Carts/guardCartStock'
 import { withCartSubtotal } from '@/collections/Carts/cartSubtotal'
+import { cartWriteAccess } from '@/collections/Carts/cartWriteAccess'
 import { lockCartEdits } from '@/collections/Carts/lockCartEdits'
 import { guardCartItems, lockCartUpdate } from '@/collections/Carts/guardCartUpdate'
 import { ProductsCollection } from '@/collections/Products'
@@ -32,7 +33,12 @@ import { isAdmin } from '@/access/isAdmin'
 import { isDocumentOwner } from '@/access/isDocumentOwner'
 import { currenciesConfig } from '@/lib/locale'
 import { ATTEMPT_ISSUES, PAYMENT_ISSUES } from '@/lib/orderIssue'
-import { contactFields, deliveryFields, shippingChargeFields } from '@/fields/checkoutData'
+import {
+  contactFields,
+  deliveryFields,
+  orderDeliveryFields,
+  shippingChargeFields,
+} from '@/fields/checkoutData'
 import { checkoutClickField } from '@/fields/checkoutClick'
 import { withCartServerFields } from '@/fields/cartServerFields'
 import { hidePluginField } from '@/fields/hidePluginField'
@@ -45,7 +51,6 @@ import { newOrderCode } from '@/lib/orderCode'
 import { withUniqueOptionValue, withVariantOptionsValidation } from '@/fields/variantOptions'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import { recordTransactionChange, refuseDeleteWithHistory } from '@/payments/mercadopago/history'
-import { keepAttemptMarks } from '@/payments/mercadopago/keepAttemptMarks'
 import { guardInitiate } from '@/payments/mercadopago/initiateGuard'
 import { brand } from '@/lib/brand'
 import { cloudinaryEnv } from '@/lib/cloudinaryEnv'
@@ -55,7 +60,9 @@ import { checkTrustedIpHeaderAtStartup } from '@/lib/rateLimit/clientIp'
 import { checkTurnstileAtStartup } from '@/lib/turnstile'
 import { limitWrites } from '@/lib/rateLimit/hooks'
 import { productHref } from '@/lib/product/href'
+import { checkDeliveryEdit } from '@/lib/order/checkDeliveryEdit'
 import { keepServerMarks } from '@/lib/order/keepServerMarks'
+import { withOwnerEdits } from '@/lib/order/ownerEdits'
 import { WITHDRAWAL_REASONS } from '@/lib/order/withdrawalReasons'
 import { adminDatesPlugin } from './adminDates'
 import { productSearchPlugin } from './search'
@@ -202,13 +209,18 @@ export const plugins: Plugin[] = [
       slug: 'users',
     },
     orders: {
-      ordersCollectionOverride: ({ defaultCollection }) => ({
+      // No painel, o dono muda só o andamento e o endereço (src/lib/order/ownerEdits.ts).
+      ordersCollectionOverride: withOwnerEdits(({ defaultCollection }) => ({
         ...defaultCollection,
-        // Salvar o pedido nunca apaga uma marca do servidor gravada no meio
-        // (src/lib/order/keepServerMarks.ts).
+        // O endereço corrigido segue a regra do checkout (src/lib/order/checkDeliveryEdit.ts), e salvar o
+        // pedido nunca apaga uma marca do servidor gravada no meio (src/lib/order/keepServerMarks.ts).
         hooks: {
           ...defaultCollection.hooks,
-          beforeChange: [...(defaultCollection.hooks?.beforeChange ?? []), keepServerMarks],
+          beforeChange: [
+            ...(defaultCollection.hooks?.beforeChange ?? []),
+            checkDeliveryEdit,
+            keepServerMarks,
+          ],
         },
         admin: {
           ...defaultCollection.admin,
@@ -298,11 +310,11 @@ export const plugins: Plugin[] = [
           // O `shippingAddress` do plugin fica fora do painel: o checkout grava o `delivery`.
           ...withItemSnapshot(hidePluginField(defaultCollection.fields, 'shippingAddress')),
           // Endereço, frete e contato copiados da transação por `settlePayment` (src/fields/checkoutData.ts).
-          deliveryFields,
+          orderDeliveryFields,
           shippingChargeFields,
           contactFields,
         ],
-      }),
+      })),
     },
     payments: {
       paymentMethods: [mercadoPagoAdapter()],
@@ -311,6 +323,8 @@ export const plugins: Plugin[] = [
     carts: {
       cartsCollectionOverride: ({ defaultCollection }) => ({
         ...defaultCollection,
+        // No painel, só para olhar (src/collections/Carts/cartWriteAccess.ts).
+        access: cartWriteAccess(defaultCollection.access),
         admin: { ...defaultCollection.admin, group: 'Loja' },
         // Sem a cópia do Payload (`POST /api/carts/:id/duplicate`): copiar o carrinho de outra
         // pessoa não é coisa da loja, e cada cópia regravava todas as linhas.
@@ -365,6 +379,14 @@ export const plugins: Plugin[] = [
     transactions: {
       transactionsCollectionOverride: ({ defaultCollection }) => ({
         ...defaultCollection,
+        // O que decide cobrança nunca é mudado à mão (D-0100): pela API e pelo painel, só para olhar. A
+        // loja grava pela Local API, que não confere acesso, com o que lê no Mercado Pago.
+        access: {
+          ...defaultCollection.access,
+          create: () => false,
+          update: () => false,
+          delete: () => false,
+        },
         // Nome e preço da compra em cada item (src/fields/itemSnapshot.ts) e endereço, frete e
         // contato (src/fields/checkoutData.ts), gravados pelo initiatePayment.
         fields: [
@@ -412,7 +434,6 @@ export const plugins: Plugin[] = [
         // (src/payments/mercadopago/history.ts, P-1130).
         hooks: {
           ...defaultCollection.hooks,
-          beforeChange: [...(defaultCollection.hooks?.beforeChange ?? []), keepAttemptMarks],
           afterChange: [...(defaultCollection.hooks?.afterChange ?? []), recordTransactionChange],
           beforeDelete: [...(defaultCollection.hooks?.beforeDelete ?? []), refuseDeleteWithHistory],
         },

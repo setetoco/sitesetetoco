@@ -1,4 +1,4 @@
-import type { Field } from 'payload'
+import type { Field, GroupField } from 'payload'
 
 import { isAdmin } from '@/access/isAdmin'
 import { BR_STATES } from '@/lib/brStates'
@@ -10,15 +10,15 @@ import { SHIPPING_SERVICES } from '@/lib/shipping/services'
  * webhook (src/payments/mercadopago/settle.ts). Grupos próprios porque a
  * transação do plugin não tem endereço de entrega e o endereço do plugin não tem
  * número nem bairro; o `shippingAddress` do plugin no pedido fica sem uso.
- * Só leitura no painel: o que o cliente informou não se edita. O contato leva o
- * CPF do comprador (`payer.cpf`, para a nota fiscal e a etiqueta), que só o admin lê.
+ * Só leitura no painel, menos o endereço do pedido (`orderDeliveryFields`), que o dono corrige;
+ * o frete não é recalculado. O contato leva o CPF do comprador (`payer.cpf`, para a nota fiscal e
+ * a etiqueta), que só o admin lê.
  */
 
-export const deliveryFields: Field = {
+export const orderDeliveryFields: GroupField = {
   name: 'delivery',
   type: 'group',
   label: 'Entrega',
-  admin: { readOnly: true },
   fields: [
     { name: 'postalCode', type: 'text', label: 'CEP' },
     { name: 'street', type: 'text', label: 'Rua' },
@@ -36,6 +36,9 @@ export const deliveryFields: Field = {
     { name: 'reference', type: 'text', label: 'Ponto de referência' },
   ],
 }
+
+/** Na tentativa, o endereço da compra é só leitura. */
+export const deliveryFields: Field = { ...orderDeliveryFields, admin: { readOnly: true } }
 
 export const shippingChargeFields: Field = {
   name: 'shipping',
@@ -69,7 +72,7 @@ export const contactFields: Field = {
       name: 'cpf',
       type: 'text',
       label: 'CPF',
-      access: { read: isAdmin, update: isAdmin },
+      access: { read: isAdmin, update: () => false },
     },
   ],
 }

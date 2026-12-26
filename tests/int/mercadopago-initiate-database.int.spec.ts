@@ -245,24 +245,11 @@ describe('ao abrir a transação de uma leitura → a outra, paga, ainda vira pe
 
   test.each([
     ['aprovada', APPROVED],
-    [
-      'estornada, com o pedido que o dono preencheu',
-      { status: 'refunded', status_detail: 'refunded' },
-    ],
+    ['estornada', { status: 'refunded', status_detail: 'refunded' }],
   ])('a tentativa %s', async (_name, mp) => {
     const { cart, old } = await recentPix(PIX_PENDING)
     const paid = await reload(old.id)
     const broken = await sibling(paid, 'pending')
-    if (mp !== APPROVED) {
-      const other = await recentPix(PIX_PENDING)
-      answers([await reload(other.old.id), APPROVED])
-      await initiateOn(other.cart, CARD)
-      await payload.update({
-        collection: 'transactions',
-        id: broken.id,
-        data: { order: (await reload(other.old.id)).order },
-      })
-    }
     answers([paid, APPROVED], [broken, mp])
     beginFailsOnce()
     const logError = vi.spyOn(payload.logger, 'error')

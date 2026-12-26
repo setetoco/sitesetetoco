@@ -42,7 +42,7 @@
 | P-2415 **L** | Chave Pix cadastrada na conta de produção | 24 |
 | P-2409 **L** | Parcelamento vendedor (sem juros para o cliente) até 3x ligado na conta real (decisão do dono, D-0019). Sem ele, o cliente paga juros numa compra anunciada "sem juros" (no teste, provado em 05/12/2026) | 24 |
 | P-2429 **L** | Medir quanto a busca do Mercado Pago demora a achar um pagamento | [24](pendencias.md#24--compra-real) |
-| P-1508 **L** | O "Pedido" preenchido pelo dono age na hora em que ele salva, com o estoque | [15](pendencias.md#15--estorno-e-reembolso) |
+| P-1510 **L** | Um jeito de liberar a cliente quando o Mercado Pago recusa o reembolso | [15](pendencias.md#15--estorno-e-reembolso) |
 | P-2434 **L** | Resposta do suporte do Mercado Pago sobre a contestação ganha pela loja | [24](pendencias.md#24--compra-real) |
 
 ### Produtos e envio

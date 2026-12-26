@@ -8,6 +8,8 @@ paths:
   - 'src/collections/PaymentEvents.ts'
   - 'src/lib/rateLimit/cardRefusals.ts'
   - 'src/lib/orderIssue.ts'
+  - 'src/lib/order/ownerEdits.ts'
+  - 'src/lib/order/checkDeliveryEdit.ts'
   - 'src/lib/productPrice.ts'
   - 'src/fields/cartServerFields.ts'
   - 'src/fields/checkoutData.ts'
@@ -18,10 +20,11 @@ paths:
 
 # Pagamento
 
-Este arquivo é de pagamento. Antes de mudar, ler o fluxo: `docs/03-arquitetura/fluxos/pedido-e-pagamento.md` (as 5 regras que nunca mudam e a lista dos arquivos de pagamento), a fila e os avisos ao dono: `docs/03-arquitetura/fluxos/fila-e-avisos.md`, e a integração: `docs/06-integracoes/mercado-pago.md`.
+Este arquivo é de pagamento. Antes de mudar, ler o fluxo: `docs/03-arquitetura/fluxos/pedido-e-pagamento.md` (as 6 regras que nunca mudam e a lista dos arquivos de pagamento), a fila e os avisos ao dono: `docs/03-arquitetura/fluxos/fila-e-avisos.md`, e a integração: `docs/06-integracoes/mercado-pago.md`.
 
 - O valor vem do banco, recalculado no servidor. Nunca confiar em valor vindo do navegador.
 - Pedido só nasce de um pagamento lido na API do Mercado Pago (`settlePayment`). O corpo do webhook nunca é prova.
+- O que decide cobrança nunca é mudado à mão (D-0100): a situação da tentativa, o pedido ligado a ela e o carrinho comprado só mudam pela loja, com o que ela lê no Mercado Pago. Campo ou botão novo no painel não abre isso.
 - Na dúvida, não cobra: responder 409 ou 503 e a tela espera.
 - Criação no Mercado Pago sem resposta pode ter dado certo: a tentativa fica aberta e é procurada pela referência; repetir, só com a mesma chave e o mesmo corpo. Cancelar é o contrário: chave nova a cada chamada, sem repetição automática, e quem chama lê a order de novo.
 - Cartão sem resposta: a tela nunca diz "tente de novo". No Pix pode, porque o servidor confere a tentativa anterior antes.

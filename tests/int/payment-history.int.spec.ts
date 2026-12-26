@@ -259,14 +259,12 @@ describe('cada mudança da tentativa vira um evento', () => {
     })
   })
 
-  test('mudança feita pelo admin no painel: origem `painel`, com o nome dos campos mudados (nunca o valor); o que é do Mercado Pago não muda; salvar sem mudar nada não grava', async () => {
+  test('gravação pela API do Payload: o nome dos campos mudados (nunca o valor); salvar sem mudar nada não grava', async () => {
     const { tx } = await pending(nextId())
-    const asAdmin = { user: admin, overrideAccess: false }
     await payload.update({
       collection: 'transactions',
       id: tx.id,
       data: { status: 'pending' },
-      ...asAdmin,
     })
     expect(await historyOf(tx.id)).toHaveLength(1)
 
@@ -274,19 +272,16 @@ describe('cada mudança da tentativa vira um evento', () => {
       collection: 'transactions',
       id: tx.id,
       data: { status: 'cancelled' },
-      ...asAdmin,
     })
     await payload.update({
       collection: 'transactions',
       id: tx.id,
       data: { amount: 100, mercadopago: { ...tx.mercadopago, statusDetail: 'a mão' } },
-      ...asAdmin,
     })
     await payload.update({
       collection: 'transactions',
       id: tx.id,
       data: { customerEmail: 'outro@exemplo.com.br' },
-      ...asAdmin,
     })
     const { docs } = await payload.find({
       collection: 'paymentEvents',
@@ -297,9 +292,9 @@ describe('cada mudança da tentativa vira um evento', () => {
     expect(
       docs.slice(1).map(({ source, status, changes }) => ({ source, status, changes })),
     ).toEqual([
-      { source: 'painel', status: 'cancelled', changes: 'status' },
-      { source: 'painel', status: 'cancelled', changes: 'amount' },
-      { source: 'painel', status: 'cancelled', changes: 'customerEmail' },
+      { source: 'sistema', status: 'cancelled', changes: 'status' },
+      { source: 'sistema', status: 'cancelled', changes: 'amount, mercadopago.statusDetail' },
+      { source: 'sistema', status: 'cancelled', changes: 'customerEmail' },
     ])
     expect(JSON.stringify(docs)).not.toContain('outro@exemplo.com.br')
   })
@@ -579,9 +574,9 @@ describe('só de acréscimo', () => {
 
   test('tentativa com histórico não pode ser apagada (guardado por 5 anos, D-0046)', async () => {
     const { tx } = await pending(nextId())
-    await expect(
-      payload.delete({ collection: 'transactions', id: tx.id, user: admin, overrideAccess: false }),
-    ).rejects.toMatchObject({ status: 409 })
+    await expect(payload.delete({ collection: 'transactions', id: tx.id })).rejects.toMatchObject({
+      status: 409,
+    })
     expect(await historyOf(tx.id)).toHaveLength(1)
     expect((await reload(tx.id)).id).toBe(tx.id)
   })

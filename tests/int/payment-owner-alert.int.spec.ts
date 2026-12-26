@@ -92,7 +92,7 @@ describe('o e-mail do aviso', () => {
     },
   )
 
-  // O final é o texto do dono (24/12/2026), igual ao do alerta do painel.
+  // O final é o texto do dono (26/12/2026), igual ao do alerta do painel.
   test.each(['aprovado-sem-pedido', 'valor-diferente'] as const)(
     'dinheiro sem pedido (%s): manda conferir no Mercado Pago e termina com o texto do dono',
     (kind) => {
@@ -100,7 +100,7 @@ describe('o e-mail do aviso', () => {
       expect(body).toContain('Confira no painel do Mercado Pago')
       expect(body.endsWith(`. ${HELD_MONEY_ADVICE}`)).toBe(true)
       expect(HELD_MONEY_ADVICE).toBe(
-        'A conta da cliente pode estar sem conseguir comprar. Se ela já tem outro pedido pago desta compra, este pagamento é a mais: reembolse o valor inteiro no Mercado Pago, e a loja libera sozinha. Só preencha o campo "Pedido" da tentativa se existir um pedido para este pagamento.',
+        'A conta da cliente pode estar sem conseguir comprar. Reembolse o valor inteiro no Mercado Pago, e a loja libera sozinha.',
       )
     },
   )
@@ -108,8 +108,13 @@ describe('o e-mail do aviso', () => {
   // Texto do dono (24/12/2026).
   test('estorno ou contestação sem pedido: diz quando a cliente está sem comprar e o que fazer', () => {
     expect(OWNER_ALERTS['estorno-sem-pedido'].body).toBe(
-      'Um pagamento que não tem pedido na loja foi devolvido, inteiro ou em parte, ou a cliente o contestou no cartão. Confira a tentativa e o pagamento no painel do Mercado Pago. Se só uma parte foi devolvida, a conta da cliente pode estar sem conseguir comprar: devolva o resto no Mercado Pago, e a loja libera sozinha. Se ela contestou, pode comprar normalmente; se o pagamento voltar a aprovado, a loja avisa você de novo. Só preencha o campo "Pedido" da tentativa se existir um pedido para este pagamento.',
+      'Um pagamento que não tem pedido na loja foi devolvido, inteiro ou em parte, ou a cliente o contestou no cartão. Confira a tentativa e o pagamento no painel do Mercado Pago. Se só uma parte foi devolvida, a conta da cliente pode estar sem conseguir comprar: devolva o resto no Mercado Pago, e a loja libera sozinha. Se ela contestou, pode comprar normalmente; se o pagamento voltar a aprovado, a loja avisa você de novo.',
     )
+  })
+
+  // Nada no painel se preenche à mão (D-0100): nenhum aviso manda fazer isso.
+  test('nenhum aviso manda preencher campo', () => {
+    for (const { body } of Object.values(OWNER_ALERTS)) expect(body).not.toMatch(/preench/i)
   })
 
   test.each(Object.keys(OWNER_ALERTS))('cada aviso tem assunto e texto (%s)', (kind) => {

@@ -10,7 +10,6 @@ import {
   type Where,
 } from 'payload'
 
-import { checkRole } from '@/access/utilities'
 import { parseDbId } from '@/lib/dbId'
 import { cleanError } from '@/lib/safeErrorFields'
 import type { Cart } from '@/payload-types'
@@ -56,8 +55,8 @@ const withCartLock = (endpoint: Endpoint): Endpoint => ({
 export const CART_ITEMS_LOCKED = 'cartItemsLocked'
 
 /**
- * Se quem pede pode editar o carrinho `id`, pela mesma regra de acesso do plugin: o admin, o
- * dono logado OU o segredo do convidado (vazio não conta). Lido sem travar, na transação do `req`
+ * Se quem pede pode editar o carrinho `id`, pela mesma regra de acesso da coleção: o dono logado
+ * (também o admin, só no carrinho dele: `cartWriteAccess`) OU o segredo do convidado (vazio não conta). Lido sem travar, na transação do `req`
  * se houver (no `PATCH`, o Payload já a abriu: sem pedir outra conexão ao pool): quem não pode
  * recebe a resposta do Payload sem segurar a linha de ninguém.
  */
@@ -66,15 +65,14 @@ export async function canEditCart(
   id: number | string,
   secret: string,
 ): Promise<boolean> {
-  const admin = checkRole(['admin'], req.user)
   const who: Where[] = [
     ...(secret ? [{ secret: { equals: secret } }] : []),
     ...(req.user ? [{ customer: { equals: req.user.id } }] : []),
   ]
-  if (!admin && who.length === 0) return false
+  if (who.length === 0) return false
   const mine = await req.payload.db.findOne<Cart>({
     collection: 'carts',
-    where: { and: [{ id: { equals: id } }, ...(admin ? [] : [{ or: who }])] },
+    where: { and: [{ id: { equals: id } }, { or: who }] },
     req,
   })
   return !!mine

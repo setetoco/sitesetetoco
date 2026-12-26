@@ -180,12 +180,6 @@ const databaseError = (code: string) =>
     cause: Object.assign(new Error('banco indisponível'), { code }),
   })
 const reload = (id: number) => payload.findByID({ collection: 'transactions', id, depth: 0 })
-/** O pedido que o dono criou à mão, da mesma cliente das tentativas daqui, com o valor em centavos. */
-const handOrder = (amount = 5000) =>
-  payload.create({
-    collection: 'orders',
-    data: { customerEmail: 'cliente@exemplo.com.br', amount, currency: 'BRL' },
-  })
 const ordersFor = (txID: number) =>
   payload.find({ collection: 'orders', depth: 0, where: { transactions: { equals: txID } } })
 const stock = async (id: number) =>
@@ -1529,82 +1523,6 @@ describe('pagamento que aparece depois de a tentativa ser fechada sem cobrança'
     })
   })
 
-  /** A fechada sem nada no MP, com o campo "Pedido" que o dono preencheu no painel. */
-  async function closedWithOrder(mp: Partial<PaymentResponse>) {
-    const { id, tx } = await closedAsNotFound(mp)
-    const { id: order } = await handOrder(tx.amount!)
-    const link = () =>
-      payload.update({ collection: 'transactions', id: tx.id, data: { order }, depth: 0 })
-    return { id, tx, order, link }
-  }
-
-  test.each([
-    ['aprovado', 'succeeded', { status: 'approved', status_detail: 'accredited' }],
-    ['em análise', 'pending', { status: 'in_process', status_detail: 'pending_review_manual' }],
-  ])(
-    '%s, com o pedido que o dono preencheu → %s, com o id e aquele pedido, sem outro',
-    async (_, status, mp) => {
-      const { id, tx, order, link } = await closedWithOrder(mp)
-      await link()
-      expect((await notify(id)).status).toBe(200)
-      const now = await reload(tx.id)
-      expect(now).toMatchObject({
-        status,
-        mercadopago: { paymentId: id, statusDetail: mp.status_detail },
-      })
-      expect(now.order).toBe(order)
-      const linked = status === 'succeeded' ? [order] : []
-      expect((await ordersFor(tx.id)).docs.map(({ id: found }) => found)).toEqual(linked)
-    },
-  )
-
-  /** O dono preenche o pedido entre a leitura e a gravação do aviso. */
-  async function linkedInTheMiddle(mp: Partial<PaymentResponse>) {
-    const { id, tx, order, link } = await closedWithOrder(mp)
-    const find = payload.find.bind(payload)
-    let linked = false
-    vi.spyOn(payload, 'find').mockImplementation((async (args: Parameters<typeof find>[0]) => {
-      const result = await find(args)
-      if (
-        !linked &&
-        args.collection === 'transactions' &&
-        result.docs.some((d) => d.id === tx.id)
-      ) {
-        linked = true
-        await link()
-      }
-      return result
-    }) as never)
-    const error = vi.spyOn(payload.logger, 'error')
-    await notify(id)
-    expect(linked).toBe(true)
-    expect(error).toHaveBeenCalledWith({ msg: LATE, transactionID: tx.id, paymentId: id })
-    const now = await reload(tx.id)
-    expect(now).toMatchObject({ order, mercadopago: { paymentId: id } })
-    return { now, order }
-  }
-
-  test('o dono preenche o pedido no meio do aviso → volta a pendente, e o alerta', async () => {
-    const { now } = await linkedInTheMiddle({
-      status: 'in_process',
-      status_detail: 'pending_review_manual',
-    })
-    expect(now.status).toBe('pending')
-  })
-
-  test('o mesmo, com o pagamento já estornado em parte → a marca é do pedido, não "aprovado sem pedido"', async () => {
-    const { now, order } = await linkedInTheMiddle({
-      status: 'approved',
-      status_detail: 'partially_refunded',
-      partially_refunded: true,
-    })
-    expect(now.status).toBe('succeeded')
-    expect(now.paymentIssue ?? null).toBeNull()
-    expect(
-      (await payload.findByID({ collection: 'orders', id: order, depth: 0 })).paymentIssue,
-    ).toBe('estorno parcial')
-  })
-
   test('a tentativa fechada por uma recusa de verdade não reabre (só a fechada sem nada no MP)', async () => {
     const id = nextId()
     const { tx } = await pending(id, { status: 'failed' })
@@ -2359,26 +2277,6 @@ describe('estorno, estorno parcial e contestação (P-1122, P-1505, D-0038)', ()
     },
   )
 
-  test.each(['refunded', 'cancelled'] as const)(
-    'tentativa %s com o pedido que o dono preencheu no painel, aprovada: a compra é dele, sem marca, e o dono é avisado',
-    async (status) => {
-      const order = await handOrder()
-      const id = nextId()
-      const { tx } = await pending(id, { status })
-      await payload.update({
-        collection: 'transactions',
-        id: tx.id,
-        data: { order: order.id },
-      })
-      await clearPaymentJobs(payload)
-      expect(await (await notify(id)).json()).toMatchObject({ result: 'order-created' })
-      expect((await reload(tx.id)).paymentIssue ?? null).toBeNull()
-      expect(await queuedOwnerAlerts(payload)).toEqual([
-        { kind: 'aprovado-com-pedido', order: order.id, transaction: tx.id, payment: id },
-      ])
-    },
-  )
-
   test('tentativa pendente aprovada com estorno parcial: nunca um pedido cheio; fica pendente e o alerta vai ao log', async () => {
     const id = nextId()
     const before = await stock(productID)
@@ -2473,57 +2371,6 @@ describe('estorno, estorno parcial e contestação (P-1122, P-1505, D-0038)', ()
     })
     await notify(id)
     expect((await reload(tx.id)).paymentIssue).toBe('valor diferente')
-  })
-
-  // O dono preencheu o pedido da tentativa no painel: ela segue pendente ou encerrada, e o que o MP
-  // disser depois é daquele pedido, se a cliente e o valor são os dele.
-  describe.each([
-    ['pending', 'valor diferente', { transaction_amount: 1 }],
-    ['expired', 'aprovado sem pedido', {}],
-  ] as const)('%s com a marca "%s" e o pedido preenchido', (status, issue, mp) => {
-    test.each([
-      ['estorno total', { status: 'refunded', status_detail: 'refunded' }, 'estornado'],
-      ['contestação', { status: 'charged_back', status_detail: 'in_process' }, 'contestado'],
-    ] as const)('%s → marca o pedido, com um aviso só', async (_name, later, mark) => {
-      const id = nextId()
-      const { tx } = await pending(id, { status, mp })
-      await notify(id)
-      expect((await reload(tx.id)).paymentIssue).toBe(issue)
-      const order = await handOrder(payments.get(id)!.transaction_amount! * 100)
-      await payload.update({ collection: 'transactions', id: tx.id, data: { order: order.id } })
-      await clearPaymentJobs(payload)
-      change(id, later)
-      expect(await (await notify(id)).json()).toMatchObject({ result: 'issue-marked' })
-      await notify(id)
-      expect(await orderIssue(order.id)).toBe(mark)
-      // A pendente fecha: a conferência periódica não a relê para sempre.
-      expect((await reload(tx.id)).status).toBe(status === 'pending' ? 'refunded' : status)
-      expect(await queuedOwnerAlerts(payload)).toEqual([
-        { kind: mark, order: order.id, transaction: tx.id, payment: id },
-      ])
-    })
-  })
-
-  test('"valor diferente" sem o id gravado e o pedido preenchido, contestada → marca o pedido, com um aviso só', async () => {
-    const id = nextId()
-    const { tx } = await pending(id, { mp: { transaction_amount: 1 } })
-    await payload.db.updateOne({
-      collection: 'transactions',
-      where: { id: { equals: tx.id } },
-      data: { mercadopago: { paymentId: null, reference: tx.mercadopago!.reference } },
-    })
-    await notify(id)
-    expect((await reload(tx.id)).paymentIssue).toBe('valor diferente')
-    const order = await handOrder(100)
-    await payload.update({ collection: 'transactions', id: tx.id, data: { order: order.id } })
-    await clearPaymentJobs(payload)
-    change(id, { status: 'charged_back', status_detail: 'in_process' })
-    await notify(id)
-    await notify(id)
-    expect(await orderIssue(order.id)).toBe('contestado')
-    expect(await queuedOwnerAlerts(payload)).toEqual([
-      { kind: 'contestado', order: order.id, transaction: tx.id, payment: id },
-    ])
   })
 
   test('tentativa em liquidação (`processing`): 500, e o MP reenvia o aviso', async () => {
@@ -3162,24 +3009,6 @@ describe('aviso ao dono por e-mail e marca na tentativa (passo 2.5: P-1129, P-11
     })
     expect(await queuedOwnerAlerts(payload)).toEqual([
       { kind: 'aprovado-sem-pedido', transaction: tx.id, payment: id },
-    ])
-  })
-
-  test('valor diferente com o pedido preenchido, estornada e lida aprovada de novo: a compra é dele, com um aviso', async () => {
-    const id = nextId()
-    const { tx } = await pending(id, { mp: { transaction_amount: 1 } })
-    await notify(id)
-    const order = await handOrder(100)
-    await payload.update({ collection: 'transactions', id: tx.id, data: { order: order.id } })
-    const approved = payments.get(id)
-    payments.set(id, { ...approved, status: 'refunded', status_detail: 'refunded' })
-    await notify(id)
-    await clearPaymentJobs(payload)
-    payments.set(id, approved!)
-    await notify(id)
-    await notify(id)
-    expect(await queuedOwnerAlerts(payload)).toEqual([
-      { kind: 'aprovado-com-pedido', order: order.id, transaction: tx.id, payment: id },
     ])
   })
 

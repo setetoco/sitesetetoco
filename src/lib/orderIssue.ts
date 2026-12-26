@@ -50,10 +50,10 @@ export const isMoneyIssue = (issue: string | null | undefined): boolean =>
 
 /**
  * O que o dono faz com o dinheiro recebido sem pedido: o final do alerta do painel e do e-mail das 2
- * marcas de dinheiro. Texto do dono (24/12/2026).
+ * marcas de dinheiro. Texto do dono (26/12/2026).
  */
 export const HELD_MONEY_ADVICE =
-  'A conta da cliente pode estar sem conseguir comprar. Se ela já tem outro pedido pago desta compra, este pagamento é a mais: reembolse o valor inteiro no Mercado Pago, e a loja libera sozinha. Só preencha o campo "Pedido" da tentativa se existir um pedido para este pagamento.'
+  'A conta da cliente pode estar sem conseguir comprar. Reembolse o valor inteiro no Mercado Pago, e a loja libera sozinha.'
 
 /**
  * O detalhe do MP no reembolso inteiro (`mercadopago.statusDetail`), gravado quando a loja o lê: a

@@ -162,7 +162,7 @@ describe('transação e pedido: endereço, frete e contato', () => {
     )
   })
 
-  test('admin vê os grupos só leitura, com rótulos em pt-BR; a impressão do checkout fica oculta', async () => {
+  test('admin vê os grupos só leitura (menos o endereço do pedido, D-0100), com rótulos em pt-BR; a impressão do checkout fica oculta', async () => {
     const { collections } = await config
     const named = (fields: Field[], name: string) =>
       fields.find((f) => 'name' in f && f.name === name) as
@@ -181,7 +181,8 @@ describe('transação e pedido: endereço, frete e contato', () => {
       ]) {
         const group = named(fields, name!)
         expect(group, `${slug}.${name}`).toMatchObject({ type: 'group', label })
-        expect(group?.admin?.readOnly, `${slug}.${name} só leitura`).toBe(true)
+        const open = slug === 'orders' && name === 'delivery'
+        expect(group?.admin?.readOnly ?? false, `${slug}.${name} só leitura`).toBe(!open)
       }
     }
     const transactions = collections.find((c) => c.slug === 'transactions')!.fields
@@ -284,7 +285,7 @@ describe('endereço do plugin, que o checkout não usa (grava o grupo `delivery`
   })
 })
 
-describe('CPF do comprador (contact.cpf): só o admin lê e grava', () => {
+describe('CPF do comprador (contact.cpf): só o admin lê', () => {
   const PASSWORD = 'senha-de-teste'
   const user = (role: 'admin' | 'customer') =>
     payload.create({
@@ -383,7 +384,7 @@ describe('CPF do comprador (contact.cpf): só o admin lê e grava', () => {
     expect(mine.text).not.toContain(BUYER_CPF)
   })
 
-  test('acesso do campo nas duas coleções: ler e mudar só o admin (nunca o cliente nem o convidado)', async () => {
+  test('acesso do campo nas duas coleções: só o admin lê; ninguém muda (D-0100)', async () => {
     const { collections } = await config
     for (const slug of ['transactions', 'orders']) {
       const group = collections
@@ -395,7 +396,7 @@ describe('CPF do comprador (contact.cpf): só o admin lê e grava', () => {
       for (const operation of ['read', 'update'] as const) {
         const allowed = async (as?: User) =>
           cpf.access?.[operation]?.({ req: await createLocalReq({ user: as }, payload) } as never)
-        expect(await allowed(admin), `${slug} ${operation} admin`).toBe(true)
+        expect(await allowed(admin), `${slug} ${operation} admin`).toBe(operation === 'read')
         expect(await allowed(customer), `${slug} ${operation} cliente`).toBe(false)
         expect(await allowed(), `${slug} ${operation} convidado`).toBe(false)
       }

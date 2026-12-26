@@ -51,7 +51,7 @@ sequenceDiagram
 | Na porta da `/api` (`/api/carts` e tudo abaixo): limite de escritas por IP próprio (`cart`) e corpo de no máximo 16 KB (`MAX_CART_BODY_BYTES`); a leitura de outro carrinho pela lista tem teto de `limit` (P-1134) | `src/lib/http/apiGuard.ts`, `src/lib/http/readCaps.ts` |
 | Linhas juntadas (mesmo produto e variação) e, vindas de fora, no máximo 50, antes de consultar produto; o produto é lido uma vez por escrita | `normalizeCartItems` em `src/collections/Carts/normalizeCartItems.ts`, `guardCartStock` |
 | Sem cópia pelo Payload (`POST /api/carts/:id/duplicate`) | `disableDuplicate` em `src/plugins/index.ts` |
-| Itens só pelas 4 rotas acima (marca `cartItemsLocked` no `req.context`): o `PATCH /api/carts/:id` que muda `items` recebe 403, também o admin (o painel salva com os mesmos itens); várias de uma vez pela API, 403. O `PATCH` trava a linha antes de o Payload ler o carrinho, só para quem pode editá-lo. A Local API do servidor (junção do login, seed) não passa por isso | `lockCartUpdate` e `guardCartItems` em `src/collections/Carts/guardCartUpdate.ts` |
+| Itens só pelas 4 rotas acima (marca `cartItemsLocked` no `req.context`): o `PATCH /api/carts/:id` que muda `items` recebe 403; no painel, o carrinho é só para olhar (D-0100); várias de uma vez pela API, 403. O `PATCH` trava a linha antes de o Payload ler o carrinho, só para quem pode editá-lo. A Local API do servidor (junção do login, seed) não passa por isso | `lockCartUpdate` e `guardCartItems` em `src/collections/Carts/guardCartUpdate.ts` |
 
 O `guardCartStock` não roda no seed, nos scripts nem no admin (a junção do login confere o estoque ela mesma, abaixo). Dois pedidos ao mesmo tempo podem passar os dois: o pagamento confere de novo (`cartCharge`).
 
@@ -113,7 +113,7 @@ Falha da rota, sem rede ou fora do prazo: o navegador guarda cada carrinho de co
 
 ## Depois do pagamento
 
-- A liquidação compra o carrinho inteiro (`purchasedAt`); o que entrou depois da foto da tentativa vai para um carrinho novo da conta, que o carrinho da conta (o que o provider abre) mostra primeiro (D-0049, ver [pedido e pagamento](pedido-e-pagamento.md)). Carrinho comprado não aceita edição nem outra escrita pela API, mesmo sem `items` e do admin: 409 "Este carrinho já foi comprado." (`lockCartEdits` nas rotas de item, `guardCartUpdate.ts` no `PATCH`).
+- A liquidação compra o carrinho inteiro (`purchasedAt`); o que entrou depois da foto da tentativa vai para um carrinho novo da conta, que o carrinho da conta (o que o provider abre) mostra primeiro (D-0049, ver [pedido e pagamento](pedido-e-pagamento.md)). Carrinho comprado não aceita edição nem outra escrita pela API, mesmo sem `items`: 409 "Este carrinho já foi comprado." (`lockCartEdits` nas rotas de item, `guardCartUpdate.ts` no `PATCH`).
 - Carrinho com tentativa nunca é apagado (`refuseDeleteWithTransactions`).
 - O navegador que ainda guarda um carrinho comprado o esquece numa carga nova, com aviso, e o provider abre o carrinho aberto mais novo da conta ou nenhum (P-1149). Quando e em que tela: [carrinho já comprado](../../04-frontend/telas/carrinho.md#carrinho-já-comprado).
 

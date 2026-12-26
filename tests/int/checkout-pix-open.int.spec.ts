@@ -942,24 +942,13 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     ).toBe('pending')
   })
 
-  // O pedido preenchido à mão não resolve a tentativa (D-0099): o dinheiro foi aprovado, e a Confirmação
-  // dela diz o que houve, com o checkout igual ou mudado.
-  test('esta tentativa com valor diferente e um pedido preenchido pelo dono → acompanhar, nunca outro Pix', async () => {
+  // O dinheiro foi aprovado: a Confirmação dela diz o que houve, com o checkout igual ou mudado.
+  test('esta tentativa com valor diferente → acompanhar, nunca outro Pix', async () => {
     const { body, tx, reference } = await pendingPix()
-    const order = await payload.create({
-      collection: 'orders',
-      data: {
-        customer: owner.id,
-        amount: 11850,
-        currency: 'BRL',
-        status: 'processing',
-        items: [{ product: productID, quantity: 2, title: 'Vela', unitPrice: 5000 }],
-      },
-    })
     await payload.update({
       collection: 'transactions',
       id: tx.id,
-      data: { paymentIssue: 'valor diferente', order: order.id },
+      data: { paymentIssue: 'valor diferente' },
     })
     mpPayment = () => ({
       status: 'processed',

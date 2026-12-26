@@ -42,19 +42,11 @@ export const OWNER_ALERTS = {
   // Texto do dono (24/12/2026).
   'estorno-sem-pedido': {
     subject: 'estorno ou contestação sem pedido',
-    body: 'Um pagamento que não tem pedido na loja foi devolvido, inteiro ou em parte, ou a cliente o contestou no cartão. Confira a tentativa e o pagamento no painel do Mercado Pago. Se só uma parte foi devolvida, a conta da cliente pode estar sem conseguir comprar: devolva o resto no Mercado Pago, e a loja libera sozinha. Se ela contestou, pode comprar normalmente; se o pagamento voltar a aprovado, a loja avisa você de novo. Só preencha o campo "Pedido" da tentativa se existir um pedido para este pagamento.',
+    body: 'Um pagamento que não tem pedido na loja foi devolvido, inteiro ou em parte, ou a cliente o contestou no cartão. Confira a tentativa e o pagamento no painel do Mercado Pago. Se só uma parte foi devolvida, a conta da cliente pode estar sem conseguir comprar: devolva o resto no Mercado Pago, e a loja libera sozinha. Se ela contestou, pode comprar normalmente; se o pagamento voltar a aprovado, a loja avisa você de novo.',
   },
   'aprovado-sem-pedido': {
     subject: 'pagamento aprovado sem pedido',
     body: `O Mercado Pago aprovou um pagamento, mas a loja não criou pedido: a tentativa já estava encerrada, ou o pagamento não tem tentativa na loja. Confira no painel do Mercado Pago. ${HELD_MONEY_ADVICE}`,
-  },
-  'aprovado-com-pedido': {
-    subject: 'pagamento ligado ao pedido que você preencheu',
-    body: 'O Mercado Pago aprovou um pagamento de uma tentativa em que o campo "Pedido" está preenchido no painel. A cliente e o valor são os mesmos do pedido: a loja ligou os dois e deu a compra como paga, sem criar outro pedido e sem baixar o estoque. Ajuste o estoque, se ainda não ajustou, e siga com o envio. Se esse pedido já tinha sido pago de outro jeito, como em dinheiro, este pagamento é a mais: reembolse o valor inteiro no painel do Mercado Pago.',
-  },
-  'pedido-nao-confere': {
-    subject: 'o pedido preenchido não é deste pagamento',
-    body: 'O Mercado Pago aprovou um pagamento de uma tentativa em que o campo "Pedido" está preenchido no painel, mas o pedido não confere: é de outra cliente, tem outro valor, foi cancelado ou devolvido, ou a compra já foi paga por outro pagamento. A loja não ligou os dois, a cliente não vê esse pedido, e nada novo é cobrado neste carrinho. Se o número está errado, corrija o campo "Pedido" da tentativa. Se não existe pedido para este pagamento, reembolse o valor inteiro no painel do Mercado Pago, e a loja libera a cliente sozinha.',
   },
   'valor-diferente': {
     subject: 'pagamento com valor diferente',

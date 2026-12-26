@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { ORDER_CODE_PATTERN } from '@/lib/orderCode'
 import { variantLabelOf } from '@/lib/product/variantLabel'
-import type { Order, User } from '@/payload-types'
+import type { User } from '@/payload-types'
 import config from '@/payload.config'
 import { cartCharge } from '@/payments/mercadopago/amount'
 
@@ -240,7 +240,7 @@ describe('código do pedido (decisão 7)', () => {
     for (const code of codes) expect(code).not.toMatch(/[ILO01]/)
   })
 
-  test('a cliente dona lê o código; o admin não troca nem escolhe o código pela API', async () => {
+  test('a cliente dona lê o código; o admin não troca o código pela API', async () => {
     const order = await newOrder()
     const mine = await rest(`/orders/${order.id}?depth=0`, customer)
     expect(mine.status).toBe(200)
@@ -252,20 +252,6 @@ describe('código do pedido (decisão 7)', () => {
     })
     expect(saved.status).toBe(200)
     expect((await payload.findByID({ collection: 'orders', id: order.id })).code).toBe(order.code)
-
-    const created = await rest('/orders?depth=0', admin, {
-      method: 'POST',
-      body: JSON.stringify({
-        customer: customer.id,
-        amount: 100,
-        currency: 'BRL',
-        code: 'AAA-AAAA',
-      }),
-    })
-    expect(created.status).toBe(201)
-    const doc = created.json().doc as Order
-    expect(doc.code).toMatch(ORDER_CODE_PATTERN)
-    expect(doc.code).not.toBe('AAA-AAAA')
   })
 
   test('o código é único no banco', async () => {

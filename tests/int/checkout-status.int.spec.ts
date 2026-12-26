@@ -442,8 +442,8 @@ describe('estado a partir da transação e do pedido', () => {
     },
   )
 
-  // O dono preenche o "Pedido" à mão: um número trocado não pode mostrar a compra de outra pessoa.
-  test('paga com o pedido de outra conta no campo → conferindo, sem nada daquele pedido', async () => {
+  // Defesa: a compra de outra pessoa nunca aparece.
+  test('paga com o pedido de outra conta → conferindo, sem nada daquele pedido', async () => {
     const other = await payload.create({
       collection: 'users',
       data: {
@@ -472,19 +472,6 @@ describe('estado a partir da transação e do pedido', () => {
     })
     expect(await status(first.reference)).toEqual({ estado: 'conferindo' })
   })
-
-  test.each([
-    ['não encontrada no MP', NOT_FOUND_IN_MP],
-    ['aprovada no MP depois', 'accredited'],
-  ])(
-    'fechada (%s) com o pedido que o dono preencheu no painel → conferindo, nunca "recusado" nem "tente de novo"',
-    async (_, statusDetail) => {
-      const order = await paid(await attempt())
-      const { tx, reference } = await attempt({ status: 'failed', statusDetail })
-      await payload.update({ collection: 'transactions', id: tx.id, data: { order } })
-      expect(await status(reference)).toEqual({ estado: 'conferindo' })
-    },
-  )
 
   test('cartão em análise marcado "análise longa" (D-0043) → segue em análise, sem ler o MP', async () => {
     const { tx, reference } = await attempt({ method: 'card', statusDetail: 'in_review' })
@@ -909,25 +896,6 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     expect(await status(a.reference)).toEqual({ estado: 'conferindo' })
     await settle({ status: 'refunded', status_detail: 'refunded' })
     expect(await status(a.reference)).toHaveProperty('pix')
-  })
-
-  test('outra tentativa aprovada sem pedido, com um pedido que o dono preencheu no painel → o QR segue escondido', async () => {
-    const order = await paid(await attempt())
-    const cart = await payload.create({
-      collection: 'carts',
-      data: { items: [{ product: productID, quantity: 2 }], currency: 'BRL' },
-    })
-    const held = await attempt({ status: 'expired', cart: cart.id })
-    await settlePayment(
-      await createLocalReq({}, payload),
-      held.payment({ status: 'approved', status_detail: 'accredited' }) as PaymentResponse,
-    )
-    const a = await attempt({ cart: cart.id })
-    mp = () => a.payment(pixShown(new Date(a.created + 3_600_000).toISOString()))
-    clock = a.created + 11_000
-    expect(await status(a.reference)).toEqual({ estado: 'conferindo' })
-    await payload.update({ collection: 'transactions', id: held.tx.id, data: { order } })
-    expect(await status(a.reference)).toEqual({ estado: 'conferindo' })
   })
 
   test('outra tentativa marcada e contestada pela cliente → o QR aparece; a loja ganha e ela volta a aprovada → some de novo', async () => {

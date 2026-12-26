@@ -81,9 +81,8 @@ const linesOf = (items: unknown) =>
 
 /**
  * Pela API, carrinho comprado não muda (409, nem sem `items`), e os itens só mudam pelas 4 rotas
- * do plugin (403): elas conferem estoque e venda e travam a linha contra a liquidação. Vale para
- * o admin: o painel não edita itens (o carrinho é do cliente; o comprado é o registro da venda),
- * e salvar o formulário com os mesmos itens passa. O `originalDoc` já foi lido com a linha
+ * do plugin (403): elas conferem estoque e venda e travam a linha contra a liquidação. O
+ * admin nem chega aqui (`cartWriteAccess`). O `originalDoc` já foi lido com a linha
  * travada (`lockCartUpdate`).
  */
 export const guardCartItems: CollectionBeforeChangeHook = ({

@@ -204,7 +204,7 @@ async function statusOf(
               disableErrors: true,
             })
       if (!order) return status('aguardando')
-      // O pedido que o dono preencheu à mão, com o número trocado: a compra de outra conta, ou de uma apagada, não aparece.
+      // Defesa: a compra de outra conta, ou de uma apagada, nunca aparece.
       const owner = idOf(order.customer)
       if (owner !== idOf(tx.customer)) return status('conferindo')
       const resumo = summaryOf(payload, tx, order)
@@ -245,10 +245,6 @@ async function statusOf(
     case 'processing':
       return status('aguardando')
     case 'failed': {
-      // Com o pedido que o dono preencheu no painel, só a recusa de verdade é "recusado".
-      const refused =
-        statusDetail && statusDetail !== NOT_FOUND_IN_MP && statusDetail !== 'accredited'
-      if (idOf(tx.order) !== undefined && !refused) return status('conferindo')
       // Fechada porque o MP não tinha nada dela: não é recusa (decisão do dono, 07/12/2026).
       // O código interno fica no banco e no log; a resposta pública leva só o estado.
       if (statusDetail === NOT_FOUND_IN_MP) return { estado: 'sem_cobranca' }

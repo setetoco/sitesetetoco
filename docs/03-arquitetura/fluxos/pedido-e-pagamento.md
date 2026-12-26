@@ -11,6 +11,8 @@
 4. Na dúvida, não cobra: o servidor responde 409 ou 503 e a tela espera, em vez de cobrar de novo.
 5. Nenhum dado do cliente (CPF, e-mail, telefone, endereço, a referência da tentativa) vai para log. O teste `tests/int/checkout-secrets.int.spec.ts` trava isso. Falha do banco nas rotas que leem o segredo do carrinho (edição dos itens, junção do login) sobe como erro limpo (`cleanError` em `src/lib/safeErrorFields.ts`), como em toda rota da `/api` (`cleanRestErrors` em `src/lib/http/cleanRestErrors.ts`), e a do webhook ao liquidar vai ao log só com o id, o nome e o código (`tests/int/payment-clean-logs.int.spec.ts`, P-1120). Ao navegador, a recusa do cartão vai só como categoria (`recusa`), nunca o `status_detail` cru (P-1132).
 
+6. O que decide cobrança nunca é mudado à mão (D-0100): a situação da tentativa, o pedido ligado a ela e o carrinho comprado só mudam pela loja, com o que ela lê no Mercado Pago. Vale no painel e na API ([o que o dono muda](#o-que-o-dono-muda-à-mão)).
+
 ## Arquivos do pagamento
 
 Mexer em qualquer um destes é mudança de pagamento, com as revisões do [Pronto](../../07-qualidade/pronto.md), "Revisões". A regra `.claude/rules/pagamento.md` entra sozinha ao abrir um deles.
@@ -35,6 +37,7 @@ Mexer em qualquer um destes é mudança de pagamento, com as revisões do [Pront
 | `src/lib/payment.ts` | Desconto do Pix, parcelas, validade do Pix |
 | `src/app/(app)/checkout/estado/route.ts`, `src/app/(app)/checkout/pix-aberto/route.ts`, `src/app/(app)/checkout/tentativa/route.ts`, `src/app/(app)/checkout/anterior/route.ts` | Rotas do checkout |
 | `src/plugins/index.ts` | Campos e hooks das coleções `carts`, `transactions` e `orders` |
+| `src/lib/order/ownerEdits.ts`, `src/lib/order/checkDeliveryEdit.ts` | O que o dono muda à mão no pedido (D-0100), e a conferência do endereço corrigido |
 | `src/collections/Carts/` | Trava, segredo e guardas do carrinho |
 | `src/fields/cartServerFields.ts`, `src/fields/checkoutData.ts` | Quem grava a dona e a data da compra do carrinho; contato, entrega e frete do pedido e da tentativa |
 | `src/lib/productPrice.ts`, `src/lib/orderIssue.ts` | Preço que pode ser vendido; as marcas de problema do pedido e da tentativa |
@@ -184,11 +187,11 @@ stateDiagram-v2
   failed --> pending: pagamento achado depois do "não encontrado" e ainda pode cobrar
 ```
 
-A tentativa pendente cujo pagamento o MP lê estornado ou contestado fecha como `refunded`, sem pedido (`applyIssue`, P-1505); o reembolso pelo painel da loja é a etapa 15. Tentativa fechada como "não encontrada" cujo pagamento aparece depois volta a `pending`, ou ao status fechado do MP (`recoverByReference`), com alerta no log. O campo "Pedido" preenchido no painel não muda isso. A troca de `pending` é sempre atômica (`updatePending`): quem chega depois não regrava.
+A tentativa pendente cujo pagamento o MP lê estornado ou contestado fecha como `refunded`, sem pedido (`applyIssue`, P-1505); o reembolso pelo painel da loja é a etapa 15. Tentativa fechada como "não encontrada" cujo pagamento aparece depois volta a `pending`, ou ao status fechado do MP (`recoverByReference`), com alerta no log. A troca de `pending` é sempre atômica (`updatePending`): quem chega depois não regrava.
 
 ### Marca de dinheiro na tentativa
 
-O Mercado Pago aprovou e a loja não criou pedido: a tentativa ganha a marca `paymentIssue` (`ATTEMPT_ISSUES` em `src/lib/orderIssue.ts`, P-1129, D-0045). O pedido não nasce sozinho: o dono confere e reembolsa, ou preenche o [campo "Pedido"](#o-campo-pedido-da-tentativa) da tentativa no painel (manual até a etapa 15). Até lá, [o carrinho não aceita cobrança nova](#dinheiro-sem-pedido-barra-a-cobrança-nova).
+O Mercado Pago aprovou e a loja não criou pedido: a tentativa ganha a marca `paymentIssue` (`ATTEMPT_ISSUES` em `src/lib/orderIssue.ts`, P-1129, D-0045). O pedido não nasce sozinho: o dono confere e reembolsa o valor inteiro no Mercado Pago (pela loja, só na etapa 15). Até lá, [o carrinho não aceita cobrança nova](#dinheiro-sem-pedido-barra-a-cobrança-nova).
 
 | Marca | Quando nasce | O que a cliente vê na tela da compra |
 | --- | --- | --- |
@@ -199,7 +202,7 @@ O Mercado Pago aprovou e a loja não criou pedido: a tentativa ganha a marca `pa
 - As duas primeiras são marcas de dinheiro e tomam o lugar da `análise longa`, que não é (P-1160); nunca o contrário.
 - A marca é gravada numa troca só, com o evento do histórico. O alerta no log e o aviso ao dono saem só quando ela é gravada: o mesmo aviso do MP de novo não repete. A já marcada, reembolsada ou contestada, que volta a aprovada avisa de novo.
 - A de dinheiro grava junto o detalhe da aprovação (`mercadopago.statusDetail`).
-- Ela aparece no topo da tentativa no painel (`PaymentIssueAlert`), até o reembolso inteiro ou a tentativa ser ligada a um pedido; depois fica só como registro. Reembolsada inteira, a tela da compra diz "Pagamento devolvido" (`devolvido`).
+- Ela aparece no topo da tentativa no painel (`PaymentIssueAlert`), até o reembolso inteiro ou a tentativa virar pedido; depois fica só como registro. Reembolsada inteira, a tela da compra diz "Pagamento devolvido" (`devolvido`).
 - Com mais de um pagamento na mesma compra, o alerta fica até todos estarem resolvidos. Se um deles vira o pedido, a marca `valor diferente` do outro continua à vista, também o contestado, até ele voltar inteiro (`clearExtraMoney`, no aviso do MP e na conferência periódica).
 
 ### O que a aprovação grava
@@ -213,9 +216,9 @@ Cada mudança da tentativa grava um evento em `paymentEvents`, só de acréscimo
 | Quem muda | Como o evento sai |
 | --- | --- |
 | Gravação direta no banco (liquidação, fechamento, resposta do MP, busca pela referência) | `writeAttempt` em `src/payments/mercadopago/history.ts`, usado por `updatePending`, `closeNotFound`, `recoverByReference`, `approve`, `applyIssue`, `markAttempt` e `recordPixCode` (o código do Pix criado sem ele chegou: o detalhe novo, uma vez, e o log "Código Pix chegou" com os segundos desde a criação, P-1106) |
-| Criação pelo `initiate` e mudança no painel | Hook `recordTransactionChange` da coleção `transactions`; salvar sem mudar nada não grava |
+| Criação pelo `initiate` | Hook `recordTransactionChange` da coleção `transactions`; salvar sem mudar nada não grava |
 
-A origem vem de `req.context` e cada entrada a marca (`PAYMENT_SOURCES` em `history.ts`): `pagamento` (`initiate`), `webhook`, `estado` (`/checkout/estado` e `/checkout/anterior`), `pix-aberto`, `fila` (os outros Pix) e `conferencia` (a conferência periódica). Sem marca, vale `painel` para o admin e `sistema` para o resto (seed, script). Só o admin lê; ninguém cria, muda nem apaga pela API. Tentativa com histórico não pode ser apagada (`refuseDeleteWithHistory`). No painel, o histórico aparece dentro da tentativa ("Histórico do pagamento", mais novo primeiro): a junção `history` da coleção `transactions` (`src/plugins/index.ts`), só do admin pela regra do campo e pela leitura de `paymentEvents`, que o Payload confere também na junção. Ela é só leitura e não conta como campo mudado no evento.
+A origem vem de `req.context` e cada entrada a marca (`PAYMENT_SOURCES` em `history.ts`): `pagamento` (`initiate`), `webhook`, `estado` (`/checkout/estado` e `/checkout/anterior`), `pix-aberto`, `fila` (os outros Pix) e `conferencia` (a conferência periódica). Sem marca, vale `sistema` (seed, script). O `painel` só existe em evento antigo: pelo painel, a tentativa não muda mais (D-0100). Só o admin lê; ninguém cria, muda nem apaga pela API. Tentativa com histórico não pode ser apagada (`refuseDeleteWithHistory`). No painel, o histórico aparece dentro da tentativa ("Histórico do pagamento", mais novo primeiro): a junção `history` da coleção `transactions` (`src/plugins/index.ts`), só do admin pela regra do campo e pela leitura de `paymentEvents`, que o Payload confere também na junção. Ela é só leitura e não conta como campo mudado no evento.
 
 ## Quem liquida
 
@@ -256,35 +259,12 @@ Enquanto o carrinho tem uma tentativa com marca de dinheiro (`isUnsettledMoney` 
 | `/checkout/anterior` | `conferindo`; reembolsada ou contestada, `livre` |
 | `/checkout/pix-aberto` e `/checkout/estado` | O QR de outro Pix do carrinho não aparece (`moneyOnHold`, só pelo banco); ele não é cancelado |
 
-- **Como acaba:** sozinho, quando o Mercado Pago confirma o reembolso inteiro, ou quando a loja liga o pagamento ao [pedido que o dono preencheu](#o-campo-pedido-da-tentativa): aí o carrinho fica comprado. Também quando a cliente contesta o pagamento no cartão: o dinheiro está em disputa, e ela volta a poder comprar.
+- **Como acaba:** sozinho, quando o Mercado Pago confirma o reembolso inteiro. Se ele recusar o reembolso, ainda não há como liberar a cliente (P-1510). Também acaba quando a cliente contesta o pagamento no cartão: o dinheiro está em disputa, e ela volta a poder comprar.
 - **Mais de um pagamento na mesma referência** (só na de `valor diferente` sem o id gravado, que a busca acha): só o reembolso do valor inteiro de cada um libera, com a situação e o detalhe `refunded`. Contestação, estorno parcial e resposta incompleta barram. O recusado e o cancelado, que nunca cobraram, não contam nem liberam sozinhos (`allGaveBack`, D-0089). A contestação libera só o pagamento único.
 - **Outro pagamento na mesma referência**, com o valor certo, não muda a tentativa que já tem dinheiro sem pedido, senão a loja deixaria de ler e de avisar do primeiro. Só entra o aprovado inteiro que ainda vira o pedido, com a tentativa `pending` ou `failed` (`recoverByReference`).
 - **Se a loja ganha a disputa** e o Mercado Pago volta a aprovar, o detalhe da aprovação é gravado de novo: a cobrança nova volta a ser barrada e o dono recebe outra vez o aviso de dinheiro sem pedido, uma vez (`markAttempt`: a última leitura no histórico era a devolução ou a disputa). Quem percebe: o aviso do Mercado Pago, o "Pagar" ou a conferência periódica (120 dias). A disputa ganha que segue `charged_back` só avisa o andamento: a documentação do Mercado Pago se contradiz sobre qual detalhe é a vitória.
 - **Antes da marca:** o "Pagar" lê também as tentativas vencidas ou canceladas nas últimas 24 h (`RECENTLY_CLOSED_MS`) e as fechadas como estornadas, em qualquer idade, em lotes de 10. Mais de 30 no mesmo carrinho (`MAX_CLOSED_READS`): nenhuma delas é lida e nada novo é cobrado, 503 `conferindo_anterior` até as vencidas e canceladas passarem das 24 h (a estornada conta em qualquer idade). As abertas com o id do pagamento e as com dinheiro sem pedido seguem lidas, e a paga vira pedido; a aberta sem o id, o "Pagar" não busca: fica para a rota `/checkout/anterior` e a conferência periódica (D-0090). Aprovada lá: ganha a marca, avisa o dono e barra. Em análise lá (pode virar paga), numa situação que a loja não conhece ou leitura que falhou: não cobra (503). O resto não muda nada.
 - **O reembolso lido aqui** grava só o detalhe na tentativa, sem aviso: foi o dono que o fez. A contestação lida aqui avisa (`estorno-sem-pedido`). Se outra leitura mudou o detalhe no meio, ou a gravação falhou, não libera (503).
-
-### O campo "Pedido" da tentativa
-
-O dono pode preenchê-lo à mão no painel, para dizer à loja que um pagamento sem pedido já tem um (D-0099). Não é obrigatório: a compra normal se preenche sozinha, e o reembolso inteiro no Mercado Pago libera a cliente.
-
-**Preencher o campo nunca libera cobrança nova.** A loja lê o Mercado Pago antes de cobrar, em qualquer idade e situação da tentativa (`mustBeReleased` em `src/lib/checkout/purchase.ts`), no Pix e no cartão:
-
-| Lido no Mercado Pago | O que acontece |
-| --- | --- |
-| Aprovado, e o pedido é o deste pagamento | A tentativa fica paga com ele e o carrinho, comprado, na mesma transação (`approveFilled` em `settle.ts`). A cliente vê o pedido; nenhum outro nasce, o estoque não baixa, e o dono recebe o aviso `aprovado-com-pedido` |
-| Aprovado, e o pedido não é o deste pagamento | Nada é ligado, a cliente não vê o pedido ("Estamos conferindo seu pagamento"), a cobrança nova é barrada (503), a marca de dinheiro fica e o dono recebe o aviso `pedido-nao-confere`, um por pedido preenchido |
-| Ainda pode ser aprovado, ou numa situação que a loja não conhece | Barra. Em análise há mais de 24 h no Pix ou 48 h no cartão, o dono é avisado, também com a tentativa já encerrada |
-| Sem resposta, ou leitura que falhou | Barra |
-| Recusado, cancelado, Pix vencido ou nada no Mercado Pago depois da espera | Libera, se a tentativa não tem marca de dinheiro |
-| Reembolsado inteiro, ou contestado (pagamento único) | Libera; o pedido, se é o deste pagamento, ganha a marca |
-
-- **"O pedido deste pagamento"** (`orderOfPayment`): da mesma cliente, do mesmo valor, que ainda vale (nem cancelado, nem devolvido, nem contestado, a menos que a marca seja deste mesmo pagamento, que voltou a ser aprovado) e que nenhum outro pagamento já pagou. O carrinho também não pode ter sido pago por outro. A conferência se repete com o pedido travado, na transação da ligação (`paidByAnother`). Sem isso, nem o estorno mexe nele.
-- **O dono usou o outro lado**, o campo "Transações" do pedido: vale a mesma regra. Se o pedido não é o deste pagamento, ele fica de fora, e nasce o certo.
-- **Ligado**, o pedido passa a apontar a tentativa: é por ela que "Meus pedidos" mostra a forma e o total pago.
-- **O campo mudou bem na hora de ligar:** nada é ligado nem cobrado (503), e a leitura seguinte decide (`afterLostLink`).
-- **Quem percebe:** o aviso do Mercado Pago, o "Pagar", a tela que confere o pagamento anterior e a conferência periódica (120 dias). Agir na hora em que o dono salva, e acertar o estoque: etapa 15 (P-1508).
-- **A tela do painel aberta antes da aprovação e salva depois** (`keepAttemptMarks` em `src/payments/mercadopago/keepAttemptMarks.ts`): a marca e os dados do Mercado Pago ficam os do banco. Mudar a situação ou o pedido de uma tentativa já paga é recusado, com o motivo na tela; a marcada como paga à mão, sem o carrinho comprado, ainda pode voltar atrás. Se a gravação vier por outro caminho, o carrinho já comprado barra a cobrança, e a leitura seguinte devolve o pedido, sem aviso.
-- **Preenchido entre a conferência e a criação da cobrança:** a criação, com o carrinho travado, barra.
 
 Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como `failed` com o motivo `nao_encontrado_no_mp` (`closeNotFound`), nunca como recusa, e gera alerta no log.
 
@@ -312,15 +292,39 @@ O Mercado Pago estorna (tudo ou parte) ou contesta um pagamento depois do pedido
 
 | Lido no MP | Tentativa | O que acontece |
 | --- | --- | --- |
-| `refunded`, aprovado com `partially_refunded`, `charged_back` | Com pedido: paga, ou com o "Pedido" que o dono preencheu, se é o deste pagamento | Marca no pedido (`paymentIssue`: `estornado`, `estorno parcial`, `contestado`, de `PAYMENT_ISSUES`), o detalhe na tentativa com o evento do histórico, e o alerta no log (nível erro). A tentativa segue `succeeded` (a pendente com o "Pedido" preenchido fecha como `refunded`; a aprovada com parte do valor devolvida é antes ligada ao pedido); o estoque não volta sozinho. A mesma leitura de novo não grava nada; o estorno parcial lido depois do total também não |
+| `refunded`, aprovado com `partially_refunded`, `charged_back` | Paga, com pedido | Marca no pedido (`paymentIssue`: `estornado`, `estorno parcial`, `contestado`, de `PAYMENT_ISSUES`), o detalhe na tentativa com o evento do histórico, e o alerta no log (nível erro). A tentativa segue `succeeded`; o estoque não volta sozinho. A mesma leitura de novo não grava nada; o estorno parcial lido depois do total também não |
 | `refunded` ou `charged_back` | Pendente | Fecha como `refunded`, sem pedido (P-1505). O estorno, sem alerta nem aviso; a contestação, com o alerta no log e o aviso ao dono (`estorno-sem-pedido`) |
 | Aprovado com estorno parcial | Pendente | Nunca vira pedido cheio: fica pendente, com a marca `aprovado sem pedido`, o detalhe gravado, o alerta e o aviso `estorno-sem-pedido` |
 | Qualquer um | Fechada sem pedido | O status não muda. A aprovada com estorno parcial ganha a marca `aprovado sem pedido`. O detalhe novo é gravado na tentativa, com o evento do histórico, e o dono é avisado (`estorno-sem-pedido`), uma vez por detalhe novo. |
-| Aprovado de novo (a contestação que se resolveu) | Fechada como `refunded`, sem pedido | Não vira pedido: a marca `aprovado sem pedido`, o alerta e o aviso ao dono, uma vez. Com o pedido preenchido pelo dono no painel: [o campo "Pedido"](#o-campo-pedido-da-tentativa) |
+| Aprovado de novo (a contestação que se resolveu) | Fechada como `refunded`, sem pedido | Não vira pedido: a marca `aprovado sem pedido`, o alerta e o aviso ao dono, uma vez. |
 
 **Reembolso inteiro** é só a order `refunded` sem nenhuma marca de parcial. Todo o resto é "aprovado com estorno parcial" (`refundedInPart` em `src/payments/mercadopago/orderMapping.ts`): o dinheiro que sobrou segue com a loja, o alerta fica no painel e nenhum outro Pix nem cartão sai para o mesmo carrinho. As formas em que o Mercado Pago o diz: [Mercado Pago](../../06-integracoes/mercado-pago.md#reembolso-parcial-e-inteiro).
 
 A marca aparece no topo do pedido no painel (`src/components/admin/PaymentIssueAlert.tsx`), e o dono recebe o [aviso por e-mail](fila-e-avisos.md#aviso-ao-dono-por-e-mail) uma vez por leitura nova; a Confirmação do checkout ainda mostra "pago"; Meus pedidos e a tela do pedido mostram a situação ("Pagamento devolvido", "Parte do pagamento devolvida", "Pagamento contestado").
+
+## O que o dono muda à mão
+
+Só o andamento do pedido (processando, concluído ou cancelado) e o endereço de entrega (D-0100). O resto é da loja, no painel e na API:
+
+| O quê | Trava |
+| --- | --- |
+| Tentativa de pagamento | Ninguém cria, muda nem apaga (`access` de `transactions` em `src/plugins/index.ts`) |
+| Carrinho | O admin não cria, não muda nem apaga o de ninguém; a conta dele segue comprando na loja, no próprio carrinho (`cartWriteAccess` em `src/collections/Carts/cartWriteAccess.ts`) |
+| Pedido | Ninguém cria nem apaga; fora o andamento e o endereço, o valor gravado fica (`withOwnerEdits` em `src/lib/order/ownerEdits.ts`) |
+
+- **A loja segue gravando:** a liquidação, a fila, a conferência periódica e o apagar da conta usam a Local API, que não passa por essa regra.
+- **"Cancelado" é só o andamento:** a cliente lê "Cancelado", o carrinho segue comprado e nada novo é cobrado. O dinheiro só volta pelo reembolso no Mercado Pago, e só então ela lê "Pagamento devolvido".
+- **O endereço corrigido** segue a regra do checkout (CEP, rua, número, bairro, cidade e estado; `checkDeliveryEdit` em `src/lib/order/checkDeliveryEdit.ts`) e não recalcula o frete.
+- **Uma tentativa não paga com o "Pedido" preenchido** só existe em banco de dev, de antes da trava: aprovada, conta como dinheiro sem pedido.
+
+| Problema | O que o dono faz |
+| --- | --- |
+| Dinheiro entrou sem pedido, ou com valor diferente | Reembolsa o valor inteiro no Mercado Pago; a loja percebe e libera a cliente |
+| Só parte foi devolvida, sem pedido | Devolve o resto lá |
+| Pago sem estoque ou em dobro | Reembolsa lá; a loja marca o pedido, e ele põe "cancelado" |
+| Contestação | Responde lá |
+| Endereço errado | Corrige no pedido |
+| O Mercado Pago recusou o reembolso | Ainda sem saída na loja (P-1510) |
 
 ## Situação do pedido para a cliente
 
@@ -328,7 +332,7 @@ A cliente nunca recebe as marcas (`stockIssue`, `paymentIssue`). A situação qu
 
 | Situação | Botão de desistir |
 | --- | --- |
-| 1. Dinheiro devolvido inteiro | Não |
+| 1. Dinheiro devolvido inteiro: só pela marca `estornado`, nunca pelo andamento (D-0100) | Não |
 | 2. Contestação e estorno parcial | Não; no lugar, o contato da loja |
 | 3. Problema interno ("Em análise pela loja", D-0055) | Não |
 | 4. Desistência já pedida | Não |
@@ -369,13 +373,14 @@ A rota `POST /conta/desistencia` ([rotas e API](../../05-backend/rotas-e-api.md)
 | --- | --- |
 | A tentativa pendente é a marca de "em andamento"; nenhuma tentativa nova depois de `ATTEMPT_CUTOFF_MS` da chegada do pedido | `createAttempt`, `src/lib/checkout/deadline.ts` |
 | Carrinho travado ao criar a tentativa e ao liquidar | `lockCart` em `src/collections/Carts/lockCart.ts` |
-| Dinheiro recebido sem pedido barra a cobrança nova até o reembolso inteiro; o "Pedido" preenchido à mão não libera | `settlePreviousAttempts`, `createAttempt`, `moneyOnHold`, `mustBeReleased` |
+| Dinheiro recebido sem pedido barra a cobrança nova até o reembolso inteiro | `settlePreviousAttempts`, `createAttempt`, `moneyOnHold` |
 | Tentativas anteriores resolvidas antes de cobrar de novo; Pix aberto cancelado, também o que só a busca achou (a resposta da criação se perdeu: lido antes; leitura que falha ou não confirma → 503) | `settlePreviousAttempts`, `cancelPix` |
 | Pago um pagamento do carrinho, os outros Pix abertos dele cancelados pela fila, que tenta de novo se falhar | `cancelOtherPix` em `src/payments/mercadopago/otherPix.ts`, tarefa `outrosPix` em `src/payments/jobs/otherPixTask.ts` ([fila](fila-e-avisos.md#outros-pix-do-carrinho-pago)) |
 | Pix criado num carrinho comprado durante a criação: cancelado, 409 sem QR; se ficar aberto, a fila tenta de novo | `cancelPurchasedPix` em `src/payments/mercadopago/initiate/purchasedPix.ts` |
 | Chave de idempotência = referência da tentativa | `createPayment` em `src/payments/mercadopago/client.ts` |
 | Carrinho comprado de uma vez só, com a tentativa paga (D-0049) | `settleCart` em `src/payments/mercadopago/settle.ts` |
 | Edição do carrinho travada durante a liquidação; carrinho comprado não aceita edição nem outra escrita pela API (`PATCH`), e os itens só mudam pelas rotas travadas | `lockCartEdits` em `src/collections/Carts/lockCartEdits.ts`, `guardCartUpdate.ts` |
+| O que decide cobrança não se muda à mão, no painel nem na API (D-0100) | [O que o dono muda](#o-que-o-dono-muda-à-mão) |
 | Carrinho com tentativa não se apaga nem se junta à conta no login | `refuseDeleteWithTransactions`, `mergeGuestCart` |
 | Pix reaberto só com a mesma impressão do checkout e o frete que a tela mostra (`shippingHolds`); mudou, o Pix antigo é cancelado na hora (pela fila, se o código ainda está sendo gerado) | `checkoutFingerprint` em `src/lib/checkout/fingerprint.ts`, rota `/checkout/pix-aberto` |
 | "Conferir" da tela depois de um "Pagar" sem resposta | Rota `/checkout/tentativa` |

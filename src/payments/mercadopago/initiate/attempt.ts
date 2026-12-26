@@ -11,7 +11,7 @@ import { lockCart } from '@/collections/Carts/lockCart'
 import { unitsByItem } from '@/lib/cart/itemUnits'
 import { ATTEMPT_CUTOFF_MS } from '@/lib/checkout/deadline'
 import { cartOfUser } from '@/lib/checkout/ownedCart'
-import { isReleasedMoney, isUnsettledMoney, mustBeReleased } from '@/lib/checkout/purchase'
+import { isReleasedMoney, isUnsettledMoney } from '@/lib/checkout/purchase'
 import { idOf } from '@/lib/product/stock'
 import type { Cart, Transaction, User } from '@/payload-types'
 
@@ -119,12 +119,9 @@ export async function createAttempt(
     // o carrinho aberto seria um estado quebrado, e na dúvida não se cobra de novo.
     if (all.some((tx) => tx.status === 'succeeded')) throw new PaymentError(PURCHASED, 409)
     // Dinheiro recebido sem pedido, também o que o aviso do MP marcou, ou voltou a aprovar, depois da
-    // conferência: a liberada lá tem de seguir liberada no banco. A encerrada sem marca cujo "Pedido" o
-    // dono preencheu depois dela também barra: ninguém a leu no MP.
+    // conferência: a liberada lá tem de seguir liberada no banco.
     const held = (tx: Transaction) =>
-      isUnsettledMoney(tx)
-        ? !(released.has(tx.id) && isReleasedMoney(tx))
-        : mustBeReleased(tx) && !released.has(tx.id) && !settled.has(tx.id)
+      isUnsettledMoney(tx) && !(released.has(tx.id) && isReleasedMoney(tx))
     if (all.some(held)) throw unconfirmedPrevious()
     const open = all.filter((tx) => tx.status === 'processing' || tx.status === 'pending')
     // A recusa aponta para a tentativa que a causou.

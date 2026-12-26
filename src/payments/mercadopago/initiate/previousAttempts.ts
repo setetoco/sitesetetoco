@@ -2,7 +2,7 @@ import type { PayloadRequest } from 'payload'
 
 import { formatBRL } from '@/lib/locale'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
-import { hasFilledOrder, isUnsettledMoney, mustBeReleased } from '@/lib/checkout/purchase'
+import { isUnsettledMoney } from '@/lib/checkout/purchase'
 import { ATTEMPT_ISSUES, DISPUTE_DETAILS, REFUNDED_DETAIL } from '@/lib/orderIssue'
 import { firstInWindow } from '@/lib/rateLimit'
 import { safeErrorFields } from '@/lib/safeErrorFields'
@@ -23,7 +23,6 @@ import {
   ISSUE_WITHOUT_ORDER,
   lastRead,
   markAttempt,
-  markFilledOrder,
   moneyAlertOf,
   pixExpired,
   PREVIOUS_ATTEMPT_GRACE_MS,
@@ -416,11 +415,7 @@ export type PreviousAttempts = {
    * aprovado e o que ainda pode virar pago (`mayStillCharge`) interessam.
    */
   closed: Transaction[]
-  /**
-   * Com dinheiro recebido e sem pedido, que barram enquanto ele estiver com a loja, e as encerradas com o
-   * "Pedido" preenchido no painel, que barram até o MP dizer que nada foi nem pode ser aprovado
-   * (`mustBeReleased`).
-   */
+  /** Com dinheiro recebido e sem pedido (`isUnsettledMoney`): barram enquanto ele estiver com a loja. */
   held: Transaction[]
   /** Uma aberta que não se lê aqui, nova demais ou sendo liquidada: quem a julga é o `createAttempt`. */
   waiting?: Transaction
@@ -430,8 +425,7 @@ export type PreviousAttempts = {
  * As tentativas do carrinho que a conferência antes de cobrar olha. As abertas: o Pix com QR
  * mostrado em qualquer idade (pago há segundos, o webhook pode não ter chegado), o cartão com o
  * desafio do 3DS mostrado e as demais com mais de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`). As mais
- * novas ficam para o `createAttempt`. As
- * encerradas e as com dinheiro sem pedido: ver `PreviousAttempts`. A mesma escolha no
+ * novas ficam para o `createAttempt`. As encerradas e as com dinheiro sem pedido: ver `PreviousAttempts`. A mesma escolha no
  * `settlePreviousAttempts` e na rota `/checkout/anterior` (`checkPreviousAttempts`).
  */
 export async function previousAttemptsOf(
@@ -457,9 +451,9 @@ export async function previousAttemptsOf(
           ((tx.status === 'cancelled' || tx.status === 'expired') &&
             Date.parse(tx.updatedAt) >= recent)) &&
         answered(tx) &&
-        !mustBeReleased(tx),
+        !isUnsettledMoney(tx),
     ),
-    held: all.filter(mustBeReleased),
+    held: all.filter(isUnsettledMoney),
     waiting: all.find(
       (tx) => tx.status === 'processing' || (pending.includes(tx) && !open.includes(tx)),
     ),
@@ -544,19 +538,17 @@ const readHeld = (client: MercadoPagoGateway, read: ReadPayment, held: Transacti
   Promise.allSettled(held.map((tx) => paymentsOf(client, read, tx)))
 
 /**
- * Das tentativas que barram (`mustBeReleased`), as que o MP confirma sem dinheiro com a loja
- * (`conclude`): só elas deixam o carrinho cobrar de novo. O resto barra: aprovada, estornada em
+ * Das tentativas com dinheiro sem pedido, as que o MP confirma fora da loja
+ * (`allGaveBack`): só elas deixam o carrinho cobrar de novo. O resto barra: aprovada, estornada em
  * parte, contestação numa situação desconhecida, de outra tentativa, busca vazia e leitura ou
- * gravação que falhou (ao log, só com o id). `bought`: a aprovada que a loja ligou agora ao pedido que o
- * dono preencheu. Uma por vez, porque dividem a transação do `req`.
+ * gravação que falhou (ao log, só com o id). Uma por vez, porque dividem a transação do `req`.
  */
 async function releasedOf(
   req: PayloadRequest,
   held: Transaction[],
   results: PromiseSettledResult<PaymentResponse[]>[],
-): Promise<{ released: Set<number>; bought?: Transaction }> {
+): Promise<Set<number>> {
   const released = new Set<number>()
-  let bought: Transaction | undefined
   for (const [i, result] of results.entries()) {
     const tx = held[i]!
     if (result.status === 'rejected') {
@@ -567,10 +559,16 @@ async function releasedOf(
       })
       continue
     }
+    // Sem isto, a cliente ficaria presa depois do reembolso sem nada no log que diga por quê.
+    if (result.value.length === 0 || !result.value.every((p) => sameReference(tx, p))) {
+      req.payload.logger.error({
+        msg: 'Dinheiro sem pedido: o Mercado Pago não confirma esta tentativa, nada novo cobrado',
+        transactionID: tx.id,
+      })
+      continue
+    }
     try {
-      const concluded = await conclude(req, tx, result.value)
-      if (concluded === 'released') released.add(tx.id)
-      if (concluded === 'bought') bought ??= tx
+      if (await confirmReleased(req, tx, result.value)) released.add(tx.id)
     } catch (error) {
       req.payload.logger.error({
         msg: 'Dinheiro sem pedido: falha ao gravar a leitura do Mercado Pago',
@@ -579,7 +577,7 @@ async function releasedOf(
       })
     }
   }
-  return { released, bought }
+  return released
 }
 
 /** O MP recusou ou cancelou: nunca cobrou, e não cobra mais. */
@@ -612,8 +610,7 @@ const allGaveBack = (payments: PaymentResponse[]): boolean => {
  * (`isReleasedMoney`), sem passar pelo `settlePayment`: ele avisaria o dono do reembolso que ele
  * mesmo fez. Da contestação ele é avisado, junto da gravação. Só por cima do que foi lido: se outra
  * leitura gravou no meio, não libera, e a próxima conferência decide. A que o MP voltou a aprovar: o
- * dono é avisado de novo (`markAttempt`). Com o "Pedido" preenchido no painel e o pedido deste
- * pagamento, a devolução ou a contestação também o marca (`markFilledOrder`).
+ * dono é avisado de novo (`markAttempt`).
  */
 async function confirmReleased(
   req: PayloadRequest,
@@ -635,9 +632,6 @@ async function confirmReleased(
     return false
   }
   if (!allGaveBack(payments)) return false
-  if (hasFilledOrder(tx)) {
-    for (const p of payments) if (await markFilledOrder(req, tx, p)) return true
-  }
   const dispute = payments.find((p) => p.status === 'charged_back')
   const stored = tx.mercadopago?.statusDetail
   const read = dispute ?? payments.find((p) => !neverCharged(p))!
@@ -672,48 +666,6 @@ async function confirmReleased(
   return confirmed
 }
 
-/**
- * O que os pagamentos lidos de uma tentativa que barra (`mustBeReleased`) dizem dela. Com o "Pedido" que o
- * dono preencheu, a aprovação de um deles liga a compra ao pedido, se ele confere (`settlePayment`):
- * `bought`. A encerrada sem marca é liberada quando nada foi nem pode ser aprovado: recusado, cancelado,
- * o Pix vencido que o MP ainda mantém pendente, ou nada no MP depois da espera. No resto, o dinheiro tem
- * de ter saído da loja (`confirmReleased`).
- */
-async function conclude(
-  req: PayloadRequest,
-  tx: Transaction,
-  payments: PaymentResponse[],
-): Promise<'released' | 'bought' | 'held'> {
-  // Sem o id nem a referência não há como ler nada dela no MP; e a leitura de outra não vale para ela.
-  const { paymentId, reference } = tx.mercadopago ?? {}
-  if ((!paymentId && !reference) || !payments.every((p) => sameReference(tx, p))) {
-    req.payload.logger.error({
-      msg: 'Tentativa que barra a cobrança nova: o Mercado Pago não a confirma pela referência',
-      transactionID: tx.id,
-    })
-    return 'held'
-  }
-  if (hasFilledOrder(tx)) {
-    const approved = payments.filter((p) => p.status === 'approved')
-    // Todos, também depois de um ligado: o outro é dinheiro sem pedido, e o dono precisa saber.
-    let bought = false
-    for (const p of approved) {
-      const applied = await settlePayment(req, p)
-      bought ||= applied === 'order-created' || applied === 'already-settled'
-    }
-    if (approved.length > 0) return bought ? 'bought' : 'held'
-  }
-  if (isUnsettledMoney(tx)) return (await confirmReleased(req, tx, payments)) ? 'released' : 'held'
-  if (payments.length === 0) return isOld(tx) ? 'released' : 'held'
-  const left: PaymentResponse[] = []
-  for (const p of payments) {
-    if (neverCharged(p) || (p.status === 'pending' && pixExpired(p))) continue
-    if (undecided(p) && !(await mayStillCharge(req, tx, p))) continue
-    left.push(p)
-  }
-  return left.length === 0 || (await confirmReleased(req, tx, left)) ? 'released' : 'held'
-}
-
 /** A tentativa com dinheiro sem pedido e sem o id gravado: os pagamentos dela, só a busca acha. */
 const isHeldWithoutId = (tx: Transaction): boolean => isUnsettledMoney(tx) && !answered(tx)
 
@@ -727,11 +679,9 @@ export async function concludeHeld(
   tx: Transaction,
   payments: PaymentResponse[],
 ): Promise<void> {
-  if (!isHeldWithoutId(tx) || (await conclude(req, tx, payments)) !== 'held') return
+  if (!isHeldWithoutId(tx) || (await confirmReleased(req, tx, payments))) return
   for (const p of payments) {
-    // O de valor certo só passa por outro caminho se o id dele puder ser gravado na tentativa.
-    const alertedElsewhere = amountMatches(tx, p) && !hasFilledOrder(tx)
-    if (p.status === 'charged_back' && sameReference(tx, p) && !alertedElsewhere) {
+    if (p.status === 'charged_back' && sameReference(tx, p) && !amountMatches(tx, p)) {
       await alertDispute(req, tx, p)
     }
   }
@@ -795,8 +745,7 @@ export async function confirmHeldRefund(
 
 /**
  * A tentativa paga que ainda tem a marca "valor diferente" de outro pagamento da mesma compra: a marca, e
- * com ela o alerta do painel, só sai quando o MP diz que todos os outros voltaram inteiros. Sem nenhum
- * outro, ela era do próprio pagamento, ligado ao pedido que o dono preencheu (`approveFilled`).
+ * com ela o alerta do painel, só sai quando o MP diz que todos os outros voltaram inteiros.
  */
 export async function clearExtraMoney(
   req: PayloadRequest,
@@ -810,11 +759,7 @@ export async function clearExtraMoney(
     found.filter((p) => String(p.id) !== paymentId).map((p) => client.getPayment(String(p.id))),
   )
   const extra = others.filter((p) => !neverCharged(p))
-  if (extra.length === 0) {
-    // A busca que não traz nem o próprio pagamento não prova que não há outro.
-    if (!found.some((p) => String(p.id) === paymentId)) return
-    if (amountMatches(tx, await client.getPayment(paymentId))) return
-  }
+  if (extra.length === 0) return
   if (!extra.every((p) => sameReference(tx, p) && refundedWhole(p))) return
   await writeAttempt(
     req,
@@ -938,9 +883,8 @@ export async function checkPreviousAttempts(
     readAnswered(readPayment, tooManyClosed(closed) ? attempts : [...attempts, ...closed]),
     readHeld(client, readPayment, held),
   ])
-  const { released, bought } = await releasedOf(req, held, heldResults)
-  purchased = bought !== undefined
-  let waiting = released.size < held.length || tooManyClosed(closed)
+  let waiting =
+    (await releasedOf(req, held, heldResults)).size < held.length || tooManyClosed(closed)
   for (const [i, r] of results.entries()) {
     const tx = read[i]!
     if (r.status !== 'fulfilled') {
@@ -1037,7 +981,7 @@ export async function checkPreviousAttempts(
 export type SettledAttempts = {
   /** As abertas que ele olhou. */
   settled: ReadonlySet<number>
-  /** As que barravam (`mustBeReleased`) e o MP confirmou agora sem dinheiro com a loja (`releasedOf`). */
+  /** As com dinheiro sem pedido que o MP confirmou agora fora da loja (`releasedOf`). */
   released: ReadonlySet<number>
   /**
    * Uma tentativa aberta do carrinho, de preferência a que só o `createAttempt` julga (`waiting`): se
@@ -1102,8 +1046,8 @@ export async function settlePreviousAttempts(
     readAnswered(readPayment, tooMany ? [] : closed),
     readHeld(client, readPayment, held),
   ])
-  const { released, bought: linked } = await releasedOf(req, held, heldResults)
-  let bought = linked
+  const released = await releasedOf(req, held, heldResults)
+  let bought: Transaction | undefined
   let unsettled = tooMany || released.size < held.length
   // A falha do banco numa leitura não para as outras: ela já foi ao log e conta como não resolvida.
   const applyRead = async <T>(tx: Transaction, step: () => Promise<T>): Promise<T | undefined> => {
@@ -1170,7 +1114,7 @@ export async function settlePreviousAttempts(
   }
   // Pix ou cartão aprovado no MP e sem pedido aqui: a tentativa nova é recusada, sem "já
   // comprado" e sem cancelar os outros Pix abertos (pago um deles, ele vira o pedido do
-  // carrinho). Até o MP confirmar que o dinheiro saiu da loja, ou a loja o ligar a um pedido,
+  // carrinho). Até o MP confirmar que o dinheiro saiu da loja,
   // toda tentativa nova deste carrinho recebe o mesmo 503. É o lado seguro (na dúvida, não
   // cobra), e o aviso ao dono diz como liberar.
   if (unsettled) throw unconfirmedPrevious()

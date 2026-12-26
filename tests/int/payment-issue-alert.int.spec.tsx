@@ -77,7 +77,7 @@ describe('alerta da tentativa aprovada sem pedido (P-1129)', () => {
     renderAlert(ATTEMPT_ISSUES.approvedWithoutOrder)
     const text = screen.getByRole('alert').textContent
     expect(text).toMatch(/^Atenção: pagamento aprovado sem pedido\. O Mercado Pago aprovou/)
-    expect(text).toMatch(/reembolse/)
+    expect(text).toMatch(/Reembolse/)
   })
 
   test.each([ATTEMPT_ISSUES.approvedWithoutOrder, ATTEMPT_ISSUES.amountMismatch])(
@@ -97,8 +97,7 @@ describe('alerta da tentativa aprovada sem pedido (P-1129)', () => {
     }
   })
 
-  test('com o pedido preenchido e ainda não paga: a cliente segue sem comprar, e o alerta fica', () => {
-    field.order = 41
+  test('ainda não paga: a cliente segue sem comprar, e o alerta fica', () => {
     for (const issue of [ATTEMPT_ISSUES.approvedWithoutOrder, ATTEMPT_ISSUES.amountMismatch]) {
       renderAlert(issue, 'expired')
       expect(screen.getByRole('alert').textContent?.endsWith(HELD_MONEY_ADVICE)).toBe(true)
@@ -106,7 +105,7 @@ describe('alerta da tentativa aprovada sem pedido (P-1129)', () => {
     }
   })
 
-  test('aprovado sem pedido, já paga com o pedido do dono: o alerta some', () => {
+  test('aprovado sem pedido e depois paga: o alerta some', () => {
     field.order = 41
     const { container } = renderAlert(ATTEMPT_ISSUES.approvedWithoutOrder, 'succeeded')
     expect(container.textContent).toBe('')
@@ -158,7 +157,7 @@ describe('alerta da tentativa aprovada sem pedido (P-1129)', () => {
     renderAlert(ATTEMPT_ISSUES.amountMismatch)
     const text = screen.getByRole('alert').textContent
     expect(text).toMatch(/^Atenção: pagamento com valor diferente\./)
-    expect(text).toMatch(/reembolse/)
+    expect(text).toMatch(/Reembolse/)
   })
 })
 

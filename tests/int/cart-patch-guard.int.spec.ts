@@ -175,21 +175,6 @@ describe('PATCH /api/carts/:id não muda os itens', () => {
     expect(await lines(cart.id)).toEqual([[ids.vela, 1]])
   })
 
-  test('admin salvando pelo painel com os mesmos itens (o formulário manda tudo) → passa', async () => {
-    const owner = await account()
-    const other = await account()
-    const cart = await ownedCart(owner.id)
-    const saved = (await read(cart.id))!
-    const res = await patch(cart.id, admin, {
-      customer: other.id,
-      items: saved.items!.map((i) => ({ id: i.id, product: i.product, quantity: i.quantity })),
-    })
-    expect(res.status).toBe(200)
-    const now = (await read(cart.id))!
-    expect(typeof now.customer === 'object' ? now.customer?.id : now.customer).toBe(other.id)
-    expect(await lines(cart.id)).toEqual([[ids.vela, 1]])
-  })
-
   test('várias de uma vez (`PATCH /api/carts?where=`), mesmo sem `items` → 403, nada muda', async () => {
     const owner = await account()
     const other = await account()
@@ -299,10 +284,11 @@ describe('id do carrinho fora do formato do banco (P-1729)', () => {
 })
 
 describe('carrinho comprado não muda pela API, nem sem `items`', () => {
+  // O admin nem chega aqui: o carrinho é só para olhar no painel (D-0100).
   test.each([
-    ['dona logada', 'owner'],
-    ['admin', 'admin'],
-  ] as const)('%s, sem `items` → 409 "já comprado", nada muda', async (_, as) => {
+    ['dona logada', 'owner', 409, PURCHASED],
+    ['admin', 'admin', 403, 'Você não tem permissão para realizar essa ação.'],
+  ] as const)('%s, sem `items` → %s %i, nada muda', async (_, as, code, message) => {
     const owner = await account()
     const other = await account()
     const cart = await ownedCart(owner.id)
@@ -312,8 +298,8 @@ describe('carrinho comprado não muda pela API, nem sem `items`', () => {
       customer: other.id,
       purchasedAt: null,
     })
-    expect(res.status).toBe(409)
-    expect(await errorOf(res)).toBe(PURCHASED)
+    expect(res.status).toBe(code)
+    expect(await errorOf(res)).toBe(message)
     const now = (await read(cart.id))!
     expect(now.purchasedAt).toBe(before.purchasedAt)
     expect(typeof now.customer === 'object' ? now.customer?.id : now.customer).toBe(owner.id)

@@ -15,7 +15,7 @@ import type { Transaction } from '@/payload-types'
 
 /**
  * Histórico do pagamento (P-1130, R27): cada mudança de uma tentativa (criação, resposta do
- * MP, fechamento, liquidação, mudança no painel) grava um evento só de acréscimo, na mesma
+ * MP, fechamento, liquidação) grava um evento só de acréscimo, na mesma
  * transação do banco que a mudança: se o evento falha, a mudança é desfeita. O evento leva só
  * o que não é pessoal (D-0046): de onde veio, o status da tentativa, o status e o detalhe do
  * MP e o id do pagamento. Nunca a referência da tentativa (ela abre o estado da compra).
@@ -56,7 +56,8 @@ export function jobRequest(req: PayloadRequest, source: PaymentSource): PayloadR
 }
 
 /**
- * A origem marcada no pedido. Sem marca: o admin no painel, ou `sistema` (seed, script). As
+ * A origem marcada no pedido. Sem marca: `sistema` (seed, script). O `painel` só existe em evento antigo: a
+ * tentativa não se muda mais por lá (D-0100). As
  * entradas de pagamento (initiate, webhook, estado, Pix aberto) sempre marcam: os testes de
  * cada uma conferem.
  */
@@ -198,7 +199,7 @@ function changedFields(
 }
 
 /**
- * Tentativa criada ou mudada pela API do Payload (o initiatePayment cria, o painel muda): o
+ * Tentativa criada ou mudada pela API do Payload no servidor (o initiatePayment a cria): o
  * evento sai aqui, dentro da operação, com o nome dos campos que mudaram. Salvar sem mudar
  * nada não grava.
  */

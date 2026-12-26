@@ -41,8 +41,7 @@ vi.mock('@/payments/jobs/kick', () => ({ kickPaymentQueue: vi.fn() }))
 /**
  * Dinheiro recebido sem pedido (a tentativa marcada "aprovado sem pedido" ou "valor diferente"):
  * o carrinho não aceita cobrança nova até o Mercado Pago confirmar o reembolso inteiro ou a
- * contestação do pagamento único. O campo "Pedido" do painel não libera nada
- * (`mercadopago-filled-order`).
+ * contestação do pagamento único. Nada se libera à mão (D-0100).
  */
 
 let calls: Knobs['calls']
@@ -138,15 +137,6 @@ async function held(
   return a
 }
 
-/** O pedido desta compra que o dono criou à mão: o que ele põe no campo "Pedido" da tentativa. */
-const handOrder = async ({ customer, amount }: Transaction): Promise<number> =>
-  (
-    await payload.create({
-      collection: 'orders',
-      data: { customer, amount, currency: 'BRL', status: 'processing' } as never,
-    })
-  ).id
-
 describe('tentativa marcada: nada novo é cobrado no carrinho', () => {
   test.each([
     ['expired', 'cartão', CARD, {}, 'aprovado sem pedido'],
@@ -192,6 +182,30 @@ describe('tentativa marcada: nada novo é cobrado no carrinho', () => {
     answer(mp)
     expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
     expect(calls).toHaveLength(1)
+  })
+
+  // O dono já foi avisado da marca e pode ter reembolsado: sem isto, nada diria por que ela segue presa.
+  test.each([
+    ['a leitura é de outra tentativa', { ...REFUNDED, external_reference: 'outra' }],
+    ['a leitura vem sem a referência', { ...REFUNDED, external_reference: undefined }],
+    ['a busca volta vazia', null],
+  ])('%s → segue sem cobrar, e o log diz qual tentativa', async (_name, mp) => {
+    const { cart, old, answer } = await held()
+    if (mp) answer(mp)
+    else {
+      await payload.db.updateOne({
+        collection: 'transactions',
+        where: { id: { equals: old.id } },
+        data: { mercadopago: { paymentId: null } },
+      })
+      search = async () => []
+    }
+    const error = vi.spyOn(payload.logger, 'error')
+    expect((await initiateOn(cart, CARD)).result).toEqual(REFUSED_UNCONFIRMED)
+    expect(error).toHaveBeenCalledWith({
+      msg: 'Dinheiro sem pedido: o Mercado Pago não confirma esta tentativa, nada novo cobrado',
+      transactionID: old.id,
+    })
   })
 
   test('marcada entre a conferência e a criação da tentativa → 503, com o carrinho travado', async () => {
@@ -481,10 +495,9 @@ describe('fim do bloqueio', () => {
     expect((await reload(old.id)).status).toBe('refunded')
   })
 
-  test('pendente em "análise longa" com o pedido preenchido, estornada → fecha, e a cliente compra de novo', async () => {
+  test('pendente em "análise longa", estornada → fecha, e a cliente compra de novo', async () => {
     const { cart, old, paymentId } = await attempt('pending', REFUNDED)
-    const order = await handOrder(old)
-    await setAttempt(old.id, { order, paymentIssue: 'análise longa' })
+    await setAttempt(old.id, { paymentIssue: 'análise longa' })
     await settlePayment(
       await createLocalReq({}, payload),
       answers.get(paymentId) as PaymentResponse,
@@ -949,23 +962,6 @@ describe('marcada "valor diferente" sem o id gravado (achada pela referência)',
         expect((await reload(old.id)).mercadopago?.paymentId ?? null).toBeNull()
       },
     )
-
-    test('contestado, com o pedido que o dono já preencheu → o pedido ganha a marca', async () => {
-      const { old, found } = await withoutId()
-      const order = await handOrder(old)
-      await setAttempt(old.id, { order })
-      const other = found(`${Date.now()}7`, { ...DISPUTED, transaction_amount: old.amount! / 100 })
-      search = async () => [other]
-      getPaid = async () => other
-      await settlePayment(await createLocalReq({}, payload), other)
-      await confirmHeldRefund(await createLocalReq({}, payload), fakeGateway(), other)
-      const { paymentIssue } = await payload.findByID({
-        collection: 'orders',
-        id: order,
-        depth: 0,
-      })
-      expect(paymentIssue).toBe('contestado')
-    })
 
     test('aprovado → vira o pedido, com o id dele', async () => {
       const { cart, old, other } = await checked(APPROVED)
