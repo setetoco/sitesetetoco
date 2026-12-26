@@ -1,7 +1,7 @@
 # Cache
 
 > Objetivo: dizer o que a loja guarda em cache, por quanto tempo e quem limpa. · Ler antes de: criar leitura cacheada, mudar hook de coleção ou global, ou mexer em cabeçalho `Cache-Control`. · Fonte de verdade de: o mapa do cache; a regra de verdade é o código citado.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit 11ec8230.
 
 ## Regra
 
@@ -51,6 +51,8 @@ Categoria, listas, exclusão de foto e os globais usam o mesmo hook, `revalidate
 | Página | Como é servida |
 | --- | --- |
 | Home (`/`) | Estática, limpa por `revalidatePage` e pelos hooks acima |
+| `/shop`, `/categoria/[slug]` e `/produto/[slug]` | A cada pedido, porque leem os parâmetros do endereço; os dados vêm do cache |
+| `/carrinho` | Estática; depende das tags `categories`, `global_header` e `global_footer` |
 | Outras páginas de conteúdo (`/[slug]`) | Sempre por requisição (`dynamic = 'force-dynamic'`), para uma página inexistente não ficar em cache com 404 |
 | Conta e pedidos (`/account`, `/orders` e abaixo), entrar e criar conta | Sempre por requisição (leem o login) |
 | `/forgot-password`, `/reset-password` e `/logout` | Sempre por requisição (`force-dynamic`), para levarem o nonce da CSP ([segurança](seguranca.md)) |
@@ -67,5 +69,6 @@ Categoria, listas, exclusão de foto e os globais usam o mesmo hook, `revalidate
 
 ## Armadilhas
 
+- Despublicar um produto, uma variação ou uma página (ou mandar o produto ou a variação à lixeira) que tem um rascunho salvo por cima do publicado pode não limpar o cache: o hook compara com a última versão, que é o rascunho (P-1422; lido no código, ainda não provado rodando).
 - O e2e sobe o seu `pnpm dev` na pasta `.next-e2e` (`E2E_DIST_DIR` em `distDir.ts`, P-2005): o cache do teste não se mistura com o do `pnpm dev`, que fica em `.next/dev`. Loja de dev velha depois de mudar dados fora do painel: ver [desenvolvimento local](../08-operacao/desenvolvimento-local.md).
-- Um build não pode reaproveitar o `.next/cache` feito com outro banco (prévia × produção, dev × teste): cabeçalho, rodapé e categorias ficam no cache de dados sem prazo e só saem pelos hooks do banco que os gravou. Trocou de banco: apagar `.next/cache/fetch-cache` antes do `pnpm build`. O `test:perf` já faz isso, e o e2e apaga o `fetch-cache` da pasta dele antes de subir.
+- Um build não pode reaproveitar o `.next/cache` feito com outro banco (prévia × produção, dev × teste): cabeçalho, rodapé, categorias e os ajustes do catálogo ficam no cache de dados sem prazo e só saem pelos hooks do banco que os gravou. Trocou de banco: apagar `.next/cache/fetch-cache` antes do `pnpm build`. O `test:perf` já faz isso, e o e2e apaga o `fetch-cache` da pasta dele antes de subir.

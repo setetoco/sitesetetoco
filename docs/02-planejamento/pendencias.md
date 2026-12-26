@@ -17,12 +17,12 @@ Contado em 26/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 
 | Etapa | Abertas | Bloqueiam o lançamento |
 | --- | --- | --- |
-| 11.2 — Acertos | 41 | — |
+| 11.2 — Acertos | 44 | — |
 | 12 — E-mails de pedido | 6 | P-1204, P-1220 |
 | 13 — Conta do cliente | 14 | P-1302, P-1182 |
-| 14 — Admin: pedidos, estoque, clientes | 15 | P-1418, P-1419 |
+| 14 — Admin: pedidos, estoque, clientes | 16 | P-1418, P-1419 |
 | 15 — Estorno e reembolso | 8 | P-1510 |
-| 16 — Migrações do banco | 3 | P-1601 |
+| 16 — Migrações do banco | 4 | P-1601 |
 | 17 — Segurança | 13 | P-1183, P-1733 |
 | 18 — SEO técnico | 3 | — |
 | 19 — Sentry e PostHog | 12 | P-1914 |
@@ -34,7 +34,7 @@ Contado em 26/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 5 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **230** | **55 itens** |
+| **Total em aberto** | **235** | **55 itens** |
 
 ## 11.2 — Acertos
 
@@ -82,6 +82,9 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 | P-2098 | A tentativa `failed` que foi contestada e volta a aprovada vira pedido (o `approve` toma a `failed`); a `refunded` na mesma situação só ganha a marca. Conferir se é o desejado e fixar num teste. Raro, e não provado rodando | `approve` em `src/payments/mercadopago/settle.ts` | revisão dos docs de pagamento (26/12/2026) |
 | P-2099 | Sobras sem efeito no pagamento: `LIMITS.cardPause.duration` repete `CARD_PAUSE_SECONDS` e não muda a pausa; `sourceOf` ainda pode gravar a origem `painel`; comentário velho na Confirmação (a lista de estados finais sem `devolvido`) e no estado da compra ("confirmando" onde o código devolve `conferindo`); e as pendências P-1117 e P-1303 citadas no lugar errado em 3 comentários (o certo é a P-1142) | `src/lib/rateLimit/index.ts`, `src/payments/mercadopago/history.ts`, `src/components/Checkout/ConfirmationView.tsx`, `src/lib/checkout/status.ts`, `src/lib/order/amounts.ts`, `src/lib/order/read.ts`, `src/app/(app)/(account)/orders/page.tsx` | revisão dos docs de pagamento (26/12/2026) |
 | P-1737 | A conta do dono nasce com os papéis de cliente e de admin: a intenção "o admin não compra nem desiste" não vale para ela, e o endereço de uma cliente salvo por ela pela API passaria a ser dela (a coleção fica oculta no painel). Decidir a regra e acertar o código, os documentos e o teste da desistência, que usa uma conta só de admin | `src/app/(app)/conta/desistencia/route.ts`, `src/app/(app)/conta/carrinho/route.ts`, `src/collections/Addresses.ts`, `tests/int/order-withdrawal.int.spec.ts` | revisão dos docs de segurança (26/12/2026) |
+| P-1323 | Com o banco fora, 4 rotas da conta (troca de e-mail, código do e-mail, carrinho do login e desistência) respondem "Entre na sua conta para continuar." (401) à cliente logada, em vez de 503: a leitura do login engole a falha do banco. É o mesmo caso da P-2074, corrigido só nas rotas do checkout; o guarda do pagamento parece ter o mesmo caso. Junto: a rota de sair falha, sem vencer o cookie, quando o Payload ainda não subiu | `src/app/(app)/conta/`, `src/lib/auth/signedInUser.ts`, `src/payments/mercadopago/initiateGuard.ts` | revisão dos docs de banco e painel (26/12/2026) |
+| P-1422 | Produto, variação ou página publicada, com um rascunho salvo por cima, e depois despublicada (o produto e a variação, também mandados à lixeira): a vitrine e o catálogo podem seguir mostrando por até 1 h, e o menu e o rodapé, sem prazo, seguem com o link da página. O hook compara com a última versão, que é o rascunho. Lido no código do Payload instalado; falta provar com um teste com o banco e corrigir | `src/collections/Products/revalidateShowcase.ts`, `src/collections/Pages/hooks/revalidatePage.ts`, `tests/int/showcase.int.spec.ts` | revisão dos docs de banco e painel (26/12/2026) |
+| P-1424 | Sobras do servidor: 4 rotas têm regra de negócio dentro do `route.ts`, contra a regra 2 das rotas (mover para `src/lib/` ou abrir a exceção); o seed, só no dev, não limpa a etiqueta do catálogo quando falha no meio; o comentário de `isPublishedSlug` sobre o seed ficou velho; e o texto da D-0046 fala em "id da conta", mas o evento guarda o id da tentativa | `src/app/(app)/checkout/pix-aberto/route.ts`, `src/app/(app)/checkout/tentativa/route.ts`, `src/app/(app)/checkout/anterior/route.ts`, `src/app/(app)/carrinho/estoque/route.ts`, `src/app/(app)/next/seed/route.ts`, `src/lib/product/load.ts` | revisão dos docs de banco e painel (26/12/2026) |
 | P-2002 | Instáveis do carrinho. **Antes da etapa 12** (dono, 26/12/2026): achar a causa e corrigir, sem só aumentar o tempo. "Produto despublicado" falhou em 09, 17 e 26/12/2026; a causa de 17/12, a 1ª compilação de `/busca/sugestoes`, já é aquecida no `globalSetup`. Em 26/12, na suíte inteira, estourou os 30 s e passou na repetição; depois, 8 vezes seguidas em 8,4 s cada, sem falhar. Causa não achada. No mini-carrinho, em 17/12/2026, o aviso "Item adicionado ao carrinho." não apareceu em 5 s depois do clique, com o `next dev` gravando o cache em disco perto dali (causa provável, não provada; antiga P-2047). Falta ligar `trace: 'retain-on-first-failure'` no `cart.e2e.spec.ts`, como no `checkout.e2e.spec.ts`: hoje só a repetição, que passa, é gravada. Se um deles voltar, ler o trace antes de mexer e pôr registro de tempo no servidor só na falha | `tests/e2e/cart.e2e.spec.ts`, `playwright.config.ts` (`failOnFlakyTests`) | etapa 9; atualização dos pacotes (17/12/2026) |
 
 ## 12 — E-mails de pedido
@@ -133,6 +136,7 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 | P-1417 | A desistência não tem desfecho no painel: recusada (fora dos 7 dias) ou resolvida fora do Mercado Pago com o pedido cancelado, a cliente segue vendo "Desistência recebida" (em `orderSituation` a desistência vem antes de "Cancelado"), e o dono não pode mexer na marca, que é só do servidor. Um desfecho gravado pelo dono (aceita, recusada, concluída) com o texto da situação para a cliente | `src/lib/order/situation.ts`, `src/plugins/index.ts` | revisão da parte 5 do checkout (15/12/2026) |
 | P-2043 | Painel no celular (320 px), tela do produto: as datas de criação e mudança cobrem o status e o campo "Nome"; e a tela rola 27 px para o lado por causa do cabeçalho do Payload (caminho da página + foto da conta; sem o "Ajustar estoque" continua igual, medido em 15/12/2026) | `src/components/admin/AdminDates.tsx`, `src/app/(payload)/custom.scss` | passo 14 da parte 5, fotos |
 | P-1420 | Avisar no painel quando uma variação parar de vender por faltar a opção de um tipo do produto (apagada, na lixeira, ou tipo novo no produto). Hoje a página não a oferece, e o carrinho a mostra como "Indisponível", sem nenhum sinal para o dono (o log com os ids só sai se ela chegar ao pagamento). Junto: a pré-visualização do painel ainda pode mostrá-la à venda quando o tipo está na lixeira | `hasEveryOption` em `src/lib/product/variantLabel.ts`, `src/collections/Products/index.ts` | dono (24/12/2026) |
+| P-1423 | Na tela da tentativa de pagamento, o alerta de dinheiro fica depois da entrega, do frete e do contato, não no topo, como o comentário do campo e os documentos dizem que deveria. Conferir no painel e decidir: subir o campo, ou deixar e acertar o comentário | `src/plugins/index.ts` | revisão dos docs de banco e painel (26/12/2026) |
 
 ## 15 — Estorno e reembolso
 
@@ -157,6 +161,7 @@ A 1ª migração nasce do schema inteiro (`migrate:create`, D-0029): não há co
 | --- | --- | --- | --- |
 | P-1601 **L** | Criar a 1ª migração do schema inteiro e conferir nela o índice único do SKU (produto e variação), do id do pagamento (P-1123) e do código do pedido, o índice da busca (`SEARCH_TEXT_INDEX`) e a tabela `rate_limits`; e, no banco, a extensão `pg_trgm`, que o adaptador cria ao conectar (uma falha ali só vai ao log). Provar num banco vazio o `payload migrate` como passo próprio, antes do build, pelo endereço direto do banco (no de produção, é o passo 6 do [roteiro da 23](roadmap.md#roteiro-da-etapa-23)); **não** ligar o `prodMigrations`: derruba o build com o banco vazio (provado em 23/12/2026). Na CI: criar um banco só pelas migrações e reprovar mudança de campo sem migração. Migração só acrescenta | `postgresAdapter` em `src/payload.config.ts`, [banco e migrações](../08-operacao/banco-e-migracoes.md) | decisão do dono, D-0029 |
 | P-1607 | Antes de criar a 1ª migração, decidir com o dono se o `shippingAddress` de `orders` e o `billingAddress` de `transactions` (do plugin, sem uso; a tela do pedido já usa o grupo `delivery`) saem do schema. Recomendado: tirar os campos em vez de esconder, para a produção já nascer sem eles (o seed também muda) | `src/fields/hidePluginField.ts`, `src/endpoints/seed/index.ts` | etapa 11, G2 (03/12/2026) |
+| P-1608 | O adaptador do banco cria um banco vazio quando o nome do endereço não existe, em vez de dar erro. Decidir, antes da produção, se a loja desliga isso na configuração | `src/payload.config.ts` | revisão dos docs de banco e painel (26/12/2026) |
 | P-1150 | **Conferir no PC, só o banco de dev:** sobras da regra antiga (carrinho aberto com tentativa paga, id de pagamento repetido e as colunas que saíram com a D-0049). Apagar, só com OK do dono. Não bloqueia nada: a produção nasce vazia | banco de dev do PC do dono | revisão do passo 1.1 (11/12/2026) |
 
 ## 17 — Segurança

@@ -207,7 +207,7 @@ O Mercado Pago aprovou e a loja não criou pedido: a tentativa ganha a marca `pa
 - As duas primeiras são marcas de dinheiro e tomam o lugar da `análise longa`, que não é (P-1160); nunca o contrário.
 - A marca é gravada numa troca só, com o evento do histórico. O alerta no log e o aviso ao dono saem só quando ela é gravada: o mesmo aviso do MP de novo não repete. A já marcada, reembolsada ou contestada, que volta a aprovada avisa de novo.
 - A de dinheiro grava junto o detalhe da aprovação (`mercadopago.statusDetail`).
-- Ela aparece no topo da tentativa no painel (`PaymentIssueAlert`), até o reembolso inteiro ou a tentativa virar pedido (a `análise longa`, só enquanto a tentativa está pendente); depois fica só como registro. Reembolsada inteira, a tela da compra diz "Pagamento devolvido" (`devolvido`).
+- Ela aparece no topo da tentativa no painel (`PaymentIssueAlert`; pela ordem dos campos, hoje depois da entrega, do frete e do contato: P-1423), até o reembolso inteiro ou a tentativa virar pedido (a `análise longa`, só enquanto a tentativa está pendente); depois fica só como registro. Reembolsada inteira, a tela da compra diz "Pagamento devolvido" (`devolvido`).
 - Com mais de um pagamento na mesma compra, o alerta fica até todos estarem resolvidos. Se um deles vira o pedido, a marca `valor diferente` do outro continua à vista, também o contestado, até ele voltar inteiro (`clearExtraMoney`, no aviso do MP e na conferência periódica).
 
 ### O que a aprovação grava

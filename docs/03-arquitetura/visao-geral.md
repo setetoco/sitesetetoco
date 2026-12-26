@@ -1,7 +1,7 @@
 # Visão geral da arquitetura
 
 > Objetivo: mostrar as peças do sistema e como elas se ligam. · Ler antes de: qualquer mudança que atravesse mais de uma pasta de `src/`. · Fonte de verdade de: o desenho do sistema; os detalhes ficam nos docs ligados abaixo.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit 11ec8230.
 
 ## Em uma frase
 
@@ -53,12 +53,12 @@ flowchart LR
 | Peça | Onde | O que faz |
 | --- | --- | --- |
 | Loja | `src/app/(app)/` | Páginas do cliente: home, catálogo, produto, busca, carrinho, checkout, conta e Meus pedidos |
-| Rotas próprias | `route.ts` dentro de `src/app/(app)/` | JSON que a loja usa fora da API do Payload: frete, estoque, sugestões, estado da compra, Pix aberto, pagamento anterior e as da conta (`/conta/…`: cadastro, código, troca de e-mail, sair, carrinho do login, desistência). Ver [rotas e API](../05-backend/rotas-e-api.md) |
+| Rotas próprias | `route.ts` dentro de `src/app/(app)/` | JSON que a loja usa fora da API do Payload: frete, estoque, sugestões, estado da compra, Pix aberto, pagamento anterior, a tentativa do "Conferir", as de `/next` (seed e pré-visualização) e as da conta (`/conta/…`: cadastro, código, reenviar o código, troca de e-mail, sair, carrinho do login, desistência). Ver [rotas e API](../05-backend/rotas-e-api.md) |
 | Painel e API do Payload | `src/app/(payload)/` | Painel do dono em `/admin` e API REST em `/api` (carrinho, pagamento, conta, webhook) |
 | Modelo de dados | `src/collections/`, `src/globals/`, `src/fields/`, `src/plugins/index.ts` | Coleções, globais e campos. Ver [modelo de dados](modelo-de-dados.md) |
 | Regras de acesso | `src/access/` e as regras do plugin de e-commerce | Quem lê e escreve o quê. Ver [controle de acesso](controle-de-acesso.md) |
 | Pagamento | `src/payments/mercadopago/`, `src/lib/checkout/`, `src/lib/payment.ts` | Cobrança e liquidação. Ver [pedido e pagamento](fluxos/pedido-e-pagamento.md) |
-| Fila do pagamento | `src/payments/jobs/` | Trabalho que continua depois da resposta, nos Jobs do Payload: cancelar os outros Pix, avisar o dono, confirmar a desistência, conferir os pagamentos (a cada 10 min) e limpar os contadores (a cada hora). Roda a cada minuto pelo `autoRun` (só depois do 1º pedido à `/api` ou ao painel; desligado nos testes) e pela rota `/api/payload-jobs/run`, que o agendador da hospedagem chama com o `CRON_SECRET`. Ver [fila e avisos](fluxos/fila-e-avisos.md) |
+| Fila do pagamento | `src/payments/jobs/` | Trabalho que continua depois da resposta, nos Jobs do Payload: cancelar os outros Pix, avisar o dono, confirmar a desistência, conferir os pagamentos (a cada 10 min) e limpar os contadores (a cada hora). Roda a cada minuto pelo `autoRun` (só depois do 1º pedido à `/api` ou ao painel; desligado nos testes) e pela rota `/api/payload-jobs/run?queue=pagamentos` (sem o `queue`, ela roda só a fila `default`), que o agendador da hospedagem chama com o `CRON_SECRET`. As tarefas curtas saem logo depois da resposta, pelo `kickPaymentQueue`. Ver [fila e avisos](fluxos/fila-e-avisos.md) |
 | Regras da loja | `src/lib/` | Conta, carrinho, catálogo, produto, frete, estoque, pedido, busca, limites, cache |
 | Antes de cada página e na subida | `src/proxy.ts`, `src/instrumentation.ts` | O proxy põe a CSP e trava a saída aberta por outro site ([segurança](seguranca.md)); o `register` confere a loja no ar (abaixo) |
 | Componentes | `src/components/` | Telas e peças de UI |
@@ -72,14 +72,14 @@ flowchart LR
 | Melhor Envio | Preço e prazo do frete | Servidor (`src/lib/shipping/melhorEnvio.ts`) | [Melhor Envio e ViaCEP](../06-integracoes/melhor-envio-e-viacep.md) |
 | ViaCEP | Cidade, UF, rua e bairro do CEP | Servidor (`src/lib/shipping/viaCep.ts`) | [Melhor Envio e ViaCEP](../06-integracoes/melhor-envio-e-viacep.md) |
 | Cloudinary | Guardar e servir as fotos | Painel (plugin de armazenamento) e o navegador pelo CDN | [Cloudinary](../06-integracoes/cloudinary.md) |
-| Turnstile | Barrar robô no pagamento e nos formulários que mandam e-mail | Widget no navegador; conferência no servidor (`src/lib/turnstile.ts`) | [Turnstile](../06-integracoes/turnstile.md) |
-| Resend | Mandar os e-mails da conta, a confirmação da desistência e os avisos ao dono | Servidor (`emailAdapter` em `src/lib/email.ts`) | [Resend](../06-integracoes/resend.md) |
+| Turnstile | Barrar robô no pagamento e nos 4 formulários abertos a quem não entrou na conta (cadastro, reenviar o código, "esqueci a senha" e contato) | Widget no navegador; conferência no servidor (`src/lib/turnstile.ts`) | [Turnstile](../06-integracoes/turnstile.md) |
+| Resend | Mandar os e-mails da conta, a confirmação da desistência, os avisos ao dono e os que o dono configurar no formulário de contato | Servidor (`emailAdapter` em `src/lib/email.ts`) | [Resend](../06-integracoes/resend.md) |
 
 Os e-mails do pedido (confirmação, Pix pendente) são da etapa 12.
 
 ## Conferências na subida
 
-O app para na subida, com o nome da variável e nunca o valor, quando falta configuração. As chamadas ficam no topo de `src/plugins/index.ts`, menos a do e-mail (`src/payload.config.ts`) e a da loja no ar (`src/instrumentation.ts`).
+O app para na subida, com o nome da variável e nunca o valor, quando falta configuração. As chamadas ficam em `src/plugins/index.ts`, menos a do e-mail e as das coleções do próprio Payload (travas de edição, preferências e agenda da fila), em `src/payload.config.ts`, e a da loja no ar (`src/instrumentation.ts`).
 
 | Conferência | Onde | Em produção | Fora dela |
 | --- | --- | --- | --- |
@@ -102,7 +102,7 @@ A trava da loja no ar vale em produção, fora do `next build`; só o teste loca
 - os valores públicos do build iguais aos da subida;
 - a fila do pagamento ligada (sem `PAYMENT_QUEUE_AUTORUN_OFF=1`).
 
-Fora da loja no ar, sem o token ou a chave do webhook, o pagamento e o webhook respondem 503 na hora do uso. A conta do Mercado Pago é conferida no 1º pagamento ([segurança](seguranca.md)). A lista completa das variáveis está em [variáveis de ambiente](../08-operacao/ambiente.md).
+Fora da loja no ar, sem a chave do webhook, o webhook responde 503; sem o token, o pagamento responde HTTP 200 com `status: 503` e `pagamento_indisponivel` no corpo, como todo erro do `initiate`. A conta do Mercado Pago é conferida no 1º pagamento ([segurança](seguranca.md)). A lista completa das variáveis está em [variáveis de ambiente](../08-operacao/ambiente.md).
 
 ## Ambientes
 

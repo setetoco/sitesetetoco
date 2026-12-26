@@ -1,7 +1,7 @@
 # Payload: como está montado
 
 > Objetivo: mostrar a configuração do Payload, os plugins e o que a loja mudou neles. · Ler antes de: mexer em `src/payload.config.ts`, em `src/plugins/`, ou atualizar o Payload. · Fonte de verdade de: o mapa da configuração; o detalhe é o código citado.
-> Conferido contra o código em: 2026-12-23, commit 03f5385.
+> Conferido contra o código em: 2026-12-26, commit 11ec8230.
 
 Versão: Payload 3.97.0 com Next.js 16.5.3 (`package.json`). Todos os pacotes `@payloadcms/*` andam juntos na mesma versão.
 
@@ -18,7 +18,7 @@ Versão: Payload 3.97.0 com Next.js 16.5.3 (`package.json`). Todos os pacotes `@
 | Idioma do painel | Só português (`pt`), com a tradução do e-commerce (`ecommercePt`) |
 | Datas no painel | `dd/MM/yyyy HH:mm`, fuso de São Paulo (`TIME_ZONE` em `src/lib/locale.ts`) |
 | Fila (Jobs) | `paymentJobs` em `src/payments/jobs/index.ts`: fila `pagamentos` ([abaixo](#a-fila)) |
-| E-mail | `emailAdapter` em `src/lib/email.ts`: Resend em produção; nos testes e sem a chave, nunca envia ([Resend](../06-integracoes/resend.md)) |
+| E-mail | `emailAdapter` em `src/lib/email.ts`: Resend em produção (sem a chave ou o remetente, a loja não sobe); nos testes, e fora de produção sem a chave, nunca envia ([Resend](../06-integracoes/resend.md)) |
 | `sharp` | Não é passado ao Payload: as fotos ficam no Cloudinary, sem redimensionar aqui. O pacote serve ao `pnpm brand` e a testes ([dependências](../09-engenharia/dependencias.md)) |
 | GraphQL | Desligada (`graphQL.disable`); a loja usa só a REST ([rotas e API](rotas-e-api.md)) |
 | Componentes do painel | `beforeLogin`, `beforeDashboard` e a tela do "esqueci a senha" (`views.forgot`) ([painel](painel-admin.md)) |
@@ -46,7 +46,7 @@ A ordem importa: os três últimos precisam do que o e-commerce cria. Lista em `
 | 4 | E-commerce | Produtos, variações, carrinho, pagamento, pedidos | Muitas: tabela abaixo |
 | 5 | `guardInitiate` (da loja) | Limite `payment` por IP, conta logada com o e-mail confirmado (401 `login`) e teto de 16 KB no corpo do `initiate`, nessa ordem | `src/payments/mercadopago/initiateGuard.ts` |
 | 6 | Busca (`productSearchPlugin`) | Índice dos produtos publicados | `src/plugins/search.ts`; ver [busca](../03-arquitetura/fluxos/busca.md) |
-| 7 | `adminDatesPlugin` (da loja) | Datas de criação e mudança no padrão brasileiro em toda coleção | `src/plugins/adminDates.ts`, `src/components/admin/AdminDates.tsx` |
+| 7 | `adminDatesPlugin` (da loja) | Datas de criação e mudança no padrão brasileiro em toda coleção à vista no painel (as ocultas e os globais, não) | `src/plugins/adminDates.ts`, `src/components/admin/AdminDates.tsx` |
 
 ## O que a loja mudou no e-commerce
 
@@ -57,9 +57,9 @@ Tudo em `ecommercePlugin` (`src/plugins/index.ts`), salvo indicação.
 | `products` | Coleção própria (`src/collections/Products/index.ts`): campos da loja, listas, peso e medidas, revalidação da vitrine (também depois da venda e do ajuste), versões só para o admin (`readVersions`), estoque real em todo salvar (`keepRealStock`), `GET`/`POST /:id/estoque` (`stockEndpoints`) e o campo do estoque do painel (`withStockField`). A validação de preço e estoque do plugin é desligada (`validation: () => {}`): a de verdade é `cartCharge` |
 | `variants` | Preço, SKU, peso e medidas validados ao publicar; o mesmo estoque real, os mesmos endpoints e o mesmo campo dos produtos; opções coerentes com os tipos do produto; revalidação da vitrine; versões só para o admin (`readVersions`) |
 | `variantTypes`, `variantOptions` | Revalidação do catálogo; valor da opção único por tipo; fora do admin, leitura só do que não está na lixeira (`adminOrOutsideTrash`, P-1719) |
-| `carts` | Endpoints envelopados, limites, hooks e campos só do servidor ([abaixo](#o-carrinho-carts)) |
-| `transactions` | Retrato dos itens, entrega, frete, contato, `checkoutFingerprint`, `checkoutClick`; `paymentIssue` com alerta (`ATTEMPT_ISSUES` em `src/lib/orderIssue.ts`) e o histórico (`history`); `billingAddress` escondido; hooks do histórico (`recordTransactionChange`, `refuseDeleteWithHistory`) |
-| `orders` | `code` (o código curto, sorteado quando o pedido nasce), `stockIssue`, `paymentIssue` e a desistência (`withdrawalRequestedAt`, `withdrawalReason`) com alerta, só o servidor grava (`keepServerMarks` relê as marcas ao salvar); retrato dos itens com `variantTitle`, entrega, frete, contato; `shippingAddress` escondido; coluna da cliente (`customer`) |
+| `carts` | Endpoints envelopados, limites, hooks e campos só do servidor ([abaixo](#o-carrinho-carts)). No painel, só para olhar: o admin não cria, não muda nem apaga o de ninguém; a conta dele segue comprando na loja, no próprio carrinho (`cartWriteAccess` em `src/collections/Carts/cartWriteAccess.ts`, D-0100) |
+| `transactions` | Retrato dos itens, entrega, frete, contato, `checkoutFingerprint`, `checkoutClick`; `paymentIssue` com alerta (`ATTEMPT_ISSUES` em `src/lib/orderIssue.ts`) e o histórico (`history`); `billingAddress` escondido; hooks do histórico (`recordTransactionChange`, `refuseDeleteWithHistory`). Ninguém cria, muda nem apaga pela API ou pelo painel: o `access` de criar, mudar e apagar é sempre negado (D-0100; [o que o dono muda à mão](../03-arquitetura/fluxos/pedido-e-pagamento.md#o-que-o-dono-muda-à-mão)) |
+| `orders` | `code` (o código curto, sorteado quando o pedido nasce), `stockIssue`, `paymentIssue` e a desistência (`withdrawalRequestedAt`, `withdrawalReason`) com alerta, só o servidor grava (`keepServerMarks` relê as marcas ao salvar); retrato dos itens com `variantTitle`, entrega, frete, contato; `shippingAddress` escondido; coluna da cliente (`customer`). O dono muda só o andamento e o endereço de entrega (`withOwnerEdits` em `src/lib/order/ownerEdits.ts`, `checkDeliveryEdit` em `src/lib/order/checkDeliveryEdit.ts`); ninguém cria nem apaga (D-0100) |
 | `addresses` | Até 200 caracteres por campo e, pela API, até 20 endereços por conta (`withAddressLimits` em `src/collections/Addresses.ts`, P-1731) |
 | Pagamento | Só o adaptador do Mercado Pago (`mercadoPagoAdapter`); ver [Mercado Pago](../06-integracoes/mercado-pago.md) |
 | Moeda | Só BRL (`currenciesConfig` em `src/lib/locale.ts`) |
@@ -78,7 +78,7 @@ O fluxo está em [carrinho](../03-arquitetura/fluxos/carrinho.md).
   - `guardCartStock`;
   - `cartSubtotal`: troca o `beforeChange` do plugin, lê o preço com o `req`;
   - `refuseDeleteWithTransactions`.
-- **Campos:** `purchasedAt` só pelo servidor e pelo admin; `customer` também pela conta logada pondo a si mesma (`src/fields/cartServerFields.ts`).
+- **Campos:** `purchasedAt` só pelo servidor, nem o admin (D-0100); `customer` só ao criar, pela conta logada pondo a si mesma, e depois ninguém troca (`src/fields/cartServerFields.ts`).
 
 ### Preço e opções da variação
 
@@ -95,4 +95,4 @@ O plugin não valida preço (aceita vazio, 0 ou decimal) nem a coerência das op
 3. Conferir as pendências P-9001, P-9002 e P-1710 em [pendências](../02-planejamento/pendencias.md).
 4. `pnpm generate:types` e `pnpm generate:importmap`; depois o nível 2 do [Pronto](../07-qualidade/pronto.md).
 
-As conferências na subida param o app se o plugin mudar o que a loja envelopa: os endpoints (`guardInitiate`, `lockCartEdits`, `withoutPluginMerge`), os campos e hooks (`withCartServerFields`, `withCartSubtotal`, `hidePluginField`, `withItemSnapshot`), a coleção das travas de edição (`adminOnlyDocumentLocks`), a das preferências do painel (`adminOnlyPreferences`) e o global da agenda da fila (`adminOnlyJobStats`).
+As conferências na subida param o app se o plugin mudar o que a loja envelopa: os endpoints (`guardInitiate`, `lockCartEdits`, `withoutPluginMerge`), os campos e hooks (`withCartServerFields`, `withCartSubtotal`, `hidePluginField`, `withItemSnapshot`), a coleção das travas de edição (`adminOnlyDocumentLocks`), a das preferências do painel (`adminOnlyPreferences`), o global da agenda da fila (`adminOnlyJobStats`) e as travas da D-0100 (`cartWriteAccess` e `withOwnerEdits`).
