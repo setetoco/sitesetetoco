@@ -354,9 +354,12 @@ export async function resendCode(payload: Payload, input: SignUpInput, now = Dat
  * - A senha vem antes: quem não sabe a senha não gasta as tentativas do código da dona.
  * - Com a senha certa, cada pedido gasta uma tentativa antes de comparar o código, numa troca
  *   atômica (pedidos ao mesmo tempo não ganham palpites a mais).
- * - O PBKDF2 roda em todo caminho, e a senha errada faz a mesma troca atômica (que não acha a
- *   linha). O caminho com conta pendente tem uma busca a mais que o sem conta: o tempo pode dizer
- *   só que o e-mail tem cadastro por confirmar (aceito; nunca se ele tem conta confirmada).
+ * - A conta só confirma com a senha que foi conferida: as duas gravações pedem a mesma senha
+ *   guardada, e um cadastro refeito no meio não confirma com a senha de outra pessoa.
+ * - Toda recusa sem gravação faz o mesmo trabalho: uma busca, um PBKDF2 e a mesma troca atômica,
+ *   que não acha a linha. A recusa com a senha certa grava a tentativa; por isso quem chama
+ *   segura toda recusa até o mesmo tempo mínimo (`CODE_REFUSAL_MS`), e o tempo da resposta não
+ *   diz se o e-mail tem conta, confirmada ou por confirmar.
  */
 export async function confirmCode(
   payload: Payload,
@@ -373,24 +376,35 @@ export async function confirmCode(
     stored?.expiresAt &&
     attempts < CODE_MAX_ATTEMPTS &&
     Date.parse(stored.expiresAt) > now
+  /** A mesma troca atômica da tentativa, que nunca acha a linha (nem o id 0 nem -1 tentativas). */
+  const missedWrite = () =>
+    payload.db.updateOne({
+      collection: 'users',
+      where: {
+        and: [{ id: { equals: account?.id ?? 0 } }, { 'emailCode.attempts': { equals: -1 } }],
+      },
+      data: { emailCode: { attempts: attempts + 1 } },
+    })
   if (!account || !stored?.hash || !usable) {
     await equalWork(payload, password)
+    await missedWrite()
     return false
   }
   if (!(await passwordMatches(account, password))) {
-    // A mesma troca atômica, que nunca acha a linha: a senha errada leva o tempo da certa.
-    await payload.db.updateOne({
-      collection: 'users',
-      where: { and: [{ id: { equals: account.id } }, { 'emailCode.attempts': { equals: -1 } }] },
-      data: { emailCode: { attempts: attempts + 1 } },
-    })
+    await missedWrite()
     return false
   }
+  // A senha conferida acima ainda é a da conta em cada gravação.
+  const samePassword: Where[] = [
+    { hash: { equals: account.hash } },
+    { salt: { equals: account.salt } },
+  ]
   const spent = await payload.db.updateOne({
     collection: 'users',
     where: {
       and: [
         { id: { equals: account.id } },
+        ...samePassword,
         { 'emailCode.hash': { equals: stored.hash } },
         { 'emailCode.attempts': { equals: attempts } },
       ],
@@ -402,7 +416,11 @@ export async function confirmCode(
   const confirmed = await payload.db.updateOne({
     collection: 'users',
     where: {
-      and: [{ id: { equals: account.id } }, { 'emailCode.hash': { equals: stored.hash } }],
+      and: [
+        { id: { equals: account.id } },
+        ...samePassword,
+        { 'emailCode.hash': { equals: stored.hash } },
+      ],
     },
     data: {
       emailUnconfirmed: false,

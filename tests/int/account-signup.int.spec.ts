@@ -14,7 +14,9 @@ import {
   CODE_RESEND_INTERVAL_MS,
   CODE_TTL_MS,
 } from '@/lib/auth/emailCode'
+import { hashPassword } from '@/lib/auth/password'
 import { PASSWORD_MESSAGES } from '@/lib/auth/passwordPolicy'
+import { CODE_REFUSAL_MS } from '@/lib/auth/steadyTime'
 import { ROBOT } from '@/lib/turnstileMessages'
 import { EMAIL_CHANGE_BLOCKED } from '@/collections/Users/hooks/keepEmail'
 import { refuseUnconfirmedEmail } from '@/collections/Users/hooks/refuseUnconfirmedEmail'
@@ -48,6 +50,15 @@ const afterSpy = vi.hoisted(() => ({ run: null as null | ((work: () => Promise<v
 vi.mock('next/server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('next/server')>()),
   after: (work: () => Promise<void>) => (afterSpy.run ?? outsideRequest)(work),
+}))
+// O tempo mínimo da recusa do código: aqui só se anota o pedido de espera (a espera de verdade é
+// provada em tests/int/steady-time.int.spec.ts).
+const steady = vi.hoisted(() => ({ floors: [] as number[] }))
+vi.mock('@/lib/auth/steadyTime', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/auth/steadyTime')>()),
+  settleAt: async (_startedAt: number, floorMs: number) => {
+    steady.floors.push(floorMs)
+  },
 }))
 vi.mock('@/lib/auth/emailCode', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/lib/auth/emailCode')>()
@@ -482,6 +493,69 @@ describe('código (POST /conta/codigo) e entrada', () => {
     expect((await account(email))?.emailCode?.attempts).toBe(0)
     expect((await account(email))?.emailUnconfirmed).toBe(true)
     expect((await confirm(email, code)).status).toBe(200)
+  })
+
+  test.each([
+    ['antes da 1ª gravação', 0, 0],
+    ['entre as 2 gravações', 1, 1],
+  ])(
+    'a senha da conta trocada no meio da confirmação (%s): não confirma',
+    async (_name, at, attempts) => {
+      const { email, code } = await pending()
+      const write = payload.db.updateOne.bind(payload.db)
+      let writes = 0
+      vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+        if (writes++ === at) {
+          await write({
+            collection: 'users',
+            where: { email: { equals: email } },
+            data: await hashPassword(payload, 'senha-de-outro-cadastro-9'),
+          })
+        }
+        return write(args)
+      })
+      expect((await confirm(email, code)).status).toBe(400)
+      vi.restoreAllMocks()
+      expect(await account(email)).toMatchObject({
+        emailUnconfirmed: true,
+        emailCode: { attempts },
+      })
+      expect((await login(email, 'senha-de-outro-cadastro-9')).status).toBe(401)
+    },
+  )
+
+  test('toda recusa faz as mesmas idas ao banco e espera o mesmo tempo mínimo; a confirmação não espera', async () => {
+    const { email: pendingEmail, code } = await pending()
+    const confirmedEmail = freshEmail()
+    await payload.create({
+      collection: 'users',
+      data: { email: confirmedEmail, password: PASSWORD },
+    })
+    const trips = async (email: string, password: string) => {
+      const reads = vi.spyOn(payload.db, 'findOne')
+      const writes = vi.spyOn(payload.db, 'updateOne')
+      steady.floors.length = 0
+      const res = await confirm(email, code === '000000' ? '111111' : '000000', password)
+      const seen = {
+        status: res.status,
+        reads: reads.mock.calls.filter(([args]) => args.collection === 'users').length,
+        writes: writes.mock.calls.filter(([args]) => args.collection === 'users').length,
+        floors: [...steady.floors],
+      }
+      reads.mockRestore()
+      writes.mockRestore()
+      return seen
+    }
+    const refusal = { status: 400, reads: 1, writes: 1, floors: [CODE_REFUSAL_MS] }
+    expect(await trips(confirmedEmail, PASSWORD)).toEqual(refusal)
+    expect(await trips(freshEmail(), PASSWORD)).toEqual(refusal)
+    expect(await trips(pendingEmail, 'outra-senha-000')).toEqual(refusal)
+    expect(await trips(pendingEmail, PASSWORD)).toEqual(refusal)
+    // Nenhuma recusa mexeu na conta confirmada.
+    expect((await account(confirmedEmail))?.emailCode?.attempts ?? null).toBeNull()
+    steady.floors.length = 0
+    expect((await confirm(pendingEmail, code)).status).toBe(200)
+    expect(steady.floors).toEqual([])
   })
 
   test('código certo duas vezes: a 2ª é recusada (o código é gasto)', async () => {

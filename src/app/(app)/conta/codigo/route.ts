@@ -11,6 +11,7 @@ import {
   emailSchema,
 } from '@/lib/auth/accountRoute'
 import { CODE_PATTERN } from '@/lib/auth/emailCode'
+import { CODE_REFUSAL_MS, settleAt } from '@/lib/auth/steadyTime'
 import { limitRoute } from '@/lib/rateLimit/route'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 
@@ -24,7 +25,7 @@ export const maxDuration = 120
  * `POST /conta/codigo` com `{ email, code, password }`: confirma o e-mail da conta (D-0047). O
  * código vale só junto com a senha atual da conta (a que a tela acabou de cadastrar). Certo: 200
  * `{ ok: true }`, e a tela entra com essa senha. Errado, vencido, sem tentativas, outra senha ou
- * e-mail sem conta pendente: o mesmo 400.
+ * e-mail sem conta pendente: o mesmo 400, no mesmo tempo mínimo (`CODE_REFUSAL_MS`).
  */
 const schema = z.object({
   email: emailSchema,
@@ -33,15 +34,16 @@ const schema = z.object({
 })
 
 export async function POST(request: Request): Promise<Response> {
+  const startedAt = Date.now()
   const limited = await limitRoute('accountCode', request)
   if (limited) return limited
   const body = await accountBody(request, schema)
   if (!body) return accountFail(400, ACCOUNT_MESSAGES.wrongSignUpCode)
   try {
     const payload = await getPayload({ config: configPromise })
-    return (await confirmCode(payload, body.email, body.code, body.password))
-      ? accountOk()
-      : accountFail(400, ACCOUNT_MESSAGES.wrongSignUpCode)
+    if (await confirmCode(payload, body.email, body.code, body.password)) return accountOk()
+    await settleAt(startedAt, CODE_REFUSAL_MS)
+    return accountFail(400, ACCOUNT_MESSAGES.wrongSignUpCode)
   } catch (error) {
     console.error('Conta: confirmação do código indisponível', safeErrorFields(error))
     return accountFail(503, ACCOUNT_MESSAGES.unavailable)
