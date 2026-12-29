@@ -168,6 +168,8 @@ function alertText(req: PayloadRequest, body: string, input: OwnerAlertInput): s
  * reenvia). Fora dela, a falha só vai ao log, com os ids: o que causou o aviso já foi gravado.
  */
 export async function queueOwnerAlert(req: PayloadRequest, input: OwnerAlertInput): Promise<void> {
+  // Lido antes: a falha pode encerrar a transação, e ela não pode virar só um log.
+  const inTransaction = !!req.transactionID
   try {
     await req.payload.jobs.queue({
       task: OWNER_ALERT_TASK,
@@ -177,7 +179,7 @@ export async function queueOwnerAlert(req: PayloadRequest, input: OwnerAlertInpu
     })
     markPaymentWork(req)
   } catch (error) {
-    if (req.transactionID) throw error
+    if (inTransaction) throw error
     req.payload.logger.error({
       msg: 'Aviso ao dono: falha ao enfileirar',
       ...input,

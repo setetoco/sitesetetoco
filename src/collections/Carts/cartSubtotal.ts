@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 
-import type { CollectionBeforeChangeHook, CollectionConfig } from 'payload'
+import type { CollectionBeforeChangeHook, CollectionConfig, PayloadRequest } from 'payload'
 
 import { idOf } from '@/lib/product/stock'
 
@@ -25,8 +25,21 @@ export const cartSubtotal: CollectionBeforeChangeHook = async ({ data, operation
     data.subtotal = 0
     return data
   }
-  const field = `priceIn${data.currency}` as 'priceInBRL'
-  const lines = data.items as Line[]
+  data.subtotal = await linesSubtotal(req, data.items as Line[], data.currency)
+  return data
+}
+
+/**
+ * O subtotal de linhas de carrinho, com as leituras de preço na transação do `req`: a conta do
+ * hook acima e a da sobra da compra (`moveLeftover`, em settle.ts), que grava o carrinho novo sem
+ * passar por ele. Preço vazio, ou de produto ou variação não publicados, conta 0.
+ */
+export async function linesSubtotal(
+  req: PayloadRequest,
+  lines: readonly Line[],
+  currency: string,
+): Promise<number> {
+  const field = `priceIn${currency}` as 'priceInBRL'
   // Uma leitura por coleção (P-2016): a linha com variação usa o preço dela; sem, o do produto.
   const prices = async (collection: 'products' | 'variants', ids: number[]) => {
     const unique = [...new Set(ids)]
@@ -42,6 +55,7 @@ export const cartSubtotal: CollectionBeforeChangeHook = async ({ data, operation
       // O documento principal, fora da lixeira; o que falta (ou não está publicado) conta 0.
       // O subtotal é só exibição: o pagamento recalcula tudo e recusa o que saiu de venda.
       draft: false,
+      overrideAccess: true,
       req,
     })
     const byId = new Map<number, number>()
@@ -67,8 +81,7 @@ export const cartSubtotal: CollectionBeforeChangeHook = async ({ data, operation
     const price = variant ? variantPrices.get(variant) : productPrices.get(product!)
     subtotal += (price ?? 0) * (line.quantity ?? 0)
   }
-  data.subtotal = subtotal
-  return data
+  return subtotal
 }
 
 /**

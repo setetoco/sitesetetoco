@@ -2543,7 +2543,8 @@ describe('aviso ao dono por e-mail e marca na tentativa (passo 2.5: P-1129, P-11
     expect(await queuedOwnerAlerts(payload)).toEqual([])
   })
 
-  test('a fila falha ao enfileirar o aviso dentro da liquidação: tudo desfeito (sem pedido, estoque intacto), 500 e o MP reenvia', async () => {
+  // O estoque desfeito junto está provado em `mercadopago-order-creation` (aqui o produto está em 0).
+  test('a fila falha ao enfileirar o aviso dentro da liquidação: tudo desfeito (sem pedido), 500 e o MP reenvia', async () => {
     const lone = await product(1)
     const id = nextId()
     const { tx } = await pending(id, { product: lone })

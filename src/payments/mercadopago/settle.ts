@@ -8,6 +8,7 @@ import {
   type Where,
 } from 'payload'
 
+import { linesSubtotal } from '@/collections/Carts/cartSubtotal'
 import { lockCart } from '@/collections/Carts/lockCart'
 import { itemKey, unitsByItem } from '@/lib/cart/itemUnits'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
@@ -44,6 +45,11 @@ import { openTransaction, type TransactionWrite, writeAttempt } from './history'
 export type SettleResult =
   /** Pago agora, com o pedido criado aqui. */
   | 'order-created'
+  /**
+   * Nada novo a gravar: outra leitura já aplicou este pagamento. No aprovado, quer dizer "a
+   * tentativa tem pedido", e quem chama conta com isso (`approvedWithoutOrder`). No recusado, no
+   * vencido, no estornado e no contestado, só que a mesma leitura já estava gravada.
+   */
   | 'already-settled'
   | 'failed'
   | 'expired'
@@ -801,6 +807,16 @@ async function recoverByReference(
   return undefined
 }
 
+/** A data do MP em ISO, ou `undefined` se não for uma data. */
+function isoDate(value: unknown): string | undefined {
+  const time = typeof value === 'string' ? Date.parse(value) : Number.NaN
+  return Number.isNaN(time) ? undefined : new Date(time).toISOString()
+}
+
+/** Número inteiro positivo, ou `undefined`. */
+const wholeNumber = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined
+
 /** Alerta de dinheiro: aprovado no MP, sem pedido aqui. */
 export const APPROVED_WITHOUT_ORDER = 'Pagamento aprovado sem pedido: conferir e reembolsar'
 
@@ -855,16 +871,41 @@ async function approve(
     payment.total_paid_amount === undefined
       ? undefined
       : Math.round(payment.total_paid_amount * 100)
+  // Data e parcelas vêm do MP e vão a colunas de data e de número: fora do formato, o banco
+  // recusaria a gravação e a liquidação seria desfeita a cada aviso, com o dinheiro já recebido.
+  // Ficam vazias, com um aviso no log; o pedido nasce.
+  const approvedAt = isoDate(payment.date_last_updated)
+  const installments = wholeNumber(payment.installments)
+  const offFormat = [
+    ...(payment.date_last_updated && !approvedAt ? ['approvedAt'] : []),
+    ...(payment.installments && !installments ? ['installments'] : []),
+  ]
   const approval = {
-    ...(payment.date_last_updated ? { approvedAt: payment.date_last_updated } : {}),
-    ...(payment.installments ? { installments: payment.installments } : {}),
+    ...(approvedAt ? { approvedAt } : {}),
+    ...(installments ? { installments } : {}),
     ...(paidCents === undefined ? {} : { paidAmount: paidCents }),
+  }
+  // Os alertas da liquidação (dinheiro, e o caso que não devia existir) saem depois do commit
+  // (`logSettled`), só com ids e valores: uma liquidação desfeita não manda reembolsar um pedido
+  // que não existe. Os avisos da sobra do carrinho saem na hora. Com transação de quem chama
+  // (nenhum chamador de produção hoje), saem antes do commit dela.
+  const afterCommit: (() => void)[] = []
+  const logSettled = () => {
+    for (const log of afterCommit) log()
+  }
+  if (offFormat.length > 0) {
+    afterCommit.push(() =>
+      payload.logger.warn({
+        msg: 'Aprovação do Mercado Pago com campo fora do formato: gravada sem ele',
+        transactionID: transaction.id,
+        paymentId: String(payment.id),
+        fields: offFormat,
+      }),
+    )
   }
   // Juros que a loja não pagou ou arredondamento do MP: o pedido vale (o MP aprovou), e a loja
   // confere. O aviso ao dono por e-mail (escolha do dono, 17/12/2026) entra na fila dentro da
-  // transação da liquidação, junto com o pedido (`queuePaidAlert`); o log, depois do commit (uma
-  // liquidação desfeita não alerta) e só com ids e valores. Com transação de quem chama (nenhum
-  // chamador hoje), o log sai antes do commit dela.
+  // transação da liquidação, junto com o pedido (`queuePaidAlert`); o log, depois do commit.
   const paidDiffers = paidCents !== undefined && paidCents !== transaction.amount
   const queuePaidAlert = async (order: number) => {
     if (!paidDiffers) return
@@ -877,15 +918,16 @@ async function approve(
       paid: paidCents,
     })
   }
-  const alertPaid = () => {
-    if (!paidDiffers) return
-    payload.logger.error({
-      msg: 'Total pago no Mercado Pago diferente do valor da tentativa: conferir',
-      transactionID: transaction.id,
-      paymentId: String(payment.id),
-      paidCents,
-      amountCents: transaction.amount,
-    })
+  if (paidDiffers) {
+    afterCommit.push(() =>
+      payload.logger.error({
+        msg: 'Total pago no Mercado Pago diferente do valor da tentativa: conferir',
+        transactionID: transaction.id,
+        paymentId: String(payment.id),
+        paidCents,
+        amountCents: transaction.amount,
+      }),
+    )
   }
 
   const shouldCommit = await openTransaction(req)
@@ -966,7 +1008,7 @@ async function approve(
       await setTransaction({ order: existing[0].id, status: 'succeeded', mercadopago: approval })
       await queuePaidAlert(existing[0].id)
       if (shouldCommit) await commitTransaction(req)
-      alertPaid()
+      logSettled()
       return 'already-settled'
     }
 
@@ -982,8 +1024,17 @@ async function approve(
     // carrinho da transação nesse meio-tempo, o UPDATE em READ COMMITTED devolve a versão
     // já gravada).
     const cartID = idOf((claimed as Transaction).cart)
+    if (cartID === undefined) {
+      afterCommit.push(() =>
+        payload.logger.warn({
+          msg: 'Tentativa paga sem carrinho: sem conferência de pagamento em dobro nem dos outros Pix',
+          transactionID: transaction.id,
+        }),
+      )
+    }
     const doublePayment = cartID !== undefined && (await settleCart(req, cartID, items))
-    const outOfStock = !doublePayment && !(await takeStock(req, items))
+    const shortage = doublePayment ? null : await takeStock(req, items)
+    const outOfStock = shortage !== null
     const issue = doublePayment ? DOUBLE_PAYMENT : outOfStock ? STOCK_ISSUE : undefined
 
     const order = await payload.create({
@@ -1011,6 +1062,16 @@ async function approve(
       status: 'succeeded',
       mercadopago: { statusDetail: payment.status_detail, ...approval },
     })
+    if (items.length === 0) {
+      // Não há caminho conhecido até aqui (a tentativa nasce do carrinho conferido).
+      afterCommit.push(() =>
+        payload.logger.error({
+          msg: 'Pedido pago sem itens na tentativa: conferir',
+          orderID: order.id,
+          transactionID: transaction.id,
+        }),
+      )
+    }
     // O pagamento em dobro não enfileira: a compra que vale já enfileirou a do carrinho (e a
     // fila, ao achar o dobro, não começa outra varredura).
     if (cartID !== undefined && !doublePayment) await queueOtherPix(req, cartID, transaction.id)
@@ -1030,14 +1091,16 @@ async function approve(
               })
               return undefined
             })
-      payload.logger.error({
-        msg: 'Possível cobrança dupla: reembolsar',
-        orderID: order.id,
-        paymentId: String(payment.id),
-        transactionID: transaction.id,
-        firstOrderID: first?.order,
-        firstPaymentId: first?.paymentId,
-      })
+      afterCommit.push(() =>
+        payload.logger.error({
+          msg: 'Possível cobrança dupla: reembolsar',
+          orderID: order.id,
+          paymentId: String(payment.id),
+          transactionID: transaction.id,
+          firstOrderID: first?.order,
+          firstPaymentId: first?.paymentId,
+        }),
+      )
       await queueOwnerAlert(req, {
         kind: 'pagamento-em-dobro',
         order: order.id,
@@ -1045,13 +1108,17 @@ async function approve(
         cart: cartID,
         payment: String(payment.id),
       })
-    } else if (outOfStock) {
-      // Alerta de dinheiro: nível erro, texto fixo (P-1139).
-      payload.logger.error({
-        msg: 'Pedido pago sem estoque: reembolsar',
-        orderID: order.id,
-        transactionID: transaction.id,
-      })
+    } else if (shortage) {
+      // Alerta de dinheiro: nível erro, texto fixo (P-1139). Com a causa e a linha do pedido que
+      // faltou (`Shortage`, só ids e números): nada foi baixado, nem dos outros itens.
+      afterCommit.push(() =>
+        payload.logger.error({
+          msg: 'Pedido pago sem estoque: reembolsar',
+          orderID: order.id,
+          transactionID: transaction.id,
+          ...shortage,
+        }),
+      )
       await queueOwnerAlert(req, {
         kind: 'sem-estoque',
         order: order.id,
@@ -1061,7 +1128,7 @@ async function approve(
     }
     await queuePaidAlert(order.id)
     if (shouldCommit) await commitTransaction(req)
-    alertPaid()
+    logSettled()
     // A vitrine e o catálogo mostram o estoque novo na hora (P-1406). Depois do commit: antes,
     // a 1ª visita leria o número velho e o guardaria. Sem baixa (dobro, sem estoque), nada muda.
     if (!doublePayment && !outOfStock) revalidateStock(req)
@@ -1236,35 +1303,11 @@ async function moveLeftover(
         variant: idOf(line.variant),
         quantity: line.quantity,
       })),
-      subtotal: await subtotalOf(req, left),
+      // A mesma conta do carrinho (`cartSubtotal`): só o preço do que está publicado.
+      subtotal: await linesSubtotal(req, left, cart.currency ?? 'BRL'),
     },
     req,
   })
-}
-
-/** O subtotal do plugin para as linhas que sobraram (preço de agora, como o hook dele). */
-async function subtotalOf(req: PayloadRequest, lines: NonNullable<Cart['items']>): Promise<number> {
-  let subtotal = 0
-  for (const line of lines) {
-    const variant = idOf(line.variant)
-    const product = idOf(line.product)
-    const doc =
-      variant !== undefined
-        ? await req.payload.db.findOne<{ id: number; priceInBRL?: number | null }>({
-            collection: 'variants',
-            where: { id: { equals: variant } },
-            req,
-          })
-        : product !== undefined
-          ? await req.payload.db.findOne<{ id: number; priceInBRL?: number | null }>({
-              collection: 'products',
-              where: { id: { equals: product } },
-              req,
-            })
-          : null
-    subtotal += (doc?.priceInBRL ?? 0) * line.quantity
-  }
-  return subtotal
 }
 
 /**
@@ -1309,8 +1352,22 @@ type StockItem = {
 }
 
 /**
- * Baixa o estoque de todos os itens ou de nenhum. Cada baixa é um único
- * `UPDATE … SET inventory = inventory - q WHERE id = ? AND inventory >= q`
+ * Por que a baixa não passou, e em qual item (só ids e números, para o log): faltou estoque, o item
+ * foi apagado de vez, ou a variação dele foi. `line`: a posição do item no pedido, a partir de 1,
+ * que existe mesmo quando o item apagado já não tem id. `itemID`: o do item que faltou; na variação
+ * apagada, o do produto dela. `wanted`: quantas unidades o pedido tem dele.
+ */
+type Shortage = {
+  reason: 'sem-estoque' | 'item-apagado' | 'variacao-apagada'
+  line: number
+  itemCollection?: StockCollection
+  itemID?: number
+  wanted: number
+}
+
+/**
+ * Baixa o estoque de todos os itens ou de nenhum; devolve `null`, ou o que impediu (`Shortage`).
+ * Cada baixa é um único `UPDATE … SET inventory = inventory - q WHERE id = ? AND inventory >= q`
  * (`incStock`, a mesma do "Ajustar estoque"): dois webhooks pelo último item não passam os
  * dois, e a última versão do item (a que o painel abre) recebe o número novo. Sempre na
  * ordem (coleção, id): dois pedidos com os mesmos itens travam as linhas na
@@ -1318,12 +1375,14 @@ type StockItem = {
  * O item que tinha variação na compra (o nome dela está no retrato) e chega sem ela, porque foi
  * apagada de vez, conta como sem estoque: nunca baixa o do produto no lugar dela.
  */
-async function takeStock(req: PayloadRequest, unordered: StockItem[]): Promise<boolean> {
-  const items = [...unordered].sort((a, b) => {
-    const ca = a.variant ? 'variants' : 'products'
-    const cb = b.variant ? 'variants' : 'products'
-    return ca.localeCompare(cb) || (a.variant ?? a.product ?? 0) - (b.variant ?? b.product ?? 0)
-  })
+async function takeStock(req: PayloadRequest, unordered: StockItem[]): Promise<Shortage | null> {
+  const items = unordered
+    .map((item, index) => ({ ...item, line: index + 1 }))
+    .sort((a, b) => {
+      const ca = a.variant ? 'variants' : 'products'
+      const cb = b.variant ? 'variants' : 'products'
+      return ca.localeCompare(cb) || (a.variant ?? a.product ?? 0) - (b.variant ?? b.product ?? 0)
+    })
   const taken: { collection: StockCollection; id: number; quantity: number }[] = []
 
   for (const item of items) {
@@ -1337,9 +1396,23 @@ async function takeStock(req: PayloadRequest, unordered: StockItem[]): Promise<b
     if (!ok) {
       // Devolve o que já baixou (soma: sem piso).
       for (const t of taken) await incStock(req, { collection: t.collection, id: t.id }, t.quantity)
-      return false
+      const gone =
+        id === undefined ||
+        variantGone ||
+        !(await req.payload.db.findOne({
+          collection,
+          where: { id: { equals: id } },
+          select: {},
+          req,
+        }))
+      return {
+        reason: variantGone ? 'variacao-apagada' : gone ? 'item-apagado' : 'sem-estoque',
+        line: item.line,
+        ...(id === undefined ? {} : { itemCollection: collection, itemID: id }),
+        wanted: item.quantity,
+      }
     }
     taken.push({ collection, id, quantity: item.quantity })
   }
-  return true
+  return null
 }
