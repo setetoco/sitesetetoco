@@ -7,7 +7,11 @@ import { RateLimiterMemory, RateLimiterPostgres, RateLimiterRes } from 'rate-lim
 import type { Env } from '@/lib/envKey'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { isStoreLive } from '@/lib/startup/readyToServe'
-import { type OwnerAlertKind, queueOwnerAlert } from '@/payments/jobs/ownerAlert'
+import {
+  type OwnerAlertInput,
+  type OwnerAlertKind,
+  queueOwnerAlert,
+} from '@/payments/jobs/ownerAlert'
 
 import { clientIp } from './clientIp'
 import { RATE_LIMIT_TABLE } from './table'
@@ -104,6 +108,10 @@ export const LIMITS = {
   emailsDay: { points: 100, duration: 2 * 24 * 60 * MINUTE },
   emailDayAlert: { points: 1, duration: 2 * 24 * 60 * MINUTE },
   emailFailure: { points: 1, duration: 30 * 24 * 60 * MINUTE },
+  // Não é limite de pedidos: cada aviso ao dono de que o frete parou (`alarmShipping`) sai no
+  // máximo 1 vez por dia (a chave é a causa e, no item sem medidas, o produto ou a variação).
+  // Por dia, e não por hora: o plano do Resend manda 100 e-mails por dia.
+  shippingAlarm: { points: 1, duration: 24 * 60 * MINUTE },
 } as const satisfies Record<string, { points: number; duration: number }>
 
 export type LimitName = keyof typeof LIMITS
@@ -154,11 +162,11 @@ class Limiter {
 
 /**
  * Limites que barram na memória depois de gastos (`inMemoryBlockOnConsumed`). A devolução
- * (`spendLimit`) não solta uma chave já barrada: não devolver pedidos destes limites. O `ownerAlarm`
- * também: numa falha da hospedagem, cada pedido sem IP iria ao banco só para saber que o alarme
- * já saiu.
+ * (`spendLimit`) não solta uma chave já barrada: não devolver pedidos destes limites. Os alarmes
+ * (`ownerAlarm`, `shippingAlarm`) também: numa falha da hospedagem ou do frete, cada pedido iria
+ * ao banco só para saber que o alarme já saiu.
  */
-const MEMORY_BLOCK = new Set<LimitName>(['api', 'apiRead', 'cart', 'ownerAlarm'])
+const MEMORY_BLOCK = new Set<LimitName>(['api', 'apiRead', 'cart', 'ownerAlarm', 'shippingAlarm'])
 /**
  * Contadores que só valem no banco, sem o reserva em memória: a contagem dos e-mails do dia e a
  * marca de envio que falhou são lidas por outro servidor (o painel). Banco fora: o erro sobe, e
@@ -303,24 +311,26 @@ function ipKey(name: LimitName, ip: string | null): string {
  * alarme nunca derruba quem chamou).
  *
  * `once`: outra janela para o mesmo alarme (o dos e-mails do dia sai 1 vez por dia do Resend).
+ * `about`: os números da loja que o e-mail aponta (o produto sem medidas).
  */
 export async function alarmOwner(
   payload: Payload,
   kind: OwnerAlertKind,
   msg: string,
   once: { limit: LimitName; key: string } = { limit: 'ownerAlarm', key: kind },
+  about: Pick<OwnerAlertInput, 'product' | 'variant'> = {},
 ): Promise<void> {
   try {
     await limiterFor(payload, once.limit).consume(once.key)
   } catch (rejection) {
-    // Já saiu nesta hora: nada a fazer. Banco e memória falharam juntos: o log diz.
+    // Já saiu nesta janela: nada a fazer. Banco e memória falharam juntos: o log diz.
     if (rejection instanceof RateLimiterRes) return
     payload.logger.error({ msg, alarme: kind, ...safeErrorFields(rejection) })
     return
   }
-  payload.logger.error({ msg })
+  payload.logger.error({ msg, ...about })
   try {
-    await queueOwnerAlert(await createLocalReq({}, payload), { kind })
+    await queueOwnerAlert(await createLocalReq({}, payload), { kind, ...about })
   } catch (error) {
     payload.logger.error({
       msg: 'Alarme ao dono: falha ao avisar',

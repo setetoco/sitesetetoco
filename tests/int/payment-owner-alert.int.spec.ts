@@ -141,9 +141,72 @@ describe('o e-mail do aviso', () => {
     )
   })
 
-  // Nada no painel se preenche à mão (D-0100): nenhum aviso manda fazer isso.
-  test('nenhum aviso manda preencher campo', () => {
-    for (const { body } of Object.values(OWNER_ALERTS)) expect(body).not.toMatch(/preench/i)
+  // O que decide cobrança não se preenche à mão (D-0100): nenhum aviso de dinheiro manda fazer
+  // isso. Os do frete mandam: o CEP de origem e as medidas do produto são do dono.
+  const OWNER_FILLS = ['frete-sem-origem', 'produto-sem-medidas', 'variacao-sem-medidas']
+  test('nenhum aviso de dinheiro manda preencher campo', () => {
+    for (const [kind, { body }] of Object.entries(OWNER_ALERTS)) {
+      if (!OWNER_FILLS.includes(kind)) expect(body).not.toMatch(/preench/i)
+    }
+  })
+
+  // Textos do dono (29/12/2026). 1 vez por dia, e não por hora: o Resend manda 100 e-mails por dia.
+  test('frete parado: os textos do dono, cada um com "1 vez por dia"', () => {
+    const DAILY = 'Este aviso volta no máximo 1 vez por dia.'
+    expect(OWNER_ALERTS['frete-token']).toEqual({
+      subject: 'o frete da loja parou',
+      body: `O Melhor Envio recusou a chave de acesso da loja (o token), vencida ou trocada. Enquanto isso durar, nenhuma cliente consegue calcular o frete nem comprar. Gere um token novo no painel do Melhor Envio e atualize na hospedagem. ${DAILY}`,
+    })
+    expect(OWNER_ALERTS['frete-sem-origem']).toEqual({
+      subject: 'o frete da loja parou',
+      body: `O CEP de origem não está preenchido no painel, em Frete. Enquanto isso durar, nenhuma cliente consegue calcular o frete nem comprar. ${DAILY}`,
+    })
+    expect(OWNER_ALERTS['frete-limite']).toEqual({
+      subject: 'o frete da loja parou',
+      body: `O Melhor Envio recusou cotações da loja por excesso de pedidos em 1 minuto. Enquanto durar, ninguém calcula o frete nem paga. Se você não está com muitas clientes agora, pode ser alguém forçando a loja. ${DAILY}`,
+    })
+    expect(OWNER_ALERTS['produto-sem-medidas']).toEqual({
+      subject: 'produto sem peso ou medidas',
+      body: `O produto nº {numero} está publicado sem peso ou medidas. Quem o coloca no carrinho não consegue calcular o frete. Preencha o grupo Envio no painel. ${DAILY}`,
+    })
+    expect(OWNER_ALERTS['variacao-sem-medidas']).toEqual({
+      subject: 'produto sem peso ou medidas',
+      body: `A variação nº {numero} está publicada sem peso ou medidas. Quem a coloca no carrinho não consegue calcular o frete. Preencha o grupo Envio no painel. ${DAILY}`,
+    })
+  })
+
+  test('produto sem medidas: o e-mail diz o número do produto e leva ao painel dele', async () => {
+    const send = captureEmail()
+    await sendOwnerAlert(await createLocalReq({}, payload), {
+      kind: 'produto-sem-medidas',
+      product: 12,
+    })
+    const { subject, text } = send.mock.calls[0]![0] as { subject: string; text: string }
+    expect(subject).toBe('Loja 7 Toco: produto sem peso ou medidas')
+    expect(text).toMatch(/^O produto nº 12 está publicado sem peso ou medidas\. /)
+    expect(text).toMatch(/\nProduto nº 12: http\S+\/admin\/collections\/products\/12\n/)
+    expect(text).not.toContain('{')
+  })
+
+  test('variação sem medidas: o número da variação no texto, e os links dela e do produto', async () => {
+    const send = captureEmail()
+    await sendOwnerAlert(await createLocalReq({}, payload), {
+      kind: 'variacao-sem-medidas',
+      product: 12,
+      variant: 34,
+    })
+    const { text } = send.mock.calls[0]![0] as { text: string }
+    expect(text).toMatch(/^A variação nº 34 está publicada sem peso ou medidas\. /)
+    expect(text).toMatch(/\nProduto nº 12: http\S+\/admin\/collections\/products\/12\n/)
+    expect(text).toMatch(/\nVariação nº 34: http\S+\/admin\/collections\/variants\/34\n/)
+    expect(text).not.toContain('{')
+  })
+
+  test('nenhum outro aviso tem marca de número para trocar', () => {
+    for (const [kind, { body }] of Object.entries(OWNER_ALERTS)) {
+      const marked = kind === 'produto-sem-medidas' || kind === 'variacao-sem-medidas'
+      expect(body.includes('{numero}')).toBe(marked)
+    }
   })
 
   test.each(Object.keys(OWNER_ALERTS))('cada aviso tem assunto e texto (%s)', (kind) => {

@@ -38,7 +38,7 @@ Uma tarefa por chave de cada vez (`enableConcurrencyControl`): `outrosPix`, por 
 
 - **`autoRun`:** a cada minuto, no servidor que fica de pé, mas só depois do 1º pedido à `/api` ou ao painel naquele processo. Por isso não basta sozinho na loja no ar. Nunca nos testes, nem no servidor do e2e e do perf (`PAYMENT_QUEUE_AUTORUN_OFF`, em [ambiente](../../08-operacao/ambiente.md)).
 - **A rota `/api/payload-jobs/run?queue=pagamentos`:** o agendador da hospedagem a chama com o `CRON_SECRET` (P-1156). Quem mais pode: [controle de acesso](../controle-de-acesso.md).
-- **`kickPaymentQueue`:** o webhook, o estado da compra, o pagamento anterior (`/checkout/anterior`), o `initiate` e a desistência (`/conta/desistencia`) respondem e adiantam a fila depois da resposta, sempre que puseram trabalho nela (`queuedPaymentWork`). A exceção: no webhook e no estado da compra, a liquidação que falha não a adianta ([pedido que a loja não consegue criar](#pedido-que-a-loja-não-consegue-criar)). Os avisos de no máximo 1 por hora não a adiantam: esperam o agendador. É o `after` do Next, e é só pressa: roda só as tarefas curtas (`outrosPix`, `avisoAoDono` e `confirmarDesistencia`), nunca a conferência periódica.
+- **`kickPaymentQueue`:** o webhook, o estado da compra, o pagamento anterior (`/checkout/anterior`), o `initiate` e a desistência (`/conta/desistencia`) respondem e adiantam a fila depois da resposta, sempre que puseram trabalho nela (`queuedPaymentWork`). A exceção: no webhook e no estado da compra, a liquidação que falha não a adianta ([pedido que a loja não consegue criar](#pedido-que-a-loja-não-consegue-criar)). Os avisos de no máximo 1 por hora e os de 1 por dia não a adiantam: esperam o agendador. É o `after` do Next, e é só pressa: roda só as tarefas curtas (`outrosPix`, `avisoAoDono` e `confirmarDesistencia`), nunca a conferência periódica.
 
 ## Tarefa presa
 
@@ -102,7 +102,7 @@ A tarefa `conferirPagamentos` roda a cada 10 min (D-0037, P-1121; `runPaymentChe
 
 ## Aviso ao dono por e-mail
 
-O alerta de dinheiro que pede ação do dono vai também por e-mail a todas as contas de admin, pela tarefa `avisoAoDono` (D-0045). O e-mail diz o que houve e o que fazer, com os números e links do painel (pedido, tentativa, carrinho) e o id do pagamento no MP; nunca dado do cliente. Sem admin, ou com o Resend fora, a fila tenta de novo; na última falha, o alerta "o aviso ao dono por e-mail falhou de vez" vai ao log.
+O alerta que pede ação do dono (de dinheiro, e o do frete que parou) vai também por e-mail a todas as contas de admin, pela tarefa `avisoAoDono` (D-0045). O e-mail diz o que houve e o que fazer, com os números e links do painel (pedido, tentativa, carrinho, produto, variação) e o id do pagamento no MP; nunca dado do cliente. Sem admin, ou com o Resend fora, a fila tenta de novo; na última falha, o alerta "o aviso ao dono por e-mail falhou de vez" vai ao log.
 
 | Aviso (`OWNER_ALERTS`) | Quando |
 | --- | --- |
@@ -113,6 +113,8 @@ O alerta de dinheiro que pede ação do dono vai também por e-mail a todas as c
 | `mp-conta` | A loja no ar não conferiu a conta do Mercado Pago (conta de teste, resposta estranha ou o MP sem responder): o pagamento fica indisponível; no máximo 1 por hora para todos os servidores (`src/payments/mercadopago/account.ts`) |
 | `recusas-loja` | A loja inteira passou de 15 cartões recusados numa hora (possível teste de cartões roubados); no máximo 1 por hora (`src/lib/rateLimit/cardRefusals.ts`) |
 | `sem-ip` | A loja no ar recusou pedidos sem o IP do cliente (configuração da hospedagem, P-1136); no máximo 1 por hora para todos os servidores (`src/lib/rateLimit/index.ts`) |
+| `frete-token`, `frete-sem-origem`, `frete-limite` | O frete da loja inteira parou por uma causa que não passa sozinha: o Melhor Envio recusou o token (401 ou 403), o CEP de origem está vazio no painel, ou a conta passou do limite de cotações (429). Só com a loja no ar; no máximo 1 por dia cada um, para todos os servidores (`alarmShipping` em `src/lib/shipping/alarm.ts`). A queda passageira do Melhor Envio não avisa (P-1902) |
+| `produto-sem-medidas`, `variacao-sem-medidas` | Alguém tentou calcular o frete de um item publicado sem peso ou medidas: quem o tem no carrinho não consegue comprar. O e-mail diz o número e leva ao produto (e à variação) no painel. Só com a loja no ar; no máximo 1 por dia por produto ou variação (`alarmShipping`) |
 | `senhas-erradas` | Mais de 30 senhas erradas num mesmo e-mail numa hora, de vários IPs (com conta ou não); só avisa, nenhuma conta trava; no máximo 1 por hora (`src/lib/rateLimit/wrongPasswords.ts`, D-0057) |
 | `estornado`, `estorno-parcial`, `contestado` | Marca nova no pedido pago, ou detalhe novo da contestação (na mesma transação da marca) |
 | `estorno-sem-pedido` | Contestação ou estorno parcial de um pagamento pendente, ou qualquer estorno ou contestação de uma tentativa fechada sem pedido; uma vez por detalhe novo. O estorno total de um pagamento pendente só fecha a tentativa, sem aviso. Também sem aviso: o reembolso inteiro de uma tentativa com dinheiro sem pedido, quando quem o lê é o "Pagar" ou `/checkout/anterior`, ou quando a compra tem mais de um pagamento e a tentativa não tem o id gravado; aí só se grava o detalhe, e ela é liberada. Numa compra com mais de um pagamento e ainda sem pedido, a contestação do pagamento de valor diferente avisa uma vez por pagamento; a de outro pagamento sem pedido próprio só vai ao log (P-2080) ([estorno e contestação](pedido-e-pagamento.md#estorno-e-contestação)) |
@@ -139,7 +141,7 @@ Ficam fora da transação, e a falha ao enfileirar só vai ao log, com os ids:
 
 - os 3 da fila que desistiu: `pix-aberto`, `pix-antigo-aberto` e `desistencia-sem-email`;
 - os 4 que saem no máximo 1 vez por hora: `mp-conta`, `recusas-loja`, `sem-ip` e `senhas-erradas`;
-- o que sai 1 vez por dia: `emails-perto-do-limite`;
+- os que saem 1 vez por dia: `emails-perto-do-limite` e os 5 do frete (`frete-token`, `frete-sem-origem`, `frete-limite`, `produto-sem-medidas` e `variacao-sem-medidas`), que nunca mudam a resposta da cotação;
 - o do estorno de uma tentativa achada agora pela referência.
 
 O `pedido-nao-criado` é o único que entra depois de o que o causou ser desfeito: numa transação própria, com a contagem dele.

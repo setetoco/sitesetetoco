@@ -1,10 +1,12 @@
 // @vitest-environment node
 import type { PostgresAdapter } from '@payloadcms/db-postgres'
+import { sql } from '@payloadcms/db-postgres'
 import { getPayload, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import * as route from '@/app/(app)/carrinho/frete/route'
 import { MAX_STOCK_IDS } from '@/lib/cart/rules'
+import { resetRateLimiters } from '@/lib/rateLimit'
 import type { Shipping as ShippingDoc } from '@/payload-types'
 import config from '@/payload.config'
 
@@ -18,6 +20,19 @@ import { shippingData } from '../helpers/shippingData'
  * está em tests/int/shipping-quote.int.spec.ts. Variáveis do Melhor Envio
  * falsas (nenhum teste lê o `.env`) e `fetch` falso: sem rede.
  */
+
+/** O Payload que não abre (o banco fora quando o servidor sobe), só no teste que liga. */
+const opening = vi.hoisted(() => ({ fails: false }))
+vi.mock('payload', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('payload')>()
+  return {
+    ...actual,
+    getPayload: (...args: Parameters<typeof actual.getPayload>) =>
+      opening.fails
+        ? Promise.reject(new Error('cannot connect to Postgres'))
+        : actual.getPayload(...args),
+  }
+})
 
 let payload: Payload
 const startedAt = new Date()
@@ -144,6 +159,73 @@ afterAll(async () => {
 describe('POST /carrinho/frete', () => {
   test('só POST', () => {
     expect(Object.keys(route)).toEqual(['POST'])
+  })
+
+  // Como nas outras rotas que uma página de fora não deve chamar (`fromForeignSite`, D-0052).
+  test.each([
+    ['outro site (Sec-Fetch-Site: cross-site)', { 'Sec-Fetch-Site': 'cross-site' }],
+    ['um subdomínio (Sec-Fetch-Site: same-site)', { 'Sec-Fetch-Site': 'same-site' }],
+    ['outra origem, sem Sec-Fetch-Site', { Origin: 'https://outro-site.exemplo' }],
+  ])('pedido de %s → 403, sem cache e sem chamar ninguém', async (_, headers) => {
+    const response = await post({ cep: CEP, itens: sellable() }, headers)
+    expect(response.status).toBe(403)
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+    expect(await response.json()).toEqual({ erro: 'indisponivel' })
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['da própria loja (same-origin)', { 'Sec-Fetch-Site': 'same-origin' }],
+    ['digitado ou de aplicativo (none)', { 'Sec-Fetch-Site': 'none' }],
+  ])('pedido %s → cota', async (_, headers) => {
+    const response = await post({ cep: CEP, itens: sellable() }, headers)
+    expect(response.status).toBe(200)
+  })
+
+  test('pedido de outro site não gasta o limite por IP de quem está na página', async () => {
+    vi.stubEnv('RATE_LIMITS_OFF', '0')
+    const drizzle = (payload.db as unknown as PostgresAdapter).drizzle
+    const spent = async () =>
+      (await drizzle.execute(sql`select key from rate_limits where key like 'shipping:%'`)).rows
+        .length
+    const from = (site: string) =>
+      post(
+        { cep: CEP, itens: sellable() },
+        { 'x-forwarded-for': '192.0.2.77', 'Sec-Fetch-Site': site },
+      )
+    try {
+      expect((await from('cross-site')).status).toBe(403)
+      expect(await spent()).toBe(0)
+      // O controle: o pedido da própria loja conta.
+      expect((await from('same-origin')).status).toBe(200)
+      expect(await spent()).toBe(1)
+    } finally {
+      resetRateLimiters()
+      await drizzle.execute(sql`delete from rate_limits where key like 'shipping:%'`)
+    }
+  })
+
+  test('Payload que não abre (banco fora na subida) → 503 indisponivel, sem cache', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    opening.fails = true
+    try {
+      const response = await post({ cep: CEP, itens: sellable() })
+      expect(response.status).toBe(503)
+      expect(response.headers.get('Cache-Control')).toBe('no-store')
+      expect(await response.json()).toEqual({ erro: 'indisponivel' })
+    } finally {
+      opening.fails = false
+    }
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(JSON.stringify(logged.mock.calls)).not.toContain(CEP)
+  })
+
+  test('pedido da origem da loja, sem Sec-Fetch-Site (navegador antigo) → cota', async () => {
+    const response = await post(
+      { cep: CEP, itens: sellable() },
+      { Origin: payload.config.serverURL },
+    )
+    expect(response.status).toBe(200)
   })
 
   test('200: local, dias para postar e opções por preço, sem cache', async () => {

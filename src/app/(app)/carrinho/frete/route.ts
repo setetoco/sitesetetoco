@@ -1,9 +1,10 @@
 import configPromise from '@payload-config'
-import { getPayload } from 'payload'
+import { getPayload, type Payload } from 'payload'
 import { z } from 'zod'
 
 import { cepSchema } from '@/lib/brFields'
 import { MAX_DB_ID, MAX_STOCK_IDS } from '@/lib/cart/rules'
+import { fromForeignSite } from '@/lib/http/foreignSite'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { melhorEnvioEnv, viaCepBaseUrl } from '@/lib/shipping/env'
 import { quoteCart } from '@/lib/shipping/quote'
@@ -14,8 +15,8 @@ import { limitRoute } from '@/lib/rateLimit/route'
  * Cotação do frete do carrinho: `POST /carrinho/frete` com
  * `{ cep, itens: [{ produto, variacao?, quantidade }] }`. A regra está em
  * `quoteCart` (src/lib/shipping/quote.ts); aqui só a validação do pedido e o
- * status de cada resposta. Só POST, sempre sem cache. Limite de pedidos por
- * IP: `limitRoute`.
+ * status de cada resposta. Só POST, sempre sem cache. Pedido de outro site
+ * (`fromForeignSite`) → 403. Limite de pedidos por IP: `limitRoute`.
  */
 
 const id = z.number().int().min(1).max(MAX_DB_ID)
@@ -41,6 +42,18 @@ const fail = (erro: 'cep' | keyof typeof STATUS) =>
   Response.json({ erro }, { status: erro === 'cep' ? 400 : STATUS[erro], headers: noStore })
 
 export async function POST(request: Request): Promise<Response> {
+  let payload: Payload
+  try {
+    payload = await getPayload({ config: configPromise })
+  } catch (error) {
+    // O banco fora quando o servidor sobe: nada do pedido do cliente no log.
+    console.error('Frete: falha ao abrir o Payload', safeErrorFields(error))
+    return fail('indisponivel')
+  }
+  // O pedido de outro site não gasta o limite de quem está na página nem a cotação.
+  if (fromForeignSite(payload, request)) {
+    return Response.json({ erro: 'indisponivel' }, { status: 403, headers: noStore })
+  }
   const limited = await limitRoute('shipping', request)
   if (limited) return limited
   let body: unknown
@@ -59,7 +72,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
-    const result = await quoteCart(await getPayload({ config: configPromise }), parsed.data, {
+    const result = await quoteCart(payload, parsed.data, {
       fetch,
       melhorEnvio: melhorEnvioEnv(),
       viaCepBaseUrl: viaCepBaseUrl(),

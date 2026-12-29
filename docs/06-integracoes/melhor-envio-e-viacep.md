@@ -17,8 +17,8 @@
 
 | Resposta | O que a loja faz |
 | --- | --- |
-| 401 ou 403 | Token recusado: frete indisponível e erro no log |
-| 429 | Limite de chamadas da conta: frete indisponível, com log próprio (`limited`) |
+| 401 ou 403 | Token recusado: frete indisponível, erro no log e, com a loja no ar, o aviso `frete-token` ao dono, 1 vez por dia ([frete](../03-arquitetura/fluxos/frete.md#aviso-ao-dono-quando-o-frete-para)) |
+| 429 | Limite de chamadas da conta: frete indisponível, com log próprio (`limited`) e, com a loja no ar, o aviso `frete-limite` ao dono, 1 vez por dia |
 | 422 | Dado recusado: frete indisponível; o log diz os campos recusados, só os da lista `QUOTE_FIELDS`, nunca a mensagem nem o valor |
 | Outro erro HTTP, rede fora ou tempo esgotado | Frete indisponível |
 | Serviço com `error` | Sai da lista, e a recusa vai ao log, com os dígitos trocados por `*` e o texto cortado em 200 caracteres; todos assim = "Não entregamos neste CEP pelos Correios." O texto do aviso não diz se é o trecho ou uma falha do serviço (P-1904) |

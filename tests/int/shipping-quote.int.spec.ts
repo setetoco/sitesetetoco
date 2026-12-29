@@ -1,9 +1,10 @@
 // @vitest-environment node
-import type { PostgresAdapter } from '@payloadcms/db-postgres'
+import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
 import { getPayload, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { saoPauloDayKey } from '@/lib/locale'
+import { LIMITS, resetRateLimiters } from '@/lib/rateLimit'
 import { addBusinessDays } from '@/lib/shipping/deliveryDate'
 import { quoteCart, type QuoteItem } from '@/lib/shipping/quote'
 import type { Product, Shipping as ShippingDoc, Variant } from '@/payload-types'
@@ -11,6 +12,7 @@ import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
+import { clearPaymentJobs, queuedOwnerAlerts } from '../helpers/paymentQueue'
 import { shippingData } from '../helpers/shippingData'
 
 /**
@@ -690,5 +692,165 @@ describe('quoteCart: painel e cadastro incompletos', () => {
       expect(fetch).not.toHaveBeenCalled()
       expect(spy).toHaveBeenCalledExactlyOnceWith(`Frete: ${label} ${id()} sem peso ou medidas`)
     })
+  })
+})
+
+/**
+ * O frete parado por causa que não passa sozinha avisa o dono por e-mail, pela fila: 1 vez por
+ * dia por causa (e por produto), só na loja no ar. Queda passageira não avisa.
+ */
+describe('quoteCart: aviso ao dono quando o frete para', () => {
+  const one = () => [{ produto: ids.published, quantidade: 1 }]
+  const refusing = (status: number) => fakeFetch({ me: () => json({ message: 'x' }, status) })
+  const cleanup = async () => {
+    resetRateLimiters()
+    await (payload.db as unknown as PostgresAdapter).drizzle.execute(
+      sql`delete from rate_limits where key like 'shippingAlarm:%'`,
+    )
+    await clearPaymentJobs(payload)
+  }
+  const live = () => {
+    vi.stubEnv('NODE_ENV', 'production')
+    vi.stubEnv('NEXT_PUBLIC_SERVER_URL', 'https://www.setetoco.com.br')
+  }
+  beforeEach(async () => {
+    await cleanup()
+    errorLog()
+    vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
+  })
+  afterEach(async () => {
+    vi.unstubAllEnvs()
+    await cleanup()
+  })
+
+  test('token recusado: 1 aviso na fila, e o segundo no mesmo dia não põe outro', async () => {
+    live()
+    expect(await quote(one(), refusing(401))).toEqual({ ok: false, erro: 'indisponivel' })
+    expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'frete-token' }])
+    await quote(one(), refusing(403))
+    expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'frete-token' }])
+  })
+
+  test('limite de chamadas da conta (429): 1 aviso', async () => {
+    live()
+    await quote(one(), refusing(429))
+    await quote(one(), refusing(429))
+    expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'frete-limite' }])
+  })
+
+  test('CEP de origem vazio: 1 aviso', async () => {
+    live()
+    await deleteShippingRow()
+    await quote(one())
+    await quote(one())
+    expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'frete-sem-origem' }])
+  })
+
+  test('produtos e variação sem medidas: um aviso para cada, com o número, e nenhum repetido', async () => {
+    live()
+    const weigh = (collection: 'products' | 'variants', id: number, weight: number | null) =>
+      payload.db.updateOne({ collection, id, data: { weight } })
+    await weigh('variants', ids.variant, null)
+    await weigh('products', ids.published, null)
+    try {
+      const lines = [
+        { produto: ids.noSize, quantidade: 1 },
+        { produto: ids.withVariants, variacao: ids.variant, quantidade: 1 },
+        { produto: ids.published, quantidade: 1 },
+      ]
+      for (const line of [...lines, ...lines]) await quote([line])
+    } finally {
+      await weigh('variants', ids.variant, 200)
+      await weigh('products', ids.published, 350)
+    }
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'produto-sem-medidas', product: ids.noSize },
+      { kind: 'variacao-sem-medidas', product: ids.withVariants, variant: ids.variant },
+      { kind: 'produto-sem-medidas', product: ids.published },
+    ])
+  })
+
+  test('dois produtos sem medidas no mesmo carrinho: os dois avisam, não só o 1º', async () => {
+    live()
+    await payload.db.updateOne({
+      collection: 'products',
+      id: ids.published,
+      data: { weight: null },
+    })
+    try {
+      expect(
+        await quote([
+          { produto: ids.noSize, quantidade: 1 },
+          { produto: ids.published, quantidade: 1 },
+        ]),
+      ).toEqual({ ok: false, erro: 'indisponivel' })
+    } finally {
+      await payload.db.updateOne({
+        collection: 'products',
+        id: ids.published,
+        data: { weight: 350 },
+      })
+    }
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'produto-sem-medidas', product: ids.noSize },
+      { kind: 'produto-sem-medidas', product: ids.published },
+    ])
+  })
+
+  // Com a causa de pé, toda cotação da loja passa pelo aviso: quem já avisou hoje fica sabendo
+  // pela memória do servidor, sem uma ida ao banco por cotação. Sem a marca no banco, a 2ª só
+  // não avisa de novo se nem foi olhar.
+  test('depois do 1º aviso, o servidor não volta ao banco para saber que já avisou', async () => {
+    live()
+    await quote(one(), refusing(401))
+    await (payload.db as unknown as PostgresAdapter).drizzle.execute(
+      sql`delete from rate_limits where key like 'shippingAlarm:%'`,
+    )
+    await quote(one(), refusing(401))
+    expect(await queuedOwnerAlerts(payload)).toEqual([{ kind: 'frete-token' }])
+  })
+
+  // 1 vez por dia, e não por hora como os outros alarmes: o número fica escrito aqui.
+  test('a janela de cada aviso do frete é de 24 horas', () => {
+    expect(LIMITS.shippingAlarm).toEqual({ points: 1, duration: 86_400 })
+  })
+
+  test('uma causa não cala a outra', async () => {
+    live()
+    await quote(one(), refusing(401))
+    await quote(one(), refusing(429))
+    await quote([{ produto: ids.noSize, quantidade: 1 }])
+    expect((await queuedOwnerAlerts(payload)).map(({ kind }) => kind)).toEqual([
+      'frete-token',
+      'frete-limite',
+      'produto-sem-medidas',
+    ])
+  })
+
+  test.each([
+    ['Melhor Envio fora do ar (500)', () => refusing(500)],
+    ['dado recusado (422)', () => refusing(422)],
+    ['rede fora', () => fakeFetch({ me: () => Promise.reject(new TypeError('fetch failed')) })],
+    [
+      'nenhum serviço atende',
+      () => fakeFetch({ me: () => json([service(1, { error: 'x' }), service(2, { error: 'x' })]) }),
+    ],
+    ['cotação que deu certo', () => fakeFetch()],
+  ])('%s: nenhum aviso', async (_, make) => {
+    live()
+    await quote(one(), make())
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+  })
+
+  test('fora da loja no ar (desenvolvimento, testes): nenhum aviso', async () => {
+    await quote(one(), refusing(401))
+    await quote([{ produto: ids.noSize, quantidade: 1 }])
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+  })
+
+  test('o aviso que não entra na fila não muda a resposta da cotação', async () => {
+    live()
+    vi.spyOn(payload.jobs, 'queue').mockRejectedValue(new Error('fila fora'))
+    expect(await quote(one(), refusing(401))).toEqual({ ok: false, erro: 'indisponivel' })
   })
 })

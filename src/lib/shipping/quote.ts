@@ -4,6 +4,7 @@ import { asThePublicReads, publishedIn } from '@/lib/cart/publicRead'
 import { forSaleUnitCents, type StockKey, stockKeyOf, totalsByStockKey } from '@/lib/cart/rules'
 import { saoPauloDayKey } from '@/lib/locale'
 import type { QuoteBody, QuoteItem, ShippingOption } from '@/lib/shipping/contract'
+import { alarmShipping } from '@/lib/shipping/alarm'
 import { addBusinessDays, deliveryWindow } from '@/lib/shipping/deliveryDate'
 import type { MelhorEnvioEnv } from '@/lib/shipping/env'
 import { getShippingSettings } from '@/lib/shipping/getShippingSettings'
@@ -54,6 +55,15 @@ const priceAndStock = {
 
 const isPositive = (value: number | null | undefined): value is number =>
   typeof value === 'number' && value > 0
+
+type Measured = { weight: number; height: number; width: number; length: number }
+
+/** O item tem peso e as 3 medidas, todos acima de zero. */
+const hasSize = <T extends Sized>(item: T): item is T & Measured =>
+  isPositive(item.weight) &&
+  isPositive(item.height) &&
+  isPositive(item.width) &&
+  isPositive(item.length)
 
 /**
  * Linhas vendáveis do pedido, com preço, peso e medidas do banco: só publicadas,
@@ -112,13 +122,25 @@ async function sellableItems(
       continue
     }
     if (packed.has(key)) continue
-    const { weight, height, width, length } = stocked
-    if (!isPositive(weight) || !isPositive(height) || !isPositive(width) || !isPositive(length)) {
-      console.error(
-        `Frete: ${variant ? `variação ${variant}` : `produto ${product}`} sem peso ou medidas`,
-      )
+    if (!hasSize(stocked)) {
+      // Todos os itens sem medidas do carrinho vão ao log e ao aviso, não só este: o dono os
+      // conserta de uma vez.
+      const told = new Set<StockKey>()
+      for (const item of priced) {
+        if (told.has(item.key) || hasSize(item.stocked)) continue
+        told.add(item.key)
+        console.error(
+          `Frete: ${item.variant ? `variação ${item.variant}` : `produto ${item.product}`} sem peso ou medidas`,
+        )
+        await alarmShipping(payload, {
+          cause: 'medidas',
+          product: item.product,
+          variant: item.variant,
+        })
+      }
       return 'semMedidas'
     }
+    const { weight, height, width, length } = stocked
     packed.set(key, {
       weightGrams: weight,
       heightCm: height,
@@ -151,6 +173,7 @@ export async function quoteCart(
   const settings = await getShippingSettings(payload)
   if (!settings.originCep) {
     console.error('Frete: CEP de origem não configurado no painel')
+    await alarmShipping(payload, { cause: 'origem' })
     return { ok: false, erro: 'indisponivel' }
   }
   const items = await sellableItems(payload, input.itens, opts.strict === true)
@@ -172,7 +195,12 @@ export async function quoteCart(
   // O Melhor Envio fora é sempre "agora não", no carrinho, na Entrega e no pagamento: sem a
   // resposta dele não dá para dizer que o CEP não existe (o ViaCEP também não acha CEP novo),
   // e o cliente tenta de novo em vez de trocar um CEP certo (decisão do dono, 03/12/2026).
-  if (!quote.ok) return { ok: false, erro: 'indisponivel' }
+  if (!quote.ok) {
+    // As duas causas que pedem o dono avisam; a queda passageira, não.
+    if (quote.reason === 'unauthorized') await alarmShipping(payload, { cause: 'token' })
+    if (quote.reason === 'limited') await alarmShipping(payload, { cause: 'limite' })
+    return { ok: false, erro: 'indisponivel' }
+  }
   // Ele respondeu: o ViaCEP sem o CEP e nenhuma opção é "CEP não encontrado" (o cliente
   // consegue corrigir). Com opção, é CEP novo fora da base do ViaCEP: a venda segue sem a
   // cidade.

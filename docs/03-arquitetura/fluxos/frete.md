@@ -36,7 +36,8 @@ flowchart TD
 | `cep` | 400 | CEP fora do formato |
 | `itens` | 400 | Corpo inválido ou nenhum item cotável. A tela relê o carrinho e o estoque e recota sozinha (P-1118; [tela do carrinho](../../04-frontend/telas/carrinho.md)) |
 | `naoEncontrado` | 404 | ViaCEP não tem o CEP e o Melhor Envio não deu opção |
-| `indisponivel` | 503 | Melhor Envio fora (rede, tempo, token recusado, limite de chamadas da conta, dado recusado, ou nenhuma linha válida na resposta), sem CEP de origem, item sem peso ou medidas, ou erro da própria loja (banco, variável faltando) |
+| `indisponivel` | 503 | Melhor Envio fora (rede, tempo, token recusado, limite de chamadas da conta, dado recusado, ou nenhuma linha válida na resposta), sem CEP de origem, item sem peso ou medidas, ou erro da própria loja (banco, variável faltando, ou o Payload que não abre, antes de tudo) |
+| `indisponivel` | 403 | Pedido de outro site (`fromForeignSite` em `src/lib/http/foreignSite.ts`, a mesma regra do `/conta/sair`): antes do limite e de ler o corpo, sem cotar |
 | A frase do limite | 429 | Passou do limite por IP (`shipping` em `src/lib/rateLimit/index.ts`), antes de ler o corpo |
 | A frase da instabilidade | 503 | Loja no ar sem o IP do cliente (`limitRoute` em `src/lib/rateLimit/route.ts`, P-1136) |
 
@@ -72,6 +73,19 @@ O endereço é conferido antes do serviço. O cobrado e o gravado na tentativa s
 | Token, ambiente e e-mail do Melhor Envio | Variáveis de ambiente (`melhorEnvioEnv` em `src/lib/shipping/env.ts`) |
 
 Detalhes das duas APIs em [Melhor Envio e ViaCEP](../../06-integracoes/melhor-envio-e-viacep.md).
+
+## Aviso ao dono quando o frete para
+
+A cliente só lê "tente de novo"; quem pode consertar é o dono. Com a loja no ar, a cotação (`quoteCart`) avisa por e-mail, pela fila, no máximo 1 vez por dia por causa (`alarmShipping` em `src/lib/shipping/alarm.ts`; a marca `shippingAlarm` fica na tabela dos limites e vale para todos os servidores):
+
+| Causa | Aviso |
+| --- | --- |
+| O Melhor Envio recusou o token (401 ou 403) | `frete-token` |
+| CEP de origem vazio no painel | `frete-sem-origem` |
+| A conta passou do limite de cotações do Melhor Envio (429) | `frete-limite` |
+| Item publicado sem peso ou medidas | `produto-sem-medidas` ou `variacao-sem-medidas`, 1 por dia por produto ou variação, com o número e o link do painel |
+
+Num carrinho com mais de um item sem medidas, todos avisam. Quem já avisou no dia fica sabendo pela memória do servidor, sem uma ida ao banco por cotação. A queda passageira (rede, tempo esgotado, erro 5xx, dado recusado) não avisa (P-1902). O aviso nunca muda a resposta da cotação: a falha ao contar ou ao enfileirar só vai ao log, e a vez do dia já foi gasta (P-1902). Os textos estão em [fila e avisos](fila-e-avisos.md#aviso-ao-dono-por-e-mail).
 
 ## Privacidade
 

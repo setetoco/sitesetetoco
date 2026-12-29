@@ -9,8 +9,8 @@ import { OWNER_ALERT_TASK, PAYMENT_QUEUE } from './names'
 import { markPaymentWork } from './queued'
 
 /**
- * O aviso ao dono por e-mail (D-0045, P-1129, P-1139): o alerta de dinheiro que não pode ficar
- * só no log. Vai pela fila do pagamento, gravado na mesma transação do que o causou (pedido sem
+ * O aviso ao dono por e-mail (D-0045, P-1129, P-1139): o alerta que não pode ficar só no log, de
+ * dinheiro ou do frete parado (`alarmShipping`). Vai pela fila do pagamento, gravado na mesma transação do que o causou (pedido sem
  * estoque, pagamento em dobro, total pago diferente, estorno, contestação, aprovado sem pedido),
  * ou numa transação própria, quando o que o causou foi desfeito (pedido não criado).
  * O texto diz o que houve e o que fazer; o e-mail leva só números e links do painel (e, no total
@@ -18,6 +18,10 @@ import { markPaymentWork } from './queued'
  */
 /** O fim dos avisos que saem no máximo 1 vez por hora (`alarmOwner`). */
 const HOURLY = 'Este aviso volta no máximo 1 vez por hora.'
+/** O fim dos avisos do frete parado, que saem no máximo 1 vez por dia (`alarmShipping`). */
+const DAILY = 'Este aviso volta no máximo 1 vez por dia.'
+/** No texto do aviso, o lugar do número do produto ou da variação (`alertText`). */
+const NUMBER = '{numero}'
 
 export const OWNER_ALERTS = {
   'sem-estoque': {
@@ -108,6 +112,29 @@ export const OWNER_ALERTS = {
     subject: 'e-mails da loja perto do limite do dia',
     body: 'A loja já mandou 80 e-mails hoje, e o plano do Resend manda 100 por dia. Passando disso, conta nova não recebe o código e não consegue comprar. Confira o painel do Resend. Este aviso sai 1 vez por dia.',
   },
+  // Textos do dono (29/12/2026): o frete parado por uma causa que não passa sozinha
+  // (`src/lib/shipping/alarm.ts`). Saem no máximo 1 vez por dia cada, e o texto diz isso.
+  'frete-token': {
+    subject: 'o frete da loja parou',
+    body: `O Melhor Envio recusou a chave de acesso da loja (o token), vencida ou trocada. Enquanto isso durar, nenhuma cliente consegue calcular o frete nem comprar. Gere um token novo no painel do Melhor Envio e atualize na hospedagem. ${DAILY}`,
+  },
+  'frete-sem-origem': {
+    subject: 'o frete da loja parou',
+    body: `O CEP de origem não está preenchido no painel, em Frete. Enquanto isso durar, nenhuma cliente consegue calcular o frete nem comprar. ${DAILY}`,
+  },
+  'frete-limite': {
+    subject: 'o frete da loja parou',
+    body: `O Melhor Envio recusou cotações da loja por excesso de pedidos em 1 minuto. Enquanto durar, ninguém calcula o frete nem paga. Se você não está com muitas clientes agora, pode ser alguém forçando a loja. ${DAILY}`,
+  },
+  // O mesmo texto para o produto e para a variação, só com a concordância de cada um.
+  'produto-sem-medidas': {
+    subject: 'produto sem peso ou medidas',
+    body: `O produto nº ${NUMBER} está publicado sem peso ou medidas. Quem o coloca no carrinho não consegue calcular o frete. Preencha o grupo Envio no painel. ${DAILY}`,
+  },
+  'variacao-sem-medidas': {
+    subject: 'produto sem peso ou medidas',
+    body: `A variação nº ${NUMBER} está publicada sem peso ou medidas. Quem a coloca no carrinho não consegue calcular o frete. Preencha o grupo Envio no painel. ${DAILY}`,
+  },
   // O Pix antigo de um checkout mudado (a tarefa com `only`, do `pix-aberto`): o carrinho não foi
   // pago. Texto do dono (17/12/2026; trocado em 20/12/2026: também itens ou preço).
   'pix-antigo-aberto': {
@@ -128,6 +155,9 @@ export type OwnerAlertInput = {
   order?: number
   transaction?: number
   cart?: number
+  /** O produto (e a variação dele) publicado sem peso ou medidas. */
+  product?: number
+  variant?: number
   payment?: string
   /** O valor da compra na loja (o da tentativa). */
   amount?: number
@@ -165,7 +195,13 @@ function alertText(req: PayloadRequest, body: string, input: OwnerAlertInput): s
   const { serverURL, routes } = req.payload.config
   const link = (collection: string, id: number) =>
     `${serverURL}${routes.admin}/collections/${collection}/${id}`
+  // O número que o texto cita: o da variação, se o aviso é dela; senão, o do produto.
+  const cited = input.variant ?? input.product
   const lines = [
+    input.product !== undefined &&
+      `Produto nº ${input.product}: ${link('products', input.product)}`,
+    input.variant !== undefined &&
+      `Variação nº ${input.variant}: ${link('variants', input.variant)}`,
     input.order !== undefined && `Pedido nº ${input.order}: ${link('orders', input.order)}`,
     input.transaction !== undefined &&
       `Tentativa nº ${input.transaction}: ${link('transactions', input.transaction)}`,
@@ -175,7 +211,8 @@ function alertText(req: PayloadRequest, body: string, input: OwnerAlertInput): s
     input.paid !== undefined && `Total pago no Mercado Pago: ${formatBRL(input.paid)}`,
   ].filter((line): line is string => !!line)
   const links = lines.length > 0 ? ['', ...lines] : []
-  return [body, ...links, '', `Aviso automático da ${brand.name}.`].join('\n')
+  const text = cited === undefined ? body : body.replace(NUMBER, String(cited))
+  return [text, ...links, '', `Aviso automático da ${brand.name}.`].join('\n')
 }
 
 /**
@@ -226,6 +263,8 @@ export const ownerAlertTask: TaskConfig<typeof OWNER_ALERT_TASK> = {
     { name: 'order', type: 'number' },
     { name: 'transaction', type: 'number' },
     { name: 'cart', type: 'number' },
+    { name: 'product', type: 'number' },
+    { name: 'variant', type: 'number' },
     { name: 'payment', type: 'text' },
     { name: 'amount', type: 'number' },
     { name: 'paid', type: 'number' },

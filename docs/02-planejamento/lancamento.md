@@ -134,7 +134,7 @@ O que só um caso real prova no código (contestação, 3DS, `frame-src`) está 
 
 | ID | Item |
 | --- | --- |
-| P-2419 | Anotar a validade do token de produção (o do sandbox vence em 13/11/2027) e ligar o alerta P-1902 |
+| P-2419 | Anotar a validade do token de produção (o do sandbox vence em 13/11/2027). Quando o Melhor Envio recusa o token, a loja no ar já avisa o dono por e-mail (`frete-token`); o alerta da queda do serviço é a P-1902 |
 | P-2422 | Feriados da origem (`originHolidays` em `src/lib/shipping/deliveryDate.ts`) valem para Santo André: rever se a cidade de postagem mudar, no mesmo momento da P-2420 |
 | P-2423 | Orientar o dono a não configurar acréscimo de dias ou de preço no painel do Melhor Envio (a regra fica no código e no painel da loja) |
 

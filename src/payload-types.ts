@@ -3363,11 +3363,18 @@ export interface TaskAvisoAoDono {
       | 'recusas-loja'
       | 'senhas-erradas'
       | 'emails-perto-do-limite'
+      | 'frete-token'
+      | 'frete-sem-origem'
+      | 'frete-limite'
+      | 'produto-sem-medidas'
+      | 'variacao-sem-medidas'
       | 'pix-antigo-aberto'
       | 'pix-aberto';
     order?: number | null;
     transaction?: number | null;
     cart?: number | null;
+    product?: number | null;
+    variant?: number | null;
     payment?: string | null;
     amount?: number | null;
     paid?: number | null;
