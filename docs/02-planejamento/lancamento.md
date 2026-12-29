@@ -66,6 +66,7 @@
 | P-1204 **L** | E-mail que confirma a compra | [12](pendencias.md#12--e-mails-de-pedido) |
 | P-1220 **L** | E-mail ao dono a cada pedido pago | [12](pendencias.md#12--e-mails-de-pedido) |
 | P-1914 **L** | E-mail ao dono quando a loja não consegue conferir um pagamento anterior e a cliente fica sem comprar, e um jeito de liberá-la | [15](pendencias.md#15--estorno-e-reembolso) |
+| P-2469 **L** | O aviso do painel de e-mail que não saiu acende também com a chave do Resend escrita errada | [11.2](pendencias.md#112--acertos) |
 | P-2109 **L** | Canal de atendimento e formulário de contato que chega ao dono | [21](pendencias.md#21--políticas-lgpd-trocas) |
 | P-2316 **L** | Guia do dono | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
 
