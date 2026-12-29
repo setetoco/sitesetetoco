@@ -96,6 +96,14 @@ export const LIMITS = {
   // (`firstInWindow`; a chave é o tipo do aviso e o id do pagamento no MP). Janela longa: o mesmo
   // aviso do MP reenviado dias depois não avisa de novo; depois dela, a linha sai na limpeza.
   paymentAlert: { points: 1, duration: 30 * 24 * 60 * MINUTE },
+  // Não são limites de pedidos (`src/lib/emailHealth.ts`). `emailsDay`: os e-mails que a loja
+  // mandou em cada dia do Resend (a chave é o dia; a linha dura 2 dias e sai na limpeza).
+  // `emailDayAlert`: o aviso ao dono de que o dia está perto do teto sai 1 vez por dia (a chave é o
+  // dia). `emailFailure`: a marca de que um envio falhou, que o painel mostra até o envio seguinte
+  // dar certo; a cada falha a janela recomeça.
+  emailsDay: { points: 100, duration: 2 * 24 * 60 * MINUTE },
+  emailDayAlert: { points: 1, duration: 2 * 24 * 60 * MINUTE },
+  emailFailure: { points: 1, duration: 30 * 24 * 60 * MINUTE },
 } as const satisfies Record<string, { points: number; duration: number }>
 
 export type LimitName = keyof typeof LIMITS
@@ -141,6 +149,7 @@ class Limiter {
   reward = (key: string, points?: number) => this.store.reward(this.key(key), points)
   get = (key: string) => this.store.get(this.key(key))
   block = (key: string, seconds: number) => this.store.block(this.key(key), seconds)
+  delete = (key: string) => this.store.delete(this.key(key))
 }
 
 /**
@@ -284,14 +293,17 @@ function ipKey(name: LimitName, ip: string | null): string {
  * para todos os servidores (o tipo é a chave no limite `ownerAlarm`). O aviso vai num
  * pedido próprio, fora da transação de quem chamou. Falha ao contar ou ao avisar: só o log (o
  * alarme nunca derruba quem chamou).
+ *
+ * `once`: outra janela para o mesmo alarme (o dos e-mails do dia sai 1 vez por dia do Resend).
  */
 export async function alarmOwner(
   payload: Payload,
   kind: OwnerAlertKind,
   msg: string,
+  once: { limit: LimitName; key: string } = { limit: 'ownerAlarm', key: kind },
 ): Promise<void> {
   try {
-    await limiterFor(payload, 'ownerAlarm').consume(kind)
+    await limiterFor(payload, once.limit).consume(once.key)
   } catch (rejection) {
     // Já saiu nesta hora: nada a fazer. Banco e memória falharam juntos: o log diz.
     if (rejection instanceof RateLimiterRes) return

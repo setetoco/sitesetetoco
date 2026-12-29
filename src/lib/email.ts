@@ -3,6 +3,7 @@ import type { EmailAdapter } from 'payload'
 
 import { brand } from './brand'
 import { isStoreFromAddress } from './emailFrom'
+import { noteEmailFailure, noteEmailSent } from './emailHealth'
 import { requiredEnv, type Env } from './envKey'
 import { cleanError } from './safeErrorFields'
 
@@ -44,11 +45,18 @@ export const QUIET_EMAIL_ADAPTER: EmailAdapter = ({ payload }) => ({
   },
 })
 
+/** Quanto a loja espera a resposta do Resend a um envio. */
+export const EMAIL_SEND_TIMEOUT_MS = 10_000
+
 /**
  * O adaptador oficial do Resend com a falha limpa. O dele sobe um `APIError` com a mensagem
  * do Resend (pode citar endereço) e o status dele: um 4xx viraria erro público, e a resposta
  * do "esqueci a senha" mostraria a mensagem. Sobe `cleanError`: sem `status` (o Payload
  * responde 500 sem a mensagem), com o status do Resend no código (`http_403`).
+ *
+ * O envio tem prazo (`sem_resposta`): o oficial não tem, e quem espera o e-mail ficaria preso.
+ * Cada envio conta no dia do Resend, e a falha que para os e-mails da loja fica marcada para o
+ * painel (`emailHealth`); nem a contagem nem a marca mudam o resultado do envio.
  */
 function resend(apiKey: string, from: string): EmailAdapter {
   const official = resendAdapter({ apiKey, defaultFromAddress: from, defaultFromName: brand.name })
@@ -57,14 +65,57 @@ function resend(apiKey: string, from: string): EmailAdapter {
     return {
       ...adapter,
       sendEmail: async (message) => {
+        let sent: unknown
         try {
-          return await adapter.sendEmail(message)
+          sent = await withDeadline(adapter.sendEmail(message))
         } catch (error) {
-          throw cleanError('E-mail: o envio pelo Resend falhou', failure(error))
+          const clean = cleanError('E-mail: o envio pelo Resend falhou', failure(error))
+          await quietly(() => noteEmailFailure(args.payload, (clean as { code?: string }).code))
+          throw clean
         }
+        await quietly(() => noteEmailSent(args.payload, recipientCount(message)))
+        return sent
       },
     }
   }
+}
+
+const quiet = () => undefined
+// A contagem e a marca já não lançam (`emailHealth`); aqui, a garantia de que nunca mudam o envio.
+const quietly = async (work: () => Promise<void>): Promise<void> => {
+  try {
+    await work()
+  } catch {
+    // Quem falhou já registrou.
+  }
+}
+
+/**
+ * O envio, ou a falha `sem_resposta` passado o prazo. O pedido ao Resend segue sozinho (o
+ * adaptador oficial não aceita cancelar) e pode ainda entregar: quem chama trata como falha.
+ */
+function withDeadline<T>(send: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(Object.assign(new Error(), { name: 'TimeoutError', code: 'sem_resposta' })),
+      EMAIL_SEND_TIMEOUT_MS,
+    )
+  })
+  // A resposta que chega depois do prazo não tem mais quem a espere.
+  send.catch(quiet)
+  return Promise.race([send, late]).finally(() => clearTimeout(timer))
+}
+
+/** Quantos endereços recebem a mensagem (para, cópia e cópia oculta): o Resend conta cada um. */
+function recipientCount(message: object): number {
+  const count = (value: unknown): number => {
+    if (!value) return 0
+    if (typeof value === 'string') return value.split(',').filter((part) => part.trim()).length
+    return Array.isArray(value) ? value.reduce<number>((sum, item) => sum + count(item), 0) : 1
+  }
+  const { to, cc, bcc } = message as { to?: unknown; cc?: unknown; bcc?: unknown }
+  return count(to) + count(cc) + count(bcc)
 }
 
 /** O erro do Resend como `cleanError` lê: o status dele vira o código. */

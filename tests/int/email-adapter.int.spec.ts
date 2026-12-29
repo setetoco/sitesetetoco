@@ -5,7 +5,12 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import e2eConfig from '../../playwright.config'
 import perfConfig from '../../playwright.perf.config'
 import { brand } from '@/lib/brand'
-import { emailAdapter, QUIET_EMAIL_ADAPTER, RESEND_TEST_FROM } from '@/lib/email'
+import {
+  EMAIL_SEND_TIMEOUT_MS,
+  emailAdapter,
+  QUIET_EMAIL_ADAPTER,
+  RESEND_TEST_FROM,
+} from '@/lib/email'
 
 /**
  * E-mail da loja (P-1201): Resend em produção, com chave e remetente obrigatórios; fora dela,
@@ -26,8 +31,19 @@ function start(env: Record<string, string | undefined>) {
 
 const message = { to: CLIENT, subject: 'Pedido #12', html: `<p>${CLIENT}</p>` }
 
+/** A contagem do dia e a marca de falha (provadas com o banco em `email-health`). */
+const health = vi.hoisted(() => ({ sent: vi.fn(), failed: vi.fn() }))
+vi.mock('@/lib/emailHealth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/emailHealth')>()),
+  noteEmailSent: health.sent,
+  noteEmailFailure: health.failed,
+}))
+
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.useRealTimers()
+  health.sent.mockReset()
+  health.failed.mockReset()
 })
 
 describe('qual adaptador cada ambiente usa', () => {
@@ -153,5 +169,72 @@ describe('o envio pelo Resend', () => {
     expect(
       JSON.stringify({ ...(error as object), message: (error as Error).message }),
     ).not.toContain(KEY)
+  })
+
+  describe('o que o dono fica sabendo', () => {
+    const ok = () =>
+      vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValue(Response.json({ id: 'email-1' }, { status: 200 }))
+
+    test.each([
+      ['1 destinatário', { to: CLIENT }, 1],
+      ['2 na lista', { to: [CLIENT, 'dono@exemplo.com'] }, 2],
+      ['2 num texto só, com vírgula', { to: `${CLIENT}, dono@exemplo.com` }, 2],
+      ['com cópia e cópia oculta', { to: CLIENT, cc: ['a@exemplo.com'], bcc: 'b@exemplo.com' }, 3],
+      ['endereço com nome', { to: [{ name: 'Ana', address: CLIENT }] }, 1],
+    ])('o envio que deu certo conta os destinatários (%s)', async (_name, to, count) => {
+      ok()
+      const { adapter } = start(PROD)
+      await adapter.sendEmail({ subject: 'Pedido #12', text: 'oi', ...to })
+      expect(health.sent).toHaveBeenCalledTimes(1)
+      expect(health.sent.mock.calls[0]![1]).toBe(count)
+      expect(health.failed).not.toHaveBeenCalled()
+    })
+
+    test('o envio que falhou não conta, e o código da falha vai para a marca', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        Response.json(
+          { statusCode: 429, name: 'daily_quota_exceeded', message: 'x' },
+          { status: 429 },
+        ),
+      )
+      const { adapter } = start(PROD)
+      await expect(adapter.sendEmail(message)).rejects.toMatchObject({ code: 'http_429' })
+      expect(health.sent).not.toHaveBeenCalled()
+      expect(health.failed).toHaveBeenCalledTimes(1)
+      expect(health.failed.mock.calls[0]![1]).toBe('http_429')
+    })
+
+    test('a contagem ou a marca que lançam não mudam o resultado do envio', async () => {
+      ok()
+      health.sent.mockRejectedValue(new Error('contador fora'))
+      const { adapter } = start(PROD)
+      await expect(adapter.sendEmail(message)).resolves.toEqual({ id: 'email-1' })
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({}, { status: 500 }))
+      health.failed.mockRejectedValue(new Error('marca fora'))
+      await expect(adapter.sendEmail(message)).rejects.toMatchObject({ code: 'http_500' })
+    })
+
+    test('o Resend que não responde no prazo: erro limpo "sem_resposta", marcado, e o envio não fica preso', async () => {
+      vi.useFakeTimers()
+      vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise<Response>(() => {}))
+      const { adapter } = start(PROD)
+      const outcome = adapter.sendEmail(message).catch((err: unknown) => err)
+      await vi.advanceTimersByTimeAsync(EMAIL_SEND_TIMEOUT_MS - 1)
+      expect(health.failed).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(await outcome).toMatchObject({ name: 'CleanError', code: 'sem_resposta' })
+      expect(health.failed.mock.calls[0]![1]).toBe('sem_resposta')
+      expect(health.sent).not.toHaveBeenCalled()
+    })
+
+    test('o envio que respondeu não deixa o relógio do prazo armado', async () => {
+      vi.useFakeTimers()
+      ok()
+      const { adapter } = start(PROD)
+      await adapter.sendEmail(message)
+      expect(vi.getTimerCount()).toBe(0)
+    })
   })
 })

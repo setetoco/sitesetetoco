@@ -101,6 +101,13 @@ export const OWNER_ALERTS = {
     subject: 'muitas senhas erradas num mesmo e-mail',
     body: `Um mesmo e-mail recebeu mais de 30 senhas erradas em menos de 1 hora, vindas de vários IPs. Pode ser alguém tentando adivinhar a senha de uma conta (o e-mail pode nem ter conta na loja). Nenhuma conta foi travada, porque travar deixaria qualquer um bloquear a conta de outra pessoa, e cada IP já tem o seu limite. Por garantia, confira se a senha de cada conta do painel é longa e só usada aqui. Outros e-mails atacados na mesma hora não geram outro aviso. ${HOURLY}`,
   },
+  // Texto do dono (29/12/2026). O 80 é o `EMAIL_ALERT_AT` (src/lib/emailHealth.ts) e o 100, a cota
+  // do dia do plano grátis do Resend: mudou lá, mudar aqui, com o OK dele. Sai 1 vez por dia do
+  // Resend, e o texto diz isso.
+  'emails-perto-do-limite': {
+    subject: 'e-mails da loja perto do limite do dia',
+    body: 'A loja já mandou 80 e-mails hoje, e o plano do Resend manda 100 por dia. Passando disso, conta nova não recebe o código e não consegue comprar. Confira o painel do Resend. Este aviso sai 1 vez por dia.',
+  },
   // O Pix antigo de um checkout mudado (a tarefa com `only`, do `pix-aberto`): o carrinho não foi
   // pago. Texto do dono (17/12/2026; trocado em 20/12/2026: também itens ou preço).
   'pix-antigo-aberto': {

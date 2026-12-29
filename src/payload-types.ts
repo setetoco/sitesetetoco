@@ -3366,6 +3366,7 @@ export interface TaskAvisoAoDono {
       | 'mp-conta'
       | 'recusas-loja'
       | 'senhas-erradas'
+      | 'emails-perto-do-limite'
       | 'pix-antigo-aberto'
       | 'pix-aberto';
     order?: number | null;

@@ -109,6 +109,7 @@ O alerta de dinheiro que pede ação do dono vai também por e-mail a todas as c
 | `sem-estoque`, `pagamento-em-dobro` | Pedido criado com a marca (na mesma transação do pedido) |
 | `desistencia` | A cliente desistiu da compra pela loja (na mesma transação da desistência) |
 | `desistencia-sem-email` | A fila desistiu de mandar à cliente a confirmação da desistência (a 1ª e 5 novas tentativas falharam): o dono confirma por fora |
+| `emails-perto-do-limite` | A loja mandou 80 e-mails no dia do Resend (o plano grátis manda 100); 1 vez por dia do Resend (`src/lib/emailHealth.ts`, [Resend](../../06-integracoes/resend.md)) |
 | `mp-conta` | A loja no ar não conferiu a conta do Mercado Pago (conta de teste, resposta estranha ou o MP sem responder): o pagamento fica indisponível; no máximo 1 por hora para todos os servidores (`src/payments/mercadopago/account.ts`) |
 | `recusas-loja` | A loja inteira passou de 15 cartões recusados numa hora (possível teste de cartões roubados); no máximo 1 por hora (`src/lib/rateLimit/cardRefusals.ts`) |
 | `sem-ip` | A loja no ar recusou pedidos sem o IP do cliente (configuração da hospedagem, P-1136); no máximo 1 por hora para todos os servidores (`src/lib/rateLimit/index.ts`) |
@@ -138,6 +139,7 @@ Ficam fora da transação, e a falha ao enfileirar só vai ao log, com os ids:
 
 - os 3 da fila que desistiu: `pix-aberto`, `pix-antigo-aberto` e `desistencia-sem-email`;
 - os 4 que saem no máximo 1 vez por hora: `mp-conta`, `recusas-loja`, `sem-ip` e `senhas-erradas`;
+- o que sai 1 vez por dia: `emails-perto-do-limite`;
 - o do estorno de uma tentativa achada agora pela referência.
 
 O `pedido-nao-criado` é o único que entra depois de o que o causou ser desfeito: numa transação própria, com a contagem dele.
