@@ -3,6 +3,7 @@ import { type PostgresAdapter, sql } from '@payloadcms/db-postgres'
 import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { emailAdapter } from '@/lib/email'
 import {
   EMAIL_ALERT_AT,
   EMAIL_FAILURE_NOTICE,
@@ -193,7 +194,8 @@ describe('a marca de envio que falhou', () => {
     [undefined, true, 'falha sem código'],
     ['http_400', false, 'o pedido estava torto'],
     ['http_422', false, 'o endereço foi recusado'],
-    ['http_451', false, 'o Resend recusou a mensagem'],
+    ['chave_invalida', true, 'a chave não é uma chave válida (P-2469)'],
+    ['http_451', true, 'resposta que a loja não espera: na dúvida, o dono fica sabendo'],
     ['http_404', true, 'resposta que a loja não espera: na dúvida, o dono fica sabendo'],
     ['http_200', true, 'resposta que a loja não espera: na dúvida, o dono fica sabendo'],
   ])('%s marca? %s (%s)', (code, marks, _why) => {
@@ -211,6 +213,27 @@ describe('a marca de envio que falhou', () => {
     expect(await emailFailing(payload)).toBe(true)
     await noteEmailSent(payload, 1, NOON)
     expect(await emailFailing(payload)).toBe(false)
+  })
+
+  // P-2469, pelo caminho de envio de verdade: só o Resend é falso.
+  test.each([
+    [400, 'validation_error', 'API key is invalid', true],
+    [401, 'validation_error', 'API key is invalid', true],
+    [400, 'validation_error', 'Invalid `to` field.', false],
+    [422, 'validation_error', 'Invalid `to` field.', false],
+  ])('o Resend responde %i %s "%s": marca? %s', async (status, name, text, marks) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      Response.json({ statusCode: status, name, message: text }, { status }),
+    )
+    const adapter = emailAdapter({
+      NODE_ENV: 'production',
+      RESEND_API_KEY: 're_chave_falsa_do_teste',
+      EMAIL_FROM: 'pedidos@loja-exemplo.com.br',
+    })({ payload })
+    await expect(
+      adapter.sendEmail({ to: 'cliente@exemplo.com', subject: 'Código', text: '123456' }),
+    ).rejects.toBeInstanceOf(Error)
+    expect(await emailFailing(payload)).toBe(marks)
   })
 
   test('endereço recusado não marca', async () => {

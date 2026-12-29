@@ -63,6 +63,14 @@ describe('qual adaptador cada ambiente usa', () => {
     }
   })
 
+  test('em produção, chave que não começa com "re_" (colada errada) para a subida com o nome, nunca o valor', () => {
+    for (const key of ['chave_sem_o_comeco', 'e_cortada_no_comeco', 'RE_maiuscula']) {
+      const run = () => emailAdapter({ ...PROD, RESEND_API_KEY: key })
+      expect(run).toThrow('RESEND_API_KEY')
+      expect(run).not.toThrow(key)
+    }
+  })
+
   test('em produção, com os dois: Resend, do remetente, com o nome da marca', () => {
     const { adapter } = start(PROD)
     expect(adapter.name).toBe('resend-rest')
@@ -154,6 +162,44 @@ describe('o envio pelo Resend', () => {
     expect((error as { cause?: unknown }).cause).toBeUndefined()
     expect(error).toMatchObject({ name: 'CleanError', originalName: 'APIError', code: 'http_403' })
   })
+
+  // P-2469: a chave que não é uma chave válida responde 400, o mesmo status de um pedido torto.
+  test('chave inválida (400 "API key is invalid"): código próprio, sem a frase do Resend', async () => {
+    for (const status of [400, 401]) {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        Response.json(
+          { statusCode: status, name: 'validation_error', message: 'API key is invalid' },
+          { status },
+        ),
+      )
+      const { adapter } = start(PROD)
+      const error = await adapter.sendEmail(message).catch((err: unknown) => err)
+      expect(error).toMatchObject({
+        name: 'CleanError',
+        originalName: 'APIError',
+        code: 'chave_invalida',
+      })
+      expect(
+        JSON.stringify({ ...(error as object), message: (error as Error).message }),
+      ).not.toContain('API key')
+      expect(health.failed.mock.lastCall![1]).toBe('chave_invalida')
+    }
+  })
+
+  test.each([
+    ['outro 400 de validação', 'validation_error', 'Invalid `from` field.'],
+    ['a frase da chave dentro de outra', 'validation_error', `API key is invalid for ${CLIENT}`],
+    ['a frase da chave com outro nome', 'invalid_idempotency_key', 'API key is invalid'],
+  ])(
+    '%s: segue como http_400 (só a frase exata da chave vira o código dela)',
+    async (_n, name, text) => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        Response.json({ statusCode: 400, name, message: text }, { status: 400 }),
+      )
+      const { adapter } = start(PROD)
+      await expect(adapter.sendEmail(message)).rejects.toMatchObject({ code: 'http_400' })
+    },
+  )
 
   test('falha de rede: erro limpo com o código da causa, nunca a chave', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(

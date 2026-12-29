@@ -7,6 +7,8 @@ import { noteEmailFailure, noteEmailSent } from './emailHealth'
 import { requiredEnv, type Env } from './envKey'
 import { cleanError } from './safeErrorFields'
 
+const RESEND_KEY_PREFIX = 're_'
+
 /** Remetente de teste do Resend: sem domínio verificado, só entrega no e-mail da própria conta. */
 export const RESEND_TEST_FROM = 'onboarding@resend.dev'
 
@@ -23,6 +25,13 @@ export const RESEND_TEST_FROM = 'onboarding@resend.dev'
 export function emailAdapter(env: Env = process.env): EmailAdapter {
   if (env.NODE_ENV === 'production') {
     const apiKey = requiredEnv(env, 'RESEND_API_KEY')
+    // Toda chave do Resend começa com `re_`: a colada errada para a subida, antes de a primeira
+    // cliente ficar sem o código da conta (a cortada no fim, só o envio acusa: `INVALID_KEY`).
+    if (!apiKey.startsWith(RESEND_KEY_PREFIX)) {
+      throw new Error(
+        `RESEND_API_KEY não parece uma chave do Resend (elas começam com "${RESEND_KEY_PREFIX}"). Confira se foi colada inteira.`,
+      )
+    }
     const from = requiredEnv(env, 'EMAIL_FROM')
     if (!isStoreFromAddress(from)) {
       throw new Error(
@@ -118,8 +127,28 @@ function recipientCount(message: object): number {
   return count(to) + count(cc) + count(bcc)
 }
 
-/** O erro do Resend como `cleanError` lê: o status dele vira o código. */
+/**
+ * A mensagem que o adaptador oficial monta quando o Resend diz que a chave não é uma chave válida
+ * (colada errada ou cortada). Ele responde 400, o status de um pedido torto, ou 401: só a frase
+ * separa. Inteira e exata: outra frase que só a contenha não casa. Se o Resend mudar a frase, o
+ * caso volta a ser um `http_400` (não marca): o teste do adaptador fixa a de hoje.
+ */
+const INVALID_KEY = /^Error sending email: \d{3} validation_error - API key is invalid$/
+
+/** O código da falha quando a chave do Resend não vale (`marksEmailFailure` marca). */
+const INVALID_KEY_CODE = 'chave_invalida'
+
+/**
+ * O erro do Resend como `cleanError` lê: o status dele vira o código, e a chave inválida tem o
+ * dela. A mensagem do Resend só é lida aqui, para decidir: nunca é guardada nem vai ao log.
+ */
 function failure(error: unknown): unknown {
-  const { name, status } = (error ?? {}) as { name?: unknown; status?: unknown }
-  return typeof status === 'number' ? { name, code: `http_${status}` } : error
+  const { name, status, message } = (error ?? {}) as {
+    name?: unknown
+    status?: unknown
+    message?: unknown
+  }
+  if (typeof status !== 'number') return error
+  const invalidKey = typeof message === 'string' && INVALID_KEY.test(message)
+  return { name, code: invalidKey ? INVALID_KEY_CODE : `http_${status}` }
 }
