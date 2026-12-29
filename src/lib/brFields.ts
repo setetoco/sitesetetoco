@@ -31,7 +31,7 @@ const isMobile = (value: string): boolean =>
 
 export const mobilePhoneSchema = digits(
   'Informe o celular.',
-  'Informe um celular com DDD (11 números).',
+  'Informe um celular com DDD e o 9 na frente, sem o +55. Exemplo: (11) 98765-4321.',
   isMobile,
 )
 

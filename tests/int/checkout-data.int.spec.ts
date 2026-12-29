@@ -133,7 +133,7 @@ describe('deliverySchema e contactSchema', () => {
       name: 'Use no máximo 80 caracteres.',
     })
     expect(issues(contactSchema.safeParse({ ...contact, phone: '1133334444' }))).toEqual({
-      phone: 'Informe um celular com DDD (11 números).',
+      phone: 'Informe um celular com DDD e o 9 na frente, sem o +55. Exemplo: (11) 98765-4321.',
     })
   })
 

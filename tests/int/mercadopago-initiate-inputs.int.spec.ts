@@ -90,17 +90,17 @@ describe('entrada do checkout: contato, entrega, frete, Turnstile e CPF do titul
     [
       'celular sem DDD',
       withContact({ phone: '987654321' }),
-      'Informe um celular com DDD (11 números).',
+      'Informe um celular com DDD e o 9 na frente, sem o +55. Exemplo: (11) 98765-4321.',
     ],
     [
       'celular com o código do país',
       withContact({ phone: '5511987654321' }),
-      'Informe um celular com DDD (11 números).',
+      'Informe um celular com DDD e o 9 na frente, sem o +55. Exemplo: (11) 98765-4321.',
     ],
     [
       'celular sem o 9 depois do DDD',
       withContact({ phone: '11887654321' }),
-      'Informe um celular com DDD (11 números).',
+      'Informe um celular com DDD e o 9 na frente, sem o +55. Exemplo: (11) 98765-4321.',
     ],
     ['CEP vazio', withDelivery({ postalCode: '' }), 'Informe o CEP.'],
     ['CEP curto', withDelivery({ postalCode: '0131010' }), 'Informe um CEP válido (8 números).'],

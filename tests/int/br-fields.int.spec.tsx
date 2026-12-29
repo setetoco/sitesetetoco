@@ -40,10 +40,10 @@ describe('esquemas BR (zod + @brazilian-utils)', () => {
   test('celular com DDD existente e 9 na frente', () => {
     expect(message(mobilePhoneSchema, '11987654321')).toBeNull()
     expect(message(mobilePhoneSchema, '00987654321')).toBe(
-      'Informe um celular com DDD (11 números).',
+      'Informe um celular com DDD e o 9 na frente, sem o +55. Exemplo: (11) 98765-4321.',
     )
     expect(message(mobilePhoneSchema, '1138764321')).toBe(
-      'Informe um celular com DDD (11 números).',
+      'Informe um celular com DDD e o 9 na frente, sem o +55. Exemplo: (11) 98765-4321.',
     )
     expect(message(mobilePhoneSchema, '')).toBe('Informe o celular.')
   })
@@ -57,7 +57,9 @@ describe('esquemas BR (zod + @brazilian-utils)', () => {
     ['"+55 71 9…" cortado em 11 números', '55719876543'],
     ['com zero e código do país (15 números)', '005511987654321'],
   ])('celular %s: recusado', (_, value) => {
-    expect(message(mobilePhoneSchema, value)).toBe('Informe um celular com DDD (11 números).')
+    expect(message(mobilePhoneSchema, value)).toBe(
+      'Informe um celular com DDD e o 9 na frente, sem o +55. Exemplo: (11) 98765-4321.',
+    )
   })
 
   test('celular do DDD 55 (RS), com o 9: aceito', () => {
