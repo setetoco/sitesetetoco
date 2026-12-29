@@ -1229,6 +1229,9 @@ test.describe('Entrega do checkout', () => {
     const icon = label.locator('xpath=..').locator('svg')
     await expect(icon).toHaveCount(1)
     await expect(icon).toHaveAttribute('aria-hidden', 'true')
+    // As duas medidas vão ao navegador uma depois da outra: com o cartão ainda entrando (a
+    // `entrada` de tokens.css o traz de baixo), ele anda entre elas e o centro sai do lugar.
+    await waitForFiniteAnimations(page)
     const box = (await cep.boundingBox())!
     const pin = (await icon.boundingBox())!
     // À esquerda, dentro da caixa e centrado na altura dela.

@@ -3,7 +3,7 @@
 > Objetivo: guardar o que foi feito, descartado ou juntado a outra pendência. · Ler antes de: entender por que algo ficou como está, ou achar um `P-xxxx` citado no código. · Fonte de verdade de: nada; em conflito, vale a documentação de regra.
 > Separado do registro em: 2026-12-23 (base: commit 03f5385). Os caminhos e os ramos citados são os da época.
 
-178 pendências. O texto é o do registro no dia em que cada uma fechou (parte riscada = já feita antes). O que falta fica em [pendências](../02-planejamento/pendencias.md).
+179 pendências. O texto é o do registro no dia em que cada uma fechou (parte riscada = já feita antes). O que falta fica em [pendências](../02-planejamento/pendencias.md).
 
 ## 11 e 11.1 — Checkout e pagamento
 
@@ -97,6 +97,7 @@
 | P-2072 | **feita** (24/12/2026; trocada pela D-0099 e depois pela D-0100, 26/12/2026: volta a pendente e barra a cobrança nova, e o campo não se preenche mais): com o pedido preenchido, a tentativa grava o id do pagamento e segue fechada, também se o dono o preenche no meio do aviso; a tela dela diz "conferindo", nunca "recusado". Antes: A tentativa com o pedido que o dono preencheu no painel nunca volta a ficar aberta quando o pagamento dela aparece depois no Mercado Pago. Nada é cobrado a mais hoje | `recoverByReference` em `src/payments/mercadopago/settle.ts` | revisão do dinheiro sem pedido (24/12/2026) |
 | P-2074 | **feita** (26/12/2026): sem login, as 3 rotas respondem 401, e a tela pede para entrar; com o banco fora, 503. Antes: Com o banco fora do ar, 3 rotas do carrinho da conta respondem "não encontrado" (404) em vez de "tente de novo" (503): a falha é lida como falta de login. Usar a regra que a Confirmação já usa (`signedInUser`). **Antes da etapa 12** (dono, 26/12/2026) | `ownedCart` em `src/lib/checkout/ownedCart.ts`, `src/lib/auth/signedInUser.ts` | revisões da 11.2 (26/12/2026) |
 | P-2075 | **feita** (26/12/2026): a página aberta que mostra uma conta some quando a conta sai ou troca em outra aba, também na Entrega e no Pagamento, e recarrega; um pagamento em envio ou a página do banco aberta terminam antes. Antes: A página da conta ou da compra que já está aberta numa aba deve sair da vista quando a conta sai em outra aba (Confirmação, Minha conta e Meus pedidos). **Antes da etapa 12** (dono, 26/12/2026) | `src/providers/Auth/`, `src/components/Account/signOutRequest.ts` | revisões da 11.2 (26/12/2026) |
+| P-2462 | **feita** (29/12/2026): o teste espera a entrada dos cartões acabar (`waitForFiniteAnimations`) antes de medir. Provado na nuvem: com a espera, a diferença entre os centros foi 0 em 10 de 10 medidas (sem ela, até 0,84 px, com a animação em curso nas 10); 40 repetições seguidas passaram sem nova tentativa; e com o alfinete tirado do centro de propósito o teste reprova. Antes: Instável no `test:e2e` da Entrega: "o alfinete do CEP fica dentro do campo, fora do rótulo e do nome" reprovou na CI da `main` (29/12/2026) com o alfinete 1,12 px fora do centro do campo, com limite de 1, e passou na repetição. Causa: o teste media o campo e o alfinete em duas idas ao navegador com o cartão ainda na animação de entrada, e o cartão andava entre as duas: a loja está certa | `tests/e2e/checkout-delivery.e2e.spec.ts` | CI da `main` (b86dc1c) |
 
 ## 12 — E-mails de pedido (e checkout, P-1207 a P-1217)
 
