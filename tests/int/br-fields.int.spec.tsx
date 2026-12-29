@@ -12,6 +12,7 @@ import {
   cepSchema,
   cpfSchema,
   mobilePhoneSchema,
+  nationalMobile,
   type BrFieldKind,
 } from '@/lib/brFields'
 
@@ -45,6 +46,39 @@ describe('esquemas BR (zod + @brazilian-utils)', () => {
       'Informe um celular com DDD (11 números).',
     )
     expect(message(mobilePhoneSchema, '')).toBe('Informe o celular.')
+  })
+
+  // Todo celular do país tem o 9 depois do DDD; sem essa regra, um número cortado pela máscara
+  // ("+55 71 9…" vira "55 71 9…") passava como celular de outra cidade.
+  test.each([
+    ['sem o 9 depois do DDD (8)', '11887654321'],
+    ['sem o 9 depois do DDD (7)', '11787654321'],
+    ['com o código do país na frente (13 números)', '5511987654321'],
+    ['"+55 71 9…" cortado em 11 números', '55719876543'],
+    ['com zero e código do país (15 números)', '005511987654321'],
+  ])('celular %s: recusado', (_, value) => {
+    expect(message(mobilePhoneSchema, value)).toBe('Informe um celular com DDD (11 números).')
+  })
+
+  test('celular do DDD 55 (RS), com o 9: aceito', () => {
+    expect(message(mobilePhoneSchema, '55987654321')).toBeNull()
+  })
+})
+
+describe('nationalMobile: o celular sem o código do país nem o zero da frente', () => {
+  test.each([
+    ['+55 colado', '5571987654321', '71987654321'],
+    ['zero na frente do DDD', '071987654321', '71987654321'],
+    ['já sem prefixo', '71987654321', '71987654321'],
+    ['DDD 55 de verdade', '55987654321', '55987654321'],
+    // Um número a mais digitado num celular do DDD 55 não pode virar outro número.
+    ['DDD 55 com um número a mais', '559876543212', '559876543212'],
+    ['55 na frente de um fixo', '557133334444', '557133334444'],
+    ['55 na frente de um número sem o 9', '5571887654321', '5571887654321'],
+    ['digitando: ainda curto', '5571', '5571'],
+    ['vazio', '', ''],
+  ])('%s', (_, digits, expected) => {
+    expect(nationalMobile(digits)).toBe(expected)
   })
 })
 
@@ -142,6 +176,34 @@ describe('BrField (react-hook-form + máscara)', () => {
 
 // /code-review CR6: o valor mostrado fora do campo (o CEP calculado do carrinho) usa a
 // máscara do `BR_FIELDS`, a mesma do campo: uma fonte só.
+describe('BrField: celular colado com o código do país', () => {
+  test.each([
+    ['+55 71 98765-4321', '(71) 98765-4321', '71987654321'],
+    ['5585987654321', '(85) 98765-4321', '85987654321'],
+    ['+55 (11) 98765-4321', '(11) 98765-4321', '11987654321'],
+    ['0 71 98765-4321', '(71) 98765-4321', '71987654321'],
+    ['(55) 98765-4321', '(55) 98765-4321', '55987654321'],
+  ])('"%s" vira %s, e o formulário recebe %s', async (pasted, shown, value) => {
+    const onValid = vi.fn()
+    render(<Form onValid={onValid} />)
+    fireEvent.change(screen.getByLabelText('CPF'), { target: { value: '52998224725' } })
+    fireEvent.change(screen.getByLabelText('CEP'), { target: { value: '01310100' } })
+    const phone = screen.getByLabelText('Celular') as HTMLInputElement
+    // O texto inteiro de uma vez, como ao colar.
+    fireEvent.change(phone, { target: { value: pasted } })
+    expect(phone.value).toBe(shown)
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Salvar' })))
+    expect(onValid.mock.calls[0]?.[0]).toMatchObject({ celular: value })
+  })
+
+  test('o CPF e o CEP não ganham a limpeza do celular', () => {
+    render(<Form />)
+    const cpf = screen.getByLabelText('CPF') as HTMLInputElement
+    fireEvent.change(cpf, { target: { value: '5571987654321' } })
+    expect(cpf.value).toBe('557.198.765-43')
+  })
+})
+
 describe('formatBrValue: o valor fora do campo, com a máscara do campo', () => {
   const SAMPLES: [BrFieldKind, string, string, string][] = [
     ['cpf', 'CPF', '52998224725', '529.982.247-25'],

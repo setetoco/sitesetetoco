@@ -92,6 +92,16 @@ describe('entrada do checkout: contato, entrega, frete, Turnstile e CPF do titul
       withContact({ phone: '987654321' }),
       'Informe um celular com DDD (11 números).',
     ],
+    [
+      'celular com o código do país',
+      withContact({ phone: '5511987654321' }),
+      'Informe um celular com DDD (11 números).',
+    ],
+    [
+      'celular sem o 9 depois do DDD',
+      withContact({ phone: '11887654321' }),
+      'Informe um celular com DDD (11 números).',
+    ],
     ['CEP vazio', withDelivery({ postalCode: '' }), 'Informe o CEP.'],
     ['CEP curto', withDelivery({ postalCode: '0131010' }), 'Informe um CEP válido (8 números).'],
     ['rua vazia', withDelivery({ street: '  ' }), 'Digite a rua.'],

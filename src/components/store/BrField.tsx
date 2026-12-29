@@ -2,11 +2,16 @@
 
 import type React from 'react'
 import { Controller, type Control, type FieldPath, type FieldValues } from 'react-hook-form'
-import { PatternFormat, patternFormatter } from 'react-number-format'
+import {
+  NumberFormatBase,
+  patternFormatter,
+  usePatternFormat,
+  type PatternFormatProps,
+} from 'react-number-format'
 
 import { Icon, type IconName } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
-import { BR_FIELDS, type BrFieldKind } from '@/lib/brFields'
+import { BR_FIELDS, nationalMobile, type BrFieldKind } from '@/lib/brFields'
 import { cn } from '@/utilities/cn'
 
 import { fieldControlClass, FieldShell } from './Field'
@@ -34,6 +39,31 @@ type Props<T extends FieldValues> = {
  */
 export const formatBrValue = (kind: BrFieldKind, value: string) =>
   patternFormatter(value, { format: BR_FIELDS[kind].format })
+
+/** O acerto dos números de cada campo antes da máscara (colar, preenchimento automático). */
+const CLEAN: Partial<Record<BrFieldKind, (digits: string) => string>> = {
+  mobilePhone: nationalMobile,
+}
+
+/**
+ * O `PatternFormat` da biblioteca, com `clean` nos números lidos do campo antes de a máscara os
+ * cortar no tamanho.
+ */
+function Masked({
+  clean,
+  ...props
+}: PatternFormatProps<React.ComponentProps<typeof Input>> & {
+  clean?: (digits: string) => string
+}) {
+  const base = usePatternFormat(props)
+  const read = base.removeFormatting
+  return (
+    <NumberFormatBase
+      {...base}
+      removeFormatting={clean && read ? (value, change) => clean(read(value, change)) : read}
+    />
+  )
+}
 
 /**
  * CPF, CEP ou celular com máscara, ligado ao react-hook-form. O formulário
@@ -68,9 +98,10 @@ export function BrField<T extends FieldValues>({
         >
           {(a11y) => {
             const input = (
-              <PatternFormat
+              <Masked
                 {...attrs}
                 {...a11y}
+                clean={CLEAN[kind]}
                 format={format}
                 customInput={Input}
                 className={cn(fieldControlClass, icon && 'pl-10')}
