@@ -59,7 +59,7 @@ test('pedido pago sem estoque mostra o alerta; o normal, não', async ({ page })
   await login({ page, user: testUser })
 
   await page.goto(`${STORE_URL}/admin/collections/orders/${ids.issue}`)
-  await expect(page.getByText(/Atenção: sem estoque — reembolsar\. O cliente pagou/)).toBeVisible()
+  await expect(page.getByText(/Atenção: sem estoque — reembolsar\. A cliente pagou/)).toBeVisible()
 
   await page.goto(`${STORE_URL}/admin/collections/orders/${ids.normal}`)
   await expect(page.locator('form')).toBeVisible()

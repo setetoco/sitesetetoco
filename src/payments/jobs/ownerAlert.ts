@@ -21,7 +21,8 @@ const HOURLY = 'Este aviso volta no máximo 1 vez por hora.'
 export const OWNER_ALERTS = {
   'sem-estoque': {
     subject: 'pedido pago sem estoque',
-    body: 'Um pagamento foi aprovado, mas faltou estoque de algum item. O pedido foi criado com a marca "sem estoque — reembolsar". Confira o pedido e, se não tiver como enviar, reembolse no painel do Mercado Pago.',
+    // Texto do dono; o alerta do pedido no painel (`StockIssueAlert`) diz o mesmo.
+    body: 'Um pagamento foi aprovado, mas faltou estoque de algum item. O pedido foi criado com a marca "sem estoque — reembolsar", e nenhum item dele foi baixado do estoque. Confira o pedido. Se não tiver como enviar, reembolse no painel do Mercado Pago. Se for enviar, tire do estoque as unidades de cada item, em "Ajustar estoque". No item que faltou, some antes as unidades que você achou.',
   },
   'pagamento-em-dobro': {
     subject: 'carrinho pago duas vezes',

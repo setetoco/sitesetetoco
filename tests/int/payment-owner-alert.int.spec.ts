@@ -58,6 +58,10 @@ describe('o e-mail do aviso', () => {
     expect(message.to).toContain(ADMIN_EMAIL)
     expect(message.subject).toBe(`Loja 7 Toco: ${OWNER_ALERTS['sem-estoque'].subject}`)
     expect(message.text).toContain(OWNER_ALERTS['sem-estoque'].body)
+    // O texto do dono, inteiro: o mesmo que o alerta do pedido diz no painel.
+    expect(OWNER_ALERTS['sem-estoque'].body).toBe(
+      'Um pagamento foi aprovado, mas faltou estoque de algum item. O pedido foi criado com a marca "sem estoque — reembolsar", e nenhum item dele foi baixado do estoque. Confira o pedido. Se não tiver como enviar, reembolse no painel do Mercado Pago. Se for enviar, tire do estoque as unidades de cada item, em "Ajustar estoque". No item que faltou, some antes as unidades que você achou.',
+    )
     expect(message.text).toMatch(/Pedido nº 41: http\S+\/admin\/collections\/orders\/41/)
     expect(message.text).toMatch(/Tentativa nº 52: http\S+\/admin\/collections\/transactions\/52/)
     expect(message.text).toContain('Pagamento no Mercado Pago: ORD123')
