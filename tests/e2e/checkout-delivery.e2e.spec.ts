@@ -44,6 +44,12 @@ const RIO = { cep: '20040020', masked: '20040-020' }
 const SAO_PAULO = { cep: '01310100', masked: '01310-100' }
 /** O CEP que o ViaCEP falso não conhece e o Melhor Envio falso cota: a Entrega abre sem a cidade. */
 const NO_CITY_CEP = '20010000'
+/** O CEP que o ViaCEP falso devolve com a rua e o bairro. */
+const STREET_CEP = '22041001'
+/** Fora do servidor falso: o Melhor Envio responde erro, e a loja diz "agora não". */
+const NO_QUOTE_CEP = '30130000'
+/** O ViaCEP falso não conhece e o Melhor Envio falso recusa: "CEP não encontrado". */
+const UNKNOWN_CEP = '99999999'
 const PAC = 'Correios PAC, 5 a 7 dias úteis, R$ 24,90'
 const SEDEX = 'Correios SEDEX, 2 a 3 dias úteis, R$ 39,90'
 
@@ -855,44 +861,37 @@ test.describe('Entrega do checkout', () => {
     await expect(form(page).getByText('Digite o número ou marque "Sem número".')).toHaveCount(0)
   })
 
-  // Os dois lugares onde o foco pode estar quando a cotação chega e os erros somem.
-  for (const from of ['no resumo de erros', 'no erro do frete'] as const) {
-    test(`envio durante a consulta, com o foco ${from}: a cotação chega e o foco vai ao rádio marcado, nunca ao body`, async ({
-      page,
-    }) => {
-      await rioWithPacInCart(page)
-      await cartToDelivery(page)
-      await expectRioAddress(page)
-      await submitValidDelivery(page)
-      // "Alterar": a Entrega volta preenchida (o CPF em memória), com a cotação presa.
-      const release = await hold(page, `${base}/carrinho/frete`, 'POST')
-      await page.getByRole('link', { name: 'Alterar entrega' }).click()
-      await expect(page).toHaveURL(entrega)
-      await expect(field(page, 'CPF')).not.toHaveValue('')
-      await expect(deliveryOptions(page)).toHaveCount(0)
-      await continueButton(page).click()
+  // "Continuar" com a cotação ainda rodando e os campos certos: o envio espera a resposta, sem
+  // acusar a escolha, e sai sozinho quando ela chega com o serviço marcado.
+  test('envio durante a consulta, com os campos certos: o botão espera ("Enviando…") e a cotação que chega leva ao Pagamento', async ({
+    page,
+  }) => {
+    await rioWithPacInCart(page)
+    await cartToDelivery(page)
+    await expectRioAddress(page)
+    await submitValidDelivery(page)
+    // "Alterar": a Entrega volta preenchida (o CPF em memória), com a cotação presa.
+    const release = await hold(page, `${base}/carrinho/frete`, 'POST')
+    await page.getByRole('link', { name: 'Alterar entrega' }).click()
+    await expect(page).toHaveURL(entrega)
+    await expect(field(page, 'CPF')).not.toHaveValue('')
+    await expect(deliveryOptions(page)).toHaveCount(0)
+    await continueButton(page).click()
 
-      const choose = 'Escolha uma forma de envio.'
-      await expect(errorSummary(page)).toBeFocused()
-      await expect(errorSummary(page).getByRole('link')).toHaveText([choose])
-      if (from === 'no erro do frete') {
-        // Sem rádios na tela, o link do resumo leva ao erro no cartão do frete.
-        await errorSummary(page).getByRole('link', { name: choose }).click()
-        const shipping = form(page).getByRole('region', { name: 'Forma de envio', exact: true })
-        await expect(shipping.locator('p[tabindex="-1"]').filter({ hasText: choose })).toBeFocused()
-        await expectNoAxeViolations(page)
-      }
+    const submit = form(page).locator('button[type="submit"]')
+    await expect(submit).toHaveAttribute('aria-busy', 'true')
+    // o nome fica no botão, invisível, para a largura não mudar: quem lê é o "Enviando…"
+    await expect(submit.getByText('Enviando…')).toBeVisible()
+    await expect(errorSummary(page)).toHaveCount(0)
+    await expect(form(page).getByText('Escolha uma forma de envio.')).toHaveCount(0)
+    expect(page.url()).toBe(entrega)
 
-      // A cotação chega com o PAC salvo: o resumo e o erro do frete somem.
-      release()
-      await expect(deliveryOption(page, PAC)).toBeChecked()
-      await expect(errorSummary(page)).toHaveCount(0)
-      await expect(deliveryOption(page, PAC)).toBeFocused()
-      expect(page.url()).toBe(entrega)
-    })
-  }
+    // A cotação chega com o PAC salvo: o envio sai sozinho.
+    release()
+    await expect(page).toHaveURL(pagamento)
+  })
 
-  test('envio durante a consulta com outro erro: o link do frete some com o foco nele e o foco vai ao resumo, que fica', async ({
+  test('envio durante a consulta com um campo errado: o erro do campo aparece na hora, sem acusar a escolha, e o resumo fica com o foco quando a cotação chega', async ({
     page,
   }) => {
     await rioWithPacInCart(page)
@@ -906,14 +905,29 @@ test.describe('Entrega do checkout', () => {
     await field(page, 'Nome completo').fill('')
     await continueButton(page).click()
 
-    const choose = 'Escolha uma forma de envio.'
     const links = errorSummary(page).getByRole('link')
-    await expect(links).toHaveText(['Digite seu nome e sobrenome.', choose])
-    await links.filter({ hasText: choose }).focus()
+    await expect(links).toHaveText(['Digite seu nome e sobrenome.'])
+    await expect(errorSummary(page)).toBeFocused()
     release()
     await expect(deliveryOption(page, PAC)).toBeChecked()
     await expect(links).toHaveText(['Digite seu nome e sobrenome.'])
     await expect(errorSummary(page)).toBeFocused()
+    expect(page.url()).toBe(entrega)
+  })
+
+  test('o CEP que traz a rua e o bairro: os dois chegam preenchidos, e o foco vai ao Número', async ({
+    page,
+  }) => {
+    await openDelivery(page)
+    await typeInto(page, 'Comece pelo CEP', STREET_CEP)
+    await expect(cepPlace(page)).toBeVisible()
+    await expect(field(page, 'Rua / Avenida')).toHaveValue('Avenida Atlântica')
+    await expect(field(page, 'Bairro')).toHaveValue('Copacabana')
+    await expect(field(page, 'Cidade')).toHaveValue('Rio de Janeiro')
+    await expect(ufField(page)).toHaveValue('RJ')
+    // O CEP saiu da tela com o foco nele: o 1º campo vazio do endereço é o Número.
+    await expect(field(page, 'Número')).toBeFocused()
+    await expect(deliveryOptions(page).getByRole('radio')).toHaveCount(2)
   })
 
   test('outro CEP troca rua, bairro, cidade, UF e o frete; número e complemento ficam', async ({
@@ -1331,6 +1345,29 @@ test.describe('Entrega do checkout', () => {
         ).toBeVisible()
         await expect(field(page, 'Número')).toBeFocused()
         expect(page.url()).toBe(entrega)
+      },
+    },
+    {
+      // O serviço de frete fora: o aviso com "Tentar de novo", e o de preencher o endereço à mão.
+      name: 'sem cotação',
+      open: openDelivery,
+      show: async (page) => {
+        await typeInto(page, 'Comece pelo CEP', NO_QUOTE_CEP)
+        await expect(form(page).getByRole('button', { name: 'Tentar de novo' })).toBeVisible()
+        await expect(field(page, 'Rua / Avenida')).toBeVisible()
+      },
+    },
+    {
+      name: 'com o CEP recusado',
+      open: openDelivery,
+      show: async (page) => {
+        await typeInto(page, 'Comece pelo CEP', UNKNOWN_CEP)
+        // a frase também está na região do leitor de tela: aqui, a do campo
+        await expect(
+          form(page)
+            .locator('[id$="postalCode-error"]')
+            .getByText('CEP não encontrado. Confira os números.'),
+        ).toBeVisible()
       },
     },
   ]

@@ -1,7 +1,7 @@
 # Melhor Envio e ViaCEP
 
 > Objetivo: dizer como a loja fala com o Melhor Envio (preço e prazo do frete) e com o ViaCEP (endereço do CEP). · Ler antes de: mexer em `src/lib/shipping/` ou nas chaves do Melhor Envio. · Fonte de verdade de: a integração; o fluxo está em [frete](../03-arquitetura/fluxos/frete.md).
-> Conferido contra o código em: 2026-12-26, commit 11ec8230.
+> Conferido contra o código em: 2026-12-29, commit 8702e5e.
 
 ## Melhor Envio
 
@@ -32,7 +32,7 @@
 
 | Variável | Para quê |
 | --- | --- |
-| `MELHOR_ENVIO_TOKEN` | Token da API (só servidor) |
+| `MELHOR_ENVIO_TOKEN` | Token da API (só servidor). Tem validade: o do sandbox vence em 13/11/2027, e a do de produção é anotada no lançamento (P-2419). Vencido, o Melhor Envio responde 401 e o dono recebe o aviso `frete-token` |
 | `MELHOR_ENVIO_ENV` | `sandbox` ou `production` |
 | `MELHOR_ENVIO_CONTACT_EMAIL` | E-mail do `User-Agent` |
 | `MELHOR_ENVIO_BASE_URL` | Só fora de produção: aponta para o servidor falso dos testes |

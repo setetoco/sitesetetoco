@@ -15,6 +15,13 @@ function digits(empty: string, invalid: string, isValid: (value: string) => bool
 
 export const cpfSchema = digits('Informe o CPF.', 'Informe um CPF válido (11 números).', isValidCpf)
 
+/**
+ * Tira a máscara do CEP (espaços, hífen, ponto) antes de validar, onde não há a máscara da tela
+ * (o painel). A letra fica, e o `cepSchema` a recusa: tirar tudo que não é número aceitaria,
+ * calado, um CEP digitado errado.
+ */
+export const stripCepMask = (value: string): string => value.replace(/[\s.-]/g, '')
+
 export const cepSchema = digits(
   'Informe o CEP.',
   'Informe um CEP válido (8 números).',

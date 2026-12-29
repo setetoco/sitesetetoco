@@ -1,7 +1,7 @@
 # Dados pessoais (mapa mínimo)
 
 > Objetivo: dizer que dado pessoal a loja guarda, onde, para quê, quem lê, para quem vai e por quanto tempo. Vale como o registro das operações (LGPD, art. 37) até a etapa 21. · Ler antes de: criar campo, coleção, log ou integração que toque dado de cliente. · Fonte de verdade de: o mapa dos dados pessoais e os prazos provisórios (D-0057, decisão 5).
-> Conferido contra o código em: 2026-12-26, commit 11ec8230.
+> Conferido contra o código em: 2026-12-29, commit 8702e5e.
 
 Prazos provisórios até o contador e o advogado confirmarem (P-2103). A rotina que apaga sozinha e o "Apagar dados da cliente" no painel são da etapa 21 (P-2107), junto da política de privacidade e da base legal.
 
@@ -53,7 +53,7 @@ O "Sair" é o `useSignOut` (`src/components/Account/useSignOut.ts`). O cookie de
 | --- | --- | --- | --- |
 | Mercado Pago | Nome, e-mail e telefone de quem compra; o CPF de quem paga (no cartão, o do titular, que pode ser outra pessoa); o endereço da entrega, também como o de quem compra, sem destinatário, complemento, bairro nem referência; itens com o nome **(R)** e o valor, só quando somam o total (no Pix com desconto, não vão); a identificação do aparelho (`deviceId`). Os dados do cartão vão do navegador direto ao Mercado Pago (o Brick), nunca à loja; no cartão, o e-mail e o CPF de quem compra já preenchem esse formulário, no navegador | Cobrar e analisar fraude | `src/payments/mercadopago/orderMapping.ts`, `src/payments/mercadopago/initiate/orderBody.ts` |
 | Melhor Envio | CEP de origem e de destino, peso, medidas e valor declarado dos itens (nada da cliente além do CEP) | Cotar o frete | `src/lib/shipping/melhorEnvio.ts` |
-| ViaCEP | O CEP digitado | Conferir cidade e UF | `src/lib/shipping/viaCep.ts` |
+| ViaCEP | O CEP digitado, e mais nada. A resposta traz a cidade, a UF e, quando ele tem, a rua e o bairro | Conferir a cidade e a UF e preencher o endereço da Entrega | `src/lib/shipping/viaCep.ts` |
 | Cloudflare (Turnstile) | O token do anti-robô e o IP do pedido, inteiro. O navegador também baixa o script de lá: a Cloudflare vê o IP ao abrir a tela | Confirmar que não é robô | `src/lib/turnstile.ts`, `src/lib/humanCheck.ts` |
 | Resend | O e-mail da cliente e o texto do e-mail: o código da conta, "você já tem conta", o link para criar a senha nova, a troca de e-mail e a confirmação da desistência (sem o nome dos produtos); os avisos ao dono, sem dado de cliente; e, se o dono configurar um e-mail no formulário de contato, o que a visitante escreveu (`src/lib/forms/contactGuard.ts`) | Mandar o e-mail | `src/lib/email.ts` |
 | Cloudinary | Fotos de produto. O navegador da cliente as baixa de lá: o Cloudinary vê o IP e a foto pedida **(R)** | Guardar e servir as fotos | `src/lib/cloudinaryEnv.ts` |

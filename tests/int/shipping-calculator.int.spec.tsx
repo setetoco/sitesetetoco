@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { CartPage } from '@/components/Cart/CartPage.client'
+import { readSaved } from '@/components/Cart/useShippingQuote'
 import { UNAVAILABLE } from '@/lib/shipping/messages'
 import { Price } from '@/components/store/Price'
 import { formatBRL } from '@/lib/locale'
@@ -1027,6 +1028,14 @@ describe('ShippingCalculator — guardado no aparelho e recotado', () => {
     await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(options()).toHaveLength(2))
     expect(options().some((radio) => radio.checked)).toBe(false)
+  })
+
+  // O que o aparelho guarda é dado de fora: serviço que a loja não tem não vira escolha.
+  test('serviço guardado que a loja não conhece → só o CEP é lido', () => {
+    storage.setItem('frete', JSON.stringify({ cep: '01310100', servico: 'jadlog' }))
+    expect(readSaved(null)).toEqual({ cep: '01310100' })
+    storage.setItem('frete', JSON.stringify({ cep: '01310100', servico: 'sedex' }))
+    expect(readSaved(null)).toEqual({ cep: '01310100', servico: 'sedex' })
   })
 
   test('localStorage que lança → funciona sem guardar', async () => {

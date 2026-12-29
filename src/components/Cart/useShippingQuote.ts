@@ -8,7 +8,7 @@ import {
   type ShippingQuoteView,
 } from '@/components/Shipping/useShippingQuoteFor'
 import type { CartLineData } from '@/lib/cart/lines'
-import type { ShippingServiceKey } from '@/lib/shipping/services'
+import { isShippingService, type ShippingServiceKey } from '@/lib/shipping/services'
 import { useAuth } from '@/providers/Auth'
 
 /**
@@ -73,7 +73,7 @@ export function readSaved(account: number | null): Saved | null {
     if (account !== null && owner !== undefined && owner !== account) return null
     return {
       cep,
-      ...(typeof servico === 'string' ? { servico: servico as ShippingServiceKey } : {}),
+      ...(isShippingService(servico) ? { servico } : {}),
       ...(owner === undefined ? {} : { account: owner }),
     }
   } catch {

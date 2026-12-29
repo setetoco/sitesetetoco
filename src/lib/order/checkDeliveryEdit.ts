@@ -1,6 +1,7 @@
 import { ValidationError, type CollectionBeforeChangeHook } from 'payload'
 
 import { orderDeliveryFields } from '@/fields/checkoutData'
+import { stripCepMask } from '@/lib/brFields'
 import { deliverySchema } from '@/lib/checkout/contract'
 import type { Order } from '@/payload-types'
 
@@ -36,7 +37,7 @@ export const checkDeliveryEdit: CollectionBeforeChangeHook<Order> = ({
   const { data: delivery, error } = deliverySchema.safeParse({
     ...typed,
     // O painel não tem a máscara da tela da Entrega: o traço do CEP sai aqui.
-    postalCode: String(typed.postalCode).replace(/\D/g, ''),
+    postalCode: stripCepMask(String(typed.postalCode)),
   })
   if (error) {
     // Um aviso por campo: o vazio também falha no formato.

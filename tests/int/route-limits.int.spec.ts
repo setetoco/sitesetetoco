@@ -138,6 +138,12 @@ const routes: [string, LimitName, Send][] = [
   ],
 ]
 
+// O teste das rotas abaixo conta pelo número do próprio código: ele prova que o limite barra, não
+// quanto. O número da cotação fica escrito aqui: mudá-lo tem de ser de propósito.
+test('a cotação do frete vale 30 pedidos por minuto, por IP', () => {
+  expect(LIMITS.shipping).toEqual({ points: 30, duration: 60 })
+})
+
 describe('limite por IP em cada rota de fora', () => {
   test.each(routes)(
     '%s: passou do limite → 429 com a frase',

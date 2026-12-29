@@ -6,10 +6,14 @@ import { number, text } from 'payload/shared'
  * pacote e o pedido, do SKU. Produto sem variações e cada variação **publicados**
  * precisam de SKU e de peso e medidas maiores que zero; produto com variações não
  * precisa dos seus (vale o de cada variação). Rascunho pode ficar sem (padrão de
- * `src/fields/price.ts`).
+ * `src/fields/price.ts`). O peso, quando preenchido, é sempre um número inteiro de gramas, em
+ * rascunho também: "0,35" (quem pensou em quilos) cotaria o frete de um pacote de 0,35 g, abaixo
+ * do custo. As medidas aceitam vírgula (a cotação arredonda para cima).
  */
 export const SHIPPING_DATA_MESSAGE =
   'Para publicar, preencha SKU, peso e medidas (do pacote já embalado).'
+
+export const WEIGHT_MESSAGE = 'Informe o peso em gramas, com número inteiro.'
 
 type Scope = 'product' | 'variant'
 
@@ -21,7 +25,13 @@ export const shippingFields = (): Field => ({
   label: 'Envio',
   admin: { description: 'Peso e medidas do pacote já embalado' },
   fields: [
-    { name: 'weight', type: 'number', label: 'Peso (g)', min: 0 },
+    {
+      name: 'weight',
+      type: 'number',
+      label: 'Peso (g)',
+      min: 0,
+      admin: { description: 'Em gramas, sem vírgula. Ex.: 350.' },
+    },
     {
       type: 'row',
       fields: [
@@ -50,10 +60,13 @@ const skuValidation =
   }
 
 const sizeValidation =
-  (scope: Scope): NumberFieldSingleValidation =>
+  (scope: Scope, name: string): NumberFieldSingleValidation =>
   (value, args) => {
     const base = number(value, args)
     if (base !== true) return base
+    if (name === 'weight' && typeof value === 'number' && !Number.isInteger(value)) {
+      return WEIGHT_MESSAGE
+    }
     if (!required(args.data, scope)) return true
     return typeof value === 'number' && value > 0 ? true : SHIPPING_DATA_MESSAGE
   }
@@ -70,7 +83,7 @@ export function withShippingValidation(fields: Field[], scope: Scope): Field[] {
       field.type === 'number' &&
       !field.hasMany
     ) {
-      return { ...field, validate: sizeValidation(scope) }
+      return { ...field, validate: sizeValidation(scope, field.name) }
     }
     if ('fields' in field && Array.isArray(field.fields)) {
       return { ...field, fields: withShippingValidation(field.fields, scope) } as Field

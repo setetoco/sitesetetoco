@@ -446,6 +446,9 @@ export interface Product {
     [k: string]: unknown;
   } | null;
   sku?: string | null;
+  /**
+   * Em gramas, sem vírgula. Ex.: 350.
+   */
   weight?: number | null;
   height?: number | null;
   width?: number | null;
@@ -556,6 +559,9 @@ export interface Variant {
   priceInBRLEnabled?: boolean | null;
   priceInBRL?: number | null;
   sku?: string | null;
+  /**
+   * Em gramas, sem vírgula. Ex.: 350.
+   */
   weight?: number | null;
   height?: number | null;
   width?: number | null;
@@ -3042,7 +3048,7 @@ export interface Shipping {
    */
   originCep: string;
   /**
-   * Somados ao prazo dos Correios na cotação do carrinho. De 0 a 30.
+   * Somados ao prazo dos Correios no carrinho, na Entrega e no pedido. De 0 a 30.
    */
   handlingDays: number;
   /**

@@ -3,9 +3,14 @@
  * src/lib/shipping/melhorEnvio.ts e viaCep.ts leem:
  * - `01310100` (São Paulo/SP): o PAC recusa o trecho (`error`), sobra só o SEDEX;
  * - `20040020` (Rio de Janeiro/RJ): PAC e SEDEX;
- * - `20010000`: o ViaCEP diz `{ erro: true }` (CEP que ele não conhece) e o Melhor Envio cota
- *   PAC e SEDEX: a Entrega abre sem a cidade, com a Cidade e a UF para digitar;
- * - `99999999`: o ViaCEP diz `{ erro: true }` e o Melhor Envio recusa os dois.
+ * - `22041001` (Rio de Janeiro/RJ): PAC e SEDEX, e o ViaCEP traz também a rua e o bairro
+ *   (os outros vêm só com a cidade, como o CEP geral de uma cidade);
+ * - `20010000`: o ViaCEP diz `{ "erro": "true" }` (CEP que ele não conhece; o texto, como na
+ *   resposta de verdade) e o Melhor Envio cota PAC e SEDEX: a Entrega abre sem a cidade, com a
+ *   Cidade e a UF para digitar;
+ * - `99999999`: o ViaCEP diz `{ "erro": "true" }` e o Melhor Envio recusa os dois. É um papel
+ *   do servidor falso, não um retrato do serviço real (que pode cotar esse CEP): serve para a
+ *   tela do "CEP não encontrado".
  * Outro CEP, origem fora do seed ou rota desconhecida: erro HTTP ("agora não").
  * Usadas pelo servidor falso do e2e (`fakeShipping.ts`, porta 3999) e, sem porta nem rede,
  * pelo `fetch` falso do `test:net` do Mercado Pago (`fakeShippingFetch`), que assim não
@@ -26,6 +31,7 @@ const refused = (id: number, name: string) => ({
 const QUOTES: Record<string, unknown[]> = {
   '01310100': [refused(1, 'PAC'), sedex],
   '20040020': [pac, sedex],
+  '22041001': [pac, sedex],
   '20010000': [pac, sedex],
   '99999999': [refused(1, 'PAC'), refused(2, 'SEDEX')],
 }
@@ -33,8 +39,15 @@ const QUOTES: Record<string, unknown[]> = {
 const PLACES: Record<string, unknown> = {
   '01310100': { cep: '01310-100', localidade: 'São Paulo', uf: 'SP' },
   '20040020': { cep: '20040-020', localidade: 'Rio de Janeiro', uf: 'RJ' },
-  '20010000': { erro: true },
-  '99999999': { erro: true },
+  '22041001': {
+    cep: '22041-001',
+    logradouro: 'Avenida Atlântica',
+    bairro: 'Copacabana',
+    localidade: 'Rio de Janeiro',
+    uf: 'RJ',
+  },
+  '20010000': { erro: 'true' },
+  '99999999': { erro: 'true' },
 }
 
 type FakeRequest = {

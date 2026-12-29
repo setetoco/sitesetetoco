@@ -2,7 +2,8 @@ import { TIME_ZONE } from '@/lib/locale'
 
 /**
  * O prazo de entrega em texto, igual onde aparecer: as opções de frete (carrinho e
- * Entrega) e o resumo da Entrega no Pagamento.
+ * Entrega), o resumo da Entrega no Pagamento, a Confirmação, a tela do pedido e a
+ * frase de frete que mudou, na cobrança.
  */
 
 export const businessDays = (days: number) => (days === 1 ? '1 dia útil' : `${days} dias úteis`)

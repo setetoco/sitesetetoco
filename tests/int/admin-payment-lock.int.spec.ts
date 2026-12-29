@@ -312,6 +312,8 @@ describe('do pedido, o dono muda só o andamento e o endereço de entrega', () =
     ['sem estado', { state: null }, 'delivery.state'],
     ['com o CEP errado', { postalCode: '123' }, 'delivery.postalCode'],
     ['com o CEP que nem é texto', { postalCode: 1310 }, 'delivery.postalCode'],
+    // a máscara sai; a letra fica e reprova, em vez de sumir calada
+    ['com letra no CEP', { postalCode: '01310-100a' }, 'delivery.postalCode'],
   ])('o endereço %s é recusado, com o campo apontado', async (_name, change, path) => {
     const before = (await stored()).order
     const res = await rest('PATCH', `orders/${order.id}`, {

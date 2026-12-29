@@ -536,6 +536,22 @@ describe('DeliveryForm: rascunho da Entrega (auditoria 2.8)', () => {
     expect(field('Comece pelo CEP').value).toBe('20010-000')
   })
 
+  test('rascunho de outra versão, inteiro e certo no resto: descartado só pela versão', () => {
+    render(page())
+    change('Nome completo', 'Maria Silva')
+    const raw = sessionStorage.getItem(DRAFT_KEY)!
+    cleanup()
+    // o rascunho que a própria tela gravou volta (a prova de que ele está inteiro)…
+    render(page())
+    expect(field('Nome completo').value).toBe('Maria Silva')
+    cleanup()
+    // …e o mesmo, só com a versão trocada, não
+    const { version, ...rest } = JSON.parse(raw) as { version: number }
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ ...rest, version: version + 1 }))
+    render(page())
+    expect(field('Nome completo').value).toBe('')
+  })
+
   test('rascunho torto (outro formato, JSON quebrado): descartado, a tela abre vazia', () => {
     for (const raw of ['{', JSON.stringify({ version: 99, values: { name: 'X' } })]) {
       sessionStorage.setItem(DRAFT_KEY, raw)

@@ -1,16 +1,15 @@
 import type { FieldHook, GlobalConfig } from 'payload'
 
 import { isAdmin } from '@/access/isAdmin'
-import { cepSchema } from '@/lib/brFields'
+import { cepSchema, stripCepMask } from '@/lib/brFields'
 import {
   DEFAULT_HANDLING_DAYS,
   MAX_HANDLING_DAYS,
   SHIPPING_SERVICES,
 } from '@/lib/shipping/services'
 
-/** Tira a máscara (espaços, hífen, ponto) antes de validar; letra fica e é recusada. */
-const stripCepMask: FieldHook = ({ value }) =>
-  typeof value === 'string' ? value.replace(/[\s.-]/g, '') : value
+const unmaskCep: FieldHook = ({ value }) =>
+  typeof value === 'string' ? stripCepMask(value) : value
 
 /**
  * Ajustes do frete que o dono edita: CEP de origem dos pacotes, dias úteis para
@@ -30,7 +29,7 @@ export const Shipping: GlobalConfig = {
       label: 'CEP de origem',
       required: true,
       admin: { description: 'De onde os pacotes saem. Ex.: 09010-000.' },
-      hooks: { beforeValidate: [stripCepMask] },
+      hooks: { beforeValidate: [unmaskCep] },
       validate: (value: unknown) => {
         const result = cepSchema.safeParse(value ?? '')
         return result.success || result.error.issues[0]!.message
@@ -45,7 +44,7 @@ export const Shipping: GlobalConfig = {
       max: MAX_HANDLING_DAYS,
       defaultValue: DEFAULT_HANDLING_DAYS,
       admin: {
-        description: `Somados ao prazo dos Correios na cotação do carrinho. De 0 a ${MAX_HANDLING_DAYS}.`,
+        description: `Somados ao prazo dos Correios no carrinho, na Entrega e no pedido. De 0 a ${MAX_HANDLING_DAYS}.`,
       },
       // O `validate` próprio vale no lugar do padrão (`min`/`max` ficam para o campo do painel).
       validate: (value: unknown) => {

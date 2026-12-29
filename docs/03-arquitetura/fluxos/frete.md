@@ -1,7 +1,7 @@
 # Fluxo: frete
 
 > Objetivo: mostrar como o frete é cotado no carrinho, na Entrega e no pagamento. · Ler antes de: mexer em `src/lib/shipping/`, em `src/lib/checkout/shippingCharge.ts`, no global "Frete" ou nas telas de frete. · Fonte de verdade de: o desenho do fluxo; os números ficam no código e nas [regras de negócio](../../01-produto/regras-de-negocio.md).
-> Conferido contra o código em: 2026-12-26, commit 11ec8230.
+> Conferido contra o código em: 2026-12-29, commit 8702e5e.
 
 ## Uma regra, três lugares
 
@@ -76,7 +76,7 @@ Detalhes das duas APIs em [Melhor Envio e ViaCEP](../../06-integracoes/melhor-en
 
 ## Aviso ao dono quando o frete para
 
-A cliente só lê "tente de novo"; quem pode consertar é o dono. Com a loja no ar, a cotação (`quoteCart`) avisa por e-mail, pela fila, no máximo 1 vez por dia por causa (`alarmShipping` em `src/lib/shipping/alarm.ts`; a marca `shippingAlarm` fica na tabela dos limites e vale para todos os servidores):
+A cliente só lê "tente de novo"; quem pode consertar é o dono. Com a loja no ar, a cotação (`quoteCart`) avisa por e-mail, pela fila, no máximo 1 vez por dia por causa (D-0105; `alarmShipping` em `src/lib/shipping/alarm.ts`; a marca `shippingAlarm` fica na tabela dos limites e vale para todos os servidores):
 
 | Causa | Aviso |
 | --- | --- |

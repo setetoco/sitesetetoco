@@ -132,6 +132,32 @@ describe('ShippingOptions', () => {
     expect(only).not.toContain('Mais rápido')
   })
 
+  // Empate não ganha selo: "Econômico" em duas opções do mesmo preço não ajuda a escolher.
+  // Cada caso muda só o PAC (R$ 18,90, de 6 a 9 dias); o SEDEX fica (R$ 29,90, de 2 a 3 dias).
+  type Terms = { precoCentavos?: number; prazoMin?: number; prazoMax?: number }
+  test.each<[string, Terms, string[], string[]]>([
+    ['mesmo preço', { precoCentavos: 2990 }, [], ['Mais rápido']],
+    ['mesmo prazo', { prazoMin: 2, prazoMax: 3 }, ['Econômico'], []],
+    ['mesmo preço e mesmo prazo', { precoCentavos: 2990, prazoMin: 2, prazoMax: 3 }, [], []],
+    // o prazo máximo empata e o mínimo decide
+    ['mesmo prazo máximo, mínimo menor no SEDEX', { prazoMax: 3 }, ['Econômico'], ['Mais rápido']],
+    [
+      'a mais barata também é a mais rápida',
+      { prazoMin: 1, prazoMax: 2 },
+      ['Econômico', 'Mais rápido'],
+      [],
+    ],
+  ])('selos com %s', (_, pac, pacTags, sedexTags) => {
+    show(ready({ ...SANTO_ANDRE, opcoes: [{ ...PAC, ...pac }, SEDEX] }))
+    const tagsIn = (label: string | null) =>
+      ['Econômico', 'Mais rápido'].filter((tag) => label?.includes(tag))
+    const [pacLabel, sedexLabel] = screen
+      .getAllByRole('radio')
+      .map((radio) => radio.closest('label')!.textContent)
+    expect(tagsIn(pacLabel ?? null)).toEqual(pacTags)
+    expect(tagsIn(sedexLabel ?? null)).toEqual(sedexTags)
+  })
+
   test('nenhuma marcada sem escolha; `servico` marca a dela; escolher outra chama `choose` com o serviço', () => {
     show(ready())
     expect(screen.getAllByRole('radio').some((radio) => (radio as HTMLInputElement).checked)).toBe(

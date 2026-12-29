@@ -1,7 +1,7 @@
 # Regras de negócio
 
 > Objetivo: reunir num lugar os números e as regras comerciais da loja. · Ler antes de: mexer em preço, pagamento, estoque, frete ou pedido. · Fonte de verdade de: as regras; os números vivem no código citado em cada linha.
-> Conferido contra o código em: 2026-12-26, commit cb51da05.
+> Conferido contra o código em: 2026-12-29, commit 8702e5e.
 
 O código é a fonte dos números. Esta página diz o que cada um significa e onde ele mora; mudou o número, muda o código e esta página no mesmo commit.
 
@@ -42,7 +42,7 @@ Desconto do Pix e parcelas são **provisórios**: a decisão final é antes do l
 | --- | --- |
 | Estoque nunca negativo | `tests/int/product-model.int.spec.ts` (no cadastro) e `tests/int/mercadopago-webhook.int.spec.ts` (na venda) |
 | Produto publicado precisa de foto | `tests/int/product-model.int.spec.ts` |
-| Publicar exige SKU, peso e medidas do pacote já embalado: em cada variação e no produto sem variações | `withShippingValidation` em `src/fields/shippingData.ts`, `tests/int/shipping-data.int.spec.ts` |
+| Publicar exige SKU, peso e medidas do pacote já embalado: em cada variação e no produto sem variações. O peso é em gramas, em número inteiro: o painel recusa 0,35 (peso digitado em quilos), também no rascunho; as medidas aceitam vírgula | `withShippingValidation` em `src/fields/shippingData.ts`, `tests/int/shipping-data.int.spec.ts` |
 | Variação tem exatamente uma opção para cada tipo de variação do produto, e nenhuma de outro tipo. A que perde uma opção depois (apagada ou na lixeira) deixa de ser vendida | `src/fields/variantOptions.ts`; `hasEveryOption` em `src/lib/product/variantLabel.ts` |
 | SKU único dentro de produtos e dentro de variações (não entre os dois) | `tests/int/product-model.int.spec.ts` |
 | 8 categorias iniciais; a lista do painel é a fonte de verdade | `CATEGORIES` em `src/lib/categories.ts` (só o seed e a vitrine do design system) |
@@ -58,6 +58,11 @@ Desconto do Pix e parcelas são **provisórios**: a decisão final é antes do l
 | Dias para postar | 0 a 30 dias úteis, somados ao prazo do serviço | `MAX_HANDLING_DAYS` em `src/lib/shipping/services.ts`, `deliveryWindow` em `src/lib/shipping/deliveryDate.ts` |
 | Prazo | Dias úteis, sem os feriados nacionais (o Carnaval incluso) nem os da origem, cidade e estado, fixos no código para Santo André (P-2422) | `brazilNationalHolidays`, `originHolidays` |
 | Cotação | Só no servidor; preço e prazo do Melhor Envio, cidade pelo ViaCEP | `quoteCart` em `src/lib/shipping/quote.ts` |
+| Seguro | O preço de cada produto vai como valor declarado na cotação: o frete cotado já inclui o seguro (D-0066) | `insurance_value` em `quoteMelhorEnvio`, `src/lib/shipping/melhorEnvio.ts` |
+| Frete grátis | Não há (D-0066): serviço cotado a preço zero sai da lista e não é cobrado | `toQuoted` em `src/lib/shipping/melhorEnvio.ts`, `shippingForCharge` |
+| Prazo aceito | De 0 a 60 dias úteis; serviço com prazo fora disso, ou com o mínimo acima do máximo, sai da lista | `MAX_DELIVERY_DAYS` em `src/lib/shipping/melhorEnvio.ts` |
+| Frete que mudou até a cobrança | O servidor cota de novo ao pagar. Preço diferente do visto, prazo maior ou data de entrega mais tarde: não cobra, mostra o novo e espera a cliente confirmar (D-0103) | `shippingForCharge` em `src/lib/checkout/shippingCharge.ts` |
+| Cidade e estado da entrega | São os do CEP: a tela os trava quando o CEP os traz, e o servidor os confere antes de cobrar (D-0104) | `useCepAddress` em `src/components/Checkout/DeliveryForm/useCepAddress.ts`, `shippingForCharge` |
 
 ## Conteúdo
 

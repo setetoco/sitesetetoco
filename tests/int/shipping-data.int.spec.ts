@@ -1,7 +1,7 @@
 import { getPayload, type Field, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
-import { SHIPPING_DATA_MESSAGE } from '@/fields/shippingData'
+import { SHIPPING_DATA_MESSAGE, WEIGHT_MESSAGE } from '@/fields/shippingData'
 import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
@@ -67,6 +67,30 @@ describe('produto sem variações', () => {
     expect(
       await errorsOf(payload.create({ collection: 'products', data: product(extra) })),
     ).toEqual([{ path, message: SHIPPING_DATA_MESSAGE }])
+  })
+
+  // "0,35" no campo de gramas (quem pensou em quilos) cotaria o frete de um pacote de 0,35 g.
+  test.each([
+    ['publicado', 'published', 0.35],
+    ['publicado', 'published', 350.5],
+    ['rascunho', 'draft', 0.35],
+  ])(
+    '%s com peso quebrado (%s, %d g) → recusa: gramas, em número inteiro',
+    async (_, status, weight) => {
+      expect(
+        await errorsOf(
+          payload.create({ collection: 'products', data: product({ _status: status, weight }) }),
+        ),
+      ).toEqual([{ path: 'weight', message: WEIGHT_MESSAGE }])
+    },
+  )
+
+  test('medidas com vírgula continuam valendo (a cotação arredonda para cima)', async () => {
+    const doc = await payload.create({
+      collection: 'products',
+      data: product({ height: 15.5, width: 6.2, length: 6.2 }),
+    })
+    expect(doc).toMatchObject({ height: 15.5, width: 6.2, length: 6.2 })
   })
 
   test('publicado com tudo → aceita', async () => {
@@ -201,6 +225,13 @@ describe('produto com variações e as variações', () => {
     ])
   })
 
+  test('variação com peso quebrado → recusa: gramas, em número inteiro', async () => {
+    const data = await variant({ weight: 0.35 })
+    expect(await errorsOf(payload.create({ collection: 'variants', data }))).toEqual([
+      { path: 'weight', message: WEIGHT_MESSAGE },
+    ])
+  })
+
   test('variação publicada com tudo → aceita e guarda peso e medidas próprios', async () => {
     const doc = await payload.create({
       collection: 'variants',
@@ -285,7 +316,12 @@ describe('painel', () => {
       expect(group).toMatchObject({
         admin: { description: 'Peso e medidas do pacote já embalado' },
         fields: [
-          { name: 'weight', type: 'number', label: 'Peso (g)' },
+          {
+            name: 'weight',
+            type: 'number',
+            label: 'Peso (g)',
+            admin: { description: 'Em gramas, sem vírgula. Ex.: 350.' },
+          },
           {
             type: 'row',
             fields: [

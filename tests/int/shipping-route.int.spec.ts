@@ -6,7 +6,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 
 import * as route from '@/app/(app)/carrinho/frete/route'
 import { MAX_STOCK_IDS } from '@/lib/cart/rules'
+import { saoPauloDayKey } from '@/lib/locale'
 import { resetRateLimiters } from '@/lib/rateLimit'
+import { addBusinessDays } from '@/lib/shipping/deliveryDate'
 import type { Shipping as ShippingDoc } from '@/payload-types'
 import config from '@/payload.config'
 
@@ -77,7 +79,7 @@ const post = (body: unknown, headers: Record<string, string> = {}) =>
 
 const sellable = () => [{ produto: published, quantidade: 1 }]
 
-/** Teto do corpo da cotação (16 KB, `MAX_QUOTE_BODY_BYTES` da rota). */
+/** Teto do corpo da cotação (16 KB, `MAX_JSON_BODY_BYTES`, o teto que a rota usa). */
 const MAX_BODY = 16_384
 
 /** Pedido válido com espaços no fim até ter `bytes` bytes (o JSON aceita o espaço). */
@@ -242,6 +244,21 @@ describe('POST /carrinho/frete', () => {
       ],
     })
     for (const option of body.opcoes) expect(option.chegaAte).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+
+  // O "hoje" da rota é o relógio de verdade: uma data fixa no lugar dele daria um "chega até"
+  // que não é nenhum dos dois (o de antes e o de depois da resposta só diferem na virada do dia).
+  test('o "chega até" é contado de hoje, no dia de São Paulo', async () => {
+    const before = new Date()
+    const body = await (await post({ cep: CEP, itens: sellable() })).json()
+    const after = new Date()
+    expect(body.opcoes).toHaveLength(2)
+    for (const { prazoMax, chegaAte } of body.opcoes as { prazoMax: number; chegaAte: string }[]) {
+      expect([
+        saoPauloDayKey(addBusinessDays(before, prazoMax)),
+        saoPauloDayKey(addBusinessDays(after, prazoMax)),
+      ]).toContain(chegaAte)
+    }
   })
 
   test('preço e peso vêm do banco, não do pedido (campos extras ignorados)', async () => {

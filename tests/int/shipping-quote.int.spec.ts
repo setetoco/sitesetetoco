@@ -1,4 +1,6 @@
 // @vitest-environment node
+import { inspect } from 'node:util'
+
 import { sql, type PostgresAdapter } from '@payloadcms/db-postgres'
 import { getPayload, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -153,7 +155,12 @@ const strictQuote = (itens: QuoteItem[], fetch = fakeFetch()) =>
   quote(itens, fetch, CEP, { strict: true })
 
 const errorLog = () => vi.spyOn(console, 'error').mockImplementation(() => {})
-const logged = (spy: ReturnType<typeof errorLog>) => JSON.stringify(spy.mock.calls)
+/**
+ * Tudo o que foi ao registro, por dentro: o `JSON.stringify` não vê a mensagem de um `Error`
+ * nem o que não é enumerável, e o CEP ou a chave passariam escondidos ali.
+ */
+const logged = (spy: ReturnType<typeof errorLog>) =>
+  inspect(spy.mock.calls, { depth: 12, breakLength: Infinity, showHidden: true })
 
 beforeAll(async () => {
   payload = await getPayload({ config })
@@ -514,6 +521,7 @@ describe('quoteCart: a resposta', () => {
     expect(result.ok && result.body.local).toBeNull()
     expect(result.ok && result.body.opcoes).toHaveLength(2)
     expect(logged(spy)).not.toContain(CEP)
+    expect(logged(spy)).not.toContain(melhorEnvio.token)
   })
 
   // CEP novo ainda fora da base do ViaCEP: se o Melhor Envio entrega, a venda segue.
@@ -537,6 +545,7 @@ describe('quoteCart: a resposta', () => {
     )
     expect(result).toEqual({ ok: false, erro: 'naoEncontrado', unconfirmed: ['pac', 'sedex'] })
     expect(logged(spy)).not.toContain(CEP)
+    expect(logged(spy)).not.toContain(melhorEnvio.token)
   })
 
   // Decisão do dono (03/12/2026): sem a resposta do Melhor Envio não dá para dizer que o CEP
@@ -549,6 +558,7 @@ describe('quoteCart: a resposta', () => {
     )
     expect(result).toEqual({ ok: false, erro: 'indisponivel' })
     expect(logged(spy)).not.toContain(CEP)
+    expect(logged(spy)).not.toContain(melhorEnvio.token)
   })
 
   test('strict (pagamento): CEP que o ViaCEP não acha e o Melhor Envio fora → indisponivel ("agora não")', async () => {
@@ -609,6 +619,7 @@ describe('quoteCart: a resposta', () => {
       body: { local: { cidade: 'São Paulo', uf: 'SP' }, diasPostagem: 2, opcoes: [] },
     })
     expect(logged(spy)).not.toContain(CEP)
+    expect(logged(spy)).not.toContain(melhorEnvio.token)
   })
 
   test.each([
@@ -624,6 +635,7 @@ describe('quoteCart: a resposta', () => {
     )
     expect(result).toEqual({ ok: false, erro: 'indisponivel' })
     expect(logged(spy)).not.toContain(CEP)
+    expect(logged(spy)).not.toContain(melhorEnvio.token)
   })
 })
 
@@ -637,6 +649,7 @@ describe('quoteCart: painel e cadastro incompletos', () => {
     expect(fetch).not.toHaveBeenCalled()
     expect(spy).toHaveBeenCalledWith('Frete: CEP de origem não configurado no painel')
     expect(logged(spy)).not.toContain(CEP)
+    expect(logged(spy)).not.toContain(melhorEnvio.token)
   })
 
   test('item vendável sem peso ou medidas: indisponivel, com o id no log, sem chamar ninguém', async () => {
@@ -653,6 +666,7 @@ describe('quoteCart: painel e cadastro incompletos', () => {
     expect(fetch).not.toHaveBeenCalled()
     expect(logged(spy)).toContain(`produto ${ids.noSize}`)
     expect(logged(spy)).not.toContain(CEP)
+    expect(logged(spy)).not.toContain(melhorEnvio.token)
   })
 
   // Vazio e zero, nos 4 campos, no produto e na variação: qualquer um faltando para a cotação.

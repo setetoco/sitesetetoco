@@ -135,6 +135,48 @@ describe('segredo do Turnstile', () => {
   })
 })
 
+/** Pastas do frete: quem cota lida com o CEP da cliente e com a chave do Melhor Envio. */
+const SHIPPING_DIRS = ['src/lib/shipping', 'src/app/(app)/carrinho/frete']
+const shippingFiles = SHIPPING_DIRS.flatMap(filesUnder).filter((f) => /\.[cm]?[jt]sx?$/.test(f))
+/** O CEP, o endereço e a chave. */
+const SHIPPING_PRIVATE = /\bcep\b|postal|logradouro|bairro|localidade|token|authorization|headers/i
+/** Sem os textos fixos entre aspas: "CEP" e "token" no texto do aviso não são o valor deles. */
+const withoutFixedText = (args: string) => args.replace(/'[^'\n]*'|"[^"\n]*"/g, "''")
+const privateInShippingLog = (source: string, file?: string) =>
+  logArguments(source, file).filter((args) => SHIPPING_PRIVATE.test(withoutFixedText(args)))
+
+describe('CEP, endereço e chave fora dos logs do frete', () => {
+  test('as pastas vigiadas têm código (a trava não vigia caminho errado)', () => {
+    for (const dir of SHIPPING_DIRS) {
+      expect(shippingFiles.some((f) => f.startsWith(path.join(dir)))).toBe(true)
+    }
+  })
+
+  test('nenhum console.* ou logger.* recebe o CEP, o endereço ou a chave do Melhor Envio', () => {
+    expect(
+      shippingFiles.flatMap((f) => privateInShippingLog(read(f), f).map((args) => `${f}: ${args}`)),
+    ).toEqual([])
+    expect(offendersIn(shippingFiles, PERSONAL)).toEqual([])
+  })
+
+  test.each([
+    "payload.logger.error({ msg: 'Frete: falhou', cep })",
+    "payload.logger.warn({ msg: 'x', postalCode: input.cep })",
+    "console.error('ViaCEP', body.logradouro)",
+    "payload.logger.error({ msg: 'x', token: config.token })",
+    "payload.logger.error({ msg: 'x', headers })",
+    'payload.logger.error(`Frete: falhou para ${cep}`)',
+  ])('a trava reprova: %s', (source) => {
+    expect(privateInShippingLog(source)).toHaveLength(1)
+  })
+
+  test('a trava deixa passar o texto do aviso que fala do CEP e os campos sem dado da cliente', () => {
+    const source =
+      "payload.logger.error({ msg: 'Frete: CEP de origem vazio no painel', status, code })"
+    expect(privateInShippingLog(source)).toEqual([])
+  })
+})
+
 describe('dado pessoal fora dos logs do pagamento e do checkout', () => {
   test('as pastas vigiadas têm código (a trava não vigia caminho errado)', () => {
     for (const dir of CHECKOUT_DIRS) {

@@ -684,6 +684,34 @@ test.describe('Pagamento do checkout', () => {
     expect(clicks).toHaveLength(1)
   })
 
+  test('frete recusado ao pagar → a Entrega, com a mensagem no cartão do envio e o foco nela; axe, toque e largura (1440 e 320 px)', async ({
+    page,
+  }) => {
+    const GONE = 'Esta forma de envio não está mais disponível para o seu CEP. Escolha outra.'
+    await page.route(INITIATE, (route) =>
+      route.fulfill({
+        json: { error: true, status: 409, code: 'frete_indisponivel', message: GONE },
+      }),
+    )
+    await openPayment(page)
+    await methods(page).getByRole('radio', { name: 'Pix' }).check()
+    await page.getByRole('button', { name: 'Gerar código Pix' }).click()
+    await expect(page).toHaveURL(entrega)
+    // o aviso do cartão "Forma de envio" recebe o foco pelo código (fora do Tab)
+    const message = page.locator('main form').locator('p[tabindex="-1"]').filter({ hasText: GONE })
+    await expect(message).toBeVisible()
+    await expect(message).toBeFocused()
+    // o serviço guardado não volta marcado: ela escolhe de novo
+    await expect(page.locator('main form').getByRole('radio', { checked: true })).toHaveCount(0)
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expectNoAxeViolations(page)
+    await page.setViewportSize({ width: 320, height: 800 })
+    await expectNoAxeViolations(page)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    expect(await smallTouchTargets(page, 'main form')).toEqual([])
+  })
+
   test('Cartão: recusado → a mensagem do banco com o foco e o Brick pronto; axe 1440 e 320 px', async ({
     page,
   }) => {
