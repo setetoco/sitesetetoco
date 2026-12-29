@@ -9,7 +9,7 @@
 | --- | --- |
 | Etapas fechadas | 1 a 11 e 11.1, todas na `main` |
 | Última etapa fechada | 11 e 11.1, checkout e pagamento, em 21/12/2026. Com ela terminou a organização do repositório inteiro (D-0022). O que cada parte fez está no [histórico](../historico/roadmap-historico.md) |
-| Trabalho atual | Revisão dos documentos, um assunto por vez, aberta em 26/12/2026 (a rodada de segurança e pagamento da 11.2 entrou na `main` nesse dia). As pendências da [seção 11.2](pendencias.md#112--acertos) seguem abertas e esperam o OK do dono |
+| Trabalho atual | Revisão da etapa 11 por categoria, pedida pelo dono em 28/12/2026: pedido e estoque; conta e contato; entrega e frete; Pix; cartão; confirmação e "Meus pedidos"; desistência e avisos. Uma por vez: cada categoria entra na `main`, com a CI verde, antes da próxima. Aberta antes dela e ainda sem fechar: a revisão dos documentos, um assunto por vez, de 26/12/2026 (a rodada de segurança e pagamento da 11.2 entrou na `main` nesse dia). As pendências da [seção 11.2](pendencias.md#112--acertos) seguem abertas e esperam o OK do dono |
 | Próxima etapa | O resto da 11.2, acertos. Só começa com o OK do dono |
 | No ar | Não. O que bloqueia está no [lançamento](lancamento.md) |
 
