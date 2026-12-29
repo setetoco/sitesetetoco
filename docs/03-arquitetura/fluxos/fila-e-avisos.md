@@ -162,6 +162,8 @@ O que o aviso não garante:
 - A releitura não vê a liquidação de outro que ainda não gravou: o e-mail pode sair logo antes de o pedido nascer. O texto manda olhar o painel primeiro.
 - A contagem fica mesmo se o e-mail nunca sair (o Resend fora por mais tempo que as novas tentativas da fila): sobra o alerta "o aviso ao dono por e-mail falhou de vez" no log, e esse pagamento não avisa de novo por 30 dias (P-2442).
 - A falha que dura mais de 30 dias avisa de novo.
+- A loja não tenta para sempre: a tentativa recusada (`failed`) cujo pagamento foi aprovado depois só é relida pela conferência periódica por 7 dias depois da última gravação dela (`RECHECK_CLOSED_MS` em `src/payments/jobs/paymentCheck.ts`). Passado isso, só um aviso novo do Mercado Pago a faz ler de novo. A tentativa aberta (`pending`) segue lida sem prazo.
+- Se o commit valeu e só a resposta dele se perdeu, o pedido existe e o log diz "falha ao criar o pedido" (P-2456): por isso o e-mail manda olhar o painel primeiro.
 
 ### Os que ficam só no log
 

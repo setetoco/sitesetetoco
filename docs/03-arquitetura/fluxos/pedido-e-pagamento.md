@@ -294,7 +294,7 @@ Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como
 | Já existe um pedido que aponta para a tentativa (uma gravação antiga a devolveu a aberta) | Não cria outro: só fecha a tentativa como paga | A que o pedido já tem |
 | A tentativa não tem itens (sem caminho conhecido até aí) | O pedido nasce sem itens, com um erro no log | Nenhuma |
 
-As marcas ficam em `src/lib/orderIssue.ts` e aparecem no topo do pedido no painel (`src/components/admin/StockIssueAlert.tsx`). Os dois casos vão ao log no nível erro, com texto fixo (P-1139), e ao dono por e-mail ([aviso ao dono](fila-e-avisos.md#aviso-ao-dono-por-e-mail)). O log do "sem estoque" diz a causa (`sem-estoque`, `item-apagado` ou `variacao-apagada`), a linha do pedido que faltou (a posição, a partir de 1), quantas unidades eram pedidas e, quando o item ainda existe, a coleção e o id dele (na variação apagada, o id do produto); nada foi baixado, nem dos outros itens. Os alertas da liquidação só saem depois de ela estar gravada: desfeita, nenhum manda reembolsar. O reembolso é manual até a etapa 15.
+As marcas ficam em `src/lib/orderIssue.ts` e aparecem no topo do pedido no painel (`src/components/admin/StockIssueAlert.tsx`). Os dois casos vão ao log no nível erro, com texto fixo (P-1139), e ao dono por e-mail ([aviso ao dono](fila-e-avisos.md#aviso-ao-dono-por-e-mail)). O log do "sem estoque" diz a causa (`sem-estoque`, `item-apagado` ou `variacao-apagada`), a linha do pedido que faltou (a posição, a partir de 1), quantas unidades essa linha pedia (o mesmo item em outra linha conta à parte) e, quando o item ainda existe, a coleção e o id dele (na variação apagada, o id do produto); nada foi baixado, nem dos outros itens. Os alertas da liquidação só saem depois de ela estar gravada: desfeita, nenhum manda reembolsar. O reembolso é manual até a etapa 15.
 
 Se qualquer passo de 2 a 5 falha, a liquidação é desfeita inteira (nada de baixa, carrinho comprado ou pedido) e o erro sobe: o Mercado Pago reenvia e a conferência periódica tenta de novo. A falha vai ao log com a etapa e a causa, sem dado da cliente, e, se a aprovação já tem mais de 30 minutos, o dono recebe o aviso `pedido-nao-criado`, uma vez por pagamento: [pedido que a loja não consegue criar](fila-e-avisos.md#pedido-que-a-loja-não-consegue-criar).
 
@@ -336,6 +336,7 @@ Só o andamento do pedido (processando, concluído ou cancelado) e o endereço d
 | Problema | O que o dono faz |
 | --- | --- |
 | Dinheiro entrou sem pedido, ou com valor diferente | Reembolsa o valor inteiro no Mercado Pago; a loja percebe e libera a cliente |
+| A loja não conseguiu criar o pedido de um pagamento aprovado (aviso `pedido-nao-criado`, D-0102) | Não reembolsa antes de conferir: a loja segue tentando. Vê se o pedido já apareceu no painel; se não, confere o pagamento no Mercado Pago e avisa quem mantém o código, com a falha que está no log |
 | Só parte foi devolvida, sem pedido | Devolve o resto lá |
 | Pago em dobro | Reembolsa lá; a loja marca o pedido, e ele põe "cancelado" |
 | Pago sem estoque | Se não tem como enviar, o mesmo. Se vai enviar, tira do estoque as unidades de cada item, em "Ajustar estoque" (no item que faltou, soma antes as que achou). A marca não sai do pedido enviado, e a cliente segue vendo "Em análise pela loja", sem o botão de desistir (P-2454) |
