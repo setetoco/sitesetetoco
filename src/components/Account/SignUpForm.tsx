@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/providers/Auth'
 
 import { postAccount } from './accountApi'
+import { forgetPendingSignUp, storePendingSignUp, usePendingSignUp } from './pendingSignUp'
 import {
   AccountLinkTo,
   type AccountLink,
@@ -33,6 +34,7 @@ export const SIGN_UP_COPY = {
   submit: 'Criar conta',
   hasAccount: 'Já tem conta?',
   signIn: 'Entrar',
+  forgot: 'Esqueci minha senha',
   codeTitle: 'Confirme o seu e-mail',
   codeIntro: (email: string) =>
     `Enviamos um e-mail para ${email}. Se a conta é nova, ele traz um código de 6 números, válido por 15 minutos. Se o e-mail já tem conta, ele explica como entrar.`,
@@ -43,9 +45,14 @@ export const SIGN_UP_COPY = {
   resend: 'Reenviar código',
   // Neutro: dentro de 1 minuto do último envio, nada sai (a resposta é a mesma).
   resent:
-    'Se já passou 1 minuto do último envio, um novo código chega em instantes. Só o último código vale.',
+    'Se já passou 1 minuto do último envio, um novo código chega em instantes. Só o último código vale. Não chegou? Use "Esqueci minha senha".',
   changeEmail: 'Corrigir o e-mail',
-  wrongCode: 'Código incorreto ou expirado. Confira o código ou peça um novo.',
+  // A mesma frase da rota (`ACCOUNT_MESSAGES.wrongSignUpCode`, que a tela não importa).
+  wrongCode:
+    'Código incorreto ou expirado. Confira o código e a senha, ou peça um novo. Se não der certo, use "Esqueci minha senha": ao criar a senha nova pelo link, a sua conta fica confirmada.',
+  // A página recarregada no passo do código: a senha nunca fica guardada no navegador.
+  passwordAgain: 'Digite a sua senha de novo para confirmar o código.',
+  passwordAgainRequired: 'Informe a sua senha.',
   passwordWait:
     'Para mudar a senha, espere 1 minuto e envie de novo. O código que você recebeu vale só com a senha anterior.',
 } as const
@@ -57,9 +64,11 @@ export const SIGN_UP_COPY = {
 export const RESEND_INTERVAL_MS = 60_000
 
 const CODE = /^\d{6}$/
+type CodeValues = { code: string; password: string }
 
 type Values = { name: string; email: string; password: string }
-type Sent = { name: string; email: string; password: string }
+/** O cadastro que espera o código. Sem a senha (`null`): a página recarregou, e o passo a pede. */
+type Sent = { name: string; email: string; password: string | null }
 /**
  * Os e-mails do cadastro que o servidor mandou nesta aba, por endereço (o `normalizeEmail` do
  * servidor): a senha que vale com o código e a hora do envio. Na memória do módulo, não no
@@ -99,7 +108,7 @@ function tooSoonForNewPassword(email: string, password: string) {
 type Props = {
   redirect: string
   titleAs: TitleLevel
-  links: { signIn: AccountLink }
+  links: { signIn: AccountLink; forgot: AccountLink }
   idPrefix?: string
 }
 
@@ -108,24 +117,34 @@ type Props = {
  * sem conta no e-mail (o e-mail que chega diz o que fazer). Depois, o código de 6 números do
  * e-mail, com a mesma senha (`/conta/codigo`): certo, a conta entra (`login`) e segue como no
  * "Entrar" (`useFinishSignIn`).
+ *
+ * O passo do código sobrevive à página recarregada (`pendingSignUp`): volta com o nome e o e-mail
+ * guardados na aba e pede a senha de novo.
  */
 export function SignUpForm({ redirect, titleAs, links, idPrefix = 'cadastro' }: Props) {
-  const [sent, setSent] = useState<Sent | null>(null)
+  // O cadastro enviado nesta carga da página, com a senha (só na memória).
+  const [typed, setTyped] = useState<Sent | null>(null)
+  const stored = usePendingSignUp()
   // "Corrigir o e-mail": o formulário volta com o que a cliente digitou. A senha volta também: o
   // mesmo e-mail por confirmar, cadastrado de novo em 1 minuto, guarda a senha de antes (P-1166).
   const [previous, setPrevious] = useState<Sent | null>(null)
+  const sent = typed ?? (stored ? { ...stored, password: null } : null)
   if (sent)
     return (
       <CodeStep
         sent={sent}
+        // A volta depois de recarregar não puxa o foco: a página acabou de abrir.
+        arrived={typed !== null}
         redirect={redirect}
         titleAs={titleAs}
+        links={links}
         idPrefix={idPrefix}
         onBack={() => {
           setPrevious(sent)
-          setSent(null)
+          setTyped(null)
+          forgetPendingSignUp()
         }}
-        onResent={() => recordSend(sent.email, sent.password)}
+        onResent={(password) => recordSend(sent.email, password)}
       />
     )
   return (
@@ -136,7 +155,8 @@ export function SignUpForm({ redirect, titleAs, links, idPrefix = 'cadastro' }: 
       initial={previous}
       onSent={(next) => {
         recordSend(next.email, next.password)
-        setSent(next)
+        storePendingSignUp({ name: next.name, email: next.email })
+        setTyped(next)
       }}
     />
   )
@@ -153,9 +173,15 @@ function DetailsStep({
   links: Props['links']
   idPrefix: string
   initial: Sent | null
-  onSent: (sent: Sent) => void
+  onSent: (sent: Values) => void
 }) {
   const [failure, setFailure] = useState('')
+  // De volta do "Corrigir o e-mail": o link que tinha o foco saiu da tela, e o foco vai ao título.
+  const title = useRef<HTMLHeadingElement>(null)
+  const back = initial !== null
+  useEffect(() => {
+    if (back) title.current?.focus()
+  }, [back])
   const { humanToken, container, interactive } = useHumanToken()
   const ids = {
     name: `${idPrefix}-nome`,
@@ -205,7 +231,9 @@ function DetailsStep({
 
   return (
     <div className="flex flex-col gap-6">
-      <AccountTitle as={titleAs}>{SIGN_UP_COPY.title}</AccountTitle>
+      <AccountTitle as={titleAs} ref={title}>
+        {SIGN_UP_COPY.title}
+      </AccountTitle>
       <form noValidate className="flex flex-col gap-6" onSubmit={handleSubmit(onSubmit)}>
         <ErrorSummary errors={summary} focusKey={submitCount} />
         <Field
@@ -264,19 +292,24 @@ function DetailsStep({
 
 function CodeStep({
   sent,
+  arrived,
   redirect,
   titleAs,
+  links,
   idPrefix,
   onBack,
   onResent,
 }: {
   sent: Sent
+  /** A cliente chegou aqui pelo formulário, nesta carga da página. */
+  arrived: boolean
   redirect: string
   titleAs: TitleLevel
+  links: Props['links']
   idPrefix: string
   onBack: () => void
-  /** O "Reenviar código" pediu um e-mail: o minuto entre envios recomeça. */
-  onResent: () => void
+  /** O "Reenviar código" pediu um e-mail com esta senha: o minuto entre envios recomeça. */
+  onResent: (password: string) => void
 }) {
   const { login } = useAuth()
   const finish = useFinishSignIn()
@@ -289,36 +322,43 @@ function CodeStep({
   // O código já confirmou o e-mail e só a entrada falhou (limite, rede): o próximo envio só entra
   // (o código usado não vale de novo).
   const [confirmed, setConfirmed] = useState(false)
-  const codeID = `${idPrefix}-codigo`
+  const ids = { code: `${idPrefix}-codigo`, password: `${idPrefix}-senha-de-novo` }
+  // A página recarregou: a senha não ficou guardada, e o passo a pede.
+  const askPassword = sent.password === null
 
   // A tela troca inteira: o foco vai ao título novo, que o leitor de tela lê.
   useEffect(() => {
-    title.current?.focus()
-  }, [])
+    if (arrived) title.current?.focus()
+  }, [arrived])
 
   const {
     formState: { errors, isSubmitting, submitCount },
+    getValues,
     handleSubmit,
     register,
-  } = useForm<{ code: string }>({
-    defaultValues: { code: '' },
+    setError,
+    setFocus,
+    trigger,
+  } = useForm<CodeValues>({
+    defaultValues: { code: '', password: '' },
     mode: 'onBlur',
     reValidateMode: 'onBlur',
   })
 
-  const onSubmit = async ({ code }: { code: string }) => {
+  const onSubmit = async (values: CodeValues) => {
     setFailure('')
     setInfo('')
+    const password = sent.password ?? values.password
     if (!confirmed) {
       const answer = await postAccount(
         '/conta/codigo',
-        { email: sent.email, code: code.trim(), password: sent.password },
+        { email: sent.email, code: values.code.trim(), password },
         { refused: SIGN_UP_COPY.wrongCode },
       )
       if (!answer.ok) return setFailure(answer.message)
       setConfirmed(true)
     }
-    const outcome = await login({ email: sent.email, password: sent.password })
+    const outcome = await login({ email: sent.email, password })
     if (!outcome.ok) return setFailure(outcome.message)
     setLeaving(true)
     await finish(outcome.data, redirect)
@@ -326,9 +366,17 @@ function CodeStep({
 
   const resend = async () => {
     if (resending) return
-    setResending(true)
     setFailure('')
     setInfo('')
+    // O código novo sai com o nome e a senha da tela: sem a senha, o erro no campo e nada enviado.
+    if (askPassword && !(await trigger('password'))) return setFocus('password')
+    const password = sent.password ?? getValues('password')
+    // Outra senha cedo demais (a página ainda lembra o último envio): avisa, sem mandar.
+    if (askPassword && tooSoonForNewPassword(sent.email, password)) {
+      setError('password', { message: SIGN_UP_COPY.passwordWait })
+      return setFocus('password')
+    }
+    setResending(true)
     // O anti-robô antes de pedir outro e-mail (decisão 7 da parte 6).
     const human = await humanToken()
     if (human.token === null) {
@@ -336,17 +384,26 @@ function CodeStep({
       return setFailure(human.message ?? '')
     }
     const outcome = await postAccount('/conta/reenviar', {
+      name: sent.name,
       email: sent.email,
+      password,
       turnstileToken: human.token,
     })
     setResending(false)
     if (outcome.ok) {
-      onResent()
+      onResent(password)
       setInfo(SIGN_UP_COPY.resent)
+    } else if (outcome.field === 'password' && askPassword) {
+      // A senha digitada na volta está fora da regra: a frase do servidor, no campo.
+      setError('password', { message: outcome.message })
+      setFocus('password')
     } else setFailure(outcome.message)
   }
 
-  const summary = errors.code ? [{ fieldId: codeID, message: errors.code.message ?? '' }] : []
+  const summary = [
+    errors.code && { fieldId: ids.code, message: errors.code.message ?? '' },
+    errors.password && { fieldId: ids.password, message: errors.password.message ?? '' },
+  ].filter((item) => !!item)
 
   return (
     <div className="flex flex-col gap-6">
@@ -357,7 +414,7 @@ function CodeStep({
       <form noValidate className="flex flex-col gap-6" onSubmit={handleSubmit(onSubmit)}>
         <ErrorSummary errors={summary} focusKey={submitCount} />
         <Field
-          id={codeID}
+          id={ids.code}
           label={SIGN_UP_COPY.code}
           type="text"
           inputMode="numeric"
@@ -372,6 +429,19 @@ function CodeStep({
                 : CODE.test(value.trim()) || SIGN_UP_COPY.codeFormat,
           })}
         />
+        {askPassword ? (
+          <Field
+            id={ids.password}
+            label={SIGN_UP_COPY.password}
+            hint={SIGN_UP_COPY.passwordAgain}
+            type="password"
+            autoComplete="current-password"
+            error={errors.password?.message}
+            {...register('password', {
+              validate: (value) => value !== '' || SIGN_UP_COPY.passwordAgainRequired,
+            })}
+          />
+        ) : null}
         <AccountStatus message={failure} />
         <AccountStatus message={info} tone="info" />
         {/* O desafio do anti-robô do "Reenviar código", só se a Cloudflare pedir interação. */}
@@ -385,7 +455,17 @@ function CodeStep({
           </Button>
         </div>
       </form>
-      <AccountLinkTo to={{ onClick: onBack }}>{SIGN_UP_COPY.changeEmail}</AccountLinkTo>
+      <ul className="flex flex-col">
+        <li>
+          <AccountLinkTo to={{ onClick: onBack }}>{SIGN_UP_COPY.changeEmail}</AccountLinkTo>
+        </li>
+        <li>
+          <AccountLinkTo to={links.signIn}>{SIGN_UP_COPY.signIn}</AccountLinkTo>
+        </li>
+        <li>
+          <AccountLinkTo to={links.forgot}>{SIGN_UP_COPY.forgot}</AccountLinkTo>
+        </li>
+      </ul>
     </div>
   )
 }

@@ -8,6 +8,7 @@ import { forgetCheckoutOfOthers } from '@/components/Checkout/CheckoutState'
 import type { User } from '@/payload-types'
 
 import { destinationFor } from './destination'
+import { forgetPendingSignUp } from './pendingSignUp'
 
 /**
  * Depois de entrar (login, código do cadastro, nova senha): o carrinho de convidado deste aparelho
@@ -17,7 +18,8 @@ import { destinationFor } from './destination'
  * O admin só segue para o destino.
  *
  * Antes de tudo, os dados da Entrega que outra conta deixou neste aparelho saem (a sessão dela
- * venceu, sem o "Sair"): valem só para a conta que os digitou.
+ * venceu, sem o "Sair"): valem só para a conta que os digitou. O cadastro que esperava o código
+ * nesta aba sai também: uma conta entrou.
  */
 export function useFinishSignIn(): (
   user: Pick<User, 'id' | 'roles'>,
@@ -27,6 +29,7 @@ export function useFinishSignIn(): (
   return useCallback(
     async (user, redirect) => {
       forgetCheckoutOfOthers(user.id)
+      forgetPendingSignUp()
       claimSavedShipping(user.id)
       // O admin não compra (`buyerOf`): o carrinho do aparelho fica como está.
       if (user.roles?.includes('admin')) return reloadTo(destinationFor(user, redirect))

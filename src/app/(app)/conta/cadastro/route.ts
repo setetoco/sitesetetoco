@@ -1,6 +1,5 @@
 import configPromise from '@payload-config'
 import { getPayload } from 'payload'
-import { z } from 'zod'
 
 import { afterResponse, signUp } from '@/lib/auth/account'
 import {
@@ -8,7 +7,7 @@ import {
   accountBody,
   accountFail,
   accountOk,
-  emailSchema,
+  signUpSchema,
 } from '@/lib/auth/accountRoute'
 import { passwordProblem } from '@/lib/auth/passwordPolicy'
 import { isHuman } from '@/lib/humanCheck'
@@ -30,17 +29,8 @@ export const maxDuration = 120
  * tempo dela dizem se o e-mail tem conta. Antes de qualquer e-mail, o anti-robô (decisão 7 da
  * parte 6, `isHuman`): sem o token aceito, 403 com o texto dele.
  */
-const schema = z.object({
-  name: z.string().trim().min(1).max(100),
-  email: emailSchema,
-  // A regra corta em 64; aqui só o teto do que se lê.
-  password: z.string().min(1).max(1024),
-  // Conferido em `isHuman` (formato e Cloudflare): fora do formato é robô, não "confira os dados".
-  turnstileToken: z.unknown().optional(),
-})
-
 export async function POST(request: Request): Promise<Response> {
-  const body = await accountBody(request, schema)
+  const body = await accountBody(request, signUpSchema)
   if (!body) return accountFail(400, ACCOUNT_MESSAGES.invalid)
   // A senha fora da regra volta antes do limite: errar a senha não gasta os cadastros do IP.
   const problem = passwordProblem(body.password, { admin: false, email: body.email })

@@ -18,7 +18,10 @@ export default async function CreateAccountPage({ searchParams }: { searchParams
         <SignUpForm
           titleAs="h1"
           redirect={redirect}
-          links={{ signIn: { href: withRedirect('/login', redirect) } }}
+          links={{
+            signIn: { href: withRedirect('/login', redirect) },
+            forgot: { href: '/forgot-password' },
+          }}
         />
       </div>
     </div>

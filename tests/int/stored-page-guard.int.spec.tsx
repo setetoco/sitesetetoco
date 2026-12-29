@@ -8,6 +8,7 @@ import {
   noteAccountChange,
   signOutRequest,
 } from '@/components/Account/signOutRequest'
+import { PENDING_SIGN_UP_KEY } from '@/components/Account/pendingSignUp'
 import { requestSignOut } from '@/components/Account/useSignOut'
 import { readSaved } from '@/components/Cart/useShippingQuote'
 import {
@@ -1162,6 +1163,31 @@ describe('o que ficou guardado na aba, na carga seguinte', () => {
     writeDeliveryDraft(ANA.id, STREET)
     await nextLoad(null)
     expect(readDeliveryDraft(ANA.id)).toBeNull()
+  })
+
+  // O cadastro que esperava o código (o nome e o e-mail de quem o começou) é de uma visitante.
+  describe('um cadastro que esperava o código nesta aba', () => {
+    const SIGN_UP = JSON.stringify({ name: 'Bia Lima', email: 'bia@exemplo.com.br' })
+    const pending = () => sessionStorage.getItem(PENDING_SIGN_UP_KEY)
+    beforeEach(() => sessionStorage.setItem(PENDING_SIGN_UP_KEY, SIGN_UP))
+
+    test('uma conta está aberta na carga seguinte: sai', async () => {
+      await nextLoad(ANA)
+      expect(pending()).toBeNull()
+    })
+
+    test('uma conta saiu com a aba em outro site: sai', async () => {
+      cleanup()
+      noteAccountChange({ left: true })
+      await nextLoad(null)
+      expect(pending()).toBeNull()
+    })
+
+    test('a visitante só recarregou a página, sem saída nova: fica', async () => {
+      await nextLoad(null)
+      await nextLoad(null)
+      expect(pending()).toBe(SIGN_UP)
+    })
   })
 
   test('a sessão venceu, sem "Sair": tudo fica, e a mesma conta que volta o recupera', async () => {

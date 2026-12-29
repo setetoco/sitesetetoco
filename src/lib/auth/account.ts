@@ -240,6 +240,41 @@ const sendCode = (payload: Payload, account: Account, now: number) =>
 export type SignUpInput = { name: string; email: string; password: string }
 
 /**
+ * A conta que ninguém confirmou ganha um código novo e, só depois de ele sair, o nome e a senha
+ * de quem pediu (dentro do minuto e da cota do dia, ou se o envio falha, nada muda). É o caminho
+ * do cadastro refeito e do "Reenviar código": o código e a senha andam sempre juntos.
+ */
+const renewPending = (
+  payload: Payload,
+  existing: Account,
+  input: Pick<SignUpInput, 'name' | 'password'>,
+  now: number,
+) =>
+  withReservedEmail(payload, existing, now, async (reserved) => {
+    const hash = await issueCode(payload, existing, reserved, now)
+    if (!hash) return
+    // Depois do envio (um envio que falhou não troca nada) e numa troca atômica: só a conta
+    // ainda por confirmar, com o código que acabou de sair; nunca a conta que confirmou no meio.
+    const sentCode = { 'emailCode.hash': { equals: hash } }
+    try {
+      await payload.db.updateOne({
+        collection: 'users',
+        where: { and: [...stillUnconfirmed(existing.id).and, sentCode] },
+        data: { name: input.name, ...(await hashPassword(payload, input.password)) },
+      })
+    } catch (error) {
+      // A senha nova não entrou: o código que saiu não pode valer com a antiga (quem a sabe
+      // não o recebeu). Ele deixa de valer, e o erro devolve o minuto para pedir de novo.
+      await payload.db.updateOne({
+        collection: 'users',
+        where: { and: [{ id: { equals: existing.id } }, sentCode] },
+        data: { emailCode: { hash: null } },
+      })
+      throw error
+    }
+  })
+
+/**
  * Cadastro da cliente (P-1144, P-1208, D-0047), depois da resposta: quem pede não fica sabendo,
  * nem pelo tempo, se o e-mail já tem conta.
  * - E-mail novo: cria a conta, ainda não confirmada (não entra antes do código), e manda o código.
@@ -275,29 +310,7 @@ export async function signUp(payload: Payload, input: SignUpInput, now = Date.no
       return
     }
     if (existing.emailUnconfirmed) {
-      await withReservedEmail(payload, existing, now, async (reserved) => {
-        const hash = await issueCode(payload, existing, reserved, now)
-        if (!hash) return
-        // Depois do envio (um envio que falhou não troca nada) e numa troca atômica: só a conta
-        // ainda por confirmar, com o código que acabou de sair; nunca a conta que confirmou no meio.
-        const sentCode = { 'emailCode.hash': { equals: hash } }
-        try {
-          await payload.db.updateOne({
-            collection: 'users',
-            where: { and: [...stillUnconfirmed(existing.id).and, sentCode] },
-            data: { name: input.name, ...(await hashPassword(payload, input.password)) },
-          })
-        } catch (error) {
-          // A senha nova não entrou: o código que saiu não pode valer com a antiga (quem a sabe
-          // não o recebeu). Ele deixa de valer, e o erro devolve o minuto para pedir de novo.
-          await payload.db.updateOne({
-            collection: 'users',
-            where: { and: [{ id: { equals: existing.id } }, sentCode] },
-            data: { emailCode: { hash: null } },
-          })
-          throw error
-        }
-      })
+      await renewPending(payload, existing, input, now)
       return
     }
     await withReservedEmail(payload, existing, now, async () => {
@@ -314,16 +327,17 @@ export async function signUp(payload: Payload, input: SignUpInput, now = Date.no
 }
 
 /**
- * Um código novo para a conta que ainda não confirmou o e-mail. Para os outros e-mails (sem conta,
- * já confirmada) não faz nada; quem chama responde igual.
+ * "Reenviar código": um código novo para a conta que ainda não confirmou o e-mail, com o nome e
+ * a senha que estão na tela (`renewPending`). Para os outros e-mails (sem conta, já confirmada)
+ * não faz nada; quem chama responde igual. A senha já passou pela regra (D-0034) em quem chama.
  */
-export async function resendCode(payload: Payload, rawEmail: string, now = Date.now()) {
+export async function resendCode(payload: Payload, input: SignUpInput, now = Date.now()) {
   let userID: Account['id'] | undefined
   try {
-    const account = await accountByEmail(payload, rawEmail)
+    const account = await accountByEmail(payload, input.email)
     if (!account?.emailUnconfirmed) return
     userID = account.id
-    await sendCode(payload, account, now)
+    await renewPending(payload, account, input, now)
   } catch (error) {
     payload.logger.error({
       msg: 'Conta: falha ao reenviar o código',

@@ -86,8 +86,17 @@ const withHuman = (body: unknown) =>
 const signup = (body: unknown) => call(signupRoute, 'cadastro', withHuman(body))
 const confirm = (email: string, code: string, password = PASSWORD) =>
   call(codeRoute, 'codigo', { email, code, password })
-const resend = (email: string, token: string | null = HUMAN_TOKEN) =>
-  call(resendRoute, 'reenviar', token === null ? { email } : { email, turnstileToken: token })
+/** Como a tela manda: o e-mail, o nome e a senha que estão nela, e o token do anti-robô. */
+const resend = (
+  email: string,
+  token: string | null = HUMAN_TOKEN,
+  typed: { name?: string; password?: string } = { name: 'Ana', password: PASSWORD },
+) =>
+  call(
+    resendRoute,
+    'reenviar',
+    token === null ? { email, ...typed } : { email, ...typed, turnstileToken: token },
+  )
 
 const api = (method: string, path: string, body: unknown, token?: string) =>
   handleEndpoints({
@@ -487,7 +496,7 @@ describe('código (POST /conta/codigo) e entrada', () => {
     for (let i = 0; i < CODE_MAX_ATTEMPTS; i++) {
       const res = await confirm(email, wrong)
       expect(res.status).toBe(400)
-      expect(await res.json()).toEqual({ error: ACCOUNT_MESSAGES.wrongCode })
+      expect(await res.json()).toEqual({ error: ACCOUNT_MESSAGES.wrongSignUpCode })
     }
     expect((await confirm(email, code)).status).toBe(400)
   })
@@ -511,7 +520,7 @@ describe('código (POST /conta/codigo) e entrada', () => {
 
   test('e-mail sem conta e conta já confirmada: o mesmo 400', async () => {
     expect(await (await confirm(freshEmail(), '123456')).json()).toEqual({
-      error: ACCOUNT_MESSAGES.wrongCode,
+      error: ACCOUNT_MESSAGES.wrongSignUpCode,
     })
     const email = freshEmail()
     await payload.create({ collection: 'users', data: { email, password: PASSWORD } })
@@ -667,6 +676,104 @@ describe('reenviar (POST /conta/reenviar)', () => {
     await payload.create({ collection: 'users', data: { email, password: PASSWORD } })
     expect((await resend(email)).status).toBe(200)
     expect(mails).toHaveLength(0)
+  })
+})
+
+// O código só confirma com a senha da conta: se o "reenviar" mandasse só o código, a tela que
+// guarda outra senha (cadastro refeito, outra aba, página recarregada) nunca mais confirmaria.
+describe('reenviar grava o nome e a senha da tela junto com o código novo', () => {
+  const later = (n: number) =>
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + n * (CODE_RESEND_INTERVAL_MS + 1_000))
+
+  test('depois de um cadastro alheio, o "reenviar" da dona devolve a senha e o nome dela, e o código novo confirma', async () => {
+    const email = freshEmail()
+    catchMail()
+    await signup({ name: 'Dona', email, password: PASSWORD })
+    later(1)
+    await signup({ name: 'Intrusa', email, password: 'senha-da-intrusa-1' })
+    vi.mocked(Date.now).mockRestore()
+    later(2)
+    expect((await resend(email, HUMAN_TOKEN, { name: 'Dona', password: PASSWORD })).status).toBe(
+      200,
+    )
+    vi.mocked(Date.now).mockRestore()
+    expect(mails).toHaveLength(3)
+    expect((await account(email))?.name).toBe('Dona')
+    expect((await confirm(email, codeIn(mails[2])!)).status).toBe(200)
+    expect((await login(email, PASSWORD)).status).toBe(200)
+    expect((await login(email, 'senha-da-intrusa-1')).status).toBe(401)
+  })
+
+  test('dentro do minuto: nenhum e-mail, e a senha e o nome ficam como estavam', async () => {
+    const email = freshEmail()
+    catchMail()
+    await signup({ name: 'Dona', email, password: PASSWORD })
+    const res = await resend(email, HUMAN_TOKEN, { name: 'Outra', password: 'outra-senha-longa-1' })
+    expect(await res.json()).toEqual({ ok: true })
+    expect(mails).toHaveLength(1)
+    expect((await account(email))?.name).toBe('Dona')
+    expect((await confirm(email, codeIn(mails[0])!)).status).toBe(200)
+    expect((await login(email, 'outra-senha-longa-1')).status).toBe(401)
+  })
+
+  test('o código novo não saiu (envio falhou): a senha e o nome não mudam', async () => {
+    const email = freshEmail()
+    catchMail()
+    await signup({ name: 'Dona', email, password: PASSWORD })
+    const code = codeIn(mails[0])!
+    vi.spyOn(payload, 'sendEmail').mockRejectedValue(new Error('envio fora'))
+    vi.spyOn(payload.logger, 'error').mockImplementation(() => {})
+    later(1)
+    await resend(email, HUMAN_TOKEN, { name: 'Outra', password: 'outra-senha-longa-1' })
+    vi.mocked(Date.now).mockRestore()
+    expect((await account(email))?.name).toBe('Dona')
+    // O código antigo já foi trocado pelo que não saiu: nenhum confirma, e a senha é a de antes.
+    expect((await confirm(email, code, 'outra-senha-longa-1')).status).toBe(400)
+  })
+
+  test('senha fora da regra: 400 com a frase da regra no campo da senha, sem e-mail nem troca', async () => {
+    const email = freshEmail()
+    catchMail()
+    await signup({ name: 'Dona', email, password: PASSWORD })
+    later(1)
+    siteverified.length = 0
+    const res = await resend(email, HUMAN_TOKEN, { name: 'Dona', password: 'curta' })
+    vi.mocked(Date.now).mockRestore()
+    expect(siteverified).toEqual([])
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: PASSWORD_MESSAGES.tooShort(8), field: 'password' })
+    expect(mails).toHaveLength(1)
+    expect((await confirm(email, codeIn(mails[0])!)).status).toBe(200)
+  })
+
+  test.each([
+    ['sem senha', { name: 'Dona' }],
+    ['sem nome', { password: PASSWORD }],
+    ['nome vazio', { name: '  ', password: PASSWORD }],
+  ])('%s: 400, sem e-mail', async (_, typed) => {
+    const email = freshEmail()
+    catchMail()
+    await signup({ name: 'Dona', email, password: PASSWORD })
+    later(1)
+    const res = await resend(email, HUMAN_TOKEN, typed)
+    vi.mocked(Date.now).mockRestore()
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: ACCOUNT_MESSAGES.invalid })
+    expect(mails).toHaveLength(1)
+  })
+
+  test('e-mail sem conta: "ok", e nenhuma conta nasce; conta confirmada: "ok", e a senha não muda', async () => {
+    catchMail()
+    const absent = freshEmail()
+    expect((await resend(absent)).status).toBe(200)
+    expect(await account(absent)).toBeNull()
+    const email = freshEmail()
+    await payload.create({ collection: 'users', data: { email, password: PASSWORD } })
+    const res = await resend(email, HUMAN_TOKEN, { name: 'Outra', password: 'outra-senha-longa-1' })
+    expect(res.status).toBe(200)
+    expect(mails).toHaveLength(0)
+    expect((await login(email, PASSWORD)).status).toBe(200)
+    expect((await login(email, 'outra-senha-longa-1')).status).toBe(401)
   })
 })
 

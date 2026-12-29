@@ -8,6 +8,7 @@ import { forgetSavedShipping } from '@/components/Cart/useShippingQuote'
 import { forgetStoredCheckout } from '@/components/Checkout/CheckoutState'
 import { useAuth } from '@/providers/Auth'
 
+import { forgetPendingSignUp } from './pendingSignUp'
 import {
   forgetSignOut,
   markSignOut,
@@ -22,6 +23,7 @@ function forgetDeviceData() {
   forgetStoredCheckout()
   forgetSavedShipping()
   forgetPendingJoins()
+  forgetPendingSignUp()
 }
 
 /**

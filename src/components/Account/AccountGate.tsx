@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CARD } from '@/components/Checkout/CheckoutStepLayout'
 
 import { ForgotPasswordForm } from './ForgotPasswordForm'
+import { usePendingSignUp } from './pendingSignUp'
 import { SignInForm } from './SignInForm'
 import { SignUpForm } from './SignUpForm'
 
@@ -20,20 +21,28 @@ type View = 'entrar' | 'criar' | 'esqueci'
  * lugar do formulário. "Entrar", "Criar conta" (com o código) e "Esqueci a senha" trocam no
  * mesmo lugar, sem sair da página. Depois de entrar, a junção do carrinho e a página aberta de
  * novo em `redirect` (`useFinishSignIn`): a Entrega segue com o e-mail da conta.
+ *
+ * Com um cadastro esperando o código nesta aba (`pendingSignUp`, a página recarregada no passo do
+ * código), abre no "Criar conta", que volta a esse passo.
  */
 export function AccountGate({ redirect }: { redirect: string }) {
-  const [view, setView] = useState<View>('entrar')
+  // A vista que a cliente escolheu; sem escolha, a da aba.
+  const [chosen, setChosen] = useState<View | null>(null)
+  // Aberto no "Criar conta" pela aba, fica nele depois que o guardado sai ("Corrigir o e-mail").
+  const [resumed, setResumed] = useState(false)
+  if (usePendingSignUp() && !resumed) setResumed(true)
+  const view = chosen ?? (resumed ? 'criar' : 'entrar')
   const box = useRef<HTMLDivElement>(null)
-  // A vista nova: o foco vai ao título dela (o leitor de tela o lê); não na 1ª (nem quando o
-  // StrictMode roda o efeito de novo, com a mesma vista).
-  const shown = useRef(view)
+  // A vista escolhida: o foco vai ao título dela (o leitor de tela o lê); não na que a página abre
+  // (nem quando o StrictMode roda o efeito de novo, com a mesma vista).
+  const shown = useRef(chosen)
   useEffect(() => {
-    if (shown.current === view) return
-    shown.current = view
+    if (shown.current === chosen) return
+    shown.current = chosen
     box.current?.querySelector<HTMLElement>('h2')?.focus()
-  }, [view])
+  }, [chosen])
 
-  const to = (next: View) => ({ onClick: () => setView(next) })
+  const to = (next: View) => ({ onClick: () => setChosen(next) })
   return (
     <div ref={box} className={CARD} data-slot="account-gate">
       <p className="mb-4.5 text-sm text-pretty text-texto-secundario">{GATE_COPY.intro}</p>
@@ -50,7 +59,7 @@ export function AccountGate({ redirect }: { redirect: string }) {
           titleAs="h2"
           redirect={redirect}
           idPrefix="checkout-cadastro"
-          links={{ signIn: to('entrar') }}
+          links={{ signIn: to('entrar'), forgot: to('esqueci') }}
         />
       ) : null}
       {view === 'esqueci' ? (

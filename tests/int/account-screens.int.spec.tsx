@@ -8,12 +8,14 @@ import { ACCOUNT_API_COPY, postAccount } from '@/components/Account/accountApi'
 import { FORGOT_COPY, ForgotPasswordForm } from '@/components/Account/ForgotPasswordForm'
 import { RESET_COPY, ResetPasswordForm } from '@/components/Account/ResetPasswordForm'
 import { SIGN_IN_COPY, SignInForm } from '@/components/Account/SignInForm'
+import { PENDING_SIGN_UP_KEY } from '@/components/Account/pendingSignUp'
 import {
   RESEND_INTERVAL_MS,
   resetSignUpSends,
   SIGN_UP_COPY,
   SignUpForm,
 } from '@/components/Account/SignUpForm'
+import { ACCOUNT_MESSAGES } from '@/lib/auth/accountRoute'
 import { CODE_RESEND_INTERVAL_MS } from '@/lib/auth/emailCode'
 import { TURNSTILE_INTERACTIVE } from '@/components/Turnstile/TurnstileSlot'
 import { NO_CLIENT_IP, TOO_MANY_REQUESTS } from '@/lib/rateLimit/messages'
@@ -323,7 +325,13 @@ describe('Entrar', () => {
 
 describe('Criar conta', () => {
   const renderSignUp = () =>
-    withAuth(<SignUpForm titleAs="h1" redirect="/account" links={{ signIn: { href: '/login' } }} />)
+    withAuth(
+      <SignUpForm
+        titleAs="h1"
+        redirect="/account"
+        links={{ signIn: { href: '/login' }, forgot: { href: '/forgot-password' } }}
+      />,
+    )
   const fill = (password = 'senha-boa-123') => {
     type(SIGN_UP_COPY.name, ' Ana Souza ')
     type(SIGN_UP_COPY.email, ' ana@exemplo.com.br ')
@@ -398,9 +406,222 @@ describe('Criar conta', () => {
     replies['/conta/reenviar'] = { body: { ok: true } }
     await click(SIGN_UP_COPY.resend)
     expect(sent('/conta/reenviar')).toEqual([
-      { email: 'ana@exemplo.com.br', turnstileToken: HUMAN },
+      {
+        name: 'Ana Souza',
+        email: 'ana@exemplo.com.br',
+        password: 'senha-boa-123',
+        turnstileToken: HUMAN,
+      },
     ])
     expect(status()).toEqual([SIGN_UP_COPY.resent])
+  })
+
+  test('a frase do código recusado é a mesma na tela e na rota do cadastro', () => {
+    expect(SIGN_UP_COPY.wrongCode).toBe(ACCOUNT_MESSAGES.wrongSignUpCode)
+    expect(SIGN_UP_COPY.wrongCode).toContain(SIGN_UP_COPY.forgot)
+    expect(SIGN_UP_COPY.resent).toContain(SIGN_UP_COPY.forgot)
+  })
+
+  describe('o passo do código tem saída', () => {
+    const link = (name: string) => screen.getByRole('link', { name }).getAttribute('href')
+
+    test('"Entrar" e "Esqueci minha senha" ficam à mão, com o "Corrigir o e-mail"', async () => {
+      await toCode()
+      expect(link(SIGN_UP_COPY.signIn)).toBe('/login')
+      expect(link(SIGN_UP_COPY.forgot)).toBe('/forgot-password')
+      expect(screen.getByRole('button', { name: SIGN_UP_COPY.changeEmail })).toBeTruthy()
+    })
+
+    test('a resposta do código se perdeu e a conta já confirmou: a recusa seguinte aponta as saídas', async () => {
+      await toCode()
+      replies['/conta/codigo'] = [
+        'offline',
+        { status: 400, body: { error: ACCOUNT_MESSAGES.wrongSignUpCode } },
+      ]
+      type(SIGN_UP_COPY.code, '123456')
+      await click(SIGN_UP_COPY.confirm)
+      expect(status()).toEqual([ACCOUNT_API_COPY.offline])
+      await click(SIGN_UP_COPY.confirm)
+      expect(status()).toEqual([SIGN_UP_COPY.wrongCode])
+      expect(link(SIGN_UP_COPY.signIn)).toBe('/login')
+      expect(link(SIGN_UP_COPY.forgot)).toBe('/forgot-password')
+    })
+
+    test('a cota do dia acabou (o "Reenviar" responde igual e nada chega): a frase aponta o "Esqueci minha senha"', async () => {
+      await toCode()
+      replies['/conta/reenviar'] = { body: { ok: true } }
+      await click(SIGN_UP_COPY.resend)
+      expect(status()).toEqual([SIGN_UP_COPY.resent])
+      expect(link(SIGN_UP_COPY.forgot)).toBe('/forgot-password')
+    })
+  })
+
+  describe('a página recarregada no passo do código', () => {
+    /** A aba segue a mesma; a memória da página (a senha e o minuto dos envios) se perde. */
+    const reload = () => {
+      cleanup()
+      resetSignUpSends()
+      renderSignUp()
+    }
+    /** Tudo o que a aba guarda, menos a marca da última saída (`conta_saida_vista`, nada pessoal). */
+    const stored = () =>
+      Object.fromEntries(
+        Array.from({ length: sessionStorage.length }, (_, index) => sessionStorage.key(index)!)
+          .filter((key) => key !== 'conta_saida_vista')
+          .map((key) => [key, sessionStorage.getItem(key)]),
+      )
+
+    test('a aba guarda só o nome e o e-mail do cadastro por confirmar, nunca a senha', async () => {
+      await toCode()
+      expect(Object.keys(stored())).toEqual([PENDING_SIGN_UP_KEY])
+      expect(JSON.parse(stored()[PENDING_SIGN_UP_KEY]!)).toEqual({
+        name: 'Ana Souza',
+        email: 'ana@exemplo.com.br',
+      })
+      expect(JSON.stringify(stored())).not.toContain('senha-boa-123')
+    })
+
+    test('o passo volta, sem puxar o foco, e pede a senha de novo', async () => {
+      await toCode()
+      reload()
+      const title = screen.getByRole('heading', { name: SIGN_UP_COPY.codeTitle })
+      expect(document.activeElement).not.toBe(title)
+      expect(screen.getByText(SIGN_UP_COPY.codeIntro('ana@exemplo.com.br'))).toBeTruthy()
+      const password = screen.getByLabelText(/^Senha/)
+      expect((password as HTMLInputElement).value).toBe('')
+      expect(password.getAttribute('type')).toBe('password')
+      expect(password.getAttribute('autocomplete')).toBe('current-password')
+      expect(screen.getByText(SIGN_UP_COPY.passwordAgain)).toBeTruthy()
+    })
+
+    test('sem recarregar, o passo não pede a senha', async () => {
+      await toCode()
+      expect(screen.queryByLabelText(/^Senha/)).toBeNull()
+    })
+
+    test('confirma e entra com a senha digitada na volta', async () => {
+      await toCode()
+      reload()
+      replies['/conta/codigo'] = { body: { ok: true } }
+      replies['/api/users/login'] = { body: { user: ACCOUNT } }
+      type(SIGN_UP_COPY.code, '123456')
+      type(/^Senha/, 'senha-boa-123')
+      await click(SIGN_UP_COPY.confirm)
+      await waitFor(() => expect(flow.reload).toHaveBeenCalledWith('/account'))
+      expect(sent('/conta/codigo')).toEqual([
+        { email: 'ana@exemplo.com.br', code: '123456', password: 'senha-boa-123' },
+      ])
+      expect(sent('/api/users/login')).toEqual([
+        { email: 'ana@exemplo.com.br', password: 'senha-boa-123' },
+      ])
+    })
+
+    test('sem a senha: o erro no campo, e nem o código nem o "Reenviar" vão ao servidor', async () => {
+      await toCode()
+      reload()
+      type(SIGN_UP_COPY.code, '123456')
+      await click(SIGN_UP_COPY.confirm)
+      expect(screen.getAllByText(SIGN_UP_COPY.passwordAgainRequired).length).toBeGreaterThan(0)
+      expect(sent('/conta/codigo')).toEqual([])
+      await click(SIGN_UP_COPY.resend)
+      expect(sent('/conta/reenviar')).toEqual([])
+      const password = screen.getByLabelText(/^Senha/)
+      expect(password.getAttribute('aria-invalid')).toBe('true')
+      expect(document.activeElement).toBe(password)
+    })
+
+    test('outra senha na volta: o "Reenviar código" manda o nome e a senha de agora, que passam a valer com o código novo', async () => {
+      await toCode()
+      reload()
+      replies['/conta/reenviar'] = { body: { ok: true } }
+      replies['/conta/codigo'] = { body: { ok: true } }
+      replies['/api/users/login'] = { body: { user: ACCOUNT } }
+      type(/^Senha/, 'outra-senha-456')
+      await click(SIGN_UP_COPY.resend)
+      expect(sent('/conta/reenviar')).toEqual([
+        {
+          name: 'Ana Souza',
+          email: 'ana@exemplo.com.br',
+          password: 'outra-senha-456',
+          turnstileToken: HUMAN,
+        },
+      ])
+      expect(status()).toEqual([SIGN_UP_COPY.resent])
+      type(SIGN_UP_COPY.code, '654321')
+      await click(SIGN_UP_COPY.confirm)
+      await waitFor(() => expect(flow.reload).toHaveBeenCalledWith('/account'))
+      expect(sent('/conta/codigo')).toEqual([
+        { email: 'ana@exemplo.com.br', code: '654321', password: 'outra-senha-456' },
+      ])
+    })
+
+    test('a senha da volta fora da regra: o "Reenviar" traz a frase do servidor no campo', async () => {
+      await toCode()
+      reload()
+      replies['/conta/reenviar'] = {
+        status: 400,
+        body: { error: 'A senha precisa ter pelo menos 8 caracteres.', field: 'password' },
+      }
+      type(/^Senha/, 'curta')
+      await click(SIGN_UP_COPY.resend)
+      const password = screen.getByLabelText(/^Senha/)
+      expect(password.getAttribute('aria-invalid')).toBe('true')
+      expect(document.activeElement).toBe(password)
+      expect(
+        screen.getAllByText('A senha precisa ter pelo menos 8 caracteres.').length,
+      ).toBeGreaterThan(0)
+      expect(status()).toEqual([])
+    })
+
+    test('entrou: a aba esquece o cadastro por confirmar', async () => {
+      await toCode()
+      replies['/conta/codigo'] = { body: { ok: true } }
+      replies['/api/users/login'] = { body: { user: ACCOUNT } }
+      type(SIGN_UP_COPY.code, '123456')
+      await click(SIGN_UP_COPY.confirm)
+      await waitFor(() => expect(flow.reload).toHaveBeenCalledWith('/account'))
+      expect(stored()).toEqual({})
+    })
+
+    test('"Corrigir o e-mail": a aba esquece, e a página recarregada abre o formulário', async () => {
+      await toCode()
+      await click(SIGN_UP_COPY.changeEmail)
+      expect(stored()).toEqual({})
+      reload()
+      expect(screen.getByRole('heading', { name: SIGN_UP_COPY.title })).toBeTruthy()
+    })
+
+    test('"Corrigir o e-mail" na volta: o formulário traz o nome e o e-mail, sem senha', async () => {
+      await toCode()
+      reload()
+      await click(SIGN_UP_COPY.changeEmail)
+      expect((screen.getByLabelText(SIGN_UP_COPY.name) as HTMLInputElement).value).toBe('Ana Souza')
+      expect((screen.getByLabelText(SIGN_UP_COPY.email) as HTMLInputElement).value).toBe(
+        'ana@exemplo.com.br',
+      )
+      expect((screen.getByLabelText(/^Senha/) as HTMLInputElement).value).toBe('')
+    })
+
+    test.each([
+      ['texto que não é JSON', 'x{'],
+      ['sem o e-mail', JSON.stringify({ name: 'Ana Souza' })],
+      ['nome vazio', JSON.stringify({ name: '', email: 'ana@exemplo.com.br' })],
+      ['e-mail torto', JSON.stringify({ name: 'Ana Souza', email: 'ana' })],
+      ['nome comprido demais', JSON.stringify({ name: 'a'.repeat(101), email: 'a@b.co' })],
+    ])('o guardado torto (%s) não vale: abre o formulário', (_name, value) => {
+      sessionStorage.setItem(PENDING_SIGN_UP_KEY, value)
+      renderSignUp()
+      expect(screen.getByRole('heading', { name: SIGN_UP_COPY.title })).toBeTruthy()
+    })
+
+    test('acessibilidade (axe) na volta, com os erros à mostra', async () => {
+      await toCode()
+      cleanup()
+      resetSignUpSends()
+      const { container } = renderSignUp()
+      await click(SIGN_UP_COPY.confirm)
+      expect(await axeViolations(container)).toEqual([])
+    })
   })
 
   // Anti-robô (decisão 7 da parte 6): sem token, nada vai ao servidor.
@@ -476,6 +697,8 @@ describe('Criar conta', () => {
     await act(async () =>
       fireEvent.click(screen.getByRole('button', { name: SIGN_UP_COPY.changeEmail })),
     )
+    // O link que tinha o foco saiu da tela: o foco vai ao título, nunca ao `<body>`.
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: SIGN_UP_COPY.title }))
     expect((screen.getByLabelText(SIGN_UP_COPY.name) as HTMLInputElement).value).toBe('Ana Souza')
     expect((screen.getByLabelText(SIGN_UP_COPY.email) as HTMLInputElement).value).toBe(
       'ana@exemplo.com.br',
@@ -556,12 +779,35 @@ describe('Criar conta', () => {
       expect(sent('/conta/cadastro')).toHaveLength(2)
     })
 
-    test('o formulário montado de novo (o bloco da conta troca de vista) ainda avisa', async () => {
+    // O bloco da conta troca de vista e volta: o passo do código reaparece pedindo a senha, e a
+    // página ainda lembra a hora e a senha do último envio.
+    test('o formulário montado de novo volta ao passo do código, e o "Reenviar" com outra senha ainda avisa', async () => {
       clock(T0)
       await toCode()
       cleanup()
       renderSignUp()
-      fill('outra-senha-456')
+      replies['/conta/reenviar'] = { body: { ok: true } }
+      clock(T0 + 59_000)
+      type(/^Senha/, 'outra-senha-456')
+      await click(SIGN_UP_COPY.resend)
+      expect(screen.getAllByText(SIGN_UP_COPY.passwordWait).length).toBeGreaterThan(0)
+      const password = screen.getByLabelText(/^Senha/)
+      expect(password.getAttribute('aria-invalid')).toBe('true')
+      expect(document.activeElement).toBe(password)
+      expect(sent('/conta/reenviar')).toEqual([])
+      clock(T0 + 60_000)
+      await click(SIGN_UP_COPY.resend)
+      expect(sent('/conta/reenviar')).toHaveLength(1)
+      expect(screen.queryByText(SIGN_UP_COPY.passwordWait)).toBeNull()
+    })
+
+    test('o formulário montado de novo e o "Corrigir o e-mail": outra senha ainda avisa', async () => {
+      clock(T0)
+      await toCode()
+      cleanup()
+      renderSignUp()
+      await back()
+      type(/^Senha/, 'outra-senha-456')
       await click(SIGN_UP_COPY.submit)
       expect(screen.getAllByText(SIGN_UP_COPY.passwordWait).length).toBeGreaterThan(0)
       expect(sent('/conta/cadastro')).toHaveLength(1)
@@ -1038,6 +1284,45 @@ describe('Bloco da conta no checkout', () => {
     await waitFor(() => expect(flow.reload).toHaveBeenCalledWith('/checkout/entrega'))
   })
 
+  describe('cadastro por confirmar nesta aba (a página recarregada no passo do código)', () => {
+    const pending = () =>
+      sessionStorage.setItem(
+        PENDING_SIGN_UP_KEY,
+        JSON.stringify({ name: 'Ana Souza', email: 'ana@exemplo.com.br' }),
+      )
+
+    test('abre no passo do código, sem tirar o foco de onde está (também no StrictMode)', () => {
+      pending()
+      withAuth(
+        <StrictMode>
+          <h1>Entrega</h1>
+          <AccountGate redirect="/checkout/entrega" />
+        </StrictMode>,
+      )
+      expect(title(SIGN_UP_COPY.codeTitle)).toBeTruthy()
+      expect(screen.getByLabelText(/^Senha/)).toBeTruthy()
+      expect(document.activeElement).toBe(document.body)
+    })
+
+    test('"Entrar" e "Esqueci minha senha" do passo trocam no lugar, com o foco no título novo', async () => {
+      pending()
+      renderGate()
+      await go(SIGN_UP_COPY.signIn)
+      expect(document.activeElement).toBe(title(SIGN_IN_COPY.title))
+      await go(SIGN_IN_COPY.signUp)
+      expect(document.activeElement).toBe(title(SIGN_UP_COPY.codeTitle))
+      await go(SIGN_UP_COPY.forgot)
+      expect(document.activeElement).toBe(title(FORGOT_COPY.title))
+    })
+
+    test('"Corrigir o e-mail": o formulário do cadastro, com o foco no título dele', async () => {
+      pending()
+      renderGate()
+      await go(SIGN_UP_COPY.changeEmail)
+      expect(document.activeElement).toBe(title(SIGN_UP_COPY.title))
+    })
+  })
+
   test('esqueci a senha: o link pedido, e a volta ao "Entrar"', async () => {
     replies['/api/users/forgot-password'] = { body: { ok: true } }
     renderGate()
@@ -1081,7 +1366,9 @@ describe('acessibilidade (axe), com os erros à mostra', () => {
     ],
     [
       'Criar conta',
-      () => <SignUpForm titleAs="h1" redirect="/account" links={{ signIn: LINKS }} />,
+      () => (
+        <SignUpForm titleAs="h1" redirect="/account" links={{ signIn: LINKS, forgot: LINKS }} />
+      ),
       SIGN_UP_COPY.submit,
     ],
     [

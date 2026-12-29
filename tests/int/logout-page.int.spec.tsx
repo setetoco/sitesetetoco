@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { LOGOUT_COPY, LogoutPage } from '@/app/(app)/logout/LogoutPage'
+import { PENDING_SIGN_UP_KEY } from '@/components/Account/pendingSignUp'
 import { forgetSignOut, markSignOut, signOutRequest } from '@/components/Account/signOutRequest'
 import { PENDING_JOIN_KEY } from '@/components/Cart/useJoinGuestCart'
 import { axeViolations } from '../helpers/axe'
@@ -34,6 +35,9 @@ const PENDING = JSON.stringify([
   { cartID: '41', secret: 'segredo-do-convidado', userID: '9', savedAt: Date.now() },
 ])
 
+/** Um cadastro que esperava o código nesta aba: o nome e o e-mail de quem o começou. */
+const SIGN_UP = JSON.stringify({ name: 'Ana Souza', email: 'ana@exemplo.com.br' })
+
 beforeEach(() => {
   shell.logout.mockReset()
   shell.clearSession.mockReset()
@@ -45,6 +49,7 @@ beforeEach(() => {
   sessionStorage.setItem('checkout', CHECKOUT)
   localStorage.setItem('frete', FRETE)
   localStorage.setItem(PENDING_JOIN_KEY, PENDING)
+  sessionStorage.setItem(PENDING_SIGN_UP_KEY, SIGN_UP)
 })
 afterEach(() => {
   cleanup()
@@ -59,12 +64,14 @@ const deviceDataGone = () => {
   expect(localStorage.getItem('frete')).toBeNull()
   // O segredo do carrinho de convidado não fica para quem usar o navegador depois.
   expect(localStorage.getItem(PENDING_JOIN_KEY)).toBeNull()
+  expect(sessionStorage.getItem(PENDING_SIGN_UP_KEY)).toBeNull()
 }
 const deviceDataKept = () => {
   expect(shell.clearSession).not.toHaveBeenCalled()
   expect(sessionStorage.getItem('checkout')).toBe(CHECKOUT)
   expect(localStorage.getItem('frete')).toBe(FRETE)
   expect(localStorage.getItem(PENDING_JOIN_KEY)).toBe(PENDING)
+  expect(sessionStorage.getItem(PENDING_SIGN_UP_KEY)).toBe(SIGN_UP)
 }
 /** O "Sair" do menu da conta: deixa o pedido no cookie e abre a tela, que sai sozinha. */
 const leaveFromMenu = () => {
@@ -197,7 +204,8 @@ describe('LogoutPage', () => {
       localStorage.getItem('frete'),
       sessionStorage.getItem('checkout'),
       localStorage.getItem(PENDING_JOIN_KEY),
-    ]).toEqual([null, null, null])
+      sessionStorage.getItem(PENDING_SIGN_UP_KEY),
+    ]).toEqual([null, null, null, null])
   })
 
   // A página abre de novo para sair: a leitura do carrinho da conta pode responder depois da saída.

@@ -35,6 +35,7 @@ O CPF nunca é gravado no navegador: fica só na memória da página.
 | Resumo das últimas 50 compras, nunca a referência | `localStorage` (`checkout_forgotten_carts`) | Fica |
 | Dados do checkout: a conta, e-mail, nome, celular, a entrega, o frete visto | `sessionStorage` (`checkout`) | "Sair", outra conta entrar, compra paga ou fechar a aba |
 | Rascunho da Entrega: a conta, nome, celular, CEP, endereço, destinatário, referência; nunca o e-mail | `sessionStorage` (`checkout_entrega`) | "Sair", outra conta entrar, compra paga ou fechar a aba |
+| Cadastro que espera o código: o nome e o e-mail digitados; nunca a senha | `sessionStorage` (`conta_cadastro`) | A conta entrar, "Corrigir o e-mail", "Sair" (também o de outra aba, na carga seguinte) ou fechar a aba |
 | Código e hora dos últimos 20 cliques em "Pagar" | `sessionStorage` (`checkout-envios`) | Fechar a aba |
 | Pedido de sair da conta, sem nada da cliente | Cookie `sair_pedido` (em https, `__Host-sair_pedido`) | Quando a saída termina, ou em 2 minutos |
 | Marca sorteada a cada conta que entra ou sai, com a da última saída, sem nada da cliente | `localStorage` (`conta_trocas`) | Fica |

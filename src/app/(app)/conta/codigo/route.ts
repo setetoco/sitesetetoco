@@ -36,12 +36,12 @@ export async function POST(request: Request): Promise<Response> {
   const limited = await limitRoute('accountCode', request)
   if (limited) return limited
   const body = await accountBody(request, schema)
-  if (!body) return accountFail(400, ACCOUNT_MESSAGES.wrongCode)
+  if (!body) return accountFail(400, ACCOUNT_MESSAGES.wrongSignUpCode)
   try {
     const payload = await getPayload({ config: configPromise })
     return (await confirmCode(payload, body.email, body.code, body.password))
       ? accountOk()
-      : accountFail(400, ACCOUNT_MESSAGES.wrongCode)
+      : accountFail(400, ACCOUNT_MESSAGES.wrongSignUpCode)
   } catch (error) {
     console.error('Conta: confirmação do código indisponível', safeErrorFields(error))
     return accountFail(503, ACCOUNT_MESSAGES.unavailable)
