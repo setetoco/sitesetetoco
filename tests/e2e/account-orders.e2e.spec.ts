@@ -18,6 +18,11 @@ import { smallTouchTargets } from '../helpers/touch'
  */
 const startedAt = new Date()
 
+// A 1ª tentativa que falha guarda a gravação: a repetição de um teste instável passa, e a falha
+// some sem prova (P-2455). Por arquivo, como no checkout.e2e.spec.ts. No topo: a gravação vale
+// para o processo inteiro.
+test.use({ trace: 'retain-on-first-failure' })
+
 type Account = { email: string; password: string; id: number }
 
 async function customerWithOrders(count: number): Promise<{ account: Account; codes: string[] }> {
