@@ -49,6 +49,9 @@ import {
   summary,
   summaryTexts,
   typeCep,
+  liveRegions,
+  regionOf,
+  saidIn,
   UNAVAILABLE_REPLY,
   VELA,
   watchLocal,
@@ -128,9 +131,8 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     expect(skeleton()!.getAttribute('aria-hidden')).toBe('true')
     expect(container.querySelector('[aria-busy]')).toBeNull()
     // 13C3B: o único "Carregando…" é o da Forma de envio
-    expect(screen.getAllByRole('status').map((status) => shippingCard().contains(status))).toEqual([
-      true,
-    ])
+    expect(saidIn()).toEqual(['Carregando…'])
+    expect(saidIn(shippingCard())).toEqual(['Carregando…'])
     expectAddressHidden()
     await reply.resolve(quoteOk(PAULISTA))
     await revealed()
@@ -197,6 +199,62 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     }
     expect(placeLine()!.textContent).toBe('CEP 01310-100')
     expectVisible(changeCepButton())
+  })
+
+  const NO_ADDRESS =
+    'Não conseguimos buscar o endereço deste CEP. Confira os números e preencha os campos abaixo.'
+  const noAddress = () => screen.queryAllByText(NO_ADDRESS)
+
+  test.each([
+    ['sem local (ViaCEP fora ou CEP sem cadastro)', quoteOk(NO_PLACE)],
+    ['Melhor Envio fora (indisponivel)', UNAVAILABLE_REPLY],
+  ])(
+    '%s: o aviso de preencher à mão, na tela e dito ao leitor; fica enquanto ela preenche e sai com o CEP que traz o endereço',
+    async (_, reply) => {
+      route.mockResolvedValueOnce(reply).mockResolvedValue(quoteOk(CENTRO_RIO))
+      render(shop())
+      const born = liveRegions()
+      typeCep('01310100')
+      await revealed()
+      await waitFor(() => expect(noAddress()).toHaveLength(2))
+      // a região já existia vazia: o leitor anuncia mudança, não o que nasce junto
+      expect(born.has(regionOf(NO_ADDRESS)!)).toBe(true)
+      expectVisible(noAddress().find((element) => !element.closest('[role="status"]'))!)
+      expect(noAddress().filter((element) => element.closest('[role="status"]'))).toHaveLength(1)
+      for (const [label, value] of [
+        ['Rua / Avenida', 'Avenida Paulista'],
+        ['Bairro', 'Bela Vista'],
+        ['Cidade', 'São Paulo'],
+        ['UF', 'SP'],
+      ] as const) {
+        change(label, value)
+      }
+      expect(noAddress()).toHaveLength(2)
+      fireEvent.click(changeCepButton())
+      typeCep('20010000')
+      await waitFor(() => expect(field('Rua / Avenida').value).toBe('Rua Primeiro de Março'))
+      expect(noAddress()).toEqual([])
+    },
+  )
+
+  test('o endereço salvo, e a resposta do CEP dele vem sem endereço: nenhum aviso (os campos já estão preenchidos)', async () => {
+    route.mockResolvedValue(quoteOk(NO_PLACE))
+    const { rerender } = render(shop(false))
+    act(() => checkout.save({ email: EMAIL, contact: CONTACT, cpf: CPF, delivery: DELIVERY }))
+    rerender(shop())
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(1))
+    await settle()
+    expect(field('Rua / Avenida').value).toBe('Avenida Paulista')
+    expect(noAddress()).toEqual([])
+  })
+
+  test('CEP que traz o endereço: nenhum aviso', async () => {
+    route.mockResolvedValue(quoteOk(PAULISTA))
+    render(shop())
+    typeCep('01310100')
+    await revealed()
+    await settle()
+    expect(noAddress()).toEqual([])
   })
 
   test.each([
@@ -626,7 +684,6 @@ describe('DeliveryForm: envio e resumo com o endereço escondido (13C2)', () => 
     await submit()
     await waitFor(() => expect(document.activeElement).toBe(summary()))
     expect(summaryTexts()).toEqual([
-      'Digite seu e-mail.',
       'Digite seu nome e sobrenome.',
       'Informe o celular.',
       'Informe o CPF.',
@@ -652,8 +709,7 @@ describe('DeliveryForm: envio e resumo com o endereço escondido (13C2)', () => 
       'Digite o bairro.',
       'Digite a cidade.',
       'Selecione a UF.',
-      // 13C3B: consultando, ainda sem frete escolhido
-      'Escolha uma forma de envio.',
+      // consultando, a escolha do frete não é acusada: ela ainda não pôde escolher
     ])
     expect(router.push).not.toHaveBeenCalled()
   })
@@ -700,8 +756,7 @@ describe('DeliveryForm: envio e resumo com o endereço escondido (13C2)', () => 
       'Digite o bairro.',
       'Digite a cidade.',
       'Selecione a UF.',
-      // 13C3B: consultando, ainda sem frete escolhido
-      'Escolha uma forma de envio.',
+      // consultando, a escolha do frete não é acusada: ela ainda não pôde escolher
     ])
     // o 2º envio não grava a Paulista com o CEP do Rio: o envio terminou (o resumo recebe o
     // foco de novo) sem gravar nem navegar

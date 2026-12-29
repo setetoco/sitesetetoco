@@ -63,9 +63,10 @@ export function LoadingAnnouncer({ label = 'Carregando…' }: { label?: string }
     const id = setTimeout(() => setAnnounced(label), 0)
     return () => clearTimeout(id)
   }, [label])
+  // Só o texto de agora: o que saiu (ou trocou) some na hora, sem esperar o relógio.
   return (
     <span role="status" className="sr-only">
-      {announced}
+      {announced === label ? announced : ''}
     </span>
   )
 }

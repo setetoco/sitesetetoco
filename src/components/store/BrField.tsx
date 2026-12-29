@@ -31,6 +31,8 @@ type Props<T extends FieldValues> = {
   action?: React.ReactNode
   /** Ícone decorativo dentro do campo, à esquerda (ex.: o alfinete do CEP da Entrega). */
   icon?: IconName
+  /** Dito ao leitor de tela (`aria-required`); quem acusa o vazio é o esquema do formulário. */
+  required?: boolean
 }
 
 /**
@@ -81,6 +83,7 @@ export function BrField<T extends FieldValues>({
   describedBy,
   action,
   icon,
+  required,
 }: Props<T>) {
   const { format, ...attrs } = BR_FIELDS[kind]
   return (
@@ -101,6 +104,7 @@ export function BrField<T extends FieldValues>({
               <Masked
                 {...attrs}
                 {...a11y}
+                aria-required={required || undefined}
                 clean={CLEAN[kind]}
                 format={format}
                 customInput={Input}

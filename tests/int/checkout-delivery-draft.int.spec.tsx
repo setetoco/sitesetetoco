@@ -235,7 +235,7 @@ describe('DeliveryForm: rascunho da Entrega (auditoria 2.8)', () => {
   test('volta do carrinho sem ter enviado: o que ela digitou volta, menos o CPF', () => {
     const writes = watchSession()
     render(page())
-    fillValid({ email: false })
+    fillValid()
     change('Complemento (opcional)', 'Apto 12')
     change('Quem vai receber (opcional)', 'Joana Souza')
     leaveAndReturn()
@@ -541,7 +541,9 @@ describe('DeliveryForm: rascunho da Entrega (auditoria 2.8)', () => {
       sessionStorage.setItem(DRAFT_KEY, raw)
       render(page())
       expect(field('Nome completo').value).toBe('')
-      expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull()
+      // o torto saiu; o que há agora é o rascunho novo, que a tela grava ao abrir, sem nada dele
+      expect(sessionStorage.getItem(DRAFT_KEY)).not.toBe(raw)
+      expect(sessionStorage.getItem(DRAFT_KEY) ?? '').not.toContain('"X"')
       cleanup()
     }
   })

@@ -255,6 +255,9 @@ export function ShippingCalculator({
                 type="submit"
                 variant="primary"
                 size="md"
+                // A consulta ainda roda: outro "Calcular" só a cancelaria e pediria a mesma
+                // coisa. Outro CEP digitado já a cancela (`typed`), e o botão volta a valer.
+                pending={quote.view.status === 'loading'}
                 aria-disabled={!quote.canQuote || undefined}
                 aria-describedby={quote.canQuote ? undefined : lockedReasonId}
                 className="shrink-0 px-4 text-sm"

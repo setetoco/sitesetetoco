@@ -17,6 +17,9 @@ import {
   type Validation,
 } from './deliveryFields'
 
+/** Os 4 campos que o CEP preenche. */
+const FILLED_NAMES: FilledName[] = ['street', 'district', 'city', 'state']
+
 /** A cidade do CEP passa no contrato do endereço (nem vazia, nem longa demais). */
 const fitsCity = (cidade: string) => deliverySchema.shape.city.safeParse(cidade).success
 
@@ -111,6 +114,24 @@ export function useCepAddress({
     }
   }
   const locked = { city: lock?.city ?? false, state: lock?.state ?? false }
+
+  /**
+   * O CEP respondeu sem o endereço: o aviso de preencher à mão. Decidido uma vez, quando a
+   * resposta chega (se a rua, o bairro, a cidade e a UF já estavam na tela, do estado ou do
+   * rascunho, não há o que avisar), e fica enquanto ela preenche. Sai com o CEP incompleto, com
+   * outro CEP e quando a resposta traz o endereço.
+   */
+  const [unfound, setUnfound] = useState<{ cep: string; notice: boolean } | null>(null)
+  const unfoundNow =
+    view.status === 'idle' || local
+      ? null
+      : view.cep === unfound?.cep
+        ? unfound
+        : answered
+          ? { cep: view.cep, notice: FILLED_NAMES.some((name) => getValues(name) === '') }
+          : null
+  if (unfoundNow !== unfound) setUnfound(unfoundNow)
+  const noAddress = unfound?.notice ?? false
 
   // O erro da rota é da resposta na tela: cada resposta com ele marca o campo, a seguinte sem
   // ele o tira. Por `setError`, que não move o foco (o padrão do carrinho).
@@ -278,6 +299,7 @@ export function useCepAddress({
     setRevealed,
     confirming,
     setConfirming,
+    noAddress,
     setFixingCep,
     addressShown,
     heroShown,

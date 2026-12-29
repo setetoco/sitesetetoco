@@ -20,7 +20,9 @@ Só compra quem tem conta (D-0036).
 #### Com login: o formulário
 
 - Três cartões numerados: "Identificação" (E-mail, Nome completo, Celular / WhatsApp, CPF), "Endereço de entrega" e "Forma de envio". Embaixo, "Voltar ao carrinho" e o dourado "Continuar para o pagamento", com "Você ainda não será cobrado nesta etapa.".
-- E-mail: o da conta, só leitura ("É o e-mail da sua conta e não muda aqui.").
+- E-mail: sempre o da conta, só leitura ("É o e-mail da sua conta e não muda aqui."): o formulário só abre com login (D-0036), e não há caminho em que ele se digite aqui.
+- O cartão do endereço abre com "Informe onde o pedido deve chegar."; "Você ainda não será cobrado nesta etapa." aparece uma vez só, ao lado do "Continuar".
+- O que é obrigatório é dito ao leitor de tela: os campos obrigatórios levam `aria-required` (o Número, só sem o "Sem número"; os opcionais dizem "(opcional)" no rótulo), e o grupo das opções de envio também, com `aria-invalid` enquanto o erro da escolha está na tela.
 - Nome completo: abre com o nome da conta, aberto para ela trocar; o que ela digitar ou apagar nesta compra vence o da conta. Nome e sobrenome, com 3 caracteres ou mais e ao menos uma letra em cada parte; senão, "Digite seu nome e sobrenome.". Acima de 80 caracteres, "Use no máximo 80 caracteres.". É a mesma regra do cadastro e de "Minha conta" (`fullNameSchema` em `src/lib/nameRule.ts`).
 - Celular / WhatsApp: 11 números, com o DDD e o 9 na frente; senão, "Informe um celular com DDD e o 9 na frente, sem o +55. Exemplo: (11) 98765-4321.". O "+55" e o zero da frente do DDD saem sozinhos de um número colado (`mobilePhoneSchema` e `nationalMobile` em `src/lib/brFields.ts`).
 - CPF: 11 números com os dígitos de conferência certos; vazio, "Informe o CPF."; errado, "Informe um CPF válido (11 números)." (`cpfSchema` em `src/lib/brFields.ts`). Fica só na memória da página, nunca gravado no navegador.
@@ -40,12 +42,14 @@ Só compra quem tem conta (D-0036).
 - O que não se vê sai do texto dos campos em silêncio, antes dos limites (colar do WhatsApp ou de uma planilha traz): quebra de linha e tabulação viram espaço; caracteres de controle e de formato (largura zero, direção do texto) saem (`contract.ts`).
 - Depois de "Trocar CEP", o mesmo CEP colado por cima (ou preenchido pelo navegador) traz o endereço de volta, com o foco nele (só o CEP inteiro, com ou sem a máscara: a tecla que a máscara recusa não conta); sair do campo sem mexer não traz (aí quem mostra é o envio).
 - A opção vazia da UF (a lista, quando o CEP veio sem a cidade) fica vazia na tela ("Selecione" não cabe nos 90 px do campo) e se chama "Selecione" para o leitor de tela (`aria-label`; conferido no Chrome).
-- "Sem número" grava `S/N`.
+- "Sem número" grava `S/N`; desmarcar devolve o número que estava digitado (um toque errado não obriga a digitar de novo).
+- O CEP respondeu sem o endereço (ViaCEP fora, CEP que ele não conhece, ou a cotação fora do ar) e algum dos 4 campos está vazio: "Não conseguimos buscar o endereço deste CEP. Confira os números e preencha os campos abaixo." acima dos campos (cor de aviso, e uma vez na região viva), enquanto o CEP for esse. Com o endereço já preenchido (o salvo), o aviso não aparece.
 
 #### Forma de envio
 
 - A peça do carrinho (`ShippingOptions`, Carrinho 13), cotada com o CEP do endereço. Vem marcado, se estiver na cotação: com o mesmo CEP no carrinho e na tela, o serviço que o carrinho guardou (vale a última escolha; decisão do dono, 29/12/2026); senão o salvo do checkout; senão o do carrinho. O envio válido grava a escolha no `localStorage['frete']` quando o CEP guardado é o mesmo (`keepChosenService`): na volta ao carrinho, ela é a marcada. Com outro CEP guardado, nada muda lá.
 - Sem CEP: "Preencha o CEP acima para ver as opções e os prazos.".
+- A opção marcada some numa recotação do mesmo CEP (o carrinho mudou noutra aba, por exemplo): "Escolha uma opção de entrega." acima das opções (cor de aviso, e uma vez na região viva; a frase do carrinho, `CHOOSE_AGAIN` em `src/components/Shipping/messages.ts`), até ela escolher. No envio sem escolha fica só o erro da escolha, uma mensagem por vez.
 - Sem cotação: o aviso no cartão, sempre com "Tentar de novo" (na falha, no limite de tentativas e em "Não entregamos neste CEP pelos Correios.", que pode ser só de agora), e "Continuar para o pagamento" `aria-disabled`, ligado ao aviso. A frase é a mesma na tela e no leitor (`unavailableOf`): no 429, "Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.". Durante o "Tentar de novo", o aviso que estava na tela fica até a resposta.
 
 #### Envio do formulário
@@ -55,6 +59,7 @@ Só compra quem tem conta (D-0036).
 - Sem frete escolhido: "Escolha uma forma de envio." no cartão e no resumo.
   - Esse erro é do envio feito com um CEP válido, que a rota não recusou, e sem opção marcada: fica até haver escolha. Trocar o CEP depois de um envio com escolha, ou digitar o CEP depois de um envio sem ele, não o traz (e o CEP válido digitado tira o "Informe o CEP." do campo e do resumo).
   - O link dele no resumo leva ao 1º rádio; consultando (sem rádios), ao erro no cartão (focável enquanto está na tela).
+- "Continuar" com a cotação ainda rodando e os campos certos: o envio espera a resposta (o botão mostra "Enviando…") e sai sozinho quando ela chega. Com o serviço marcado, vai ao Pagamento; sem ele, acusa a escolha. Mexer num campo durante a espera a cancela. Erro de campo aparece na hora, sem esperar a cotação.
 - Válido, mas com o endereço escondido ("Trocar CEP" sem CEP novo): não passa. O endereço aparece com o aviso "Confira o endereço antes de continuar." (cor de aviso, no cartão e uma vez na região viva), até o próximo envio ou outro "Trocar CEP".
 
 #### A volta do Pagamento
@@ -80,6 +85,7 @@ Nunca no `body`:
 - a caixa "Sem número" desliga o Número: marcada com o ponteiro com o cursor nele, o foco vai à caixa;
 - o CEP some com o foco nele → o 1º campo vazio do endereço, ou a caixa "Sem número";
 - a resposta do "Tentar de novo" → o rádio marcado, senão o 1º rádio, senão o que sobrou;
+- o rádio marcado some com o foco nele (a recotação o tirou) → o 1º rádio que ficou, senão o que sobrou;
 - tentar enviar sem cotação (Enter, ou o botão travado) → o aviso do cartão.
 
 ### Checkout 8: anúncios da Entrega
@@ -87,4 +93,6 @@ Nunca no `body`:
 - "Carregando…" uma vez, pelo esqueleto da página (a 1ª cotação do CEP salvo não repete; outro CEP digitado antes dessa resposta já é espera do cliente, e é dita).
 - A região educada das opções, a mesma do carrinho (Carrinho 13: "N opções de entrega para …" ou o erro, inclusive o CEP recusado).
 - O resumo de erros, pelo foco (sem `role="alert"`).
+- Os avisos dos cartões ("Confira o endereço antes de continuar.", o do CEP sem endereço e "Escolha uma opção de entrega."), cada um numa região educada que existe vazia desde que o formulário abre (Formulários 6) e esvazia na hora em que o aviso sai.
+- O erro de um campo, ao sair dele (Formulários 2).
 - O Total, pelo resumo (Checkout 6).

@@ -249,6 +249,8 @@ export function ShippingOptions({
   describedBy,
   firstOptionId,
   silentLoading = false,
+  required,
+  invalid,
 }: {
   view: ShippingQuoteView
   /** O serviço marcado (nenhum ao chegar a cotação, até o cliente escolher). */
@@ -263,6 +265,10 @@ export function ShippingOptions({
    * da página): o esqueleto das opções não repete o "Carregando…". O resultado é anunciado igual.
    */
   silentLoading?: boolean
+  /** Onde a escolha é obrigatória (a Entrega): dito ao leitor de tela no grupo. */
+  required?: boolean
+  /** O envio parou por falta da escolha: o grupo se diz inválido, ligado ao erro por `describedBy`. */
+  invalid?: boolean
 }) {
   const name = `${useId()}-opcao`
   const ready = view.status === 'ready' ? view : null
@@ -279,6 +285,8 @@ export function ShippingOptions({
             role="radiogroup"
             aria-label="Opções de entrega"
             aria-describedby={describedBy}
+            aria-required={required || undefined}
+            aria-invalid={invalid || undefined}
             className="mt-2.5 grid gap-2"
           >
             {options.map((option, index) => (

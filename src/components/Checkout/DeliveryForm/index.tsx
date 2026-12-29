@@ -7,6 +7,7 @@ import { useForm, useWatch, type FieldErrors } from 'react-hook-form'
 import type { z } from 'zod'
 
 import { keepChosenService, readSaved } from '@/components/Cart/useShippingQuote'
+import { CHOOSE_AGAIN } from '@/components/Shipping/messages'
 import { ShippingOptions } from '@/components/Shipping/ShippingOptions'
 import { useShippingQuoteFor } from '@/components/Shipping/useShippingQuoteFor'
 import { BrField, formatBrValue } from '@/components/store/BrField'
@@ -42,6 +43,7 @@ import {
   CEP_SEARCH_URL,
   CHOOSE_SHIPPING,
   CONFIRM_ADDRESS,
+  NO_ADDRESS,
   EMPTY,
   FIELD_ORDER,
   LABEL,
@@ -282,6 +284,7 @@ export function DeliveryForm({
     setRevealed,
     confirming,
     setConfirming,
+    noAddress,
     setFixingCep,
     addressShown,
     heroShown,
@@ -322,14 +325,17 @@ export function DeliveryForm({
   }, [hydrated, checkout, getValues, setFixingCep])
 
   const noNumber = useWatch({ control, name: 'noNumber' })
+  const typedNumberRef = useRef('')
   const toggleNoNumber = (checked: boolean) => {
     // A caixa desliga o Número. Com o ponteiro o foco não vem à caixa (`keepFocusOnPress`; no
     // Safari, nunca veio): se ele está no Número, vem agora, em vez de cair no `body`.
     if (checked && document.activeElement?.id === idOf('number')) {
       document.getElementById(noNumberId)?.focus()
     }
+    // O número já digitado volta ao desmarcar: um toque errado não obriga a digitar de novo.
+    if (checked) typedNumberRef.current = getValues('number')
     setValue('noNumber', checked)
-    setValue('number', checked ? NO_NUMBER : '', { shouldDirty: true })
+    setValue('number', checked ? NO_NUMBER : typedNumberRef.current, { shouldDirty: true })
     clearErrors('number')
   }
 
@@ -343,8 +349,11 @@ export function DeliveryForm({
     shippingNotice,
     retryQuote,
     refusal,
+    choiceDropped,
     refusalRef,
     refusalFocus,
+    optionsRef,
+    optionsFocus,
   } = useShippingChoice({
     view,
     servico,
@@ -411,6 +420,35 @@ export function DeliveryForm({
   /** Pedido de envio já aceito: o botão fica "Enviando…" até a troca de tela. */
   const [leaving, setLeaving] = useState(false)
 
+  /**
+   * "Continuar" com tudo válido e a cotação do CEP ainda rodando: em vez de acusar a escolha que
+   * ela ainda não pôde fazer, o envio espera a resposta, com o botão ocupado, e sai sozinho
+   * quando ela chega (aí é o envio comum: vai ao Pagamento com a opção que voltou marcada, ou
+   * diz o que falta). Mexer no formulário no meio da espera a encerra.
+   */
+  const [waitingQuote, setWaitingQuote] = useState(false)
+  const quoting = view.status === 'loading'
+  const formRef = useRef<HTMLFormElement>(null)
+  /** Quem espera a cotação: `true` quando ela responde, `false` se a espera caiu antes. */
+  const quoteWaitRef = useRef<((answered: boolean) => void) | null>(null)
+  useEffect(() => {
+    if (!quoting) quoteWaitRef.current?.(true)
+  }, [quoting])
+  useEffect(() => () => quoteWaitRef.current?.(false), [])
+  const waitForQuote = async () => {
+    quoteWaitRef.current?.(false)
+    setWaitingQuote(true)
+    const answered = await new Promise<boolean>((resolve) => {
+      quoteWaitRef.current = (value) => {
+        quoteWaitRef.current = null
+        resolve(value)
+      }
+    })
+    setWaitingQuote(false)
+    // Pelo formulário: o envio lê o desenho de agora (a opção marcada, os erros), não o do clique.
+    if (answered) formRef.current?.requestSubmit()
+  }
+
   // Envio com o endereço escondido nunca passa: o cliente vê o endereço antes de seguir. Sem
   // opção marcada também não (o cartão e o resumo dizem por quê).
   const onValid = (values: z.output<typeof schema>) => {
@@ -420,7 +458,10 @@ export function DeliveryForm({
       setConfirming(true)
       return
     }
-    if (!chosen) return
+    if (!chosen) {
+      if (quoting) void waitForQuote()
+      return
+    }
     setLeaving(true)
     // O pedido de foco que chegou com esta tela já aberta (a resposta atrasada de um pagamento)
     // falava do envio anterior: não abre a próxima Entrega.
@@ -467,17 +508,21 @@ export function DeliveryForm({
     <form
       noValidate
       onMouseDownCapture={keepFocusOnPress}
+      ref={formRef}
       onSubmit={(event) => {
         if (noQuote) {
           event.preventDefault()
           focusNoQuote()
           return
         }
-        setChoiceAsked(!chosen && cep !== null && !serverError)
+        // Consultando, ela ainda não pôde escolher: o envio não acusa a escolha (`onValid` espera).
+        setChoiceAsked(!chosen && cep !== null && !serverError && !quoting)
         setConfirming(false)
         // dentro do evento: o `onValid` grava o pedido de foco (um `ref`)
         return handleSubmit(onValid, onInvalid)(event)
       }}
+      // Ela voltou a mexer no formulário: o envio que esperava a cotação não sai mais sozinho.
+      onChange={() => quoteWaitRef.current?.(false)}
       className="flex flex-col gap-4.5"
     >
       <ErrorSummary errors={summaryErrors} focusKey={submitCount} onLeave={focusAfterErrorLeft} />
@@ -490,8 +535,9 @@ export function DeliveryForm({
             type="email"
             autoComplete="email"
             placeholder="seu@email.com"
-            readOnly={!!accountEmail}
-            hint={accountEmail ? ACCOUNT_HINT : undefined}
+            // Sempre o da conta (o formulário só monta com login, D-0036): não se digita aqui.
+            readOnly
+            hint={ACCOUNT_HINT}
             error={errors.email?.message}
             className="sm:col-span-2"
             {...register('email')}
@@ -503,6 +549,7 @@ export function DeliveryForm({
             autoCapitalize="words"
             error={errors.name?.message}
             className="sm:col-span-2"
+            aria-required
             {...register('name')}
           />
           <BrField
@@ -513,6 +560,7 @@ export function DeliveryForm({
             label={LABEL.phone}
             hint={DELIVERY_COPY.phoneHint}
             placeholder="(11) 99999-9999"
+            required
           />
           <BrField
             control={control}
@@ -522,6 +570,7 @@ export function DeliveryForm({
             label={LABEL.cpf}
             hint={DELIVERY_COPY.cpfHint}
             placeholder="000.000.000-00"
+            required
           />
         </div>
       </Card>
@@ -543,6 +592,7 @@ export function DeliveryForm({
             icon="mapPin"
             placeholder="00000-000"
             describedBy={addressShown ? undefined : hintId}
+            required
           />
           {/* `.ch-help`: a dica e o link na mesma linha (quebra em 320 px). */}
           <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-texto-secundario">
@@ -599,14 +649,22 @@ export function DeliveryForm({
         </div>
 
         {/* Na tela e, uma vez, na região viva: o foco vai a um campo do endereço, que sozinho
-            não diz por que o envio parou. */}
+            não diz por que o envio parou. As regiões vivas dos avisos existem desde que o
+            formulário abre, vazias: o leitor de tela anuncia o que muda, não o que nasce junto. */}
+        <LoadingAnnouncer label={addressShown && confirming ? CONFIRM_ADDRESS : ''} />
         {addressShown && confirming ? (
-          <>
-            <LoadingAnnouncer label={CONFIRM_ADDRESS} />
-            <CardAlert tone="warning" className="mb-3.5">
-              {CONFIRM_ADDRESS}
-            </CardAlert>
-          </>
+          <CardAlert tone="warning" className="mb-3.5">
+            {CONFIRM_ADDRESS}
+          </CardAlert>
+        ) : null}
+
+        {/* O CEP não trouxe o endereço: na tela e, uma vez, na região viva (o foco vai à rua
+            vazia, que sozinha não diz por que nada foi preenchido). */}
+        <LoadingAnnouncer label={addressShown && noAddress ? NO_ADDRESS : ''} />
+        {addressShown && noAddress ? (
+          <CardAlert tone="warning" className="mb-3.5">
+            {NO_ADDRESS}
+          </CardAlert>
         ) : null}
 
         <div hidden={!addressShown} className="grid gap-3.5 sm:grid-cols-2">
@@ -616,6 +674,7 @@ export function DeliveryForm({
             autoComplete="address-line1"
             error={errors.street?.message}
             className="sm:col-span-2"
+            aria-required
             {...register('street')}
           />
           <div className="grid grid-cols-[minmax(0,8.125rem)_minmax(0,1fr)] gap-3.5 sm:col-span-2">
@@ -624,6 +683,7 @@ export function DeliveryForm({
                 id={idOf('number')}
                 label={LABEL.number}
                 error={errors.number?.message}
+                aria-required={!noNumber || undefined}
                 {...register('number')}
                 disabled={noNumber}
               />
@@ -652,6 +712,7 @@ export function DeliveryForm({
             label={LABEL.district}
             autoComplete="address-level3"
             error={errors.district?.message}
+            aria-required
             {...register('district')}
           />
           {/* A Cidade e a UF que o CEP dá ficam só de leitura (seguem no Tab e no envio), com o
@@ -662,6 +723,7 @@ export function DeliveryForm({
               label={LABEL.city}
               autoComplete="address-level2"
               error={errors.city?.message}
+              aria-required
               {...register('city')}
               readOnly={locked.city}
             />
@@ -671,6 +733,7 @@ export function DeliveryForm({
                   id={idOf('state')}
                   label={LABEL.state}
                   autoComplete="address-level1"
+                  aria-required
                   {...register('state')}
                   readOnly
                 />
@@ -687,6 +750,7 @@ export function DeliveryForm({
                         {...register('state')}
                         {...a11y}
                         aria-invalid={errors.state ? true : undefined}
+                        aria-required
                         autoComplete="address-level1"
                         className={cn(
                           fieldControlClass,
@@ -769,16 +833,28 @@ export function DeliveryForm({
             </CardAlert>
           </div>
         ) : null}
-        <ShippingOptions
-          view={view}
-          servico={servico}
-          choose={choose}
-          describedBy={
-            shippingMissing ? shippingIds.error : refusal ? shippingIds.refusal : undefined
-          }
-          firstOptionId={shippingIds.firstOption}
-          silentLoading={loadingAnnounced}
-        />
+        {/* Na tela e, uma vez, na região viva: o rádio marcado saiu sem ela mexer. */}
+        <LoadingAnnouncer label={choiceDropped ? CHOOSE_AGAIN : ''} />
+        {choiceDropped ? (
+          <CardAlert tone="warning" className="mb-2.5">
+            {CHOOSE_AGAIN}
+          </CardAlert>
+        ) : null}
+        {/* `contents`: só para ver o foco das opções (`optionsFocus`), sem caixa no desenho. */}
+        <div ref={optionsRef} className="contents" {...optionsFocus}>
+          <ShippingOptions
+            view={view}
+            servico={servico}
+            choose={choose}
+            describedBy={
+              shippingMissing ? shippingIds.error : refusal ? shippingIds.refusal : undefined
+            }
+            firstOptionId={shippingIds.firstOption}
+            silentLoading={loadingAnnounced}
+            required
+            invalid={shippingMissing}
+          />
+        </div>
         {/* `.ship-err-wrap`: sem `role="alert"` (quem anuncia é o resumo, que recebe o foco). */}
         {shippingMissing ? (
           // Focável: sem rádios, o link do resumo traz o foco para cá.
@@ -809,7 +885,7 @@ export function DeliveryForm({
             type="submit"
             variant="highlight"
             size="lg"
-            pending={isSubmitting || leaving}
+            pending={isSubmitting || leaving || waitingQuote}
             aria-disabled={noQuote !== null}
             aria-describedby={noQuote ? shippingIds.noQuote : undefined}
             onClickCapture={noQuote ? focusNoQuote : undefined}

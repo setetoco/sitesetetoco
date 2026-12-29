@@ -12,6 +12,9 @@ export const CEP_ERRORS: Partial<Record<QuoteError, string>> = {
 }
 // "Agora não" e "não entregamos" ficam em `src/lib/shipping/messages.ts` (o servidor também usa).
 
+/** A opção escolhida saiu da cotação que ainda traz opções (o carrinho diz ao leitor; a Entrega mostra). */
+export const CHOOSE_AGAIN = 'Escolha uma opção de entrega.'
+
 /** "Agora não": a frase do limite quando a rota respondeu 429; senão, a de tentar de novo. */
 export const unavailableOf = (view: ShippingQuoteView) =>
   view.status === 'error' && view.limited ? TOO_MANY_REQUESTS : UNAVAILABLE

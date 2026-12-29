@@ -312,6 +312,52 @@ describe('ShippingCalculator — calculando', () => {
 })
 
 /** Classes que decidem a caixa (respiro, borda, vão, alinhamento, raio) e a letra de uma linha. */
+describe('ShippingCalculator — "Calcular" ocupado durante a consulta', () => {
+  const busy = () => [
+    calcButton().getAttribute('aria-busy'),
+    calcButton().getAttribute('aria-disabled'),
+  ]
+  const submitButton = () => summary().querySelector<HTMLElement>('button[type="submit"]')!
+
+  test('diz que está ocupado, não consulta de novo a cada clique e volta ao normal com a resposta', async () => {
+    const reply = deferred()
+    route.mockReturnValue(reply.promise)
+    renderPage(cartWith(vela()))
+    await screen.findByText('1 item')
+    expect(busy()).toEqual([null, null])
+    await calculate('09010000')
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(1))
+    const button = submitButton()
+    expect([button.getAttribute('aria-busy'), button.getAttribute('aria-disabled')]).toEqual([
+      'true',
+      'true',
+    ])
+    // segue focável (nunca `disabled`: o foco cairia no `body`)
+    expect((button as HTMLButtonElement).disabled).toBe(false)
+    await act(async () => fireEvent.click(button))
+    await act(async () => fireEvent.click(button))
+    await act(async () => reply.release(quoteOk(SANTO_ANDRE)))
+    await waitFor(() => expect(options()).toHaveLength(2))
+    // as opções vieram da 1ª consulta: os cliques não a cancelaram nem pediram outra
+    expect(signals[0]!.aborted).toBe(false)
+    expect(route).toHaveBeenCalledTimes(1)
+  })
+
+  test('outro CEP digitado durante a consulta: o botão volta a valer e consulta o novo', async () => {
+    const reply = deferred()
+    route.mockReturnValueOnce(reply.promise).mockResolvedValue(quoteOk(SANTO_ANDRE))
+    renderPage(cartWith(vela()))
+    await screen.findByText('1 item')
+    await calculate('09010000')
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(1))
+    fireEvent.change(cepInput(), { target: { value: '01310100' } })
+    expect(busy()).toEqual([null, null])
+    await act(async () => fireEvent.click(calcButton()))
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+    expect(route.mock.calls[1]![0]).toMatchObject({ cep: '01310100' })
+  })
+})
+
 const boxOf = (el: Element) =>
   el.className
     .split(' ')

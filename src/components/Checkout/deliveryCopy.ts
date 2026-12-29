@@ -8,7 +8,7 @@ export const DELIVERY_COPY = {
   accountHint: 'É o e-mail da sua conta e não muda aqui.',
   phoneHint: 'Para a transportadora falar com você, se precisar.',
   cpfHint: 'Obrigatório para emissão da nota fiscal.',
-  address: 'Informe onde o pedido deve chegar. Nada é cobrado nesta etapa.',
+  address: 'Informe onde o pedido deve chegar.',
   cepHint: 'Digite o CEP e buscamos o endereço.',
   cepSearch: 'Não sei meu CEP',
   shipping: 'Todas as opções incluem código de rastreio.',

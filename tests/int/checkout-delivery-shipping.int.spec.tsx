@@ -53,6 +53,9 @@ import {
   submitButton,
   summary,
   summaryTexts,
+  liveRegions,
+  regionOf,
+  saidIn,
   typeCep,
   UNAVAILABLE_REPLY,
   VELA,
@@ -546,9 +549,7 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
       route.mockReturnValue(reply.promise)
       render(shop())
       typeCep('01310100')
-      await waitFor(() =>
-        expect(within(shippingCard()).getByRole('status').textContent).toBe('Carregando…'),
-      )
+      await waitFor(() => expect(saidIn(shippingCard())).toEqual(['Carregando…']))
       await reply.resolve({ status, body: { erro } })
       await cepErrorShown(message)
       // quem só ouve a tela ouviu "Carregando…": a recusa também é dita (WCAG 4.1.3)
@@ -594,6 +595,7 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     expectVisible(error)
     const group = within(card).getByRole('radiogroup')
     expect((group.getAttribute('aria-describedby') ?? '').split(' ')).toContain(error.id)
+    expect(group.getAttribute('aria-invalid')).toBe('true')
     // quem anuncia é o resumo (com o foco)
     expect(card.querySelector('[role="alert"]')).toBeNull()
     fireEvent.click(within(summary()!).getByRole('link', { name: CHOOSE_TEXT }))
@@ -610,9 +612,9 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     pick('SEDEX')
     expect(within(shippingCard()).queryByText(CHOOSE_TEXT)).toBeNull()
     expect(summary()).toBeNull()
-    expect(
-      within(shippingCard()).getByRole('radiogroup').getAttribute('aria-describedby'),
-    ).toBeNull()
+    const group = within(shippingCard()).getByRole('radiogroup')
+    expect(group.getAttribute('aria-describedby')).toBeNull()
+    expect(group.getAttribute('aria-invalid')).toBeNull()
   })
 
   test('envio sem escolha e com outros erros: o erro da escolha vem depois dos campos do endereço', async () => {
@@ -629,38 +631,6 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
         CHOOSE_TEXT,
       ]),
     )
-  })
-
-  test('envio com a consulta em andamento: o mesmo erro; a cotação chega com o serviço marcado e ele some', async () => {
-    const reply = pending()
-    route.mockReturnValue(reply.promise)
-    const { rerender } = render(shop(false))
-    act(() =>
-      checkout.save({
-        email: EMAIL,
-        contact: CONTACT,
-        cpf: CPF,
-        delivery: DELIVERY,
-        shipping: {
-          service: 'pac',
-          seenCents: 1890,
-          minDays: 6,
-          maxDays: 9,
-          chegaAte: '2026-11-26',
-        },
-      }),
-    )
-    rerender(shop())
-    await waitFor(() => expect(route).toHaveBeenCalled())
-    await submit()
-    await waitFor(() => expect(summaryTexts()).toEqual([CHOOSE_TEXT]))
-    expectVisible(within(shippingCard()).getByText(CHOOSE_TEXT))
-    expect(router.push).not.toHaveBeenCalled()
-    await reply.resolve(quoteOk(BOTH))
-    await waitFor(() => expect(radio('PAC').checked).toBe(true))
-    expect(summary()).toBeNull()
-    expect(within(shippingCard()).queryByText(CHOOSE_TEXT)).toBeNull()
-    expect(router.push).not.toHaveBeenCalled()
   })
 
   test('envio válido: grava o serviço e o preço da opção marcada na tela (o da recotação) e vai ao Pagamento', async () => {
@@ -717,6 +687,94 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     await waitFor(() => radio('PAC'))
     expect(onShippingChange).toHaveBeenLastCalledWith(null)
     expect(onShippingChange).toHaveBeenCalledTimes(3)
+  })
+
+  describe('a opção marcada some numa recotação do mesmo CEP', () => {
+    const CHOOSE_AGAIN = 'Escolha uma opção de entrega.'
+    const chooseAgain = () => screen.queryAllByText(CHOOSE_AGAIN)
+    const tree = (lines: CartLineData[]) => (
+      <CheckoutStateProvider>
+        <Probe />
+        <DeliveryForm lines={lines} />
+      </CheckoutStateProvider>
+    )
+    /** O SEDEX marcado e, na recotação pelos itens, só o PAC. */
+    async function dropSedex() {
+      route.mockResolvedValueOnce(quoteOk(BOTH)).mockResolvedValue(quoteOk(NO_PLACE))
+      const view = render(tree(LINES))
+      typeCep('01310100')
+      await waitFor(() => radio('SEDEX'))
+      pick('SEDEX')
+      expect(chooseAgain()).toEqual([])
+      const born = liveRegions()
+      // No relógio de verdade (400 ms): o anúncio entra na região viva por um `setTimeout`, que
+      // um relógio falso desligado no meio levaria junto.
+      view.rerender(tree([{ ...VELA, quantity: 3 }]))
+      await waitFor(() => expect(route).toHaveBeenCalledTimes(2), { timeout: 2000 })
+      await waitFor(() => expect(screen.queryByRole('radio', { name: /SEDEX/ })).toBeNull())
+      return { ...view, born }
+    }
+
+    test('o aviso de escolher de novo, no cartão e dito ao leitor; sai quando ela escolhe', async () => {
+      const { born } = await dropSedex()
+      await waitFor(() => expect(chooseAgain()).toHaveLength(2))
+      // a região já existia vazia: o leitor anuncia mudança, não o que nasce junto
+      expect(born.has(regionOf(CHOOSE_AGAIN)!)).toBe(true)
+      const shown = chooseAgain().find((element) => !element.closest('[role="status"]'))!
+      expectVisible(shown)
+      expect(shippingCard().contains(shown)).toBe(true)
+      expect(chooseAgain().filter((element) => element.closest('[role="status"]'))).toHaveLength(1)
+      expect(checkedRadios()).toEqual([])
+      pick('PAC')
+      expect(chooseAgain()).toEqual([])
+    })
+
+    test('o rádio marcado some com o foco nele: o foco vai ao 1º rádio que ficou, nunca ao body', async () => {
+      route.mockResolvedValueOnce(quoteOk(BOTH)).mockResolvedValue(quoteOk(NO_PLACE))
+      const view = render(tree(LINES))
+      typeCep('01310100')
+      await waitFor(() => radio('SEDEX'))
+      pick('SEDEX')
+      radio('SEDEX').focus()
+      view.rerender(tree([{ ...VELA, quantity: 3 }]))
+      await waitFor(() => expect(screen.queryByRole('radio', { name: /SEDEX/ })).toBeNull(), {
+        timeout: 2000,
+      })
+      expect(document.activeElement).toBe(radio('PAC'))
+      expect(radio('PAC').checked).toBe(false)
+    })
+
+    test('o envio sem escolha: fica só o erro da escolha, uma mensagem por vez', async () => {
+      await dropSedex()
+      await waitFor(() => expect(chooseAgain()).toHaveLength(2))
+      await submit()
+      await waitFor(() => expect(summary()).not.toBeNull())
+      expect(chooseAgain()).toEqual([])
+      expect(within(shippingCard()).getByText('Escolha uma forma de envio.')).toBeTruthy()
+    })
+
+    test('outro CEP em que a opção não existe: sem o aviso (a escolha era do CEP anterior)', async () => {
+      route.mockResolvedValueOnce(quoteOk(BOTH)).mockResolvedValue(quoteOk(NO_PLACE))
+      render(shop())
+      typeCep('01310100')
+      await waitFor(() => radio('SEDEX'))
+      pick('SEDEX')
+      fireEvent.click(changeCepButton())
+      typeCep('09010000')
+      await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(screen.queryByRole('radio', { name: /SEDEX/ })).toBeNull())
+      await settle()
+      expect(chooseAgain()).toEqual([])
+    })
+
+    test('a opção guardada que não vem na 1ª cotação: sem o aviso (ela não a viu marcada nesta tela)', async () => {
+      local.setItem('frete', JSON.stringify({ cep: DELIVERY.postalCode, servico: 'sedex' }))
+      route.mockResolvedValue(quoteOk(NO_PLACE))
+      render(shop())
+      await waitFor(() => radio('PAC'))
+      await settle()
+      expect(chooseAgain()).toEqual([])
+    })
   })
 
   // P-1118: o frete que recusa os itens (400 `itens`) pede a releitura do carrinho a quem monta o
@@ -839,14 +897,37 @@ describe('DeliveryForm: resumo de erros e foco (G8a)', () => {
     await waitFor(() => expect(route).toHaveBeenCalled())
     return reply
   }
-  /** Envia durante a consulta e segue o link do resumo: o foco fica no erro da escolha, no cartão. */
-  async function focusChooseError() {
+  /** "Alterar" com tudo salvo, menos o frete: as opções na tela, nenhuma marcada. */
+  async function openSavedWithOptions() {
+    route.mockResolvedValueOnce(quoteOk(BOTH))
+    const { rerender } = render(shop(false))
+    act(() => checkout.save({ email: EMAIL, contact: CONTACT, cpf: CPF, delivery: DELIVERY }))
+    rerender(shop())
+    await waitFor(() => radio('PAC'))
+  }
+  /**
+   * O envio acusou a escolha e ela trocou o CEP: a consulta do CEP novo fica em curso, com o
+   * erro da escolha ainda à vista e sem opções na tela.
+   */
+  async function chooseErrorWhileQuoting() {
+    await openSavedWithOptions()
     await submit()
     await waitFor(() => expect(summaryTexts()).toEqual([CHOOSE_TEXT]))
+    const reply = pending()
+    route.mockReturnValue(reply.promise)
+    fireEvent.click(changeCepButton())
+    typeCep('20040002')
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+    expect(summaryTexts()).toEqual([CHOOSE_TEXT])
+    return reply
+  }
+  /** Segue o link do resumo sem opções na tela: o foco fica no erro da escolha, no cartão. */
+  async function focusChooseError() {
+    const reply = await chooseErrorWhileQuoting()
     fireEvent.click(within(summary()!).getByRole('link', { name: CHOOSE_TEXT }))
     const error = chooseError()!.closest<HTMLElement>('[id]')!
     expect(document.activeElement).toBe(error)
-    return error
+    return { reply, error }
   }
 
   test('o endereço à vista sem linha vendável fica à vista quando a cotação passa a ser possível: o foco não sai do campo', () => {
@@ -886,10 +967,92 @@ describe('DeliveryForm: resumo de erros e foco (G8a)', () => {
     expect(document.activeElement).toBe(cepField())
   })
 
-  test('envio durante a consulta: o link do resumo leva ao erro da escolha no cartão (ainda não há opções)', async () => {
-    await openSavedWhileQuoting()
-    await submit()
-    await waitFor(() => expect(summaryTexts()).toEqual([CHOOSE_TEXT]))
+  describe('"Continuar" com a cotação ainda rodando: o envio espera, sem acusar a escolha', () => {
+    // pelo tipo: ocupado, o botão diz "Enviando…" no lugar do nome
+    const busy = () => document.querySelector('button[type="submit"]')!.getAttribute('aria-busy')
+
+    test('a cotação chega com o serviço marcado: o envio sai sozinho e vai ao Pagamento', async () => {
+      const reply = await openSavedWhileQuoting()
+      await submit()
+      await settle()
+      expect(summary()).toBeNull()
+      expect(chooseError()).toBeNull()
+      expect(busy()).toBe('true')
+      expect(router.push).not.toHaveBeenCalled()
+      await reply.resolve(quoteOk(BOTH))
+      await waitFor(() =>
+        expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/pagamento'),
+      )
+      expect(checkout.shipping).toMatchObject({ service: 'pac', seenCents: 1890 })
+    })
+
+    test('a cotação chega sem serviço marcado: aí o envio acusa a escolha, no resumo, com o foco', async () => {
+      const reply = await openSavedWhileQuoting({ service: false })
+      await submit()
+      await settle()
+      expect(summary()).toBeNull()
+      expect(busy()).toBe('true')
+      await reply.resolve(quoteOk(BOTH))
+      await waitFor(() => expect(summaryTexts()).toEqual([CHOOSE_TEXT]))
+      expect(document.activeElement).toBe(summary())
+      expect(busy()).toBeNull()
+      expect(router.push).not.toHaveBeenCalled()
+    })
+
+    test('a rota recusa o CEP: o envio responde no resumo, com o erro do CEP', async () => {
+      const reply = await openSavedWhileQuoting()
+      await submit()
+      await settle()
+      expect(summary()).toBeNull()
+      await reply.resolve(NOT_FOUND)
+      await waitFor(() =>
+        expect(summaryTexts()).toEqual(['CEP não encontrado. Confira os números.']),
+      )
+      expect(document.activeElement).toBe(summary())
+      expectVisible(cepField())
+      expect(router.push).not.toHaveBeenCalled()
+    })
+
+    test('a cotação falha: o foco vai ao aviso do cartão, com "Tentar de novo"', async () => {
+      const reply = await openSavedWhileQuoting()
+      await submit()
+      await settle()
+      await reply.resolve(UNAVAILABLE_REPLY)
+      const notice = await within(shippingCard()).findByText(UNAVAILABLE_TEXT, {
+        ignore: '.sr-only',
+      })
+      await waitFor(() => expect(document.activeElement).toBe(notice.closest('[id]')))
+      expect(summary()).toBeNull()
+      expect(router.push).not.toHaveBeenCalled()
+    })
+
+    test('ela mexe num campo durante a espera: a espera acaba, e a cotação que chega não envia nada', async () => {
+      const reply = await openSavedWhileQuoting()
+      await submit()
+      await settle()
+      expect(busy()).toBe('true')
+      change('Complemento (opcional)', 'Apto 2')
+      await settle()
+      expect(busy()).toBeNull()
+      await reply.resolve(quoteOk(BOTH))
+      await waitFor(() => expect(radio('PAC').checked).toBe(true))
+      await settle()
+      expect(summary()).toBeNull()
+      expect(router.push).not.toHaveBeenCalled()
+    })
+
+    test('com erro em outro campo: o resumo sai na hora, sem a escolha e sem espera', async () => {
+      await openSavedWhileQuoting()
+      change('Nome completo', '')
+      await submit()
+      await waitFor(() => expect(summaryTexts()).toEqual([NAME_TEXT]))
+      expect(chooseError()).toBeNull()
+      expect(busy()).toBeNull()
+    })
+  })
+
+  test('o erro da escolha sem opções na tela (ela trocou o CEP depois do envio): o link do resumo leva ao erro no cartão', async () => {
+    await chooseErrorWhileQuoting()
     const link = within(summary()!).getByRole('link', { name: CHOOSE_TEXT })
     // cancelado: o foco foi movido pela loja
     expect(fireEvent.click(link)).toBe(false)
@@ -898,40 +1061,37 @@ describe('DeliveryForm: resumo de erros e foco (G8a)', () => {
     expect(link.getAttribute('href')).toBe(`#${error!.id}`)
   })
 
-  test('envio durante a consulta: quando a cotação chega com o serviço marcado, o foco sai do resumo que some e vai ao rádio marcado', async () => {
-    const reply = await openSavedWhileQuoting()
+  test('ela marca a opção com o ponteiro e o resumo some com o foco nele: o foco vai ao rádio marcado', async () => {
+    await openSavedWithOptions()
     await submit()
     await waitFor(() => expect(document.activeElement).toBe(summary()))
-    await reply.resolve(quoteOk(BOTH))
-    await waitFor(() => expect(radio('PAC').checked).toBe(true))
-    expect(summary()).toBeNull()
+    pick('PAC')
+    await waitFor(() => expect(summary()).toBeNull())
     expect(document.activeElement).toBe(radio('PAC'))
   })
 
   test('o resumo some com o foco em outro lugar: o foco fica onde está (WCAG 3.2.2)', async () => {
-    const reply = await openSavedWhileQuoting()
+    await openSavedWithOptions()
     await submit()
     await waitFor(() => expect(document.activeElement).toBe(summary()))
     const name = field('Nome completo')
     name.focus()
-    await reply.resolve(quoteOk(BOTH))
-    await waitFor(() => expect(radio('PAC').checked).toBe(true))
-    expect(summary()).toBeNull()
+    pick('PAC')
+    await waitFor(() => expect(summary()).toBeNull())
     expect(document.activeElement).toBe(name)
   })
 
-  test('o erro da escolha some com o foco nele (a cotação chega com o serviço marcado): o foco vai ao rádio marcado', async () => {
-    const reply = await openSavedWhileQuoting()
-    await focusChooseError()
+  test('o erro da escolha some com o foco nele (ela marca a opção com o ponteiro): o foco vai ao rádio marcado', async () => {
+    const { reply } = await focusChooseError()
     await reply.resolve(quoteOk(BOTH))
-    await waitFor(() => expect(radio('PAC').checked).toBe(true))
-    expect(chooseError()).toBeNull()
+    await waitFor(() => radio('PAC'))
+    pick('PAC')
+    await waitFor(() => expect(chooseError()).toBeNull())
     expect(document.activeElement).toBe(radio('PAC'))
   })
 
   test('o erro da escolha fica (a cotação chega sem serviço marcado) com o foco nele: segue focável', async () => {
-    const reply = await openSavedWhileQuoting({ service: false })
-    const error = await focusChooseError()
+    const { reply, error } = await focusChooseError()
     await reply.resolve(quoteOk(BOTH))
     await waitFor(() => radio('PAC'))
     expect(chooseError()!.closest('[id]')).toBe(error)
@@ -940,16 +1100,6 @@ describe('DeliveryForm: resumo de erros e foco (G8a)', () => {
     // com rádios na tela, o link do resumo volta a levar ao 1º
     fireEvent.click(within(summary()!).getByRole('link', { name: CHOOSE_TEXT }))
     expect(document.activeElement).toBe(radio('PAC'))
-  })
-
-  test('envio durante a consulta e a rota recusa o CEP: o foco sai do resumo que some e vai ao CEP, que volta com o erro', async () => {
-    const reply = await openSavedWhileQuoting()
-    await submit()
-    await waitFor(() => expect(document.activeElement).toBe(summary()))
-    await reply.resolve(NOT_FOUND)
-    await cepErrorShown('CEP não encontrado. Confira os números.')
-    expectVisible(cepField())
-    expect(document.activeElement).toBe(cepField())
   })
 
   test('envio com o CEP recusado pela rota e depois o CEP certo: o erro da escolha espera o próximo envio', async () => {
@@ -969,12 +1119,13 @@ describe('DeliveryForm: resumo de erros e foco (G8a)', () => {
   })
 
   test('um link do resumo some com o foco nele e o resumo fica: o foco vai ao resumo, e depois não é puxado de outro campo', async () => {
-    const reply = await openSavedWhileQuoting()
+    await openSavedWithOptions()
     change('Nome completo', '')
     await submit()
     await waitFor(() => expect(summaryTexts()).toEqual([NAME_TEXT, CHOOSE_TEXT]))
     within(summary()!).getByRole('link', { name: CHOOSE_TEXT }).focus()
-    await reply.resolve(quoteOk(BOTH))
+    // ela marca a opção com o ponteiro: o link da escolha sai do resumo, que fica
+    pick('PAC')
     await waitFor(() => expect(summaryTexts()).toEqual([NAME_TEXT]))
     expect(document.activeElement).toBe(summary())
     // o cliente corrige o nome e segue para o celular: o resumo some, o foco é dele
@@ -989,9 +1140,7 @@ describe('DeliveryForm: resumo de erros e foco (G8a)', () => {
   })
 
   test('as opções chegam com o foco no link do erro da escolha: o link é o mesmo (só o destino muda) e o foco fica nele', async () => {
-    const reply = await openSavedWhileQuoting({ service: false })
-    await submit()
-    await waitFor(() => expect(summaryTexts()).toEqual([CHOOSE_TEXT]))
+    const reply = await chooseErrorWhileQuoting()
     const link = within(summary()!).getByRole('link', { name: CHOOSE_TEXT })
     link.focus()
     await reply.resolve(quoteOk(BOTH))
@@ -1167,9 +1316,10 @@ describe('Entrega: anúncios ao leitor de tela (rodada 11B)', () => {
     expectVisible(optionsSkeleton())
     await settle()
     expect(heard).toEqual(['Carregando…'])
-    expect(within(shippingCard()).queryByRole('status')).toBeNull()
+    expect(saidIn(shippingCard())).toEqual([])
 
-    await first.resolve(quoteOk(BOTH))
+    // com o endereço na resposta: sem ele, o aviso de preencher à mão também é dito
+    await first.resolve(quoteOk({ ...BOTH, local: PAULISTA.local }))
     await waitFor(() => expect(radio('SEDEX').checked).toBe(true))
     await settle()
     expect(heard).toEqual(['Carregando…'])
@@ -1180,7 +1330,7 @@ describe('Entrega: anúncios ao leitor de tela (rodada 11B)', () => {
     await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
     expectVisible(optionsSkeleton())
     await waitFor(() => expect(heard).toEqual(['Carregando…', 'Carregando…']))
-    expect(within(shippingCard()).getByRole('status').textContent).toBe('Carregando…')
+    expect(saidIn(shippingCard())).toEqual(['Carregando…'])
   })
 
   test('o cliente troca o CEP antes da 1ª resposta do CEP do carrinho: a espera do CEP novo é dele, e é dita', async () => {
@@ -1204,7 +1354,7 @@ describe('Entrega: anúncios ao leitor de tela (rodada 11B)', () => {
     await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
     expectVisible(optionsSkeleton())
     await waitFor(() => expect(heard).toEqual(['Carregando…', 'Carregando…']))
-    expect(within(shippingCard()).getByRole('status').textContent).toBe('Carregando…')
+    expect(saidIn(shippingCard())).toEqual(['Carregando…'])
   })
 
   test('abrir sem CEP salvo: o CEP que o cliente digita anuncia "Carregando…" (depois do da página)', async () => {
@@ -1237,6 +1387,12 @@ describe('Entrega: anúncios ao leitor de tela (rodada 11B)', () => {
     await first.resolve(UNAVAILABLE_REPLY)
     fireEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }))
     await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
-    await waitFor(() => expect(heard).toEqual(['Carregando…']))
+    // o frete fora também não trouxe o endereço: o aviso de preencher à mão é dito antes
+    await waitFor(() =>
+      expect(heard).toEqual([
+        'Não conseguimos buscar o endereço deste CEP. Confira os números e preencha os campos abaixo.',
+        'Carregando…',
+      ]),
+    )
   })
 })

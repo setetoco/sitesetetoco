@@ -29,6 +29,10 @@ const CEP_SHAPE = /^\d{2}\.?\d{3}-?\d{3}$/
 /** O envio válido com o endereço escondido só mostra o endereço: o aviso diz por quê. */
 const CONFIRM_ADDRESS = 'Confira o endereço antes de continuar.'
 
+/** O CEP respondeu sem o endereço (o ViaCEP não o conhece ou não respondeu): ela preenche à mão. */
+const NO_ADDRESS =
+  'Não conseguimos buscar o endereço deste CEP. Confira os números e preencha os campos abaixo.'
+
 /**
  * O e-mail vazio tem mensagem própria; a regra é a da loja (`emailSchema`, de `emailRule`).
  * Os outros campos: os esquemas do contrato e o do CPF. A UF nasce vazia no
@@ -244,6 +248,7 @@ export {
   CHOOSE_SHIPPING,
   CEP_SHAPE,
   CONFIRM_ADDRESS,
+  NO_ADDRESS,
   schema,
   LABEL,
   optional,

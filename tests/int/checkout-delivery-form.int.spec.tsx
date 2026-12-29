@@ -26,6 +26,8 @@ import {
   NO_PLACE,
   NO_WRITES,
   page,
+  PAULISTA,
+  revealed,
   route,
   settle,
   setupDeliveryTests,
@@ -34,11 +36,13 @@ import {
   submitButton,
   summary,
   summaryTexts,
+  typeCep,
   watchLocal,
 } from '../helpers/checkoutDelivery'
 
 /** O cliente da conta: `undefined` enquanto carrega, `null` sem login. */
-// O formulário só monta com login (D-0036). Sem o e-mail da conta, o campo dele se testa à mão.
+// O formulário só monta com login (D-0036): o e-mail é o da conta e não se digita (a conta
+// padrão dos testes é a de `EMAIL`).
 const auth = vi.hoisted(() => ({
   user: { id: 9 } as { id: number; email?: string; name?: string | null } | undefined,
 }))
@@ -93,7 +97,9 @@ describe('DeliveryForm: campos e textos', () => {
     )
     expect(help('CPF')).toContain('Obrigatório para emissão da nota fiscal.')
     screen.getByText('Usamos o e-mail para confirmar a compra e acompanhar o pedido.')
-    screen.getByText('Informe onde o pedido deve chegar. Nada é cobrado nesta etapa.')
+    // "não cobramos agora" é dito uma vez só, perto do botão
+    screen.getByText('Informe onde o pedido deve chegar.')
+    expect(screen.getAllByText(/cobrad[oa] nesta etapa/)).toHaveLength(1)
   })
 
   test('"Não sei meu CEP" abre a busca dos Correios em nova aba, dito no nome', () => {
@@ -261,7 +267,6 @@ describe('DeliveryForm: erros', () => {
     await waitFor(() => expect(document.activeElement).toBe(summary()))
     const links = within(summary()!).getAllByRole('link')
     expect(links.map((link) => link.textContent)).toEqual([
-      'Digite seu e-mail.',
       'Digite seu nome e sobrenome.',
       'Informe o celular.',
       'Informe o CPF.',
@@ -277,7 +282,6 @@ describe('DeliveryForm: erros', () => {
     screen.getByText('Selecione.')
     // cada link leva ao input real do campo (no BrField, o da máscara)
     const targets = [
-      'E-mail',
       'Nome completo',
       'Celular / WhatsApp',
       'CPF',
@@ -353,19 +357,6 @@ describe('DeliveryForm: erros', () => {
     )
   })
 
-  test('e-mail inválido sem blur: o envio chega ao formulário e o erro vai ao resumo', async () => {
-    render(shop())
-    await chooseShipping()
-    fillValid()
-    // sem `noValidate`, o navegador barraria o envio com o balão dele (`type="email"`)
-    change('E-mail', 'maria@')
-    await submit()
-    await waitFor(() =>
-      expect(summaryTexts()).toEqual(['Digite um e-mail válido, como nome@exemplo.com.']),
-    )
-    expect(router.push).not.toHaveBeenCalled()
-  })
-
   test('cada novo envio com erro devolve o foco ao resumo', async () => {
     render(page())
     await submit()
@@ -393,13 +384,6 @@ describe('DeliveryForm: erros', () => {
     phone.focus()
     await waitFor(() => expect(summary()).not.toBeNull())
     expect(document.activeElement).toBe(phone)
-  })
-
-  test('e-mail inválido no blur: o que houve + como resolver', async () => {
-    render(page())
-    change('E-mail', 'maria@')
-    fireEvent.blur(field('E-mail'))
-    await screen.findByText('Digite um e-mail válido, como nome@exemplo.com.')
   })
 
   test('erro no blur antes do 1º envio: só no campo, sem resumo e sem mover o foco', async () => {
@@ -442,8 +426,47 @@ describe('DeliveryForm: erros', () => {
   })
 })
 
+describe('DeliveryForm: o que é obrigatório é dito ao leitor de tela', () => {
+  const required = (element: Element) => element.getAttribute('aria-required')
+
+  test('os campos obrigatórios e o grupo do envio levam `aria-required`; os opcionais, não', async () => {
+    render(shop())
+    await chooseShipping()
+    for (const label of [
+      'Nome completo',
+      'Celular / WhatsApp',
+      'CPF',
+      'Comece pelo CEP',
+      'Rua / Avenida',
+      'Número',
+      'Bairro',
+      'Cidade',
+      'UF',
+    ]) {
+      expect([label, required(field(label))]).toEqual([label, 'true'])
+    }
+    for (const label of [/^Complemento/, /^Quem vai receber/, /^Ponto de referência/]) {
+      expect([label, required(screen.getByLabelText(label))]).toEqual([label, null])
+    }
+    expect(required(screen.getByRole('radiogroup', { name: 'Opções de entrega' }))).toBe('true')
+    // "Sem número" desliga o campo: ele deixa de pedir
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sem número' }))
+    expect(required(field('Número'))).toBeNull()
+  })
+
+  test('Cidade e UF travadas pelo CEP também se dizem obrigatórias', async () => {
+    route.mockResolvedValue(quoteOk(PAULISTA))
+    render(shop())
+    typeCep('01310100')
+    await revealed()
+    expect(field('UF').tagName).toBe('INPUT')
+    expect(required(field('UF'))).toBe('true')
+    expect(required(field('Cidade'))).toBe('true')
+  })
+})
+
 describe('DeliveryForm: "Sem número"', () => {
-  test('marcar grava S/N e desliga o campo; desmarcar limpa e religa; o foco fica na caixa', async () => {
+  test('marcar grava S/N e desliga o campo; desmarcar devolve o número digitado e religa; o foco fica na caixa', async () => {
     render(shop())
     await chooseShipping()
     const box = screen.getByRole('checkbox', { name: 'Sem número' })
@@ -455,7 +478,8 @@ describe('DeliveryForm: "Sem número"', () => {
     expect(document.activeElement).toBe(box)
 
     fireEvent.click(box)
-    expect(field('Número').value).toBe('')
+    // um toque errado na caixa não obriga a digitar o número de novo
+    expect(field('Número').value).toBe('12')
     expect(field('Número').disabled).toBe(false)
     expect(document.activeElement).toBe(box)
 
@@ -567,7 +591,7 @@ describe('DeliveryForm: envio válido', () => {
     act(() => checkout.save({ email: `  ${EMAIL}  ` }))
     rerender(shop())
     await chooseShipping()
-    fillValid({ email: false })
+    fillValid()
     await submit()
     await waitFor(() => expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/pagamento'))
     expect(checkout.email).toBe(EMAIL)
@@ -591,7 +615,7 @@ describe('DeliveryForm: cliente logado', () => {
 
     // campo só leitura: o cliente não digita nele
     await chooseShipping()
-    fillValid({ email: false })
+    fillValid()
     await submit()
     await waitFor(() => expect(router.push).toHaveBeenCalled())
     expect(checkout.email).toBe(ACCOUNT_EMAIL)
@@ -605,7 +629,7 @@ describe('DeliveryForm: cliente logado', () => {
     expect(name.value).toBe('Ana Souza')
     expect(name.readOnly).toBe(false)
     await chooseShipping()
-    fillValid({ email: false })
+    fillValid()
     change('Nome completo', 'Ana Souza Lima')
     await submit()
     await waitFor(() => expect(router.push).toHaveBeenCalled())
@@ -626,10 +650,11 @@ describe('DeliveryForm: cliente logado', () => {
     expect(field('Nome completo').value).toBe('')
   })
 
-  test('o login chega depois da 1ª renderização: o e-mail trava quando ele chega', () => {
+  test('o login chega depois da 1ª renderização: o e-mail, já só de leitura, ganha o da conta', () => {
     auth.user = undefined
     const { rerender } = render(page())
-    expect(field('E-mail').readOnly).toBe(false)
+    expect(field('E-mail').value).toBe('')
+    expect(field('E-mail').readOnly).toBe(true)
     auth.user = { id: 9, email: ACCOUNT_EMAIL }
     rerender(page())
     expect(field('E-mail').value).toBe(ACCOUNT_EMAIL)
@@ -643,36 +668,14 @@ describe('DeliveryForm: cliente logado', () => {
     rerender(shop())
     // Até se saber a conta, o e-mail do estado (que é de uma conta) não aparece.
     expect(field('E-mail').value).toBe('')
-    expect(field('E-mail').readOnly).toBe(false)
+    expect(field('E-mail').readOnly).toBe(true)
     auth.user = { id: 9, email: ACCOUNT_EMAIL }
     rerender(shop())
     expect(field('E-mail').value).toBe(ACCOUNT_EMAIL)
     expect(field('E-mail').readOnly).toBe(true)
 
     await chooseShipping()
-    fillValid({ email: false })
-    await submit()
-    await waitFor(() => expect(router.push).toHaveBeenCalled())
-    expect(checkout.email).toBe(ACCOUNT_EMAIL)
-  })
-})
-
-// Decisão do dono (07/12/2026): logada = e-mail da conta, sempre (é o que o servidor usa no
-// pedido, `checkout-account-email.int`); a troca do e-mail digitado não é defeito.
-describe('DeliveryForm: convidada que digita o e-mail e faz login', () => {
-  test('o campo passa a mostrar o e-mail da conta, travado, e é ele que vai no envio', async () => {
-    auth.user = undefined
-    const { rerender } = render(shop())
-    change('E-mail', 'digitado@exemplo.com.br')
-    expect(field('E-mail').value).toBe('digitado@exemplo.com.br')
-
-    auth.user = { id: 9, email: ACCOUNT_EMAIL }
-    rerender(shop())
-    expect(field('E-mail').value).toBe(ACCOUNT_EMAIL)
-    expect(field('E-mail').readOnly).toBe(true)
-
-    await chooseShipping()
-    fillValid({ email: false })
+    fillValid()
     await submit()
     await waitFor(() => expect(router.push).toHaveBeenCalled())
     expect(checkout.email).toBe(ACCOUNT_EMAIL)

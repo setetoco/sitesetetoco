@@ -15,6 +15,8 @@ import { orderTotals } from '@/lib/payment'
 import { cn } from '@/utilities/cn'
 import { usePrefersReducedMotion } from '@/utilities/usePrefersReducedMotion'
 
+import { CHOOSE_AGAIN } from '@/components/Shipping/messages'
+
 import { PURCHASED_CART } from './purchasedCart'
 import type { CartShipping } from './useShippingQuote'
 
@@ -190,7 +192,7 @@ function ShippingTotalAnnouncer({
           ? total
           : previous.chosen
             ? shipping === 'choose'
-              ? `Escolha uma opção de entrega. ${total}`
+              ? `${CHOOSE_AGAIN} ${total}`
               : total
             : '',
     )

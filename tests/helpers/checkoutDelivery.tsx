@@ -104,8 +104,8 @@ export const summaryTexts = () => {
     : []
 }
 
-export function fillValid({ number = true, email = true, state = true } = {}) {
-  if (email) change('E-mail', EMAIL)
+/** O e-mail não se digita: é o da conta (`EMAIL`, a conta padrão dos testes). */
+export function fillValid({ number = true, state = true } = {}) {
   change('Nome completo', CONTACT.name)
   change('Celular / WhatsApp', CONTACT.phone)
   change('CPF', CPF)
@@ -276,7 +276,6 @@ export async function changeItems(rerender: () => void) {
 }
 
 export function fillIdentification() {
-  change('E-mail', EMAIL)
   change('Nome completo', CONTACT.name)
   change('Celular / WhatsApp', CONTACT.phone)
   change('CPF', CPF)
@@ -296,6 +295,23 @@ export const SEDEX = {
 
 /** PAC e SEDEX, sem endereço (não mexe no que o teste digita). */
 export const BOTH: QuoteBody = { local: null, diasPostagem: 1, opcoes: [PAC, SEDEX] }
+
+/** As regiões vivas que já estão na tela: o aviso que entra depois tem de cair numa delas. */
+export const liveRegions = () => new Set(document.querySelectorAll('[role="status"]'))
+
+/** O que as regiões vivas de `root` dizem agora (as vazias, à espera de um aviso, não contam). */
+export const saidIn = (root: HTMLElement = document.body) =>
+  within(root)
+    .queryAllByRole('status')
+    .map((region) => region.textContent)
+    .filter(Boolean)
+
+/** A região viva que diz `text`. */
+export const regionOf = (text: string) =>
+  screen
+    .getAllByText(text)
+    .map((element) => element.closest('[role="status"]'))
+    .find((region) => region !== null)
 
 export const shippingCard = () => screen.getByRole('region', { name: 'Forma de envio' })
 
@@ -320,7 +336,7 @@ export function setupDeliveryTests({
     vi.stubGlobal('localStorage', local)
     vi.stubGlobal('ResizeObserver', NoResizeObserver)
     vi.stubGlobal('fetch', fakeFetch)
-    auth.user = { id: 9 }
+    auth.user = { id: 9, email: EMAIL }
   })
 
   afterEach(() => {

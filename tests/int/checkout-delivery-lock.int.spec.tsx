@@ -39,6 +39,8 @@ import {
   submit,
   summary,
   summaryTexts,
+  liveRegions,
+  regionOf,
   typeCep,
   UNAVAILABLE_REPLY,
   VELA,
@@ -223,6 +225,8 @@ describe('DeliveryForm: Cidade e UF travadas pelo CEP', () => {
     const { rerender } = render(shop(false))
     saved({ ...DELIVERY, city: 'Campinas' })
     rerender(shop())
+    const born = liveRegions()
+    expect(screen.queryByText(CONFIRM)).toBeNull()
     await waitFor(() => expect(city().value).toBe('São Paulo'))
     expect(isLocked(city())).toBe(true)
     // a região viva recebe a frase um instante depois de nascer vazia
@@ -230,6 +234,8 @@ describe('DeliveryForm: Cidade e UF travadas pelo CEP', () => {
       screen.getAllByText(CONFIRM).filter((node) => node.closest('[role="status"]'))
     await waitFor(() => expect(spoken()).toHaveLength(1))
     expect(screen.getAllByText(CONFIRM)).toHaveLength(2)
+    // a região já existia vazia desde que o formulário abriu
+    expect(born.has(regionOf(CONFIRM)!)).toBe(true)
   })
 })
 

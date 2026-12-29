@@ -5,6 +5,8 @@ import { Label } from '@/components/ui/label'
 import { cn } from '@/utilities/cn'
 import { Icon } from '@/components/ui/icon'
 
+import { FieldErrorAnnouncer } from './FieldErrorAnnouncer'
+
 type ShellProps = {
   id: string
   /** Texto do rótulo; pode levar um ícone decorativo antes (ex.: "Calcular entrega" do carrinho). */
@@ -33,7 +35,10 @@ export const fieldControlClass = cn(
   'aria-invalid:border-feedback-erro-texto aria-invalid:ring-1 aria-invalid:ring-inset aria-invalid:ring-feedback-erro-texto',
 )
 
-/** Rótulo visível acima; dica e erro ligados ao controle por aria-describedby. */
+/**
+ * Rótulo visível acima; dica e erro ligados ao controle por aria-describedby. O erro que entra
+ * ao sair do campo é dito ao leitor de tela (`FieldErrorAnnouncer`).
+ */
 export function FieldShell({
   id,
   label,
@@ -71,6 +76,7 @@ export function FieldShell({
           <span>{error}</span>
         </p>
       ) : null}
+      <FieldErrorAnnouncer error={error} />
     </div>
   )
 }

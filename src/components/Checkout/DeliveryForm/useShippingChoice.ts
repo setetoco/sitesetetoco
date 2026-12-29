@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react'
 
 import type { ShippingQuoteView } from '@/components/Shipping/useShippingQuoteFor'
 import { cepSchema } from '@/lib/brFields'
@@ -67,7 +75,7 @@ export function useShippingChoice({
         : null
   /**
    * O último envio foi feito com um CEP válido, que a rota não recusou, e sem opção marcada
-   * (consultando também). O envio com escolha, sem CEP ou com o CEP recusado não cobra a
+   * (consultando, não: o envio espera a cotação em vez de acusar). O envio com escolha, sem CEP ou com o CEP recusado não cobra a
    * escolha depois: trocar o CEP não traz o erro de volta, e o CEP digitado depois do envio
    * espera o próximo.
    */
@@ -108,6 +116,29 @@ export function useShippingChoice({
   if (refusal !== null && (chosen || choiceAsked || noQuote || serverError || otherCep)) {
     setRefusal(null)
   }
+  /**
+   * A opção que ela marcou saiu numa recotação do mesmo CEP que ainda traz opções (os itens
+   * mudaram, "Tentar de novo"): o aviso de escolher de novo, até ela escolher. `cep`: o CEP em
+   * que havia opção marcada nesta tela. Outro CEP não avisa (a escolha era do anterior), nem a
+   * opção guardada que não veio na 1ª cotação (ela não a viu marcada aqui).
+   */
+  const [marked, setMarked] = useState<{ cep: string; dropped: boolean } | null>(null)
+  const markedNow =
+    view.status === 'idle'
+      ? null
+      : chosen
+        ? marked?.cep === view.cep && !marked.dropped
+          ? marked
+          : { cep: view.cep, dropped: false }
+        : marked?.cep !== view.cep
+          ? null
+          : hasOptions && !marked.dropped
+            ? { cep: marked.cep, dropped: true }
+            : marked
+  if (markedNow !== marked) setMarked(markedNow)
+  /** Uma mensagem por vez: o erro da escolha (o envio) e a recusa do Pagamento falam antes. */
+  const choiceDropped = (marked?.dropped ?? false) && hasOptions && !choiceAsked && refusal === null
+
   // A mensagem saiu com o foco nela, sem ação do cliente no foco (a resposta chegou, ou o
   // ponteiro marcou a opção sem levar o foco): vai ao que a substituiu, nunca ao `body`.
   const refusalRef = useRef<HTMLParagraphElement>(null)
@@ -130,6 +161,16 @@ export function useShippingChoice({
   if (retrying !== null && !retryPending) setRetrying(null)
   /** O aviso do cartão: sem cotação, ou tentando de novo. */
   const shippingNotice = noQuote ?? (retryPending ? retrying.notice : null)
+  /** O foco no rádio marcado ou no 1º; sem opções, no que sobrou: o botão, o aviso ou o CEP. */
+  const focusWhatIsLeft = useCallback(() => {
+    const target =
+      checkedOption(shippingIds.firstOption) ??
+      document.getElementById(shippingIds.firstOption) ??
+      document.getElementById(shippingIds.retry) ??
+      document.getElementById(shippingIds.noQuote) ??
+      document.getElementById(`${uid}postalCode`)
+    target?.focus()
+  }, [shippingIds, uid])
   /** O pedido de foco do "Tentar de novo": vale só para a resposta dele. */
   const retryFocus = useRef(false)
   const retryQuote = () => {
@@ -149,15 +190,13 @@ export function useShippingChoice({
     // foi enquanto consultava (WCAG 3.2.2).
     const active = document.activeElement
     if (active && active !== document.body) return
-    // O rádio marcado ou o 1º; sem opções, o que sobrou: o botão, o aviso ou o CEP recusado.
-    const target =
-      checkedOption(shippingIds.firstOption) ??
-      document.getElementById(shippingIds.firstOption) ??
-      document.getElementById(shippingIds.retry) ??
-      document.getElementById(shippingIds.noQuote) ??
-      document.getElementById(`${uid}postalCode`)
-    target?.focus()
-  }, [retryPending, shippingIds, uid])
+    focusWhatIsLeft()
+  }, [retryPending, focusWhatIsLeft])
+
+  // O rádio em foco saiu numa recotação que ela não pediu (os itens mudaram), ou saíram todos:
+  // o foco vai ao que ficou, nunca ao `body`. `visible` falso: quem decide é sempre o `onLeave`.
+  const optionsRef = useRef<HTMLDivElement>(null)
+  const optionsFocus = useFocusLeave(optionsRef, false, focusWhatIsLeft)
 
   // O resumo do pedido acompanha a opção marcada: nome e preço (a recotação pode mudar o
   // preço) ou `null`. Só quando muda: o `ref` guarda o último enviado.
@@ -204,7 +243,10 @@ export function useShippingChoice({
     shippingNotice,
     retryQuote,
     refusal,
+    choiceDropped,
     refusalRef,
     refusalFocus,
+    optionsRef,
+    optionsFocus,
   }
 }
