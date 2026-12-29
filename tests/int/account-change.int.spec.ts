@@ -262,6 +262,28 @@ describe('o que a cliente muda na própria conta (PATCH /api/users/:id)', () => 
   const row = async (id: number) =>
     (await payload.db.findOne<Row>({ collection: 'users', where: { id: { equals: id } } }))!
 
+  // A trava de edição do painel (5 minutos por documento aberto) fica desligada em `users`: com
+  // ela, a conta aberta no painel pelo dono recusava o nome e a senha que a cliente salva.
+  test('a conta aberta no painel pelo dono não trava a cliente: ela salva o nome', async () => {
+    const { id, token } = await customer()
+    const owner = await payload.find({
+      collection: 'users',
+      where: { roles: { contains: 'admin' } },
+      limit: 1,
+    })
+    // A trava como o painel a grava ao abrir o documento. Se o Payload passar a recusá-la, tanto faz.
+    await payload
+      .create({
+        collection: 'payload-locked-documents',
+        data: {
+          document: { relationTo: 'users', value: id },
+          user: { relationTo: 'users', value: owner.docs[0]!.id },
+        } as never,
+      })
+      .catch(() => undefined)
+    expect((await api('PATCH', `/${id}`, { name: 'Ana Maria' }, token)).status).toBe(200)
+  })
+
   test('a data de criação: o pedido não a muda', async () => {
     const { id, token } = await customer()
     const before = (await row(id)).createdAt
@@ -311,6 +333,25 @@ describe('troca de e-mail (POST /conta/email e /conta/email/codigo)', () => {
   test('sem login: 401', async () => {
     expect((await askChange({ email: freshEmail(), password: PASSWORD })).status).toBe(401)
     expect((await confirmChange('123456')).status).toBe(401)
+  })
+
+  // O `auth` do Payload engole a falha do banco e diz "sem conta": a cliente logada leria
+  // "Entre na sua conta para continuar." (P-1323).
+  test.each([
+    [
+      'o pedido da troca',
+      (token: string) => askChange({ email: freshEmail(), password: PASSWORD }, token),
+    ],
+    ['o código da troca', (token: string) => confirmChange('123456', token)],
+  ])('o banco falha ao ler a conta, em %s: 503, nunca "sem login"', async (_case, ask) => {
+    const { token } = await customer()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const down = () => Promise.reject(new Error('banco fora'))
+    vi.spyOn(payload.db, 'find').mockImplementation(down)
+    vi.spyOn(payload.db, 'findOne').mockImplementation(down)
+    const res = await ask(token)
+    vi.restoreAllMocks()
+    expect(res.status).toBe(503)
   })
 
   test('senha atual errada: 400 com a frase, nada sai', async () => {

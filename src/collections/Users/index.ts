@@ -8,6 +8,7 @@ import { forgotPasswordHandler, RESET_EMAIL, RESET_TTL_MS } from '@/lib/auth/pas
 import { deleteAccountData } from './hooks/deleteAccountData'
 import { enforcePasswordPolicy } from './hooks/enforcePasswordPolicy'
 import { ensureFirstUserIsAdmin } from './hooks/ensureFirstUserIsAdmin'
+import { failUnsureMe } from './hooks/failUnsureMe'
 import { guardLogin } from './hooks/guardLogin'
 import { keepEmail } from './hooks/keepEmail'
 import { forgetLogin, limitAuth } from './hooks/limitAuth'
@@ -41,6 +42,9 @@ export const Users: CollectionConfig = {
     defaultColumns: ['name', 'email', 'roles'],
     useAsTitle: 'name',
   },
+  // Sem a trava de edição do painel: com ela, a conta aberta no painel pelo dono recusa, por até
+  // 5 minutos, o nome e a senha que a cliente salva em "Minha conta". A loja tem um admin só.
+  lockDocuments: false,
   auth: {
     tokenExpiration: 1209600,
     // Sem trava da conta por senhas erradas: qualquer pessoa travaria a conta de outra. O
@@ -94,6 +98,7 @@ export const Users: CollectionConfig = {
     beforeChange: [keepEmail],
     beforeLogin: [refuseUnconfirmedEmail],
     afterLogin: [forgetLogin],
+    afterMe: [failUnsureMe],
     // Apagar a conta apaga os endereços e os carrinhos abertos dela (P-2106).
     beforeDelete: [deleteAccountData],
   },

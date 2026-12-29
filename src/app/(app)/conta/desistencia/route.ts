@@ -12,6 +12,7 @@ import { limitRoute } from '@/lib/rateLimit/route'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { kickPaymentQueue } from '@/payments/jobs/kick'
 import { queuedPaymentWork } from '@/payments/jobs/queued'
+import { signedInUser } from '@/lib/auth/signedInUser'
 
 /**
  * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
@@ -51,7 +52,8 @@ export async function POST(request: Request): Promise<Response> {
   const body = await accountBody(request, schema)
   if (!body) return accountFail(400, ACCOUNT_MESSAGES.invalid)
   try {
-    const { user } = await payload.auth({ headers: request.headers })
+    // Lança com o banco fora (503 abaixo): o `auth` do Payload, sozinho, diria "sem login".
+    const user = await signedInUser(payload, request.headers)
     if (!user) return accountFail(401, ACCOUNT_MESSAGES.login)
     if (!checkRole(['customer'], user)) return accountFail(404, WITHDRAWAL_MESSAGES.notFound)
     const { result, req } = await requestWithdrawal(

@@ -8,6 +8,7 @@ import { CODE_PATTERN } from '@/lib/auth/emailCode'
 import { confirmEmailChange, noticeEmailChanged } from '@/lib/auth/emailChange'
 import { limitRoute } from '@/lib/rateLimit/route'
 import { safeErrorFields } from '@/lib/safeErrorFields'
+import { signedInUser } from '@/lib/auth/signedInUser'
 
 /**
  * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
@@ -29,7 +30,8 @@ export async function POST(request: Request): Promise<Response> {
   if (!body) return accountFail(400, ACCOUNT_MESSAGES.wrongCode)
   try {
     const payload = await getPayload({ config: configPromise })
-    const { user } = await payload.auth({ headers: request.headers })
+    // Lança com o banco fora (503 abaixo): o `auth` do Payload, sozinho, diria "sem login".
+    const user = await signedInUser(payload, request.headers)
     if (!user) return accountFail(401, ACCOUNT_MESSAGES.login)
     // A sessão deste aparelho: a estratégia do JWT do Payload a põe em `_sid` (fora dos tipos).
     const sid = (user as { _sid?: unknown })._sid

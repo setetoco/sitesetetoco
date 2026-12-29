@@ -136,6 +136,19 @@ afterEach(() => vi.restoreAllMocks())
 afterAll(() => deleteDocsCreatedSince(startedAt))
 
 describe('POST /conta/desistencia', () => {
+  // O `auth` do Payload engole a falha do banco e diz "sem conta" (P-1323).
+  test('o banco falha ao ler a conta: 503, nunca "sem login"', async () => {
+    const { user, token } = await account()
+    const mine = await order(user)
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const down = () => Promise.reject(new Error('banco fora'))
+    vi.spyOn(payload.db, 'find').mockImplementation(down)
+    vi.spyOn(payload.db, 'findOne').mockImplementation(down)
+    const res = await post({ pedido: mine.code }, token)
+    vi.restoreAllMocks()
+    expect(res.status).toBe(503)
+  })
+
   test('grava a desistência, com o motivo e a hora do servidor; o aviso ao dono e a confirmação vão juntos pela fila', async () => {
     const { user, token } = await account()
     const mine = await order(user)

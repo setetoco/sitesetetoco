@@ -140,6 +140,20 @@ const attempt = (cartID: number, status: Transaction['status']) =>
   })
 
 describe('junção do carrinho no login (POST /conta/carrinho)', () => {
+  // O `auth` do Payload engole a falha do banco e diz "sem conta" (P-1323): a tela leria a recusa
+  // do login, e não a falha que deixa tentar de novo.
+  test('o banco falha ao ler a conta: 503, nunca "sem login"', async () => {
+    const { guest, secret } = await guestCart([{ product: await product(), quantity: 1 }])
+    const { token } = await customer()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const down = () => Promise.reject(new Error('banco fora'))
+    vi.spyOn(payload.db, 'find').mockImplementation(down)
+    vi.spyOn(payload.db, 'findOne').mockImplementation(down)
+    const res = await join({ cartID: guest.id, secret }, token)
+    vi.restoreAllMocks()
+    expect(res.status).toBe(503)
+  })
+
   test('sem login: 401; corpo fora do formato: 400', async () => {
     const { guest, secret } = await guestCart([{ product: await product(), quantity: 1 }])
     expect((await join({ cartID: guest.id, secret })).status).toBe(401)

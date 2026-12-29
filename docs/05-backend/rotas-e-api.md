@@ -32,7 +32,7 @@ Os tipos de resposta do checkout ficam em `src/lib/checkout/contract.ts` (`Check
 
 ### Rotas da conta
 
-Em `src/app/(app)/conta/`, chamadas pelas telas da conta (`src/components/Account/`) e do carrinho. Nas que pedem login ("Logada"), sem conta: 401 "Entre na sua conta para continuar.". Falha do banco: 503 (hoje, em 4 delas, a falha do banco ao ler o login sai como esse 401: P-1323).
+Em `src/app/(app)/conta/`, chamadas pelas telas da conta (`src/components/Account/`) e do carrinho. Nas que pedem login ("Logada"), sem conta: 401 "Entre na sua conta para continuar.". Falha do banco: 503, também ao ler o login (`signedInUser`: o `auth` do Payload, sozinho, engole a falha e diria "sem conta").
 
 | Endpoint | Quem chama | Limite por IP | Observação |
 | --- | --- | --- | --- |
@@ -88,7 +88,7 @@ Base `/api`, servidos por `src/app/(payload)/api/[...slug]/route.ts`.
 | `POST /api/users/forgot-password` | A tela "esqueci a senha" da loja; o do painel (`/admin/forgot`) leva a ela, que manda o token | `forgotPassword` | É da loja (`forgotPasswordHandler` em `src/lib/auth/passwordReset.ts`, no lugar do do Payload): sem e-mail, 400 "Informe o seu e-mail."; depois do limite, sem o token do anti-robô aceito (`turnstileToken`), 403 `{ error }` com o texto dele; senão sempre 200, e o trabalho roda depois da resposta: o Payload grava o token e fecha a transação, e só então a loja manda o e-mail (um envio lento não segura conexão do banco) |
 | `POST /api/users/reset-password` | A tela da senha nova | `api` | Padrão do Payload, com a regra da senha ([segurança](../03-arquitetura/seguranca.md)). De outro site: 403 antes do trabalho e dos limites do login (o geral da `/api` já contou) (P-1720, `refuseForeignLogin`) |
 | `PATCH /api/users/:id` | Minha conta | `api`; a senha atual errada também gasta o `loginEmail` | A cliente troca a senha só com `currentPassword` (400 "Senha atual incorreta."; a certa devolve o que gastou, D-0052; `requireCurrentPassword`), com a regra da senha, e não troca o e-mail por aqui (403, `keepEmail`) |
-| `GET /api/users/me` | O provider da conta, o do plugin, a tela da conta e a guarda da página | `apiRead` | Padrão do Payload |
+| `GET /api/users/me` | O provider da conta, o do plugin, a tela da conta e a guarda da página | `apiRead` | Padrão do Payload, sem a chave da sessão no corpo. Com a chave no pedido e sem conta achada, a loja lê de novo (`failUnsureMe`, `signedInUser`): banco fora ou falha que passou, erro (500 ou 503), e a tela pergunta de novo; só a sessão que acabou responde `user: null` |
 | `POST /api/users/logout` | Só o painel: a loja sai por `/conta/sair` | `api` | Padrão do Payload |
 | `POST /api/users` | Só o admin; a cliente cria conta por `/conta/cadastro` | `api` | Regra de acesso em [controle de acesso](../03-arquitetura/controle-de-acesso.md) |
 | `POST /api/users/verify/:id` | Ninguém: a loja confirma o e-mail por código (`/conta/codigo`) | `api` | 404, da loja (`src/collections/Users/index.ts`): o Payload registra a confirmação por link mesmo desligada (`auth.verify`). Teste `api-surface` |

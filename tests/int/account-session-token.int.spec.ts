@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { getPayload, handleEndpoints, type Payload } from 'payload'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import config from '@/payload.config'
 
@@ -58,6 +58,52 @@ beforeAll(async () => {
 })
 afterAll(async () => {
   await deleteDocsCreatedSince(startedAt)
+})
+
+// O `auth` do Payload engole a falha do banco e diz "sem conta": a cliente logada veria "Entrar"
+// no checkout. Com erro na resposta, a tela tenta de novo (`AuthProvider`).
+describe('"quem sou eu" com o banco fora', () => {
+  const down = () => Promise.reject(new Error('banco fora'))
+  const stop = () => [
+    vi.spyOn(payload.db, 'find').mockImplementation(down),
+    vi.spyOn(payload.db, 'findOne').mockImplementation(down),
+    vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined),
+  ]
+
+  test('com o cookie de login: erro, nunca "sem conta"', async () => {
+    const token = cookieToken(await api('POST', '/login', { body: { email, password: PASSWORD } }))
+    stop()
+    const res = await api('GET', '/me', { token })
+    vi.restoreAllMocks()
+    expect(res.ok).toBe(false)
+    expect(res.status).toBeGreaterThanOrEqual(500)
+    expect(await res.json()).not.toHaveProperty('user')
+  })
+
+  test('a falha passou entre as duas leituras: erro, para a tela perguntar de novo', async () => {
+    const token = cookieToken(await api('POST', '/login', { body: { email, password: PASSWORD } }))
+    vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
+    vi.spyOn(payload.db, 'findOne').mockImplementationOnce(down)
+    const res = await api('GET', '/me', { token })
+    vi.restoreAllMocks()
+    expect(res.status).toBe(503)
+  })
+
+  test('sem cookie de login: "sem conta", sem ir ao banco', async () => {
+    const [find, findOne] = stop()
+    const res = await api('GET', '/me')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ user: null })
+    expect(find).not.toHaveBeenCalled()
+    expect(findOne).not.toHaveBeenCalled()
+    vi.restoreAllMocks()
+  })
+
+  test('cookie que não abre conta, com o banco no ar: "sem conta"', async () => {
+    const res = await api('GET', '/me', { token: 'nao-e-um-token' })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ user: null })
+  })
 })
 
 describe('a chave da sessão não volta no corpo da resposta', () => {

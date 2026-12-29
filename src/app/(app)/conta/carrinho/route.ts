@@ -8,6 +8,7 @@ import { CART_MESSAGES, mergeGuestCart } from '@/lib/cart/mergeGuestCart'
 import { parseDbId } from '@/lib/dbId'
 import { limitRoute } from '@/lib/rateLimit/route'
 import { safeErrorFields } from '@/lib/safeErrorFields'
+import { signedInUser } from '@/lib/auth/signedInUser'
 
 /**
  * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
@@ -41,7 +42,8 @@ export async function POST(request: Request): Promise<Response> {
   if (!body) return accountFail(400, ACCOUNT_MESSAGES.invalid)
   try {
     const payload = await getPayload({ config: configPromise })
-    const { user } = await payload.auth({ headers: request.headers })
+    // Lança com o banco fora (503 abaixo): o `auth` do Payload, sozinho, diria "sem login".
+    const user = await signedInUser(payload, request.headers)
     if (!user) return accountFail(401, ACCOUNT_MESSAGES.login)
     // A conta que não compra (o admin; `buyerOf`) não recebe carrinho: o mesmo 404 do resto.
     if (!checkRole(['customer'], user)) return accountFail(404, CART_MESSAGES.notFound)
