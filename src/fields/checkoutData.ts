@@ -6,8 +6,8 @@ import { SHIPPING_SERVICES } from '@/lib/shipping/services'
 
 /**
  * Endereço, frete e contato do checkout (formato em src/lib/checkout/contract.ts),
- * gravados na transação pelo initiatePayment e copiados para o pedido pelo
- * webhook (src/payments/mercadopago/settle.ts). Grupos próprios porque a
+ * gravados na transação pelo initiatePayment e copiados para o pedido pela
+ * liquidação (src/payments/mercadopago/settle.ts). Grupos próprios porque a
  * transação do plugin não tem endereço de entrega e o endereço do plugin não tem
  * número nem bairro; o `shippingAddress` do plugin no pedido fica sem uso.
  * Só leitura no painel, menos o endereço do pedido (`orderDeliveryFields`), que o dono corrige;

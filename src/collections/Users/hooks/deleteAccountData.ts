@@ -11,7 +11,9 @@ import { APIError, type CollectionBeforeDeleteHook } from 'payload'
  * Sem trava na linha da conta: um `for update` aqui se travaria com o pagamento (que trava o
  * carrinho e depois grava a tentativa que aponta para a conta). O que a cliente gravar no mesmo
  * instante em que o admin apaga (um endereço salvo no checkout) fica sem a conta: raro, anotado
- * na P-2106.
+ * na P-2106. O próprio apagar prende a linha da conta: se o pagamento dela vira pedido naquele
+ * instante, o Postgres pode desfazer um dos dois (o apagar se tenta de novo; a venda volta no
+ * reenvio do Mercado Pago). Lido no código, não reproduzido: P-1194.
  */
 export const deleteAccountData: CollectionBeforeDeleteHook = async ({ id, req }) => {
   const { payload } = req

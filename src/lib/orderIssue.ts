@@ -1,7 +1,8 @@
 /**
- * Marcas de problema no pedido pago (`orders.stockIssue`), gravadas pelo webhook
- * (src/payments/mercadopago/settle.ts) e explicadas pelo alerta do admin. Sem
- * código de servidor: o alerta roda no navegador. Estorno é a etapa 15.
+ * Marcas de problema no pedido pago (`orders.stockIssue`), gravadas pela liquidação quando o pedido
+ * nasce (`approve`, em src/payments/mercadopago/settle.ts), venha ela do aviso do Mercado Pago, da
+ * tela ou da conferência periódica, e explicadas pelo alerta do admin. Sem código de servidor: o
+ * alerta roda no navegador. O reembolso é manual até a etapa 15.
  */
 
 /** Pedido pago sem estoque. */

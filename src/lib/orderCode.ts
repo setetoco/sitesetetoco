@@ -6,7 +6,7 @@ import { randomInt } from 'node:crypto'
  */
 const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
 
-/** "7K4-P2Q9": 3 + 4 símbolos, ~27 bits (31⁷ ≈ 27,5 bilhões de códigos). */
+/** "7K4-P2Q9": 3 + 4 símbolos, ~35 bits (31⁷ ≈ 27,5 bilhões de códigos). */
 export const ORDER_CODE_PATTERN = /^[2-9A-HJKMNP-Z]{3}-[2-9A-HJKMNP-Z]{4}$/
 
 /**

@@ -6,9 +6,9 @@ import type { TextFieldClientComponent } from 'payload'
 import { DOUBLE_PAYMENT } from '@/lib/orderIssue'
 
 /**
- * Alerta no topo do pedido pago com problema (o webhook marca `stockIssue`):
- * faltou estoque na aprovação ou o carrinho foi pago 2×. O reembolso é manual
- * até a etapa 15.
+ * Alerta no topo do pedido pago com problema (a liquidação marca `stockIssue` quando o pedido
+ * nasce): faltou estoque na aprovação ou o carrinho foi pago 2×. O reembolso é manual até a
+ * etapa 15.
  */
 export const StockIssueAlert: TextFieldClientComponent = ({ path }) => {
   const { value } = useField<string>({ path })

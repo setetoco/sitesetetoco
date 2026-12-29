@@ -35,7 +35,7 @@ Sem cache, de propósito: o global "Frete" (lido a cada cotação, `getShippingS
 | --- | --- | --- |
 | Produto | `home-showcase`, `catalog` e o caminho `/` | `revalidateShowcaseOnChange` e `revalidateShowcaseOnDelete` (`src/collections/Products/revalidateShowcase.ts`), ligados em `src/collections/Products/index.ts` |
 | Variação | `home-showcase`, `catalog` e `/` | `variantsCollectionOverride` em `src/plugins/index.ts` |
-| Estoque: venda e "Ajustar estoque" | `home-showcase`, `catalog` e `/`, depois do commit. Fora de um pedido do Next (a fila pelo `autoRun`, script), fica pendente e sai na próxima chamada da fila pela rota (P-1193) | `revalidateStock` e `revalidatePendingStock` em `src/lib/stock/stockWrite.ts` |
+| Estoque: venda e "Ajustar estoque" | `home-showcase`, `catalog` e `/`, depois do commit. Fora de um pedido do Next (a fila pelo `autoRun`, script), ou se a atualização falha por outro motivo, fica pendente e sai na próxima chamada da fila pela rota (P-1193) | `revalidateStock` e `revalidatePendingStock` em `src/lib/stock/stockWrite.ts` |
 | Tipo ou opção de variação | `home-showcase`, `catalog` e `/` (na lixeira, tira a variação da venda e muda o preço e o "Esgotado" do cartão) | `withStoreRevalidation` em `src/plugins/index.ts` |
 | Categoria | `catalog`, `categories`, `home-showcase` (o card da vitrine mostra a categoria) | `src/collections/Categories.ts` |
 | Orixá, finalidade, material | `catalog`; Orixá também `home-showcase` (o card mostra o nome dele) e `/` | `src/collections/catalogList.ts`, `src/collections/Orixas.ts` |
