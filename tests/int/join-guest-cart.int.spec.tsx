@@ -3,10 +3,16 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { noteAccountChange } from '@/components/Account/signOutRequest'
 import {
+  forgetGuestCartNote,
+  forgetPendingJoins,
+  JOIN_STARTED_KEY,
   JOIN_TIMEOUT_MS,
   JOIN_TOTAL_TIMEOUT_MS,
+  notedGuestCart,
+  noteGuestCart,
   PENDING_JOIN_KEY,
   PENDING_JOIN_TTL_MS,
+  resumeGuestJoin,
   retryPendingJoins,
   useJoinGuestCart,
 } from '@/components/Cart/useJoinGuestCart'
@@ -357,6 +363,209 @@ describe('junção do carrinho depois do login (useJoinGuestCart)', () => {
       ['41', savedAt],
       ['52', savedAt],
       ['63', savedAt],
+    ])
+  })
+})
+
+/**
+ * A página pode recarregar ou fechar entre o login e a junção: a conta fica logada com o carrinho
+ * de convidado ainda no aparelho, e o pagamento o recusa. Antes de pedir o login, a tela anota o
+ * carrinho de convidado; a anotação sai quando a junção dele conclui, e o checkout a retoma.
+ */
+describe('a anotação do carrinho de convidado, antes do login', () => {
+  const note = () => JSON.parse(localStorage.getItem(JOIN_STARTED_KEY) ?? 'null')
+
+  test('com carrinho de convidado no aparelho: anota o id e o segredo, com a hora', () => {
+    guest()
+    noteGuestCart()
+    expect(note()).toEqual({
+      cartID: '41',
+      secret: 'segredo-do-aparelho',
+      savedAt: expect.any(Number),
+    })
+    expect(notedGuestCart()).toEqual({ cartID: '41', secret: 'segredo-do-aparelho' })
+  })
+
+  test('sem carrinho de convidado (nenhum, ou o da conta, sem segredo): a anotação anterior sai', () => {
+    guest()
+    noteGuestCart()
+    localStorage.removeItem('cart_secret')
+    noteGuestCart()
+    expect(localStorage.getItem(JOIN_STARTED_KEY)).toBeNull()
+    guest()
+    noteGuestCart()
+    localStorage.removeItem('cart')
+    localStorage.removeItem('cart_secret')
+    noteGuestCart()
+    expect(notedGuestCart()).toBeNull()
+  })
+
+  test('quem entrou foi o admin, que não compra: a anotação é esquecida', () => {
+    guest()
+    noteGuestCart()
+    forgetGuestCartNote()
+    expect(localStorage.getItem(JOIN_STARTED_KEY)).toBeNull()
+  })
+
+  test.each([
+    [200, { ok: true, cartID: 7, adjusted: false }],
+    [404, { error: 'x' }],
+    [409, { error: 'x' }],
+  ])('a junção da entrada concluiu (%s): a anotação sai', async (status, body) => {
+    guest()
+    noteGuestCart()
+    answer(status, body)
+    await run(9)
+    expect(localStorage.getItem(JOIN_STARTED_KEY)).toBeNull()
+  })
+
+  test('a junção da entrada falhou: a anotação fica, e sai quando a loja aberta consegue juntar', async () => {
+    guest()
+    noteGuestCart()
+    answer(503, { error: 'x' })
+    await run(9)
+    expect(notedGuestCart()).toEqual({ cartID: '41', secret: 'segredo-do-aparelho' })
+    answer(200, { ok: true, cartID: 7, adjusted: false })
+    await retryPendingJoins(9)
+    expect(localStorage.getItem(JOIN_STARTED_KEY)).toBeNull()
+  })
+
+  test('a anotação é do último login pedido: outro carrinho que conclui não a apaga', async () => {
+    localStorage.setItem(
+      JOIN_STARTED_KEY,
+      JSON.stringify({ cartID: '77', secret: 'outro', savedAt: Date.now() }),
+    )
+    guest()
+    answer(200, { ok: true, cartID: 7, adjusted: false })
+    await run(9)
+    expect(notedGuestCart()).toEqual({ cartID: '77', secret: 'outro' })
+  })
+
+  test('"Sair": a anotação sai com as junções guardadas (leva o segredo do carrinho)', () => {
+    guest()
+    noteGuestCart()
+    forgetPendingJoins()
+    expect(localStorage.getItem(JOIN_STARTED_KEY)).toBeNull()
+  })
+
+  test.each([
+    ['texto que não é JSON', 'x{'],
+    ['sem o segredo', JSON.stringify({ cartID: '41', savedAt: Date.now() })],
+    ['id que não é texto', JSON.stringify({ cartID: 41, secret: 's', savedAt: Date.now() })],
+    ['sem a hora', JSON.stringify({ cartID: '41', secret: 's' })],
+    [
+      'de mais de 24 horas',
+      JSON.stringify({
+        cartID: '41',
+        secret: 's',
+        savedAt: Date.now() - PENDING_JOIN_TTL_MS - 1_000,
+      }),
+    ],
+  ])('a anotação torta ou velha (%s) não vale', (_name, raw) => {
+    localStorage.setItem(JOIN_STARTED_KEY, raw)
+    expect(notedGuestCart()).toBeNull()
+  })
+
+  test('a junção retomada: a rota com o carrinho anotado, e a anotação sai', async () => {
+    localStorage.setItem(
+      JOIN_STARTED_KEY,
+      JSON.stringify({ cartID: '41', secret: 's41', savedAt: Date.now() }),
+    )
+    // O aparelho já mostra o carrinho da conta: o de convidado só existe na anotação.
+    localStorage.setItem('cart', '7')
+    answer(200, { ok: true, cartID: 7, adjusted: true })
+    expect(await resumeGuestJoin(9, { cartID: '41', secret: 's41' })).toEqual({
+      status: 'settled',
+      notice: { status: 'joined', adjusted: true },
+    })
+    expect(sent()).toEqual([{ cartID: '41', secret: 's41' }])
+    expect(localStorage.getItem(JOIN_STARTED_KEY)).toBeNull()
+  })
+
+  test('duas retomadas da mesma junção ao mesmo tempo (a tela monta duas vezes): um pedido só', async () => {
+    answer(200, { ok: true, cartID: 7, adjusted: false })
+    const guestCart = { cartID: '41', secret: 's41' }
+    const [first, second] = await Promise.all([
+      resumeGuestJoin(9, guestCart),
+      resumeGuestJoin(9, guestCart),
+    ])
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(first).toEqual(second)
+    // Terminada, a seguinte pergunta de novo (o "Tentar de novo").
+    await resumeGuestJoin(9, guestCart)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  test.each([
+    [404, { status: 'none' }],
+    [409, { status: 'refused' }],
+  ])(
+    'a retomada que acha %s: concluída (a página abre de novo), e a anotação sai',
+    async (status, notice) => {
+      localStorage.setItem(
+        JOIN_STARTED_KEY,
+        JSON.stringify({ cartID: '41', secret: 's41', savedAt: Date.now() }),
+      )
+      answer(status, { error: 'x' })
+      expect(await resumeGuestJoin(9, { cartID: '41', secret: 's41' })).toEqual({
+        status: 'settled',
+        notice,
+      })
+      expect(localStorage.getItem(JOIN_STARTED_KEY)).toBeNull()
+    },
+  )
+
+  // Outra junção guardada da conta falha, e a do carrinho anotado entra: o carrinho da conta
+  // mudou no servidor, e a página tem de abrir de novo. A que falhou segue guardada, quieta.
+  test('uma guardada falha e a anotada entra: concluída, com o aviso do que entrou', async () => {
+    const noted = { cartID: '41', secret: 's41' }
+    localStorage.setItem(JOIN_STARTED_KEY, JSON.stringify({ ...noted, savedAt: Date.now() }))
+    localStorage.setItem(
+      PENDING_JOIN_KEY,
+      JSON.stringify([{ cartID: '12', secret: 's12', userID: '9', savedAt: Date.now() }]),
+    )
+    fetchMock.mockImplementation(async (_url, init) =>
+      JSON.parse(init.body).cartID === '12'
+        ? new Response('{}', { status: 503 })
+        : new Response(JSON.stringify({ ok: true, cartID: 7, adjusted: false })),
+    )
+    expect(await resumeGuestJoin(9, noted)).toEqual({
+      status: 'settled',
+      notice: { status: 'joined', adjusted: false },
+    })
+    expect(localStorage.getItem(JOIN_STARTED_KEY)).toBeNull()
+    expect(JSON.parse(localStorage.getItem(PENDING_JOIN_KEY)!)).toMatchObject([{ cartID: '12' }])
+  })
+
+  test('a anotada falha e uma guardada entra: concluída também (o carrinho da conta mudou), e a anotação fica', async () => {
+    const noted = { cartID: '41', secret: 's41' }
+    localStorage.setItem(JOIN_STARTED_KEY, JSON.stringify({ ...noted, savedAt: Date.now() }))
+    localStorage.setItem(
+      PENDING_JOIN_KEY,
+      JSON.stringify([{ cartID: '12', secret: 's12', userID: '9', savedAt: Date.now() }]),
+    )
+    fetchMock.mockImplementation(async (_url, init) =>
+      JSON.parse(init.body).cartID === '41'
+        ? new Response('{}', { status: 503 })
+        : new Response(JSON.stringify({ ok: true, cartID: 7, adjusted: true })),
+    )
+    expect(await resumeGuestJoin(9, noted)).toEqual({
+      status: 'settled',
+      notice: { status: 'joined', adjusted: true },
+    })
+    expect(notedGuestCart()).toEqual(noted)
+  })
+
+  test('a retomada que falha: a anotação fica, e o convidado entra nas junções guardadas da conta', async () => {
+    localStorage.setItem(
+      JOIN_STARTED_KEY,
+      JSON.stringify({ cartID: '41', secret: 's41', savedAt: Date.now() }),
+    )
+    answer(503, { error: 'x' })
+    expect(await resumeGuestJoin(9, { cartID: '41', secret: 's41' })).toEqual({ status: 'failed' })
+    expect(notedGuestCart()).toEqual({ cartID: '41', secret: 's41' })
+    expect(JSON.parse(localStorage.getItem(PENDING_JOIN_KEY)!)).toMatchObject([
+      { cartID: '41', secret: 's41', userID: '9' },
     ])
   })
 })

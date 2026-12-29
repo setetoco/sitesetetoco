@@ -4,6 +4,7 @@ import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import { useRouter } from 'next/navigation'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 
+import { CartJoinError } from '@/components/Cart/CartJoinError'
 import { CartLoadError } from '@/components/Cart/CartLoadError'
 import { Price } from '@/components/store/Price'
 import { LoadingAnnouncer, SkeletonText } from '@/components/store/Skeleton'
@@ -255,6 +256,7 @@ function PaymentSkeleton() {
  * Pela guarda:
  * - `checking`: o esqueleto;
  * - `error`: o carrinho não chegou (`CartLoadError`);
+ * - `joinFailed`: o carrinho escolhido antes de entrar não foi para a conta (`CartJoinError`);
  * - `ready`: o resumo da Entrega (com "Alterar"), a escolha da forma e o resumo do
  *   pedido, com as linhas da guarda e o frete que o cliente viu na Entrega. Nenhuma
  *   forma vem marcada (spec, Antimetas), salvo o Pix reaberto; o resumo segue a escolha (no Pix, "Desconto
@@ -410,6 +412,9 @@ export function PaymentStep({
         <div className="noscript:hidden">
           {status === 'checking' ? <PaymentSkeleton /> : null}
           {status === 'error' ? <CartLoadError /> : null}
+          {status === 'joinFailed' ? (
+            <CartJoinError onRetry={guard.retryJoin} retrying={guard.joinRetrying} />
+          ) : null}
           {status === 'ready' && recap ? (
             <div className={GRID}>
               {/* A entrada do resumo, depois dos 2 blocos, só a partir de `lg` (como na Entrega). */}

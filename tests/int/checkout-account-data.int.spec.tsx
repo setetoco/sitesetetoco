@@ -50,6 +50,9 @@ vi.mock('@/components/Cart/useJoinGuestCart', () => ({
   useJoinGuestCart: () => join.run,
   rememberJoinNotice: vi.fn(),
   reloadTo: join.reloadTo,
+  // A anotação do carrinho de convidado (o admin a apaga ao entrar) não é deste teste.
+  forgetGuestCartNote: vi.fn(),
+  noteGuestCart: vi.fn(),
 }))
 
 const { route, fetch: fakeFetch } = fakeQuoteRoute()

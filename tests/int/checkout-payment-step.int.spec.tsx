@@ -19,7 +19,12 @@ import { memoryStorage } from '../helpers/memoryStorage'
  * guarda de verdade, fica no e2e.
  */
 
-type Guard = { status: 'checking' | 'ready' | 'error'; lines: CartLineData[] }
+type Guard = {
+  status: 'checking' | 'ready' | 'error' | 'joinFailed'
+  lines: CartLineData[]
+  retryJoin?: () => void
+  joinRetrying?: boolean
+}
 type PixReopen = 'checking' | 'available' | 'none' | 'limited'
 
 /** A guarda falsa: o estado fixo do teste, ou o que `decide` disser pelo `pixReopen`. */
@@ -603,6 +608,23 @@ describe('PaymentStep — pela guarda', () => {
     expect(methods()).toBeNull()
     expect(summary()).toBeNull()
     expect(skeleton()).toBeNull()
+  })
+
+  test('joinFailed: o aviso do carrinho que não entrou na conta, com o "Tentar de novo", sem a tela nem o esqueleto', async () => {
+    const retryJoin = vi.fn()
+    guard.current = { status: 'joinFailed', lines: [], retryJoin, joinRetrying: false }
+    await renderStep()
+    expect(
+      screen.getByRole('heading', {
+        name: 'Não conseguimos levar agora para o carrinho da sua conta os itens que você escolheu antes de entrar.',
+      }),
+    ).toBeTruthy()
+    expect(recap()).toBeNull()
+    expect(methods()).toBeNull()
+    expect(summary()).toBeNull()
+    expect(skeleton()).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    expect(retryJoin).toHaveBeenCalledTimes(1)
   })
 
   test('ready: o resumo da Entrega, a escolha da forma e o resumo do pedido (com as linhas da guarda)', async () => {

@@ -70,7 +70,9 @@ Os itens vão para o carrinho da conta (a regra: [carrinho](../../03-arquitetura
 
 - "Os itens que você escolheu antes de entrar foram para o carrinho da sua conta.", com " Alguns ficaram com menos unidades ou de fora, por falta de estoque." quando for o caso;
 - "Os itens que você escolheu antes de entrar não foram para o carrinho da sua conta, porque já há um pagamento registrado para eles.";
-- na falha, "Não conseguimos levar agora para o carrinho da sua conta os itens que você escolheu antes de entrar. Vamos tentar de novo.", e a junção é tentada de novo na próxima página fora do checkout e das páginas com formulário.
+- na falha, "Não conseguimos levar agora para o carrinho da sua conta os itens que você escolheu antes de entrar. Vamos tentar de novo.", e a junção é tentada de novo: no checkout, antes de a 1ª etapa da carga abrir; no resto da loja, na próxima página que não tem formulário.
+
+A página que recarrega entre o login e a junção não perde os itens: a loja aberta já com a conta retoma a junção, com os mesmos avisos (no checkout, antes de a etapa abrir: [Checkout 4 e 5](checkout.md)).
 
 ### Carrinho 4: linha
 

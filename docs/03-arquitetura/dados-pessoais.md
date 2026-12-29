@@ -32,6 +32,7 @@ O CPF nunca é gravado no navegador: fica só na memória da página.
 | Id e segredo do carrinho | `localStorage` (`cart`, `cart_secret`, do plugin) | "Sair" e compra paga |
 | CEP do frete, o serviço escolhido (nunca o preço) e a conta de quem é o CEP | `localStorage` (`frete`) | "Sair", ou outra conta entrar |
 | Carrinho de convidado que não entrou na conta: id e segredo, a conta e a data da 1ª falha | `localStorage` (`cart_join_pending`) | "Sair"; não vale depois de 24 horas |
+| Carrinho de convidado do aparelho na hora do último pedido de entrada na conta: id, segredo e a hora; nada da cliente | `localStorage` (`cart_join_started`) | A junção dele concluir, o admin entrar, o próximo pedido de entrada sem carrinho de convidado ou "Sair"; não vale depois de 24 horas |
 | Resumo das últimas 50 compras, nunca a referência | `localStorage` (`checkout_forgotten_carts`) | Fica |
 | Dados do checkout: a conta, e-mail, nome, celular, a entrega, o frete visto | `sessionStorage` (`checkout`) | "Sair", outra conta entrar, compra paga ou fechar a aba |
 | Rascunho da Entrega: a conta, nome, celular, CEP, endereço, destinatário, referência; nunca o e-mail | `sessionStorage` (`checkout_entrega`) | "Sair", outra conta entrar, compra paga ou fechar a aba |

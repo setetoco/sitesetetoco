@@ -111,6 +111,20 @@ Falha da rota, sem rede ou fora do prazo: o navegador guarda cada carrinho de co
 - **Com a loja aberta já logada** (`CartJoinWatch`, P-1163): uma vez por carga, fora do checkout e das páginas com formulário, e o aviso sai na carga nova (a junção recusada avisa na hora, sem recarga; a que falha de novo fica sem aviso).
 - **Sair da conta** apaga a lista inteira do aparelho (`useSignOut`): cada guardado leva o segredo de um carrinho de convidado.
 
+### A página recarregou entre o login e a junção
+
+A sessão nasce na resposta do login, e a junção vem depois. Se a página recarrega ou fecha nesse meio, a conta abre a loja já logada com o carrinho de convidado ainda por juntar: a conta sem carrinho aberto fica com o de convidado no aparelho, que o pagamento recusa ("Este carrinho não é o da sua conta"), e a que já tinha um perde de vista os itens escolhidos antes de entrar (o provider do plugin troca o carrinho do aparelho pelo dela).
+
+- **Antes de cada pedido que entra na conta** (login, o login depois do código do cadastro, senha nova), a tela anota o carrinho de convidado do aparelho, id e segredo, com a hora (`noteGuestCart`; `localStorage`, `cart_join_started`). Sem carrinho de convidado, a anotação anterior sai.
+- **A anotação sai** quando a junção desse carrinho conclui (juntado, recusado ou já sem existir), quando quem entrou é o admin, no "Sair", e não vale depois de 24 horas. A recusa do pedido de entrada não a apaga (a resposta de uma entrada anterior pode ter se perdido com a sessão já aberta): ela é escrita de novo no próximo pedido.
+- **No checkout** (Entrega e Pagamento), a guarda retoma antes de abrir a etapa (`useGuestCartResume`): espera a sessão, junta e abre a mesma página de novo, inteira, com o aviso da junção. Só antes de a 1ª etapa da carga abrir: depois, juntar mudaria o que está sendo comprado (da Entrega ao Pagamento nada junta mais). A conta que entrou nesta carga, pelo bloco da Entrega, junta pela entrada, nunca pelas duas.
+- **No resto da loja**, o vigia retoma na mesma tentativa das junções guardadas (`CartJoinWatch`: uma vez por carga, fora do checkout e das páginas com formulário); concluída, o aparelho esquece o carrinho e a página abre de novo. O admin não retoma nada: o carrinho do aparelho fica.
+- **Com mais de um convidado na fila** (o anotado e os guardados da conta), basta o anotado concluir ou um deles entrar para a página abrir de novo: o carrinho da conta mudou no servidor. O que falhou segue guardado, sem aviso.
+- **Não deu para juntar, no checkout:**
+  - a conta não tem itens seus no aparelho (ele segue no carrinho de convidado, ou ficou sem carrinho, ou o da conta está vazio): a etapa não abre e nada manda ao carrinho vazio. "Não conseguimos levar agora para o carrinho da sua conta os itens que você escolheu antes de entrar." e "Tentar de novo" (`CartJoinError`);
+  - o aparelho mostra o carrinho da conta, com itens: a etapa abre com ele e o aviso de falha da junção (uma vez por carga), e a próxima carga tenta de novo. A rota fora do ar não trava a compra do que já está na conta.
+- Na mesma aba, a mesma junção nunca vai duas vezes ao mesmo tempo (`resumeGuestJoin`): a 2ª acharia o convidado já juntado (404) e apagaria o aviso da 1ª. Entre duas abas isso pode acontecer: nenhum item se perde, só o aviso.
+
 ## Depois do pagamento
 
 - A liquidação compra o carrinho inteiro (`purchasedAt`); o que entrou depois da foto da tentativa vai para um carrinho novo da conta, que o carrinho da conta (o que o provider abre) mostra primeiro (D-0049, ver [pedido e pagamento](pedido-e-pagamento.md)). Carrinho comprado não aceita edição nem outra escrita pela API, mesmo sem `items`: 409 "Este carrinho já foi comprado." (`lockCartEdits` nas rotas de item, `guardCartUpdate.ts` no `PATCH`).

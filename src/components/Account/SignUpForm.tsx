@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 
+import { noteGuestCart } from '@/components/Cart/useJoinGuestCart'
 import { ErrorSummary } from '@/components/store/ErrorSummary'
 import { Field } from '@/components/store/Field'
 import { TurnstileSlot } from '@/components/Turnstile/TurnstileSlot'
@@ -358,6 +359,8 @@ function CodeStep({
       if (!answer.ok) return setFailure(answer.message)
       setConfirmed(true)
     }
+    // A página pode recarregar entre a resposta, que abre a sessão, e a junção do carrinho.
+    noteGuestCart()
     const outcome = await login({ email: sent.email, password })
     if (!outcome.ok) return setFailure(outcome.message)
     setLeaving(true)

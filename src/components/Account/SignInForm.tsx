@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 
+import { noteGuestCart } from '@/components/Cart/useJoinGuestCart'
 import { ErrorSummary } from '@/components/store/ErrorSummary'
 import { Field } from '@/components/store/Field'
 import { Button } from '@/components/ui/button'
@@ -68,6 +69,8 @@ export function SignInForm({ redirect, titleAs, links, idPrefix = 'entrar' }: Pr
 
   const onSubmit = async ({ email, password }: Values) => {
     setFailure('')
+    // A página pode recarregar entre a resposta, que abre a sessão, e a junção do carrinho.
+    noteGuestCart()
     const outcome = await login({ email: email.trim(), password })
     if (!outcome.ok) {
       setFailure(outcome.message)

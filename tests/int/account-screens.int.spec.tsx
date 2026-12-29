@@ -9,6 +9,7 @@ import { FORGOT_COPY, ForgotPasswordForm } from '@/components/Account/ForgotPass
 import { RESET_COPY, ResetPasswordForm } from '@/components/Account/ResetPasswordForm'
 import { SIGN_IN_COPY, SignInForm } from '@/components/Account/SignInForm'
 import { PENDING_SIGN_UP_KEY } from '@/components/Account/pendingSignUp'
+import { JOIN_STARTED_KEY, notedGuestCart } from '@/components/Cart/useJoinGuestCart'
 import {
   RESEND_INTERVAL_MS,
   resetSignUpSends,
@@ -87,6 +88,7 @@ beforeEach(() => {
   })
   flow.reload.mockReset()
   sessionStorage.clear()
+  for (const key of ['cart', 'cart_secret', JOIN_STARTED_KEY]) localStorage.removeItem(key)
   replies = { '/api/users/me': { body: { user: null } } }
   vi.stubGlobal(
     'fetch',
@@ -839,6 +841,127 @@ describe('Criar conta', () => {
       type(SIGN_UP_COPY.email, ' ANA.souza@exemplo.com.br ')
       await click(SIGN_UP_COPY.submit)
       expect(sent('/conta/cadastro')).toHaveLength(3)
+    })
+  })
+})
+
+/**
+ * A página pode recarregar ou fechar entre o login e a junção do carrinho. Por isso, antes de
+ * cada pedido que entra na conta, a tela anota o carrinho de convidado do aparelho
+ * (`noteGuestCart`); a loja que abrir já com a conta retoma a junção (`useGuestCartResume`,
+ * `CartJoinWatch`). A junção destes testes é falsa: de verdade, é ela que apaga a anotação.
+ */
+describe('o carrinho de convidado anotado antes de entrar', () => {
+  const GUEST = { cartID: '41', secret: 'segredo-do-aparelho' }
+  const guestOnDevice = () => {
+    localStorage.setItem('cart', GUEST.cartID)
+    localStorage.setItem('cart_secret', GUEST.secret)
+  }
+  const never = new Promise<never>(() => {})
+  const signIn = async () => {
+    withAuth(
+      <SignInForm
+        titleAs="h1"
+        redirect="/checkout/entrega"
+        links={{ signUp: { href: '/x' }, forgot: { href: '/x' } }}
+      />,
+    )
+    type(SIGN_IN_COPY.email, 'ana@exemplo.com.br')
+    type(SIGN_IN_COPY.password, 'senha-da-ana')
+    await click(SIGN_IN_COPY.submit)
+  }
+
+  test('"Entrar": anotado já com o pedido no ar', async () => {
+    guestOnDevice()
+    replies['/api/users/login'] = never
+    await signIn()
+    expect(sent('/api/users/login')).toHaveLength(1)
+    expect(notedGuestCart()).toEqual(GUEST)
+  })
+
+  // A resposta de uma entrada anterior pode ter se perdido com a sessão já aberta: a recusa
+  // seguinte não apaga a anotação. Ela só vale até o próximo pedido de entrada, que a reescreve.
+  test.each([
+    ['e-mail ou senha errados (401)', { status: 401, body: { errors: [{ message: 'x' }] } }],
+    ['tentativas demais (429)', { status: 429, body: { error: 'x' } }],
+    ['sem rede', 'offline'],
+    ['a loja falhou (500)', { status: 500, body: {} }],
+  ] as const)('"Entrar" que não entra, %s: a anotação fica', async (_name, reply) => {
+    guestOnDevice()
+    replies['/api/users/login'] = reply
+    await signIn()
+    await waitFor(() => expect(status().length).toBeGreaterThan(0))
+    expect(notedGuestCart()).toEqual(GUEST)
+  })
+
+  test('quem entrou foi o admin, que não compra: a anotação sai', async () => {
+    guestOnDevice()
+    replies['/api/users/login'] = { body: { user: { ...ACCOUNT, roles: ['admin'] } } }
+    await signIn()
+    await waitFor(() => expect(flow.reload).toHaveBeenCalled())
+    expect(flow.join).not.toHaveBeenCalled()
+    expect(localStorage.getItem(JOIN_STARTED_KEY)).toBeNull()
+  })
+
+  test('a cliente entrou: a anotação fica até a junção concluir (aqui a junção é falsa)', async () => {
+    guestOnDevice()
+    replies['/api/users/login'] = { body: { user: ACCOUNT } }
+    await signIn()
+    await waitFor(() => expect(flow.reload).toHaveBeenCalled())
+    expect(notedGuestCart()).toEqual(GUEST)
+  })
+
+  test('sem carrinho de convidado no aparelho: a anotação de antes sai ao pedir', async () => {
+    localStorage.setItem(
+      JOIN_STARTED_KEY,
+      JSON.stringify({ cartID: '77', secret: 'velho', savedAt: Date.now() }),
+    )
+    replies['/api/users/login'] = never
+    await signIn()
+    expect(sent('/api/users/login')).toHaveLength(1)
+    expect(localStorage.getItem(JOIN_STARTED_KEY)).toBeNull()
+  })
+
+  test('o código do cadastro: anotado quando o login é pedido, depois do código aceito', async () => {
+    guestOnDevice()
+    replies['/conta/cadastro'] = { body: { ok: true } }
+    replies['/conta/codigo'] = { body: { ok: true } }
+    replies['/api/users/login'] = never
+    withAuth(
+      <SignUpForm
+        titleAs="h1"
+        redirect="/checkout/entrega"
+        links={{ signIn: { href: '/x' }, forgot: { href: '/x' } }}
+      />,
+    )
+    type(SIGN_UP_COPY.name, 'Ana Souza')
+    type(SIGN_UP_COPY.email, 'ana@exemplo.com.br')
+    type(/^Senha/, 'senha-boa-123')
+    await click(SIGN_UP_COPY.submit)
+    expect(localStorage.getItem(JOIN_STARTED_KEY)).toBeNull()
+    type(SIGN_UP_COPY.code, '123456')
+    await click(SIGN_UP_COPY.confirm)
+    expect(sent('/api/users/login')).toHaveLength(1)
+    expect(notedGuestCart()).toEqual(GUEST)
+  })
+
+  describe('a senha nova (entra na conta)', () => {
+    const TOKEN = 'a'.repeat(40)
+    const reset = async () => {
+      window.history.replaceState(null, '', `/reset-password#token=${TOKEN}`)
+      withAuth(<ResetPasswordForm />)
+      await waitFor(() => expect(window.location.hash).toBe(''))
+      type(/^Nova senha/, 'senha-nova-123')
+      await click(RESET_COPY.submit)
+    }
+    afterEach(() => window.history.replaceState(null, '', '/'))
+
+    test('anotado já com o pedido no ar', async () => {
+      guestOnDevice()
+      replies['/api/users/reset-password'] = never
+      await reset()
+      expect(sent('/api/users/reset-password')).toHaveLength(1)
+      expect(notedGuestCart()).toEqual(GUEST)
     })
   })
 })

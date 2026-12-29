@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useForm } from 'react-hook-form'
 
+import { noteGuestCart } from '@/components/Cart/useJoinGuestCart'
 import { ErrorSummary } from '@/components/store/ErrorSummary'
 import { Field } from '@/components/store/Field'
 import { Button } from '@/components/ui/button'
@@ -97,6 +98,8 @@ export function ResetPasswordForm() {
   const onSubmit = async ({ password }: { password: string }) => {
     if (!token) return
     setFailure('')
+    // A página pode recarregar entre a resposta, que abre a sessão, e a junção do carrinho.
+    noteGuestCart()
     const outcome = await postAccount<User>(
       '/api/users/reset-password',
       { token, password },

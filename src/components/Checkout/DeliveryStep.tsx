@@ -3,6 +3,7 @@
 import { useReducer, useState, type ComponentProps, type ReactNode } from 'react'
 
 import { AccountGate } from '@/components/Account/AccountGate'
+import { CartJoinError } from '@/components/Cart/CartJoinError'
 import { CartLoadError } from '@/components/Cart/CartLoadError'
 import { LoadingAnnouncer, SkeletonText } from '@/components/store/Skeleton'
 import { useAuth } from '@/providers/Auth'
@@ -133,6 +134,7 @@ function DeliverySkeleton() {
  * - `checking`: o esqueleto (o formulário não monta antes: com as linhas vazias
  *   ele esconderia os campos do endereço);
  * - `error`: o carrinho não chegou (`CartLoadError`);
+ * - `joinFailed`: o carrinho escolhido antes de entrar não foi para a conta (`CartJoinError`);
  * - `ready` sem login (D-0036, passo 3.6.3): o resumo e o bloco da conta (`AccountGate`) no
  *   lugar do formulário, que não monta; com a sessão ainda conferida, o esqueleto;
  * - `ready` com login: o resumo e o `DeliveryForm`, com as linhas da guarda. O frete
@@ -147,7 +149,14 @@ function DeliverySkeleton() {
  *   são do cliente e anunciam.
  */
 export function DeliveryStep() {
-  const { status: guard, lines, signingIn, reread } = useCheckoutGuard('entrega')
+  const {
+    status: guard,
+    lines,
+    signingIn,
+    reread,
+    retryJoin,
+    joinRetrying,
+  } = useCheckoutGuard('entrega')
   // Só compra quem tem conta (D-0036): sem login, o bloco da conta no lugar do formulário.
   const { user } = useAuth()
   const status = guard === 'ready' && user === undefined ? 'checking' : guard
@@ -167,6 +176,9 @@ export function DeliveryStep() {
         <div className="noscript:hidden">
           {status === 'checking' ? <DeliverySkeleton /> : null}
           {status === 'error' ? <CartLoadError /> : null}
+          {status === 'joinFailed' ? (
+            <CartJoinError onRetry={retryJoin} retrying={joinRetrying} />
+          ) : null}
           {status === 'ready' ? (
             <div className={GRID}>
               {/* A entrada do resumo, depois dos 3 cartões, só a partir de `lg`: abaixo dele a

@@ -2,7 +2,12 @@
 
 import { useCallback } from 'react'
 
-import { reloadTo, rememberJoinNotice, useJoinGuestCart } from '@/components/Cart/useJoinGuestCart'
+import {
+  forgetGuestCartNote,
+  reloadTo,
+  rememberJoinNotice,
+  useJoinGuestCart,
+} from '@/components/Cart/useJoinGuestCart'
 import { claimSavedShipping } from '@/components/Cart/useShippingQuote'
 import { forgetCheckoutOfOthers } from '@/components/Checkout/CheckoutState'
 import type { User } from '@/payload-types'
@@ -31,8 +36,11 @@ export function useFinishSignIn(): (
       forgetCheckoutOfOthers(user.id)
       forgetPendingSignUp()
       claimSavedShipping(user.id)
-      // O admin não compra (`buyerOf`): o carrinho do aparelho fica como está.
-      if (user.roles?.includes('admin')) return reloadTo(destinationFor(user, redirect))
+      // O admin não compra (`buyerOf`): o carrinho do aparelho fica como está, e nada é juntado.
+      if (user.roles?.includes('admin')) {
+        forgetGuestCartNote()
+        return reloadTo(destinationFor(user, redirect))
+      }
       const result = await joinGuestCart(user.id).catch(() => ({ status: 'failed' as const }))
       rememberJoinNotice(result)
       reloadTo(redirect)

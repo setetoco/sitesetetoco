@@ -49,7 +49,9 @@ Layout 5: `container-estreito`; abaixo de `lg`, 1 coluna com o resumo acima da t
 
 ### Checkout 4: guarda de entrada
 
-`useCheckoutGuard`. Confere nesta ordem:
+`useCheckoutGuard`. Antes das regras, a junção que a entrada não chegou a fazer: a conta que abre a etapa já logada, com um carrinho de convidado anotado antes do login (a página recarregou entre o login e a junção), vê o esqueleto enquanto a guarda junta, e a mesma página abre de novo, inteira, com o aviso da junção. Nada redireciona nesse meio-tempo. Só antes de a 1ª etapa da carga abrir: da Entrega ao Pagamento nada junta mais. Não deu para juntar: Checkout 5. A regra inteira: [carrinho](../../03-arquitetura/fluxos/carrinho.md#a-página-recarregou-entre-o-login-e-a-junção).
+
+Depois, confere nesta ordem:
 
 1. **Carrinho já comprado**: sai do navegador e o `/carrinho` abre numa carga nova, com o aviso. Quem o tira é o vigia único da loja, e a guarda só mostra o esqueleto enquanto a página sai (se ela não sair em 30 s, o erro do carrinho, com "Tentar de novo", que recarrega a página). A regra inteira, com o que segura a saída no Pagamento: [carrinho já comprado](carrinho.md#carrinho-já-comprado).
 2. **Carrinho vazio ou com linha que não pode ser paga** → `/carrinho` (que mostra o motivo na linha). Exceção: enquanto o Pagamento acompanha um pagamento, ou não se sabe se há Pix aberto (a pergunta em curso, ou o limite de perguntas), a variação que só perdeu uma opção no painel não tira ninguém da tela (`pixOpen` em `toCartLines`; decisão do dono, 24/12/2026). O comprado que o vigia não conseguiu tirar (o navegador não deixou apagar as chaves) mostra o erro do carrinho (item 1).
@@ -62,6 +64,7 @@ As idas de 2 a 4 são por `router.replace`.
 
 - Carregando: esqueleto com as caixas da tela pronta e "Carregando…" uma vez (nada pula quando ela chega; o esqueleto do resumo tem o teto do resumo pronto, a janela menos 40 px, e em tela baixa corta em vez de rolar).
 - O carrinho não chegou: `CartLoadError` (Carrinho 3).
+- O carrinho escolhido antes de entrar não foi para a conta, e ela não tem itens seus no aparelho: `CartJoinError`, "Não conseguimos levar agora para o carrinho da sua conta os itens que você escolheu antes de entrar." + "Tentar de novo" (marrom), dito ao leitor de tela, sem formulário, resumo nem bloco da conta, e nunca o carrinho vazio. Enquanto tenta de novo, a tela fica no lugar, com o botão ocupado (`aria-busy`) e o foco nele; o leitor ouve "Carregando…", e a falha que se repete é dita de novo. Com o aparelho já no carrinho da conta, com itens, a etapa abre, com o aviso de falha da junção ([carrinho](carrinho.md), "Entrou na conta com um carrinho de convidado").
 - Pronto: a tela. Sem JavaScript: Formulários 7.
 
 ### Checkout 6: resumo do pedido

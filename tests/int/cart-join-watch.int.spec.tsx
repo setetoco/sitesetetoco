@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { CartJoinWatch, JOIN_NOTICES } from '@/components/Cart/CartJoinWatch'
 import {
+  JOIN_STARTED_KEY,
   PENDING_JOIN_KEY,
   rememberJoinNotice,
   retryPendingJoins,
@@ -15,15 +16,16 @@ import { memoryStorage } from '../helpers/memoryStorage'
  * falhou tentada de novo ao abrir a loja já com a conta (P-1163).
  */
 const shell = vi.hoisted(() => ({
-  user: undefined as { id: number } | null | undefined,
+  user: undefined as { id: number; roles?: string[] } | null | undefined,
   reload: vi.fn(),
+  clearSession: vi.fn(),
   success: vi.fn(),
   error: vi.fn(),
 }))
 vi.mock('next/navigation', () => ({ usePathname: () => window.location.pathname }))
 vi.mock('@/providers/Auth', () => ({ useAuth: () => ({ user: shell.user }) }))
 vi.mock('@payloadcms/plugin-ecommerce/client/react', () => ({
-  useEcommerce: () => ({ clearSession: () => {} }),
+  useEcommerce: () => ({ clearSession: shell.clearSession }),
 }))
 vi.mock('@/components/Cart/useJoinGuestCart', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/Cart/useJoinGuestCart')>()),
@@ -50,6 +52,7 @@ beforeEach(() => {
   vi.stubGlobal('sessionStorage', memoryStorage())
   shell.user = undefined
   shell.reload.mockReset()
+  shell.clearSession.mockReset()
   window.history.replaceState(null, '', '/busca?q=vela')
   shell.success.mockReset()
   shell.error.mockReset()
@@ -246,5 +249,136 @@ describe('a junção guardada, de novo ao abrir a loja já com a conta (P-1163)'
     pending([saved('41')])
     await mount()
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * A página recarregou entre o login e a junção: o carrinho de convidado ficou só na anotação
+ * feita antes do login (`noteGuestCart`). Fora do checkout, quem retoma é este vigia.
+ */
+describe('o carrinho de convidado anotado antes do login, com a loja aberta já com a conta', () => {
+  const note = () =>
+    localStorage.setItem(
+      JOIN_STARTED_KEY,
+      JSON.stringify({ cartID: '41', secret: 's41', savedAt: Date.now() }),
+    )
+  const sent = () => fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body))
+
+  test.each([
+    [200, { ok: true, cartID: 7, adjusted: false }, 'joined'],
+    [200, { ok: true, cartID: 7, adjusted: true }, 'adjusted'],
+    // O carrinho do aparelho sai também quando o convidado ficou como estava, como na entrada.
+    [409, { error: 'x' }, 'refused'],
+  ])(
+    'a rota responde %s %o: o aparelho esquece o carrinho, e a mesma página abre de novo com o aviso',
+    async (status, body, notice) => {
+      shell.user = { id: 9 }
+      note()
+      answer(status, body)
+      await mount()
+      expect(sent()).toEqual([{ cartID: '41', secret: 's41' }])
+      expect(shell.clearSession).toHaveBeenCalledTimes(1)
+      expect(shell.reload).toHaveBeenCalledExactlyOnceWith('/busca?q=vela')
+      expect(shell.clearSession.mock.invocationCallOrder[0]).toBeLessThan(
+        shell.reload.mock.invocationCallOrder[0]!,
+      )
+      expect(takeJoinNotice()).toBe(notice)
+      expect(localStorage.getItem(JOIN_STARTED_KEY)).toBeNull()
+    },
+  )
+
+  test('a junção já tinha chegado ao servidor (404): o aparelho esquece o carrinho de convidado e a página abre de novo, sem aviso', async () => {
+    shell.user = { id: 9 }
+    note()
+    answer(404, { error: 'x' })
+    await mount()
+    expect(shell.clearSession).toHaveBeenCalledTimes(1)
+    expect(shell.reload).toHaveBeenCalledTimes(1)
+    expect(takeJoinNotice()).toBeNull()
+    expect(shell.error).not.toHaveBeenCalled()
+  })
+
+  // O admin não compra: o carrinho do aparelho fica como está (a rota responderia 404, e o
+  // aparelho o esqueceria).
+  test('o admin: nada é retomado, o carrinho do aparelho fica e a anotação sai', async () => {
+    shell.user = { id: 1, roles: ['admin'] }
+    note()
+    await mount()
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(shell.clearSession).not.toHaveBeenCalled()
+    expect(shell.reload).not.toHaveBeenCalled()
+    expect(localStorage.getItem(JOIN_STARTED_KEY)).toBeNull()
+  })
+
+  // O carrinho da conta mudou no servidor: a loja não pode seguir com o que leu antes.
+  test('uma junção guardada falha e a anotada entra: a página abre de novo, com o aviso do que entrou', async () => {
+    shell.user = { id: 9 }
+    note()
+    pending([saved('12')])
+    fetchMock.mockImplementation(async (_url, init) =>
+      JSON.parse(init.body).cartID === '12'
+        ? new Response('{}', { status: 503 })
+        : new Response(JSON.stringify({ ok: true, cartID: 7, adjusted: false })),
+    )
+    await mount()
+    expect(shell.clearSession).toHaveBeenCalledTimes(1)
+    expect(shell.reload).toHaveBeenCalledTimes(1)
+    expect(takeJoinNotice()).toBe('joined')
+  })
+
+  test('falhou: fica quieta, o carrinho do aparelho e a anotação ficam', async () => {
+    shell.user = { id: 9 }
+    note()
+    answer(503)
+    await mount()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(shell.clearSession).not.toHaveBeenCalled()
+    expect(shell.reload).not.toHaveBeenCalled()
+    expect(shell.error).not.toHaveBeenCalled()
+    expect(localStorage.getItem(JOIN_STARTED_KEY)).not.toBeNull()
+  })
+
+  test('com a anotação e uma junção guardada da conta: as duas vão, e a página abre de novo uma vez', async () => {
+    shell.user = { id: 9 }
+    note()
+    pending([saved('12')])
+    answer(200, { ok: true, cartID: 7, adjusted: false })
+    await mount()
+    expect(
+      sent()
+        .map((guest) => guest.cartID)
+        .sort(),
+    ).toEqual(['12', '41'])
+    expect(shell.reload).toHaveBeenCalledTimes(1)
+  })
+
+  test.each(['/checkout/entrega', '/checkout/pagamento', '/account'])(
+    'em %s o vigia não retoma (o checkout tem a espera dele; o formulário não abre de novo)',
+    async (path) => {
+      shell.user = { id: 9 }
+      note()
+      window.history.replaceState(null, '', path)
+      await mount()
+      expect(fetchMock).not.toHaveBeenCalled()
+    },
+  )
+
+  test('visitante, ou a conta que entrou nesta carga: o vigia não retoma (quem junta é a entrada)', async () => {
+    note()
+    shell.user = null
+    const view = await mount()
+    shell.user = { id: 9 }
+    view.rerender(<CartJoinWatch />)
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  test('sem anotação, a junção guardada que entra não mexe no carrinho do aparelho (já é o da conta)', async () => {
+    shell.user = { id: 9 }
+    pending([saved('12')])
+    answer(200, { ok: true, cartID: 7, adjusted: false })
+    await mount()
+    expect(shell.reload).toHaveBeenCalledTimes(1)
+    expect(shell.clearSession).not.toHaveBeenCalled()
   })
 })

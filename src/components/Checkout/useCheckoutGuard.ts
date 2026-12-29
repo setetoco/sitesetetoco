@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { usePurchasedCartExit } from '@/components/Cart/PurchasedCartWatch'
 import { useCartActions } from '@/components/Cart/useCartActions'
+import { useGuestCartResume } from '@/components/Cart/useGuestCartResume'
 import { cartSummary, toCartLines, type CartLineData } from '@/lib/cart/lines'
 import { useAuth } from '@/providers/Auth'
 import { contactSchema, deliverySchema, emailSchema } from '@/lib/checkout/contract'
@@ -76,6 +77,13 @@ const hasCompleteDelivery = ({ email, contact, delivery, shipping }: CheckoutDat
  * Entrega. Até a página abrir de novo (`useFinishSignIn`), nada muda: `ready`, as linhas de
  * antes e nenhum redirecionamento (a junção esvazia o carrinho do provider, e o `/carrinho`
  * correria com a recarga); a Entrega segue com o bloco da conta, nunca o formulário.
+ *
+ * Antes das regras acima, o carrinho de convidado que a entrada não chegou a juntar à conta (a
+ * página recarregou entre o login e a junção; `useGuestCartResume`): `checking` enquanto junta e
+ * até a página abrir de novo, já com o carrinho da conta, e `joinFailed` se não deu e a conta
+ * não tem itens seus no aparelho para comprar (a tela diz e oferece `retryJoin`, nunca o
+ * carrinho vazio). Nada redireciona nesse meio-tempo: o carrinho do aparelho ainda não é o que
+ * vai ser comprado. Só antes de a 1ª etapa da carga abrir.
  */
 export function useCheckoutGuard(
   step: 'entrega' | 'pagamento',
@@ -84,11 +92,15 @@ export function useCheckoutGuard(
     paying = false,
   }: { pixReopen?: 'checking' | 'available' | 'none' | 'limited'; paying?: boolean } = {},
 ): {
-  status: 'checking' | 'ready' | 'error'
+  status: 'checking' | 'ready' | 'error' | 'joinFailed'
   lines: CartLineData[]
   signingIn: boolean
   /** Lê de novo o carrinho e o estoque (o frete recusou os itens, P-1118; `useCartActions`). */
   reread: () => Promise<void>
+  /** Tenta de novo a junção do carrinho de convidado (`joinFailed`). */
+  retryJoin: () => void
+  /** O "Tentar de novo" da junção está correndo: a tela da falha fica no lugar. */
+  joinRetrying: boolean
 } {
   const cart = useCart().cart as Cart | undefined
   // Um `useCartActions` por tela: o mesmo estado e estoque da `/carrinho`.
@@ -103,6 +115,8 @@ export function useCheckoutGuard(
   const [guestHere, setGuestHere] = useState(false)
   if (account === null && !guestHere) setGuestHere(true)
   const signingIn = step === 'entrega' && guestHere && Boolean(account)
+  // A conta que entrou nesta carga junta pela entrada; a que já abriu logada retoma aqui.
+  const resume = useGuestCartResume(account, guestHere)
   const leaving = usePurchasedCartExit(paying)
   // Também enquanto não se sabe se há Pix aberto (o F5, ou o limite de perguntas): ele pode voltar.
   const pixOpen = paying || pixReopen === 'checking' || pixReopen === 'limited'
@@ -112,7 +126,7 @@ export function useCheckoutGuard(
   /** As linhas da última vez em que a tela esteve pronta sem segurar um carrinho comprado. */
   const [payable, setPayable] = useState<CartLineData[] | null>(null)
 
-  let status: 'checking' | 'ready' | 'error' = 'ready'
+  let status: 'checking' | 'ready' | 'error' | 'joinFailed' = 'ready'
   let redirect: '/carrinho' | '/checkout/entrega' | null = null
   let focusCpf = false
   const payment = step === 'pagamento'
@@ -122,6 +136,11 @@ export function useCheckoutGuard(
   if (signingIn) {
     // pronta e parada até a recarga: as linhas de antes, sem redirecionar (o carrinho vazio da
     // junção levaria ao /carrinho, no meio da recarga)
+  } else if (resume.state === 'failed') {
+    status = 'joinFailed'
+  } else if (resume.state === 'joining' && !(account === undefined && cartState === 'error')) {
+    // Com a sessão que não responde, o erro do carrinho ainda aparece, abaixo.
+    status = 'checking'
   } else if (cartState === 'error') {
     status = 'error'
   } else if (leaving || !checkout.hydrated || cartState === 'loading') {
@@ -153,5 +172,12 @@ export function useCheckoutGuard(
     router.replace(redirect)
   }, [redirect, focusCpf, requestFocus, router])
 
-  return { status, lines: frozen ? (payable ?? current) : current, signingIn, reread }
+  return {
+    status,
+    lines: frozen ? (payable ?? current) : current,
+    signingIn,
+    reread,
+    retryJoin: resume.retry,
+    joinRetrying: resume.retrying,
+  }
 }

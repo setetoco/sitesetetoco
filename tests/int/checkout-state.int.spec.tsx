@@ -1,4 +1,4 @@
-import { act, cleanup, render, renderHook } from '@testing-library/react'
+import { act, cleanup, render, renderHook, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -11,6 +11,8 @@ import {
 } from '@/components/Checkout/CheckoutState'
 import { takePurchasedCartNotice } from '@/components/Cart/purchasedCart'
 import { PurchasedCartWatch } from '@/components/Cart/PurchasedCartWatch'
+import { resetGuestCartResume } from '@/components/Cart/useGuestCartResume'
+import { JOIN_STARTED_KEY, retryPendingJoins } from '@/components/Cart/useJoinGuestCart'
 import { useCheckoutGuard } from '@/components/Checkout/useCheckoutGuard'
 import { cartSummary, type CartLineData } from '@/lib/cart/lines'
 import type { CheckoutContact, CheckoutDelivery } from '@/lib/checkout/contract'
@@ -31,6 +33,8 @@ import { memoryStorage } from '../helpers/memoryStorage'
 // o estado e as ações do carrinho são os de verdade (`useCartActions`, `useCartState`).
 vi.mock('@payloadcms/plugin-ecommerce/client/react', async () => ({
   useCart: (await import('../helpers/fakeEcommerce')).useFakeCart,
+  // O `clearSession` da retomada do carrinho de convidado (`useGuestCartResume`).
+  useEcommerce: (await import('../helpers/fakeEcommerce')).useFakeCart,
 }))
 // Só compra quem tem conta (D-0036): a conta já entrou (o teste do login muda `auth.user`).
 const auth = vi.hoisted(() => ({
@@ -101,6 +105,7 @@ const storedRaw = () => sessionStorage.getItem(KEY)
 
 beforeEach(() => {
   auth.user = { id: 9, email: 'cliente@exemplo.com.br' }
+  resetGuestCartResume()
   vi.stubGlobal('sessionStorage', memoryStorage())
   vi.stubGlobal('localStorage', memoryStorage())
 })
@@ -434,6 +439,127 @@ describe('useCheckoutGuard — o carrinho', () => {
     act(() => vi.advanceTimersByTime(10_000))
     expect(result.current.guard.status).toBe('error')
     expect(router.replace).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * A página recarregou entre o login e a junção do carrinho: a conta abre o checkout já logada,
+ * com o carrinho de convidado anotado antes do login e ainda por juntar (`useGuestCartResume`).
+ */
+describe('useCheckoutGuard — o carrinho de convidado que a entrada não chegou a juntar', () => {
+  const noteGuest = () =>
+    localStorage.setItem(
+      JOIN_STARTED_KEY,
+      JSON.stringify({ cartID: '41', secret: 's41', savedAt: Date.now() }),
+    )
+  const joined = () => new Response(JSON.stringify({ ok: true, cartID: 7, adjusted: false }))
+  let join: ReturnType<typeof vi.fn>
+  let assign: ReturnType<typeof vi.fn>
+  /** A rota responde só quando o teste manda: as junções da loja andam em fila, uma por vez. */
+  let answerJoin: (response: Response) => void
+  beforeEach(() => {
+    join = vi.fn(() => new Promise<Response>((resolve) => (answerJoin = resolve)))
+    vi.stubGlobal('fetch', join)
+    assign = vi.fn()
+    vi.stubGlobal('location', { assign, pathname: '/checkout/entrega', search: '' })
+  })
+
+  test.each(['entrega', 'pagamento'] as const)(
+    'na etapa %s, enquanto junta: espera (`checking`), sem redirecionar, mesmo com o carrinho vazio',
+    async (step) => {
+      noteGuest()
+      // A conta sem carrinho: o provider nada tem a mostrar, e a guarda iria ao /carrinho.
+      const { result } = renderGuard(step)
+      expect(result.current.guard.status).toBe('checking')
+      await waitFor(() => expect(join).toHaveBeenCalledTimes(1))
+      expect(router.replace).not.toHaveBeenCalled()
+      // Juntou: a página abre de novo, inteira, e até lá nada redireciona.
+      answerJoin(joined())
+      await waitFor(() => expect(assign).toHaveBeenCalledTimes(1))
+      expect(result.current.guard.status).toBe('checking')
+      expect(router.replace).not.toHaveBeenCalled()
+    },
+  )
+
+  test('enquanto junta, o carrinho do aparelho (o de convidado, ou outro da conta) não abre a etapa; juntou, a mesma página abre de novo', async () => {
+    noteGuest()
+    const { result } = renderGuard('entrega', { cart: OK_CART })
+    expect(result.current.guard.status).toBe('checking')
+    await waitFor(() => expect(join).toHaveBeenCalledTimes(1))
+    answerJoin(joined())
+    await waitFor(() => expect(assign).toHaveBeenCalledExactlyOnceWith('/checkout/entrega'))
+    expect(result.current.guard.status).toBe('checking')
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
+  // A conta não tem itens seus no aparelho: nunca o carrinho vazio (os itens existem, só não
+  // entraram), e a tela da falha fica no lugar enquanto tenta de novo.
+  test.each([
+    ['sem carrinho no aparelho (a entrada que falhou o tirou)', undefined],
+    ['com o aparelho ainda no carrinho de convidado', { ...OK_CART, id: 41 }],
+  ])(
+    'não deu para juntar, %s: `joinFailed`, sem redirecionar; `retryJoin` tenta com a tela no lugar e junta',
+    async (_name, cart) => {
+      noteGuest()
+      join.mockImplementation(async () => new Response('{}', { status: 503 }))
+      const { result } = renderGuard('pagamento', { cart })
+      await waitFor(() => expect(result.current.guard.status).toBe('joinFailed'))
+      expect(result.current.guard.joinRetrying).toBe(false)
+      expect(router.replace).not.toHaveBeenCalled()
+      expect(assign).not.toHaveBeenCalled()
+      join.mockImplementation(() => new Promise<Response>((resolve) => (answerJoin = resolve)))
+      act(() => result.current.guard.retryJoin())
+      expect(result.current.guard).toMatchObject({ status: 'joinFailed', joinRetrying: true })
+      await waitFor(() => expect(join).toHaveBeenCalledTimes(2))
+      answerJoin(joined())
+      await waitFor(() => expect(assign).toHaveBeenCalledTimes(1))
+      expect(result.current.guard.status).toBe('checking')
+      expect(router.replace).not.toHaveBeenCalled()
+    },
+  )
+
+  test('não deu para juntar, com o aparelho já no carrinho da conta, com itens: a etapa abre com ele, sem travar a compra', async () => {
+    noteGuest()
+    join.mockImplementation(async () => new Response('{}', { status: 503 }))
+    const { result } = renderGuard('entrega', { cart: OK_CART })
+    expect(result.current.guard.status).toBe('checking')
+    await waitFor(() => expect(result.current.guard.status).toBe('ready'))
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  // A leitura da sessão que não responde não pode esconder o erro do carrinho para sempre.
+  test('a sessão ainda conferida e o carrinho que não chegou no prazo: `error`, não o esqueleto sem fim', () => {
+    vi.useFakeTimers()
+    noteGuest()
+    auth.user = undefined
+    localStorage.setItem('cart', '1')
+    server.mockImplementation(() => new Promise<Cart>(() => {}))
+    const { result } = renderGuard('entrega')
+    expect(result.current.guard.status).toBe('checking')
+    act(() => vi.advanceTimersByTime(10_000))
+    expect(result.current.guard.status).toBe('error')
+    expect(join).not.toHaveBeenCalled()
+  })
+
+  test('a conta entrou pelo bloco da Entrega: quem junta é a entrada; a guarda segue pronta e não pergunta', async () => {
+    auth.user = null
+    noteGuest()
+    join.mockImplementation(async () => new Response('{}', { status: 503 }))
+    const { result, rerender } = renderGuard('entrega', { cart: OK_CART })
+    expect(result.current.guard.status).toBe('ready')
+    auth.user = { id: 9, email: 'cliente@exemplo.com.br' }
+    rerender({ step: 'entrega', options: {} })
+    expect(result.current.guard).toMatchObject({ status: 'ready', signingIn: true })
+    // As junções andam em fila: a da guarda, se existisse, teria ido à rota antes desta voltar.
+    await retryPendingJoins(9)
+    expect(join).not.toHaveBeenCalled()
+  })
+
+  test('sem anotação: nada muda (a etapa abre, e nada é perguntado)', () => {
+    const { result } = renderGuard('entrega', { cart: OK_CART })
+    expect(result.current.guard.status).toBe('ready')
+    expect(join).not.toHaveBeenCalled()
   })
 })
 

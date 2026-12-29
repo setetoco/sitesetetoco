@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { CheckoutStateProvider } from '@/components/Checkout/CheckoutState'
@@ -15,10 +15,12 @@ import type { CartLineData } from '@/lib/cart/lines'
 
 type Shipping = { name: string; cents: number } | null
 type Guard = {
-  status: 'checking' | 'ready' | 'error'
+  status: 'checking' | 'ready' | 'error' | 'joinFailed'
   lines: CartLineData[]
   signingIn?: boolean
   reread?: () => Promise<void>
+  retryJoin?: () => void
+  joinRetrying?: boolean
 }
 
 const guard = vi.hoisted(() => ({
@@ -189,6 +191,40 @@ describe('DeliveryStep — pela guarda', () => {
     expect(summary()).toBeNull()
     expect(skeleton()).toBeNull()
     expect(form.mounts).toEqual([])
+  })
+
+  test('joinFailed: o aviso do carrinho que não entrou na conta, dito ao leitor de tela, com o "Tentar de novo"; sem formulário, resumo nem bloco da conta', async () => {
+    const retryJoin = vi.fn()
+    guard.current = { status: 'joinFailed', lines: [], retryJoin, joinRetrying: false }
+    const view = renderStep()
+    const title =
+      'Não conseguimos levar agora para o carrinho da sua conta os itens que você escolheu antes de entrar.'
+    expect(screen.getByRole('heading', { name: title })).toBeTruthy()
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(title))
+    expect(deliveryForm()).toBeNull()
+    expect(summary()).toBeNull()
+    expect(skeleton()).toBeNull()
+    expect(gate()).toBeNull()
+    expect(form.mounts).toEqual([])
+    const retry = screen.getByRole('button', { name: 'Tentar de novo' })
+    retry.focus()
+    fireEvent.click(retry)
+    expect(retryJoin).toHaveBeenCalledTimes(1)
+    // Enquanto tenta: a tela no lugar, o botão ocupado e com o foco (nunca o `<body>`), e o
+    // leitor de tela ouve "Carregando…"; a falha que se repete é dita de novo.
+    guard.current = { status: 'joinFailed', lines: [], retryJoin, joinRetrying: true }
+    view.rerender(<DeliveryStep />)
+    expect(screen.getByRole('heading', { name: title })).toBeTruthy()
+    expect(retry.getAttribute('aria-busy')).toBe('true')
+    expect(document.activeElement).toBe(retry)
+    fireEvent.click(retry)
+    expect(retryJoin).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Carregando…'))
+    guard.current = { status: 'joinFailed', lines: [], retryJoin, joinRetrying: false }
+    view.rerender(<DeliveryStep />)
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(title))
+    expect(retry.getAttribute('aria-busy')).toBeNull()
+    expect(document.activeElement).toBe(retry)
   })
 
   test('ready: formulário e resumo (um só), sem esqueleto', () => {
