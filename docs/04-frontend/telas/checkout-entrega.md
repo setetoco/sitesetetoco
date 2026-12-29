@@ -23,6 +23,7 @@ Só compra quem tem conta (D-0036).
 - E-mail: o da conta, só leitura ("É o e-mail da sua conta e não muda aqui.").
 - Nome completo: abre com o nome da conta, aberto para ela trocar; o que ela digitar ou apagar nesta compra vence o da conta. Nome e sobrenome, com 3 caracteres ou mais e ao menos uma letra em cada parte; senão, "Digite seu nome e sobrenome.". Acima de 80 caracteres, "Use no máximo 80 caracteres.". É a mesma regra do cadastro e de "Minha conta" (`fullNameSchema` em `src/lib/nameRule.ts`).
 - Celular / WhatsApp: 11 números, com o DDD e o 9 na frente; senão, "Informe um celular com DDD (11 números).". O "+55" e o zero da frente do DDD saem sozinhos de um número colado (`mobilePhoneSchema` e `nationalMobile` em `src/lib/brFields.ts`).
+- CPF: 11 números com os dígitos de conferência certos; vazio, "Informe o CPF."; errado, "Informe um CPF válido (11 números)." (`cpfSchema` em `src/lib/brFields.ts`). Fica só na memória da página, nunca gravado no navegador.
 - Os textos que o esqueleto da página repete ficam num lugar só (`deliveryCopy.ts`).
 
 #### CEP e endereço

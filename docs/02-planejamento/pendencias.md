@@ -17,7 +17,7 @@ Contado em 29/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 
 | Etapa | Abertas | Bloqueiam o lançamento |
 | --- | --- | --- |
-| 11.2 — Acertos | 65 | P-1740, P-2441 |
+| 11.2 — Acertos | 67 | P-1740, P-2441 |
 | 12 — E-mails de pedido | 6 | P-1204, P-1220 |
 | 13 — Conta do cliente | 15 | P-1302, P-1182 |
 | 14 — Admin: pedidos, estoque, clientes | 16 | P-1418, P-1419 |
@@ -34,7 +34,7 @@ Contado em 29/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 5 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **270** | **58 itens** |
+| **Total em aberto** | **272** | **58 itens** |
 
 ## 11.2 — Acertos
 
@@ -44,6 +44,8 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 | --- | --- | --- | --- |
 | P-2007 | Carrinho: com um CEP recusado e outro já digitado (sem "Calcular"), o "+" cota de novo o CEP recusado, e o erro dele aparece no campo com o CEP novo. Reproduzido em 23/12/2026. Junto: com um erro ou "Não entregamos…" na tela, o CEP que a cliente digita logo depois do "+" sai da vista quando a recotação do CEP antigo traz opções (ele volta em "Alterar") | `target` em `src/components/Cart/useShippingQuote.ts`, `src/components/Cart/ShippingCalculator.tsx` | `/code-review` da etapa 10 |
 | P-2465 | Carrinho de visitante que some: qualquer falha ao ler o carrinho salvo no aparelho (limite de acessos, erro do servidor, internet) faz o componente do plugin esquecê-lo, e a cliente volta com o carrinho vazio. Lido no `@payloadcms/plugin-ecommerce` (`react/provider`), não reproduzido. Separar "não achei" de "não consegui ler" e só esquecer no primeiro; ver com a revisão do carrinho | `src/providers/` (o provider do plugin), `src/components/Cart/` | revisão do item 2 da etapa 11 (29/12/2026) |
+| P-2466 | Entrega: o formulário só aparece para quem entrou, e o e-mail é sempre o da conta. O ramo "sem e-mail da conta" (campo aberto, sem a dica) não acontece na loja, mas os testes do formulário montam a tela por ele e digitam o e-mail. Tirar o ramo pede trocar a montagem desses testes; fazer junto com a revisão da entrega | `src/components/Checkout/DeliveryForm/index.tsx`, `tests/int/checkout-delivery-form.int.spec.tsx` | revisão do item 2 da etapa 11 (29/12/2026) |
+| P-2467 | Anti-robô: quando o desafio sai da tela, o foco volta a quem o tinha na hora do pedido. Se ninguém o tinha (no Safari, o clique do mouse não dá foco ao botão) ou se quem o tinha não aceita mais o foco (o botão do Brick do cartão, se o Mercado Pago o trocar), o foco fica onde a Cloudflare o deixar. Dar um destino reserva perto do desafio e conferir no Safari, num celular (o teclado pode reabrir) e com o widget de verdade | `src/components/Checkout/useTurnstile.ts` | revisão do item 2 da etapa 11 (29/12/2026) |
 | P-2017 | "Desfazer" depois de ir a `/carrinho` devolve o item no fim da lista e sem foco; "Finalizar compra" que troca de link para botão deixa o foco no `<body>`. Reproduzidos em 23/12/2026 | `src/components/Cart/useCartRemoval.ts`, `CheckoutButton` em `src/components/Cart/CartSummary.tsx` | revisão 9D |
 | P-2018 | Anel de foco pode ser cortado perto da base da tela em outras páginas (o `scroll-padding-bottom` é só a barra presa) | `src/app/(app)/tokens.css` (`--altura-barra-fixa`), `src/components/Cart/CartSummary.tsx` | etapa 10, Tarefa 12b |
 | P-2020 | Tela do frete: 2 anúncios ao voltar ao carrinho com CEP guardado; preço de 3 dígitos quebra a linha "Entrega" em 320 px; com `handlingDays` 0 o resumo pula ~16 px; 2 selos somam uma linha em 320 px; margem de rolagem no rádio escondido; nome acessível do campo sem "CEP" | `src/components/Shipping/ShippingOptions.tsx`, `src/components/Cart/ShippingCalculator.tsx`, `src/components/Cart/CartSummary.tsx` | revisão final da etapa 10 |

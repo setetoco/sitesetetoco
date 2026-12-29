@@ -136,6 +136,20 @@ describe('troca de senha pela conta (PATCH /api/users/:id)', () => {
     expect((await login(email, 'senha-nova-da-ana-1')).status).toBe(401)
   })
 
+  // Sem id na rota (por filtro), a regra é a mesma: a senha forte o bastante para a regra do
+  // painel, que vale ali, ainda pede a senha atual.
+  test('pelo filtro, sem id na rota: sem a senha atual ou com a errada, 400, e a senha antiga segue valendo', async () => {
+    const { id, email, token } = await customer()
+    const NEW = 'senha-nova-bem-comprida-da-ana-1'
+    for (const body of [{ password: NEW }, { password: NEW, currentPassword: 'nao-e-a-senha' }]) {
+      const res = await api('PATCH', `?where[id][equals]=${id}`, body, token)
+      expect(res.status).toBe(400)
+      expect(JSON.stringify(await res.json())).toContain(CURRENT_PASSWORD_WRONG)
+    }
+    expect((await login(email, PASSWORD)).status).toBe(200)
+    expect((await login(email, NEW)).status).toBe(401)
+  })
+
   test('com a senha atual: troca, e a nova entra', async () => {
     const { id, email, token } = await customer()
     const res = await api(
@@ -254,6 +268,59 @@ describe('troca de senha pela conta (PATCH /api/users/:id)', () => {
     )
     expect(last.status).toBe(429)
     expect(JSON.stringify(await last.json())).toContain(TOO_MANY_REQUESTS)
+  })
+})
+
+describe('uma cliente não lê a conta de outra (GET /api/users)', () => {
+  const read = (path: string, token?: string) =>
+    handleEndpoints({
+      config,
+      request: new Request(`http://localhost:3000/api/users${path}`, {
+        headers: {
+          'x-forwarded-for': freshIp(),
+          ...(token ? { Authorization: `JWT ${token}` } : {}),
+        },
+      }),
+    })
+
+  test('pelo id: a própria conta vem; a de outra responde como a que não existe, sem o e-mail dela', async () => {
+    const me = await customer()
+    const other = await customer()
+    const mine = await read(`/${me.id}`, me.token)
+    expect(mine.status).toBe(200)
+    expect(((await mine.json()) as { email: string }).email).toBe(me.email)
+
+    const theirs = await read(`/${other.id}`, me.token)
+    const missing = await read('/2147483000', me.token)
+    expect(theirs.status).toBe(missing.status)
+    expect([403, 404]).toContain(theirs.status)
+    const text = await theirs.text()
+    expect(text).toBe(await missing.text())
+    expect(text).not.toContain(other.email)
+  })
+
+  test('pela lista, também com filtro pelo e-mail da outra: só a própria conta', async () => {
+    const me = await customer()
+    const other = await customer()
+    for (const [query, expected] of [
+      ['?limit=100', [me.id]],
+      [`?where[email][equals]=${encodeURIComponent(other.email)}`, []],
+    ] as const) {
+      const res = await read(query, me.token)
+      expect(res.status).toBe(200)
+      const { docs } = (await res.json()) as { docs: { id: number; email: string }[] }
+      expect(docs.map((doc) => doc.id)).toEqual(expected)
+      expect(JSON.stringify(docs)).not.toContain(other.email)
+    }
+  })
+
+  test('sem login: nenhuma conta, nem pelo id nem pela lista', async () => {
+    const other = await customer()
+    const byId = await read(`/${other.id}`)
+    expect([401, 403, 404]).toContain(byId.status)
+    expect(await byId.text()).not.toContain(other.email)
+    const list = await read('?limit=100')
+    expect(await list.text()).not.toContain(other.email)
   })
 })
 

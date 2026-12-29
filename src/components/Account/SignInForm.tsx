@@ -17,6 +17,7 @@ import {
   type TitleLevel,
 } from './parts'
 import { useFinishSignIn } from './useFinishSignIn'
+import { useLeaving } from './useLeaving'
 
 /** Textos para a cliente (aprovados pelo dono: D-0052). */
 export const SIGN_IN_COPY = {
@@ -62,7 +63,7 @@ export function SignInForm({
   const finish = useFinishSignIn()
   const [failure, setFailure] = useState('')
   // Entrou: a página vai sair (a junção e a recarga); o botão segue ocupado até lá.
-  const [leaving, setLeaving] = useState(false)
+  const [leaving, leave] = useLeaving()
   const ids = { email: `${idPrefix}-email`, password: `${idPrefix}-senha` }
 
   const {
@@ -84,7 +85,7 @@ export function SignInForm({
       setFailure(outcome.message)
       return
     }
-    setLeaving(true)
+    leave()
     await finish(outcome.data, redirect)
   }
 
@@ -99,6 +100,7 @@ export function SignInForm({
       <form noValidate className="flex flex-col gap-6" onSubmit={handleSubmit(onSubmit)}>
         <ErrorSummary errors={summary} focusKey={submitCount} />
         <Field
+          aria-required
           id={ids.email}
           label={SIGN_IN_COPY.email}
           type="email"
@@ -109,6 +111,7 @@ export function SignInForm({
           })}
         />
         <Field
+          aria-required
           id={ids.password}
           label={SIGN_IN_COPY.password}
           type="password"
@@ -118,7 +121,7 @@ export function SignInForm({
             validate: (value) => value !== '' || SIGN_IN_COPY.passwordRequired,
           })}
         />
-        <AccountStatus message={failure} />
+        <AccountStatus message={failure} pending={isSubmitting || leaving} />
         <Button
           type="submit"
           variant="primary"

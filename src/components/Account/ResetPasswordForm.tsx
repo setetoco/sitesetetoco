@@ -13,6 +13,7 @@ import { userOf, useAuth } from '@/providers/Auth'
 import { postAccount } from './accountApi'
 import { AccountLinkTo, AccountStatus, AccountTitle } from './parts'
 import { useFinishSignIn } from './useFinishSignIn'
+import { useLeaving } from './useLeaving'
 
 /** Textos para a cliente (aprovados pelo dono: D-0052). */
 export const RESET_COPY = {
@@ -74,7 +75,9 @@ export function ResetPasswordForm() {
   const token = useSyncExternalStore(store.subscribe, store.read, beforeHydration)
   const [failure, setFailure] = useState('')
   const [expired, setExpired] = useState(false)
-  const [leaving, setLeaving] = useState(false)
+  const [leaving, leave] = useLeaving()
+  // A conta que já entrou por este link: o token está gasto, e outro clique só segue ao destino.
+  const [entered, setEntered] = useState<User | null>(null)
 
   const title = useRef<HTMLHeadingElement>(null)
 
@@ -98,6 +101,10 @@ export function ResetPasswordForm() {
   const onSubmit = async ({ password }: { password: string }) => {
     if (!token) return
     setFailure('')
+    if (entered) {
+      leave()
+      return finish(entered, '/account')
+    }
     // A página pode recarregar entre a resposta, que abre a sessão, e a junção do carrinho.
     noteGuestCart()
     const outcome = await postAccount<User>(
@@ -107,7 +114,8 @@ export function ResetPasswordForm() {
     )
     if (outcome.ok) {
       setUser(outcome.data)
-      setLeaving(true)
+      setEntered(outcome.data)
+      leave()
       return finish(outcome.data, '/account')
     }
     if (outcome.field === 'password') return setError('password', { message: outcome.message })
@@ -134,6 +142,7 @@ export function ResetPasswordForm() {
         <form noValidate className="flex flex-col gap-6" onSubmit={handleSubmit(onSubmit)}>
           <ErrorSummary errors={summary} focusKey={submitCount} />
           <Field
+            aria-required
             id={PASSWORD_ID}
             label={RESET_COPY.password}
             hint={RESET_COPY.passwordHint}
@@ -144,7 +153,7 @@ export function ResetPasswordForm() {
               validate: (value) => value !== '' || RESET_COPY.passwordRequired,
             })}
           />
-          <AccountStatus message={failure} />
+          <AccountStatus message={failure} pending={isSubmitting || leaving} />
           <Button
             type="submit"
             variant="primary"

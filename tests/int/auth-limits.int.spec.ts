@@ -370,14 +370,14 @@ describe('cadastro e "esqueci a senha"', () => {
     const ip = freshIp()
     for (let i = 0; i < LIMITS.signup.points; i++) {
       const res = await signup(
-        { name: 'Ana', email: `novo-${i}-${Date.now()}@exemplo.com.br`, password: PASSWORD },
+        { name: 'Ana Souza', email: `novo-${i}-${Date.now()}@exemplo.com.br`, password: PASSWORD },
         ip,
       )
       expect(res.status).toBe(200)
     }
     await expectTooMany(
       await signup(
-        { name: 'Ana', email: `novo-x-${Date.now()}@exemplo.com.br`, password: PASSWORD },
+        { name: 'Ana Souza', email: `novo-x-${Date.now()}@exemplo.com.br`, password: PASSWORD },
         ip,
       ),
     )
@@ -388,13 +388,13 @@ describe('cadastro e "esqueci a senha"', () => {
     const ip = freshIp()
     for (const password of ['12345678', 'senha123', 'curta', 'password1', 'qwerty123', '1234']) {
       const res = await signup(
-        { name: 'Ana', email: `fraca-${Date.now()}@exemplo.com.br`, password },
+        { name: 'Ana Souza', email: `fraca-${Date.now()}@exemplo.com.br`, password },
         ip,
       )
       expect(res.status).toBe(400)
     }
     const res = await signup(
-      { name: 'Ana', email: `boa-${Date.now()}@exemplo.com.br`, password: PASSWORD },
+      { name: 'Ana Souza', email: `boa-${Date.now()}@exemplo.com.br`, password: PASSWORD },
       ip,
     )
     expect(res.status).toBe(200)
@@ -412,7 +412,7 @@ describe('cadastro e "esqueci a senha"', () => {
       expect(res.status).toBe(403)
     }
     const res = await signup(
-      { name: 'Ana', email: `depois-${Date.now()}@exemplo.com.br`, password: PASSWORD },
+      { name: 'Ana Souza', email: `depois-${Date.now()}@exemplo.com.br`, password: PASSWORD },
       ip,
     )
     expect(res.status).toBe(200)

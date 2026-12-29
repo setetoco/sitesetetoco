@@ -25,7 +25,7 @@ A loja vende artigos de Umbanda e Candomblé: o que a cliente compra (itens do c
 
 ## No aparelho da cliente
 
-O CPF nunca é gravado no navegador: fica só na memória da página.
+O CPF nunca é gravado no navegador: fica só na memória da página. O CPF do titular do cartão, quando é outra pessoa, passa pelo servidor só para seguir ao Mercado Pago: a loja não o grava (a tentativa guarda o CPF de quem compra).
 
 | Dado | Onde | Quando sai |
 | --- | --- | --- |

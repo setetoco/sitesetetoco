@@ -95,7 +95,7 @@ export function ForgotPasswordForm({
         <AccountTitle as={titleAs} ref={sentTitle}>
           {FORGOT_COPY.sentTitle}
         </AccountTitle>
-        <p className="max-w-lg text-texto-secundario">{FORGOT_COPY.sent(sentTo)}</p>
+        <p className="max-w-lg wrap-anywhere text-texto-secundario">{FORGOT_COPY.sent(sentTo)}</p>
         <AccountLinkTo to={links.signIn}>{FORGOT_COPY.back}</AccountLinkTo>
       </div>
     )
@@ -109,6 +109,7 @@ export function ForgotPasswordForm({
       <form noValidate className="flex flex-col gap-6" onSubmit={handleSubmit(onSubmit)}>
         <ErrorSummary errors={summary} focusKey={submitCount} />
         <Field
+          aria-required
           id={emailID}
           label={FORGOT_COPY.email}
           type="email"
@@ -119,7 +120,7 @@ export function ForgotPasswordForm({
             validate: (value) => value.trim() !== '' || FORGOT_COPY.emailRequired,
           })}
         />
-        <AccountStatus message={failure} />
+        <AccountStatus message={failure} pending={isSubmitting} />
         {/* O desafio do anti-robô, só se a Cloudflare pedir interação. */}
         <TurnstileSlot container={container} interactive={interactive} />
         <Button

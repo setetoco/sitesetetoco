@@ -115,6 +115,7 @@ function NameForm({ user }: { user: Account }) {
       <form noValidate className="flex flex-col gap-6" onSubmit={handleSubmit(onSubmit)}>
         <ErrorSummary errors={summary} focusKey={submitCount} />
         <Field
+          aria-required
           id="conta-nome"
           label={SETTINGS_COPY.name}
           type="text"
@@ -125,7 +126,7 @@ function NameForm({ user }: { user: Account }) {
             validate: fullNameProblem,
           })}
         />
-        <AccountStatus message={message.text} tone={message.tone} />
+        <AccountStatus message={message.text} tone={message.tone} pending={isSubmitting} />
         <Button
           type="submit"
           variant="primary"
@@ -165,7 +166,9 @@ function EmailSection({ user }: { user: Account }) {
       </AccountTitle>
       {state.step === 'view' ? (
         <>
-          <p className="text-texto-secundario">{SETTINGS_COPY.currentEmail(user.email)}</p>
+          <p className="wrap-anywhere text-texto-secundario">
+            {SETTINGS_COPY.currentEmail(user.email)}
+          </p>
           <AccountStatus
             message={state.changedTo ? SETTINGS_COPY.emailChanged(state.changedTo) : ''}
             tone="info"
@@ -239,6 +242,7 @@ function AskEmailChange({
     <form noValidate className="flex flex-col gap-6" onSubmit={handleSubmit(onSubmit)}>
       <ErrorSummary errors={summary} focusKey={submitCount} />
       <Field
+        aria-required
         id="conta-novo-email"
         label={SETTINGS_COPY.newEmail}
         type="email"
@@ -255,6 +259,7 @@ function AskEmailChange({
         })}
       />
       <Field
+        aria-required
         id="conta-email-senha"
         label={SETTINGS_COPY.currentPassword}
         type="password"
@@ -264,7 +269,7 @@ function AskEmailChange({
           validate: (value) => value !== '' || SETTINGS_COPY.currentPasswordRequired,
         })}
       />
-      <AccountStatus message={failure} />
+      <AccountStatus message={failure} pending={isSubmitting} />
       <div className="flex flex-wrap items-center gap-4">
         <Button type="submit" variant="primary" size="md" pending={isSubmitting}>
           {SETTINGS_COPY.sendCode}
@@ -315,16 +320,16 @@ function ConfirmEmailChange({
 
   return (
     <>
-      <p className="text-texto-secundario">{SETTINGS_COPY.codeIntro(email)}</p>
+      <p className="wrap-anywhere text-texto-secundario">{SETTINGS_COPY.codeIntro(email)}</p>
       <form noValidate className="flex flex-col gap-6" onSubmit={handleSubmit(onSubmit)}>
         <ErrorSummary errors={summary} focusKey={submitCount} />
         <Field
+          aria-required
           id="conta-email-codigo"
           label={SETTINGS_COPY.code}
           type="text"
           inputMode="numeric"
           autoComplete="one-time-code"
-          maxLength={6}
           className="max-w-48"
           error={errors.code?.message}
           {...register('code', {
@@ -334,7 +339,7 @@ function ConfirmEmailChange({
                 : CODE.test(value.trim()) || SETTINGS_COPY.codeFormat,
           })}
         />
-        <AccountStatus message={failure} />
+        <AccountStatus message={failure} pending={isSubmitting} />
         <div className="flex flex-wrap items-center gap-4">
           <Button type="submit" variant="primary" size="md" pending={isSubmitting}>
             {SETTINGS_COPY.confirmCode}
@@ -387,6 +392,7 @@ function PasswordForm({ user }: { user: Account }) {
       <form noValidate className="flex flex-col gap-6" onSubmit={handleSubmit(onSubmit)}>
         <ErrorSummary errors={summary} focusKey={submitCount} />
         <Field
+          aria-required
           id="conta-senha-atual"
           label={SETTINGS_COPY.currentPassword}
           type="password"
@@ -397,6 +403,7 @@ function PasswordForm({ user }: { user: Account }) {
           })}
         />
         <Field
+          aria-required
           id="conta-senha-nova"
           label={SETTINGS_COPY.newPassword}
           hint={SETTINGS_COPY.passwordHint}
@@ -407,7 +414,7 @@ function PasswordForm({ user }: { user: Account }) {
             validate: (value) => value !== '' || SETTINGS_COPY.newPasswordRequired,
           })}
         />
-        <AccountStatus message={message.text} tone={message.tone} />
+        <AccountStatus message={message.text} tone={message.tone} pending={isSubmitting} />
         <Button
           type="submit"
           variant="primary"

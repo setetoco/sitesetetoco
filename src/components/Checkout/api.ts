@@ -49,14 +49,14 @@ type PaymentChoice =
 export type InitiateInput = {
   cartID: number
   /**
-   * Carrinho de convidado; o de conta vai sem (`null`). O pagamento é só da conta (o adaptador
-   * recusa): o segredo só deixa o plugin achar o carrinho, para a recusa chegar com o texto
-   * certo ("Entre ou cadastre-se…", "Este carrinho não é o da sua conta…", D-0051), e não com
-   * o erro genérico do plugin. As rotas da loja não o recebem (P-1152).
+   * Carrinho de convidado; o de conta vai sem (`null`). O pagamento é só da conta: quem não
+   * entrou é recusado pela guarda do `initiate`, antes de o corpo ser lido. O segredo só deixa o
+   * plugin achar o carrinho de convidado de quem entrou, para a recusa do adaptador chegar com o
+   * texto certo ("Este carrinho não é o da sua conta…", D-0051), e não com o erro genérico do
+   * plugin. As rotas da loja não o recebem (P-1152).
    */
   secret: string | null
   currency: 'BRL'
-  customerEmail: string
   payment: PaymentChoice
   payer: { cpf: string }
   contact: CheckoutContact
@@ -199,7 +199,6 @@ export async function initiateCheckoutPayment(input: InitiateInput): Promise<Ini
     cartID: input.cartID,
     secret: input.secret,
     currency: input.currency,
-    customerEmail: input.customerEmail,
     payment: paymentOf(input.payment),
     payer: { cpf: input.payer.cpf },
     contact: knownFields(contactSchema, input.contact),

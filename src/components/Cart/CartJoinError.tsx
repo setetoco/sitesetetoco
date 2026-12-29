@@ -5,9 +5,9 @@ import { LoadingAnnouncer } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
 
 /** Texto para a cliente (aprovado pelo dono), igual na tela e na região viva. */
-export const CART_JOIN_ERROR =
+const CART_JOIN_ERROR =
   'Não conseguimos levar agora para o carrinho da sua conta os itens que você escolheu antes de entrar.'
-export const CART_JOIN_RETRY = 'Tentar de novo'
+const CART_JOIN_RETRY = 'Tentar de novo'
 
 /**
  * O checkout não conseguiu juntar à conta o carrinho escolhido antes de entrar

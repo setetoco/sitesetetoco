@@ -171,7 +171,6 @@ export function usePaymentAttempt({
       cartID,
       secret: cartSecret(),
       currency: 'BRL',
-      customerEmail: email,
       payment,
       payer: { cpf },
       contact,

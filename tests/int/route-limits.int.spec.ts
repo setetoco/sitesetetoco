@@ -13,7 +13,11 @@ import * as status from '@/app/(app)/checkout/estado/route'
 import * as pixOpen from '@/app/(app)/checkout/pix-aberto/route'
 import * as attempt from '@/app/(app)/checkout/tentativa/route'
 import * as cartJoin from '@/app/(app)/conta/carrinho/route'
+import * as accountCode from '@/app/(app)/conta/codigo/route'
 import * as withdrawal from '@/app/(app)/conta/desistencia/route'
+import * as emailCode from '@/app/(app)/conta/email/codigo/route'
+import * as emailChange from '@/app/(app)/conta/email/route'
+import * as accountResend from '@/app/(app)/conta/reenviar/route'
 import { withApiGuard } from '@/lib/http/apiGuard'
 import { LIMITS, type LimitName, resetRateLimiters, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
 import config from '@/payload.config'
@@ -110,6 +114,27 @@ const routes: [string, LimitName, Send][] = [
     'POST /conta/desistencia',
     'withdrawal',
     (ip) => withdrawal.POST(json('http://localhost/conta/desistencia', ip, {})),
+  ],
+  // O código do cadastro, o reenvio dele, a troca de e-mail e o código da troca.
+  [
+    'POST /conta/codigo',
+    'accountCode',
+    (ip) => accountCode.POST(json('http://localhost/conta/codigo', ip, {})),
+  ],
+  [
+    'POST /conta/reenviar',
+    'accountResend',
+    (ip) => accountResend.POST(json('http://localhost/conta/reenviar', ip, {})),
+  ],
+  [
+    'POST /conta/email',
+    'emailChange',
+    (ip) => emailChange.POST(json('http://localhost/conta/email', ip, {})),
+  ],
+  [
+    'POST /conta/email/codigo',
+    'accountCode',
+    (ip) => emailCode.POST(json('http://localhost/conta/email/codigo', ip, {})),
   ],
 ]
 

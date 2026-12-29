@@ -63,7 +63,7 @@ const unavailable =
 const unavailableLink = 'text-texto-desabilitado no-underline hover:text-texto-desabilitado'
 
 /** Texto de carregando, igual em toda a loja. */
-const PENDING_LABEL = 'Enviando…'
+export const PENDING_LABEL = 'Enviando…'
 
 export type ButtonProps = React.ComponentProps<'button'> &
   VariantProps<typeof buttonVariants> & {

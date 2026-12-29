@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import React, { forwardRef } from 'react'
 
+import { PENDING_LABEL } from '@/components/ui/button'
 import { cn } from '@/utilities/cn'
 
 /** O nível do título do formulário: a página avulsa é o `h1`; no checkout, abaixo do da etapa. */
@@ -49,26 +50,32 @@ export function AccountLinkTo({ to, children }: { to: AccountLink; children: Rea
   )
 }
 
-/** A resposta do servidor que não é de um campo: região viva desde o 1º render (Formulários 6). */
+/**
+ * A resposta do servidor que não é de um campo: região viva desde o 1º render (Formulários 6).
+ * `pending`: o envio em andamento, só para o leitor de tela. O botão troca o texto por
+ * "Enviando…", mas o leitor não relê o botão que já tem o foco; quem vê já tem o botão.
+ */
 export function AccountStatus({
   message,
   tone = 'error',
   id,
+  pending = false,
 }: {
   message: string
   tone?: 'error' | 'info'
   id?: string
+  pending?: boolean
 }) {
   return (
     <p
       id={id}
       role="status"
       className={cn(
-        'text-sm',
+        'wrap-anywhere text-sm',
         tone === 'error' ? 'text-feedback-erro-texto' : 'text-texto-secundario',
       )}
     >
-      {message}
+      {message || (pending ? <span className="sr-only">{PENDING_LABEL}</span> : null)}
     </p>
   )
 }

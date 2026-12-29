@@ -60,6 +60,8 @@ export async function postAccount<T = undefined>(
   options: {
     /** A mensagem das recusas que a rota não explica (ex.: o código errado). */
     refused?: string
+    /** Só a recusa com este status é a `refused`; as outras que a rota não explica, `unavailable`. */
+    refusedOn?: number
     /** Lê o corpo do 200 (ex.: a conta que entrou). */
     read?: (body: unknown) => T | undefined
     method?: 'POST' | 'PATCH'
@@ -84,7 +86,9 @@ export async function postAccount<T = undefined>(
     if (read !== undefined) return { ok: true, data: read } as AccountOutcome<T>
     return { ok: false, status: response.status, message: ACCOUNT_API_COPY.unavailable }
   }
-  const fallback =
-    response.status >= 500 || !options.refused ? ACCOUNT_API_COPY.unavailable : options.refused
+  const explained =
+    response.status < 500 &&
+    (options.refusedOn === undefined || options.refusedOn === response.status)
+  const fallback = (explained && options.refused) || ACCOUNT_API_COPY.unavailable
   return { ok: false, status: response.status, ...refusalOf(response.status, data, fallback) }
 }

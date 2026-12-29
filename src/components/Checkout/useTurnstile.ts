@@ -13,12 +13,30 @@ const TOKEN_TIMEOUT_MS = SCRIPT_TIMEOUT_MS
 /** O teto de um desafio com interação: a validade de um token da Cloudflare (5 min). */
 const INTERACTIVE_TIMEOUT_MS = 300_000
 
+/** A largura do desafio normal da Cloudflare; o compacto tem 150 px (e é mais alto). */
+const NORMAL_WIDGET_WIDTH = 300
+
+/**
+ * O tamanho do desafio que cabe no lugar do widget: o compacto onde o normal estouraria para o
+ * lado (o cartão do formulário num celular de 320 px). Mede quem contém o lugar, sem as margens
+ * de dentro; sem medida (ainda sem desenho), o normal.
+ */
+function widgetSize(place: HTMLElement): 'normal' | 'compact' {
+  const around = place.parentElement
+  if (!around) return 'normal'
+  const style = getComputedStyle(around)
+  const padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0)
+  const room = around.clientWidth - padding
+  return room > 0 && room < NORMAL_WIDGET_WIDTH ? 'compact' : 'normal'
+}
+
 /** A parte da API `window.turnstile` que a loja usa. */
 type TurnstileApi = {
   render: (
     container: HTMLElement,
     options: {
       sitekey: string
+      size: 'normal' | 'compact'
       execution: 'execute'
       appearance: 'interaction-only'
       retry: 'never'
@@ -61,13 +79,15 @@ const loadTurnstile = () => loadScript(SCRIPT_URL, () => window.turnstile)
  * enquanto o cliente resolve (antes disso, quem esgota o tempo é ela, pelo
  * `timeout-callback`) e volta aos 30 s, inteiros, quando a interação acaba. O painel que
  * sai da tela leva o lugar do widget junto: toda tentativa em curso acaba ali, sem token
- * (`left`), com ou sem interação. Sem token, a tentativa diz o motivo (`TurnstileResult`):
+ * (`left`), com ou sem interação. O widget que sai com o foco dentro (quem resolveu o desafio)
+ * devolve o foco a quem pediu a tentativa. Sem token, a tentativa diz o motivo (`TurnstileResult`):
  * a tela diz ao cliente o que fazer quando a verificação nem carregou. Recebe só a
  * chave pública.
  *
  * `container`: o lugar do widget na tela (perto do botão de pagar), onde a Cloudflare
- * mostra o desafio quando precisa de interação. `interactive`: a Cloudflare está pedindo a
- * interação agora (a tela avisa a cliente, `TurnstileSlot`).
+ * mostra o desafio quando precisa de interação, no tamanho que cabe nele (`widgetSize`).
+ * `interactive`: a Cloudflare está pedindo a interação agora (a tela avisa a cliente,
+ * `TurnstileSlot`).
  */
 export function useTurnstile(siteKey: string) {
   const container = useRef<HTMLDivElement>(null)
@@ -101,6 +121,8 @@ export function useTurnstile(siteKey: string) {
         let widget: string | undefined
         let settled = false
         let deadline: ReturnType<typeof setTimeout> | undefined
+        // Quem tinha o foco ao pedir (o botão de enviar, ou o campo em que ela deu Enter).
+        const asker = document.activeElement
         // Sem o lugar do widget na tela, ninguém mais responde a esta tentativa.
         const leave = () => finish(null, 'left')
         const finish = (token: string | null, why?: 'left') => {
@@ -115,7 +137,13 @@ export function useTurnstile(siteKey: string) {
           )
           // Depois de o `render` devolver o id (o retorno pode chegar dentro dele).
           queueMicrotask(() => {
-            if (widget !== undefined) turnstile?.remove(widget)
+            if (widget === undefined) return
+            // Quem resolveu o desafio está com o foco dentro dele: o widget que sai o deixaria
+            // no `body`. Volta a quem pediu (se já saiu da tela, o foco é de quem a trocou); com o
+            // foco em outro lugar, nada se move.
+            const focusInside = container.current?.contains(document.activeElement) ?? false
+            turnstile?.remove(widget)
+            if (focusInside && asker instanceof HTMLElement) asker.focus()
           })
         }
         const startDeadline = (interactive: boolean) => {
@@ -137,6 +165,7 @@ export function useTurnstile(siteKey: string) {
             try {
               widget = api.render(element, {
                 sitekey: siteKey,
+                size: widgetSize(element),
                 execution: 'execute',
                 appearance: 'interaction-only',
                 retry: 'never',

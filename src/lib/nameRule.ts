@@ -1,10 +1,10 @@
 import { z } from 'zod'
 
 /** Texto para a cliente: o nome que falta, incompleto ou com uma parte sem letra. */
-export const FULL_NAME = 'Digite seu nome e sobrenome.'
-export const FULL_NAME_MAX = 80
+const FULL_NAME = 'Digite seu nome e sobrenome.'
+const FULL_NAME_MAX = 80
 /** Texto para a cliente: o nome acima do máximo. */
-export const FULL_NAME_TOO_LONG = `Use no máximo ${FULL_NAME_MAX} caracteres.`
+const FULL_NAME_TOO_LONG = `Use no máximo ${FULL_NAME_MAX} caracteres.`
 
 /**
  * O nome de quem compra, um só para a conta (cadastro e "Minha conta") e para a Entrega: nome e

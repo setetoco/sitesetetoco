@@ -214,6 +214,29 @@ describe('cadastro (POST /conta/cadastro)', () => {
     expect((await login(email, 'outra-senha-456')).status).toBe(401)
   })
 
+  test('e-mail novo, conta por confirmar e conta confirmada: a mesma resposta, lado a lado', async () => {
+    catchMail()
+    const pending = freshEmail()
+    await signup({ name: 'Ana Souza', email: pending, password: PASSWORD })
+    const confirmed = freshEmail()
+    await payload.create({
+      collection: 'users',
+      data: { name: 'Dona Certa', email: confirmed, password: PASSWORD },
+    })
+    const seen: { status: number; body: string; headers: [string, string][] }[] = []
+    for (const email of [freshEmail(), pending, confirmed]) {
+      const res = await signup({ name: 'Maria Lima', email, password: 'outra-senha-456' })
+      seen.push({
+        status: res.status,
+        body: await res.text(),
+        headers: [...res.headers.entries()].sort(([one], [other]) => one.localeCompare(other)),
+      })
+    }
+    expect(seen[0]).toEqual({ status: 200, body: '{"ok":true}', headers: seen[0]!.headers })
+    expect(seen[1]).toEqual(seen[0])
+    expect(seen[2]).toEqual(seen[0])
+  })
+
   test('conta que ninguém confirmou: troca nome e senha e manda um código novo', async () => {
     const email = freshEmail()
     catchMail()

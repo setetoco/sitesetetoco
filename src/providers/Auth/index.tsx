@@ -81,7 +81,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const outcome = await postAccount<User>(
         '/api/users/login',
         { email, password },
-        { refused: LOGIN_REFUSED, read: userOf },
+        // Só o 401 é a recusa das credenciais; outra recusa sem frase da loja não é "senha errada".
+        { refused: LOGIN_REFUSED, refusedOn: 401, read: userOf },
       )
       if (outcome.ok) setUser(outcome.data)
       return outcome

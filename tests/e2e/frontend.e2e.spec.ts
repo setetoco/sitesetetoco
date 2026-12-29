@@ -87,6 +87,25 @@ test.describe('Frontend', () => {
     await loginFromUI(page, email, password)
   })
 
+  // O passo do código como ele volta depois de recarregar (o cadastro guardado na aba), com um
+  // e-mail sem onde quebrar: num celular de 320 px a frase não pode empurrar a página para o lado.
+  test('passo do código em 320 px com um e-mail comprido: sem rolagem lateral', async ({
+    page,
+  }) => {
+    await fakeTurnstile(page)
+    const email = `${'cliente.com.um.nome.bem.comprido'.repeat(2)}@um-dominio-bem-comprido.example.com`
+    await page.addInitScript(
+      (pending) => sessionStorage.setItem('conta_cadastro', pending),
+      JSON.stringify({ name: 'Cliente de Teste', email }),
+    )
+    await page.setViewportSize({ width: 320, height: 800 })
+    await page.goto(`${baseURL}/create-account`)
+    const main = page.getByRole('main')
+    await expect(main.getByRole('heading', { name: 'Confirme o seu e-mail' })).toBeVisible()
+    await expect(main).toContainText(email)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  })
+
   test('can add products to cart', async ({ page }) => {
     await addToCartAndConfirm(page, {
       productName: 'Test Product',

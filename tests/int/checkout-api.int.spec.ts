@@ -54,7 +54,6 @@ const pixInput: InitiateInput = {
   cartID: 12,
   secret: 'segredo-do-carrinho',
   currency: 'BRL',
-  customerEmail: 'maria@example.com',
   payment: { method: 'pix' },
   payer: { cpf: CPF },
   contact,
@@ -117,8 +116,14 @@ describe('initiateCheckoutPayment', () => {
 
   test('só os campos da entrada vão no corpo (nada que venha junto no objeto)', async () => {
     json({ reference: REF, status: 'pending' })
-    await initiateCheckoutPayment({ ...pixInput, extra: 'não vai' } as InitiateInput)
+    await initiateCheckoutPayment({
+      ...pixInput,
+      extra: 'não vai',
+      // O e-mail do pagamento é o da conta, que o servidor lê do login.
+      customerEmail: 'maria@example.com',
+    } as InitiateInput)
     expect(sent().body).not.toHaveProperty('extra')
+    expect(sent().body).not.toHaveProperty('customerEmail')
   })
 
   test('de `contact` e `delivery` só vão os campos do contrato; o CPF segue só em payer.cpf', async () => {

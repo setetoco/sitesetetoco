@@ -8,6 +8,7 @@ import { ACCOUNT_API_COPY, postAccount } from '@/components/Account/accountApi'
 import { FORGOT_COPY, ForgotPasswordForm } from '@/components/Account/ForgotPasswordForm'
 import { RESET_COPY, ResetPasswordForm } from '@/components/Account/ResetPasswordForm'
 import { SIGN_IN_COPY, SignInForm } from '@/components/Account/SignInForm'
+import { LEAVING_TIMEOUT_MS } from '@/components/Account/useLeaving'
 import { PENDING_SIGN_UP_KEY } from '@/components/Account/pendingSignUp'
 import { JOIN_STARTED_KEY, notedGuestCart } from '@/components/Cart/useJoinGuestCart'
 import {
@@ -358,7 +359,10 @@ describe('Criar conta', () => {
     ])
     const title = screen.getByRole('heading', { name: SIGN_UP_COPY.codeTitle })
     expect(document.activeElement).toBe(title)
-    expect(screen.getByText(SIGN_UP_COPY.codeIntro('ana@exemplo.com.br'))).toBeTruthy()
+    // Um e-mail comprido não tem onde quebrar: sem isto, estoura o cartão num celular de 320 px.
+    expect(screen.getByText(SIGN_UP_COPY.codeIntro('ana@exemplo.com.br')).className).toContain(
+      'wrap-anywhere',
+    )
   })
 
   // O nome da conta é o da Entrega (`nameRule`): nome e sobrenome, com a frase de lá.
@@ -1056,7 +1060,10 @@ describe('Esqueci a senha', () => {
     expect(document.activeElement).toBe(
       screen.getByRole('heading', { name: FORGOT_COPY.sentTitle }),
     )
-    expect(screen.getByText(FORGOT_COPY.sent('ana@exemplo.com.br'))).toBeTruthy()
+    // Um e-mail comprido não tem onde quebrar: sem isto, estoura o cartão num celular de 320 px.
+    expect(screen.getByText(FORGOT_COPY.sent('ana@exemplo.com.br')).className).toContain(
+      'wrap-anywhere',
+    )
   })
 
   test.each([
@@ -1198,7 +1205,10 @@ describe('Minha conta (passo 3.6.2)', () => {
     openSettings()
     expect(screen.getByRole('heading', { level: 1, name: SETTINGS_COPY.title })).toBeTruthy()
     expect((screen.getByLabelText(SETTINGS_COPY.name) as HTMLInputElement).value).toBe('Ana Souza')
-    expect(screen.getByText(SETTINGS_COPY.currentEmail(ANA.email))).toBeTruthy()
+    // Um e-mail comprido não tem onde quebrar: sem isto, estoura o cartão num celular de 320 px.
+    expect(screen.getByText(SETTINGS_COPY.currentEmail(ANA.email)).className).toContain(
+      'wrap-anywhere',
+    )
   })
 
   describe('nome', () => {
@@ -1315,7 +1325,8 @@ describe('Minha conta (passo 3.6.2)', () => {
       expect(sent('/conta/email')).toEqual([{ email: NEW, password: 'senha-de-agora' }])
       const title = screen.getByRole('heading', { name: SETTINGS_COPY.codeTitle })
       expect(document.activeElement).toBe(title)
-      expect(screen.getByText(SETTINGS_COPY.codeIntro(NEW))).toBeTruthy()
+      // Um e-mail comprido não tem onde quebrar: sem isto, estoura o cartão num celular de 320 px.
+      expect(screen.getByText(SETTINGS_COPY.codeIntro(NEW)).className).toContain('wrap-anywhere')
       const part = region(SETTINGS_COPY.codeTitle)
       typeIn(part, SETTINGS_COPY.code, ' 123456 ')
       await clickIn(part, SETTINGS_COPY.confirmCode)
@@ -1369,8 +1380,13 @@ describe('Minha conta (passo 3.6.2)', () => {
       replies['/conta/email/codigo'] = { status: 400, body: { error: 'Código incorreto.' } }
       await ask()
       const part = region(SETTINGS_COPY.codeTitle)
-      typeIn(part, SETTINGS_COPY.code, '000000')
+      // O código colado com um espaço na frente não é cortado: o campo não tem teto.
+      const code = part.getByLabelText(SETTINGS_COPY.code)
+      expect(code.getAttribute('maxlength')).toBeNull()
+      expect(code.getAttribute('aria-required')).toBe('true')
+      typeIn(part, SETTINGS_COPY.code, ' 000000')
       await clickIn(part, SETTINGS_COPY.confirmCode)
+      expect(sent('/conta/email/codigo')).toEqual([{ code: '000000' }])
       expect(part.getByRole('status').textContent).toBe('Código incorreto.')
       await clickIn(part, SETTINGS_COPY.askAgain)
       expect(
@@ -1588,6 +1604,194 @@ describe('Bloco da conta no checkout', () => {
         )
       expect(await axeViolations(container)).toEqual([])
     }
+  })
+})
+
+describe('acertos pequenos dos formulários da conta', () => {
+  const LINKS = { href: '/x' }
+  const signIn = () => (
+    <SignInForm titleAs="h1" redirect="/account" links={{ signUp: LINKS, forgot: LINKS }} />
+  )
+  const signUp = () => (
+    <SignUpForm titleAs="h1" redirect="/account" links={{ signIn: LINKS, forgot: LINKS }} />
+  )
+  const never = new Promise<never>(() => {})
+
+  // Todo campo da conta é obrigatório, e o leitor de tela diz isso (não há campo opcional nelas).
+  test.each([
+    ['Entrar', signIn],
+    ['Criar conta', signUp],
+    ['Esqueci minha senha', () => <ForgotPasswordForm titleAs="h1" links={{ signIn: LINKS }} />],
+    ['Nova senha', () => <ResetPasswordForm />],
+    [
+      'Minha conta',
+      () => <AccountSettings account={{ id: 9, name: 'Ana Souza', email: 'ana@exemplo.com.br' }} />,
+    ],
+  ])('%s: cada campo diz que é obrigatório', async (_name, node) => {
+    // A nova senha só mostra os campos com o token do link.
+    window.history.replaceState(null, '', '/reset-password#token=abc')
+    const { container } = withAuth(node())
+    await waitFor(() => expect(container.querySelectorAll('input').length).toBeGreaterThan(0))
+    for (const field of container.querySelectorAll('input'))
+      expect(field.getAttribute('aria-required'), field.id).toBe('true')
+    window.history.replaceState(null, '', '/')
+  })
+
+  test('Criar conta, passo do código: o campo do código é obrigatório e não corta o que é colado', async () => {
+    replies['/conta/cadastro'] = { body: { ok: true } }
+    replies['/conta/codigo'] = { body: { ok: true } }
+    replies['/api/users/login'] = { body: { user: ACCOUNT } }
+    withAuth(signUp())
+    type(SIGN_UP_COPY.name, 'Ana Souza')
+    type(SIGN_UP_COPY.email, 'ana@exemplo.com.br')
+    type(/^Senha/, 'senha-boa-123')
+    await click(SIGN_UP_COPY.submit)
+    const code = screen.getByLabelText(SIGN_UP_COPY.code)
+    expect(code.getAttribute('aria-required')).toBe('true')
+    // O código colado do e-mail com um espaço na frente: um teto de 6 cortaria o último número.
+    expect(code.getAttribute('maxlength')).toBeNull()
+    type(SIGN_UP_COPY.code, ' 123456 ')
+    await click(SIGN_UP_COPY.confirm)
+    await waitFor(() => expect(sent('/conta/codigo')).toHaveLength(1))
+    expect(sent('/conta/codigo')[0]).toMatchObject({ code: '123456' })
+  })
+
+  // O botão troca o texto por "Enviando…", mas o leitor de tela não relê o botão em foco: a
+  // região viva diz.
+  test.each([
+    [
+      'Entrar',
+      signIn,
+      '/api/users/login',
+      SIGN_IN_COPY.submit,
+      () => {
+        type(SIGN_IN_COPY.email, 'ana@exemplo.com.br')
+        type(SIGN_IN_COPY.password, 'senha-da-ana')
+      },
+    ],
+    [
+      'Criar conta',
+      signUp,
+      '/conta/cadastro',
+      SIGN_UP_COPY.submit,
+      () => {
+        type(SIGN_UP_COPY.name, 'Ana Souza')
+        type(SIGN_UP_COPY.email, 'ana@exemplo.com.br')
+        type(/^Senha/, 'senha-boa-123')
+      },
+    ],
+    [
+      'Esqueci minha senha',
+      () => <ForgotPasswordForm titleAs="h1" links={{ signIn: LINKS }} />,
+      '/api/users/forgot-password',
+      FORGOT_COPY.submit,
+      () => {
+        type(FORGOT_COPY.email, 'ana@exemplo.com.br')
+      },
+    ],
+  ] as const)(
+    '%s: enquanto envia, "Enviando…" numa região viva que já estava na tela',
+    async (_name, node, url, submit, fill) => {
+      replies[url] = never
+      withAuth(node())
+      const announced = () => status().includes('Enviando…')
+      expect(announced()).toBe(false)
+      const regions = screen.getAllByRole('status').length
+      fill()
+      await click(submit)
+      await waitFor(() => expect(announced()).toBe(true))
+      expect(screen.getAllByRole('status').length).toBe(regions)
+    },
+  )
+
+  // Só a recusa das credenciais (401) é "e-mail ou senha incorretos".
+  test.each([403, 400, 404])(
+    'Entrar: a recusa %i sem frase da loja não é "e-mail ou senha incorretos"',
+    async (code) => {
+      replies['/api/users/login'] = { status: code, body: { errors: [{ message: 'Forbidden' }] } }
+      withAuth(signIn())
+      type(SIGN_IN_COPY.email, 'ana@exemplo.com.br')
+      type(SIGN_IN_COPY.password, 'senha-da-ana')
+      await click(SIGN_IN_COPY.submit)
+      await waitFor(() => expect(status()).toEqual([ACCOUNT_API_COPY.unavailable]))
+    },
+  )
+
+  // A página que não saiu depois de entrar (a recarga cancelada, a volta pelo histórico à
+  // página guardada pelo navegador): o botão não fica preso em "Enviando…".
+  const pageShown = (persisted: boolean) =>
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted }))
+  test.each([
+    ['a página guardada volta do histórico', () => pageShown(true)],
+    ['a recarga não acontece no prazo', () => vi.advanceTimersByTime(LEAVING_TIMEOUT_MS)],
+  ])('Entrar: entrou e %s: o botão volta a valer', async (_case, happen) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      replies['/api/users/login'] = { body: { user: ACCOUNT } }
+      withAuth(signIn())
+      type(SIGN_IN_COPY.email, 'ana@exemplo.com.br')
+      type(SIGN_IN_COPY.password, 'senha-da-ana')
+      await click(SIGN_IN_COPY.submit)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      const button = screen.getByRole('button', { name: /Entrar|Enviando/ })
+      expect(flow.reload).toHaveBeenCalled()
+      expect(button.getAttribute('aria-busy')).toBe('true')
+      // O `pageshow` da carga comum (a página ainda terminando de carregar) não solta o botão.
+      act(() => void pageShown(false))
+      act(() => void vi.advanceTimersByTime(LEAVING_TIMEOUT_MS - 1))
+      expect(button.getAttribute('aria-busy')).toBe('true')
+      act(() => void happen())
+      expect(button.getAttribute('aria-busy')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  // A senha já foi salva e a conta já entrou: o token do link está gasto. O 2º clique só leva
+  // ao destino de novo, sem pedir a troca outra vez (o servidor diria "link já usado").
+  test('Nova senha: salvou, a página não saiu e ela clica de novo: segue ao destino, sem 2º pedido', async () => {
+    replies['/api/users/reset-password'] = [
+      { body: { user: ACCOUNT } },
+      { status: 403, body: { errors: [{ message: 'Token is either invalid or has expired.' }] } },
+    ]
+    window.history.replaceState(null, '', '/reset-password#token=abc')
+    withAuth(<ResetPasswordForm />)
+    await waitFor(() => expect(window.location.hash).toBe(''))
+    type(/^Nova senha/, 'senha-nova-123')
+    await click(RESET_COPY.submit)
+    await waitFor(() => expect(flow.reload).toHaveBeenCalledTimes(1))
+    const button = screen.getByRole('button', { name: /Enviando/ })
+    expect(status()).toContain('Enviando…')
+    act(() => void pageShown(true))
+    expect(button.getAttribute('aria-busy')).toBeNull()
+    await click(RESET_COPY.submit)
+    await waitFor(() => expect(flow.reload).toHaveBeenCalledTimes(2))
+    expect(sent('/api/users/reset-password')).toHaveLength(1)
+    expect(screen.queryByText(RESET_COPY.expired)).toBeNull()
+    window.history.replaceState(null, '', '/')
+  })
+
+  test('Minha conta: enquanto salva o nome, "Enviando…" na região viva do formulário', async () => {
+    replies['/api/users/9'] = never
+    withAuth(
+      <AccountSettings account={{ id: 9, name: 'Ana Souza', email: 'ana@exemplo.com.br' }} />,
+    )
+    expect(status()).not.toContain('Enviando…')
+    await click(SETTINGS_COPY.saveName)
+    await waitFor(() => expect(status()).toContain('Enviando…'))
+  })
+
+  // O e-mail comprido dentro do aviso (o "Pronto. O e-mail da conta agora é …") quebra de linha.
+  test('o aviso do formulário quebra o texto sem espaço (320 px)', async () => {
+    replies['/api/users/login'] = { status: 401, body: {} }
+    withAuth(signIn())
+    type(SIGN_IN_COPY.email, 'ana@exemplo.com.br')
+    type(SIGN_IN_COPY.password, 'senha-da-ana')
+    await click(SIGN_IN_COPY.submit)
+    const notice = await screen.findByText(LOGIN_REFUSED)
+    expect(notice.className).toContain('wrap-anywhere')
   })
 })
 

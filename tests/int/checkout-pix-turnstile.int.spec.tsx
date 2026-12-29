@@ -53,6 +53,7 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
   type Options = {
     sitekey: string
     execution?: string
+    size?: string
     callback: (token: string) => void
     'before-interactive-callback'?: () => void
     'after-interactive-callback'?: () => void
@@ -83,7 +84,8 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
       (script) => script.src === SCRIPT,
     )
 
-  async function mountHook() {
+  /** `sidePadding`: a margem de dentro (px, cada lado) de quem contém o lugar do widget. */
+  async function mountHook(sidePadding = 0) {
     const { useTurnstile } = await vi.importActual<
       typeof import('@/components/Checkout/useTurnstile')
     >('@/components/Checkout/useTurnstile')
@@ -92,7 +94,11 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
     function Host({ onRender }: { onRender: (seen: Seen) => void }) {
       const { getToken, container, interactive } = useTurnstile(TURNSTILE_TEST_SITE_KEY)
       useEffect(() => onRender({ getToken, interactive }))
-      return <div ref={container} />
+      return (
+        <div style={{ paddingLeft: sidePadding, paddingRight: sidePadding }}>
+          <div ref={container} />
+        </div>
+      )
     }
     const view = render(
       <Host
@@ -152,6 +158,39 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
   })
 
   const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+
+  // O desafio normal da Cloudflare tem 300 px de largura; o compacto, 150. Num celular de 320 px
+  // o cartão do formulário tem menos de 300, e o normal estouraria para o lado.
+  test.each([
+    [250, 0, 'compact'],
+    [299, 0, 'compact'],
+    [300, 0, 'normal'],
+    [640, 0, 'normal'],
+    // a margem de dentro não é lugar: 320 com 16 de cada lado dão 288
+    [320, 16, 'compact'],
+    [332, 16, 'normal'],
+    // sem medida (o lugar ainda sem desenho): o tamanho padrão
+    [0, 0, 'normal'],
+  ])(
+    'quem contém o lugar com %i px e %i de margem de cada lado: o desafio %s',
+    async (room, padding, size) => {
+      const width = vi
+        .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+        .mockImplementation(function (this: HTMLElement) {
+          return this.tagName === 'DIV' ? room : 0
+        })
+      try {
+        const hook = await mountHook(padding)
+        const api = fakeApi()
+        Object.assign(window, { turnstile: api })
+        await act(async () => void scripts()[0]!.dispatchEvent(new Event('load')))
+        await act(async () => void (await hook.current.getToken()))
+        expect(api.render.mock.calls[0]![1].size).toBe(size)
+      } finally {
+        width.mockRestore()
+      }
+    },
+  )
 
   test('desafio sem resposta da Cloudflare: em 30 s a tentativa acaba sem token (`failed`) e o widget sai', async () => {
     const hook = await mountHook()
@@ -306,6 +345,83 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
       expect(seen.token).toBeUndefined()
       await advance(1)
       expect(seen.token).toEqual({ token: null, reason: 'failed' })
+    })
+  })
+
+  // O desafio é um iframe dentro do lugar do widget: quem o resolve fica com o foco nele, e o
+  // widget sai da tela ao acabar. O foco volta a quem pediu a verificação, nunca ao `body`.
+  describe('o foco quando o desafio sai da tela', () => {
+    /** A tela com o botão que pede a verificação e o desafio (um controle dentro do lugar). */
+    async function challengedFrom(askerFocused = true) {
+      const { useTurnstile } = await vi.importActual<
+        typeof import('@/components/Checkout/useTurnstile')
+      >('@/components/Checkout/useTurnstile')
+      const seen: { token?: TurnstileResult } = {}
+      function Host() {
+        const { getToken, container } = useTurnstile(TURNSTILE_TEST_SITE_KEY)
+        return (
+          <>
+            <input aria-label="outro campo" />
+            <button onClick={() => void getToken().then((value) => (seen.token = value))}>
+              enviar
+            </button>
+            <div ref={container} />
+          </>
+        )
+      }
+      const view = render(<Host />)
+      const api = fakeApi()
+      api.execute.mockImplementation(() => undefined)
+      const challenges = new Map<string, HTMLElement>()
+      api.render.mockImplementation((place: HTMLElement, options: Options) => {
+        const frame = document.createElement('button')
+        frame.textContent = 'desafio'
+        place.append(frame)
+        challenges.set('w1', frame)
+        Object.assign(frame, { options })
+        return 'w1'
+      })
+      api.remove.mockImplementation((id: string) => void challenges.get(id)?.remove())
+      Object.assign(window, { turnstile: api })
+      await act(async () => void scripts()[0]!.dispatchEvent(new Event('load')))
+      const button = view.getByRole('button', { name: 'enviar' })
+      if (askerFocused) button.focus()
+      await act(async () => button.click())
+      await advance(0)
+      const options = api.render.mock.calls[0]![1]
+      await act(async () => options['before-interactive-callback']!())
+      const challenge = view.getByRole('button', { name: 'desafio' })
+      challenge.focus()
+      return { api, seen, options, button, view }
+    }
+
+    test.each([
+      ['resolvido', (options: Options) => options.callback('cf-token-resolvido')],
+      ['esgotado pela Cloudflare', (options: Options) => options['timeout-callback']!()],
+    ])('desafio %s com o foco nele: o foco volta ao botão que pediu', async (_case, end) => {
+      const { api, options, button } = await challengedFrom()
+      await act(async () => end(options))
+      await advance(0)
+      expect(api.remove).toHaveBeenCalledWith('w1')
+      expect(document.activeElement).toBe(button)
+    })
+
+    test('o foco já em outro campo quando o desafio acaba: fica onde está', async () => {
+      const { api, options, view } = await challengedFrom()
+      const other = view.getByLabelText('outro campo')
+      other.focus()
+      await act(async () => options.callback('cf-token-resolvido'))
+      await advance(0)
+      expect(api.remove).toHaveBeenCalledWith('w1')
+      expect(document.activeElement).toBe(other)
+    })
+
+    test('pedida sem ninguém em foco (pelo código, não por um controle): o widget sai, sem erro', async () => {
+      const { api, seen, options } = await challengedFrom(false)
+      await act(async () => options.callback('cf-token-resolvido'))
+      await advance(0)
+      expect(api.remove).toHaveBeenCalledWith('w1')
+      expect(seen.token).toEqual({ token: 'cf-token-resolvido' })
     })
   })
 

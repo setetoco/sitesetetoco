@@ -24,6 +24,7 @@ import {
   type TitleLevel,
 } from './parts'
 import { useFinishSignIn } from './useFinishSignIn'
+import { useLeaving } from './useLeaving'
 
 /** Textos para a cliente (aprovados pelo dono: D-0052). */
 export const SIGN_UP_COPY = {
@@ -251,6 +252,7 @@ function DetailsStep({
       <form noValidate className="flex flex-col gap-6" onSubmit={handleSubmit(onSubmit)}>
         <ErrorSummary errors={summary} focusKey={submitCount} />
         <Field
+          aria-required
           id={ids.name}
           label={SIGN_UP_COPY.name}
           type="text"
@@ -262,6 +264,7 @@ function DetailsStep({
           })}
         />
         <Field
+          aria-required
           id={ids.email}
           label={SIGN_UP_COPY.email}
           type="email"
@@ -276,6 +279,7 @@ function DetailsStep({
           })}
         />
         <Field
+          aria-required
           id={ids.password}
           label={SIGN_UP_COPY.password}
           hint={SIGN_UP_COPY.passwordHint}
@@ -286,7 +290,7 @@ function DetailsStep({
             validate: (value) => value !== '' || SIGN_UP_COPY.passwordRequired,
           })}
         />
-        <AccountStatus message={failure} />
+        <AccountStatus message={failure} pending={isSubmitting} />
         {/* O desafio do anti-robô, só se a Cloudflare pedir interação. */}
         <TurnstileSlot container={container} interactive={interactive} />
         <Button
@@ -334,7 +338,7 @@ function CodeStep({
   const [failure, setFailure] = useState('')
   const [info, setInfo] = useState('')
   const [resending, setResending] = useState(false)
-  const [leaving, setLeaving] = useState(false)
+  const [leaving, leave] = useLeaving()
   const { humanToken, container, interactive } = useHumanToken()
   // O código já confirmou o e-mail e só a entrada falhou (limite, rede): o próximo envio só entra
   // (o código usado não vale de novo).
@@ -379,7 +383,7 @@ function CodeStep({
     noteGuestCart()
     const outcome = await login({ email: sent.email, password })
     if (!outcome.ok) return setFailure(outcome.message)
-    setLeaving(true)
+    leave()
     await finish(outcome.data, redirect)
   }
 
@@ -429,16 +433,16 @@ function CodeStep({
       <AccountTitle as={titleAs} ref={title}>
         {SIGN_UP_COPY.codeTitle}
       </AccountTitle>
-      <p className="text-texto-secundario">{SIGN_UP_COPY.codeIntro(sent.email)}</p>
+      <p className="wrap-anywhere text-texto-secundario">{SIGN_UP_COPY.codeIntro(sent.email)}</p>
       <form noValidate className="flex flex-col gap-6" onSubmit={handleSubmit(onSubmit)}>
         <ErrorSummary errors={summary} focusKey={submitCount} />
         <Field
+          aria-required
           id={ids.code}
           label={SIGN_UP_COPY.code}
           type="text"
           inputMode="numeric"
           autoComplete="one-time-code"
-          maxLength={6}
           className="max-w-48"
           error={errors.code?.message}
           {...register('code', {
@@ -450,6 +454,7 @@ function CodeStep({
         />
         {askPassword ? (
           <Field
+            aria-required
             id={ids.password}
             label={SIGN_UP_COPY.password}
             hint={SIGN_UP_COPY.passwordAgain}
@@ -461,7 +466,7 @@ function CodeStep({
             })}
           />
         ) : null}
-        <AccountStatus message={failure} />
+        <AccountStatus message={failure} pending={isSubmitting || leaving || resending} />
         <AccountStatus message={info} tone="info" />
         {/* O desafio do anti-robô do "Reenviar código", só se a Cloudflare pedir interação. */}
         <TurnstileSlot container={container} interactive={interactive} />

@@ -14,7 +14,7 @@ No pagamento e nos 4 formulários abertos a quem não entrou na conta, que fazem
 | Esqueci a senha | `ForgotPasswordForm` (página e checkout) | `POST /api/users/forgot-password` (`src/lib/auth/passwordReset.ts`). O do painel (`/admin/forgot`) leva à tela da loja (`src/components/admin/ForgotPasswordView.tsx`): o formulário do Payload não manda o token |
 | Contato | `FormBlock` (`src/blocks/Form/Component.tsx`) | `POST /api/form-submissions` (`requireHumanSubmission`, `src/lib/forms/contactGuard.ts`); a Local API e o admin não passam por ele |
 
-Quando a Cloudflare pede interação, a tela mostra acima do desafio "Para continuar, confirme que você não é um robô." numa região viva que o leitor de tela anuncia (`TurnstileSlot` em `src/components/Turnstile/TurnstileSlot.tsx`, com o `interactive` do `useTurnstile`; D-0058, P-1723). Sem interação, nada ocupa espaço.
+Quando a Cloudflare pede interação, a tela mostra acima do desafio "Para continuar, confirme que você não é um robô." numa região viva que o leitor de tela anuncia (`TurnstileSlot` em `src/components/Turnstile/TurnstileSlot.tsx`, com o `interactive` do `useTurnstile`; D-0058, P-1723). Sem interação, nada ocupa espaço. O desafio nasce no tamanho normal da Cloudflare (300 px de largura) e, onde o lugar é mais estreito que isso (o bloco da conta em 320 px), no compacto (`widgetSize`). Quando o desafio sai da tela com o foco dentro dele, o foco volta a quem o tinha quando o token foi pedido (o botão do envio). Se ninguém o tinha (clique que não dá foco ao botão, como no Safari), ele fica onde a Cloudflare o deixar (P-2467).
 
 Sem token na tela: a verificação não carregou (`BLOCKED`: bloqueador, firewall, sem conexão) ou não passou (`ROBOT`); nada é enviado.
 

@@ -103,7 +103,6 @@ describe('CardPanel — envio', () => {
       cartID: 42,
       secret: null,
       currency: 'BRL',
-      customerEmail: EMAIL,
       payment: {
         method: 'card',
         token: 'token-do-cartao',

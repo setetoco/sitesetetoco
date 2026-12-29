@@ -350,7 +350,6 @@ describe('PixPanel — gerar', () => {
         cartID: 42,
         secret: 'segredo-do-convidado',
         currency: 'BRL',
-        customerEmail: EMAIL,
         payment: { method: 'pix' },
         payer: { cpf: CPF },
         contact: CONTACT,
