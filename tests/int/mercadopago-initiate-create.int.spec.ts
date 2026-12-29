@@ -243,6 +243,38 @@ describe('iniciar pagamento no Mercado Pago', () => {
     expect(txs).toHaveLength(0)
   })
 
+  test('data vista mais cedo que a recotada, com os mesmos dias → 409 frete_mudou, nada criado no MP nem no banco', async () => {
+    const { result, txs } = await initiate({
+      ...PIX,
+      shipping: { service: 'sedex', seenCents: 2350, seenMaxDays: 4, seenChegaAte: '2020-01-02' },
+    })
+    expect(result).toMatchObject({ error: true, status: 409, code: 'frete_mudou' })
+    expect(calls).toHaveLength(0)
+    expect(txs).toHaveLength(0)
+  })
+
+  test('data vista falsa (bem no futuro) não muda nada: cobra, e a transação não guarda a data vista', async () => {
+    const { result, txs } = await initiate({
+      ...PIX,
+      shipping: { service: 'sedex', seenCents: 2350, seenMaxDays: 4, seenChegaAte: '2099-01-01' },
+    })
+    expect(result).toMatchObject({ status: 'pending' })
+    expect(JSON.stringify(txs[0])).not.toContain('2099-01-01')
+  })
+
+  test.each(['19/11/2026', '2026-13-40', 20261119, ''])(
+    'data vista fora do formato (%j) → recusado antes de qualquer cobrança',
+    async (seenChegaAte) => {
+      const { result, txs } = await initiate({
+        ...PIX,
+        shipping: { service: 'sedex', seenCents: 2350, seenMaxDays: 4, seenChegaAte },
+      })
+      expect(result).toMatchObject({ error: true, status: 400 })
+      expect(calls).toHaveLength(0)
+      expect(txs).toHaveLength(0)
+    },
+  )
+
   test('frete de R$ 0,00 vindo do Melhor Envio: a loja não tem frete grátis (D-0066), nada é cobrado nem vai ao MP', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     melhorEnvio = () => Response.json([meService(1), meService(2, '0.00')])

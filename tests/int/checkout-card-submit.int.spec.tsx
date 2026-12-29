@@ -113,7 +113,7 @@ describe('CardPanel — envio', () => {
       payer: { cpf: CPF },
       contact: CONTACT,
       delivery: DELIVERY,
-      shipping: { service: 'pac', seenCents: 2490, seenMaxDays: 7 },
+      shipping: { service: 'pac', seenCents: 2490, seenMaxDays: 7, seenChegaAte: '2026-11-26' },
       seenProductsCents: 6000,
       turnstileToken: 'token-1',
       // o código do clique (G10a-2): um UUID novo por "Pagar"
@@ -520,7 +520,13 @@ describe('CardPanel — envio', () => {
       await confirmCard()
       expect(await pay()).toBe('resolveu')
       expect(api.initiate).toHaveBeenCalledTimes(2)
-      expect(sent(1).shipping).toEqual({ service: 'pac', seenCents: 3190, seenMaxDays: 11 })
+      // o "Confirmar" aceitou a recotação: o próximo "Pagar" leva o valor, os dias e a data dela
+      expect(sent(1).shipping).toEqual({
+        service: 'pac',
+        seenCents: 3190,
+        seenMaxDays: 11,
+        seenChegaAte: '2026-12-16',
+      })
     })
 
     // /code-review (07/12/2026): o Pix que o cartão esperou gravou o prazo dele; o frete segue o do

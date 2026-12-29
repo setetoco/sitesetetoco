@@ -58,7 +58,7 @@ const pixInput: InitiateInput = {
   payer: { cpf: CPF },
   contact,
   delivery,
-  shipping: { service: 'pac', seenCents: 2590, seenMaxDays: 7 },
+  shipping: { service: 'pac', seenCents: 2590, seenMaxDays: 7, seenChegaAte: '2026-11-26' },
   seenProductsCents: 15000,
   turnstileToken: 'token-turnstile',
   click: '6f1c2a9e-8b7d-4e3f-9a1b-2c3d4e5f6a7b',
@@ -159,16 +159,22 @@ describe('initiateCheckoutPayment', () => {
         service: 'pac',
         seenCents: 2590,
         seenMaxDays: 7,
+        seenChegaAte: '2026-11-26',
         minDays: 5,
         maxDays: 7,
-        chegaAte: '2026-11-26',
+        chegaAte: '2026-11-27',
       },
     } as InitiateInput)
     const { body } = sent()
     expect(body.payment).toEqual(card)
     expect(body.payer).toEqual({ cpf: CPF })
-    // O prazo visto vai só para o servidor comparar (`frete_mudou` se cresceu).
-    expect(body.shipping).toEqual({ service: 'pac', seenCents: 2590, seenMaxDays: 7 })
+    // O prazo e a data vistos vão só para o servidor comparar (`frete_mudou` se a entrega atrasou).
+    expect(body.shipping).toEqual({
+      service: 'pac',
+      seenCents: 2590,
+      seenMaxDays: 7,
+      seenChegaAte: '2026-11-26',
+    })
   })
 
   test('Pix: o `payment` vai só com o método', async () => {

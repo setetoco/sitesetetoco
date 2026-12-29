@@ -62,6 +62,9 @@ export const inputSchema = z.object({
     seenCents: z.number().int().nonnegative(),
     // Prazo máximo que a tela mostrou: só para avisar se cresceu; nunca cobrado nem gravado.
     seenMaxDays: z.number().int().nonnegative().optional(),
+    // O "chega até" que a tela mostrou (`YYYY-MM-DD`): só para avisar se a data andou; nunca
+    // cobrado nem gravado. A aba aberta antes deste campo não o manda, e segue só pelos dias.
+    seenChegaAte: z.iso.date().optional(),
   }),
   // Total dos produtos que a pessoa viu na tela, sem o desconto do Pix (o `totalCents` do
   // `cartCharge`): diferente do banco, o servidor avisa em vez de cobrar outro valor.

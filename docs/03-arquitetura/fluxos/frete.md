@@ -43,7 +43,7 @@ flowchart TD
 
 ## No pagamento
 
-`shippingForCharge` recota com o CEP do endereço e compara com o que a tela mostrou (a regra é `shippingHolds` em `src/lib/checkout/pendingValidity.ts`, a mesma do Pix reaberto, P-1113):
+`shippingForCharge` recota com o CEP do endereço e compara com o que a tela mostrou (a regra é `shippingHolds` em `src/lib/checkout/pendingValidity.ts`, a mesma do Pix reaberto, P-1113, mais a data do "chega até", que só a cobrança confere, D-0103):
 
 | Situação | Resposta |
 | --- | --- |
@@ -52,9 +52,9 @@ flowchart TD
 | Cidade ou UF diferentes das do ViaCEP (sem acento, caixa nem pontuação): "Este CEP é de São Paulo — SP. Corrija a cidade e o estado, ou troque o CEP.". ViaCEP fora ou CEP que ele não conhece: vale a cidade digitada, e a UF tem de ser a da faixa do CEP (`stateOfCep` em `src/lib/checkout/cepState.ts`; CEP fora da tabela: aceita): "Este CEP é do estado de São Paulo (SP). Corrija o estado ou troque o CEP.". A mesma conferência da Entrega (`cepMismatch` em `src/lib/checkout/address.ts`) | 400 `endereco_cep`, com `details.campo` (`city` ou `state`): o campo da Entrega que recebe a mensagem |
 | Serviço escolhido que o Melhor Envio devolveu com aviso de erro ou fora do formato (preço zero e prazo invertido contam), ou que não veio numa resposta com linha que a loja não entendeu, quando sobrou ao menos uma opção válida ou todos vieram com aviso: "Não conseguimos confirmar esta forma de envio agora. Confira as opções e escolha de novo." A loja não sabe o motivo e não culpa o CEP; a Entrega cota de novo e mostra o que existe | 409 `frete_nao_confirmado` |
 | Serviço escolhido que não veio numa resposta sem linha estranha, ou que o dono desligou no painel (também quando o ViaCEP não conhece o CEP e nenhum serviço o atende): "Esta forma de envio não está mais disponível para o seu CEP. Escolha outra." | 409 `frete_indisponivel` |
-| Preço diferente do visto, ou prazo máximo maior que o visto | 409 `frete_mudou`, com o preço e o prazo novos para a tela confirmar |
+| Preço diferente do visto, prazo máximo maior que o visto, ou "chega até" depois do visto | 409 `frete_mudou`, com o preço e o prazo novos para a tela confirmar |
 
-O endereço é conferido antes do serviço. O cobrado e o gravado na tentativa são sempre os da cotação nova. Prazo menor que o visto não pede confirmação. Toda recusa deixa no log a linha "Pagamento: frete recusado", só com o código.
+O endereço é conferido antes do serviço. O cobrado e o gravado na tentativa são sempre os da cotação nova. Prazo menor que o visto não pede confirmação, se a data também não ficou para depois. A data vista (`shipping.seenChegaAte` no pedido de pagamento, `YYYY-MM-DD`) é conferida porque os mesmos dias úteis contados de outro dia dão outra data: quem cota na sexta e paga na segunda veria uma data e receberia o pedido com outra (D-0103). Data igual ou mais cedo segue sem aviso; a aba que não manda a data (aberta antes deste campo) segue só pelos dias; data fora do formato é recusada na entrada, como os outros campos. A data vista só serve para comparar: não é cobrada nem gravada, e não entra na impressão digital do checkout. Toda recusa deixa no log a linha "Pagamento: frete recusado", só com o código.
 
 ## Prazo e "chega até"
 

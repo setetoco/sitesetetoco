@@ -2,7 +2,8 @@
  * A validade do pagamento pendente (P-1113): a regra de "este pagamento ainda vale para o
  * checkout da tela", num lugar só, para o servidor e para a tela. Antes ela estava escrita à
  * parte no frete cobrado (`shippingForCharge`), no Pix reaberto (`/checkout/pix-aberto`) e nas
- * respostas do "Pagar" (`usePaymentAttempt`).
+ * respostas do "Pagar" (`usePaymentAttempt`). Uma conferência fica de fora, de propósito: a data
+ * do "chega até", que só a cobrança faz (D-0103; no Pix reaberto, a meia-noite o cancelaria).
  */
 
 /** Um frete: o serviço, o valor em centavos e, se conhecido, o prazo máximo em dias úteis. */
@@ -32,7 +33,7 @@ export function shippingChange(
  * o mesmo valor, e o mais novo não chega depois. O prazo menor vale sem aviso (a favor da
  * cliente). Usada nos dois sentidos em que o mais novo aparece:
  * - no pagamento, o frete que a tela mostra (antes) diante da recotação do servidor (mais nova):
- *   não vale → 409 `frete_mudou` (`shippingForCharge`);
+ *   não vale → 409 `frete_mudou` (`shippingForCharge`, que confere ainda a data, D-0103);
  * - no Pix reaberto, o frete gravado no Pix (antes) diante do que a tela mostra agora (mais
  *   novo): não vale → o Pix é cancelado (`/checkout/pix-aberto`).
  */

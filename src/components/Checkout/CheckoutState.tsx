@@ -23,8 +23,8 @@ export type CheckoutData = {
   cpf: string | null
   delivery: CheckoutDelivery | null
   /**
-   * O serviço escolhido e o valor que o cliente viu (o servidor recota e confere) e o
-   * prazo da mesma cotação, só para a tela do Pagamento (não vai ao servidor).
+   * O serviço escolhido, o valor que o cliente viu e o prazo da mesma cotação. O servidor
+   * recota e confere o valor, o prazo máximo e o "chega até" (`shippingForCharge`).
    */
   shipping: CheckoutShipping | null
   /**

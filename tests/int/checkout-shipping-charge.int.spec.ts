@@ -74,12 +74,14 @@ const charge = (
   {
     seenCents = 2350,
     seenMaxDays,
+    seenChegaAte,
     service: chosen = 'sedex' as const,
     itens = items(),
     address = delivery,
   }: {
     seenCents?: number
     seenMaxDays?: number
+    seenChegaAte?: string
     service?: 'pac' | 'sedex'
     itens?: QuoteItem[]
     address?: typeof delivery
@@ -88,7 +90,11 @@ const charge = (
 ) =>
   shippingForCharge(
     req,
-    { delivery: address, shipping: { service: chosen, seenCents, seenMaxDays }, items: itens },
+    {
+      delivery: address,
+      shipping: { service: chosen, seenCents, seenMaxDays, seenChegaAte },
+      items: itens,
+    },
     quoteDeps(fetch),
   )
 
@@ -509,6 +515,51 @@ describe('shippingForCharge', () => {
     const charged = { service: 'sedex', cents: 2350, minDays: 3, maxDays: 4 }
     expect(await charge({ seenMaxDays: 4 })).toEqual(charged)
     expect(await charge({ seenMaxDays: 99 })).toEqual(charged)
+  })
+
+  // D-0103: a data que a tela mostrou também é conferida. Quem cota na
+  // sexta e paga na segunda tem os mesmos dias úteis, contados de outro dia: a data anda.
+  // O SEDEX desta cotação chega até 19/11 (4 dias úteis depois de 13/11).
+  test('mesmos dias e a data nova mais tarde que a vista → 409 frete_mudou com a data nova', async () => {
+    const error = await refusal(charge({ seenMaxDays: 4, seenChegaAte: '2026-11-18' }))
+    expect(error).toMatchObject({
+      status: 409,
+      code: 'frete_mudou',
+      message: 'O prazo de entrega mudou: chega até qui., 19 de nov. Confira e confirme.',
+    })
+    expect(error.details).toEqual({ cents: 2350, prazoMin: 3, prazoMax: 4, chegaAte: '2026-11-19' })
+  })
+
+  test('data nova igual à vista ou mais cedo → cobra; aba antiga, sem a data, segue como antes', async () => {
+    const charged = { service: 'sedex', cents: 2350, minDays: 3, maxDays: 4 }
+    expect(await charge({ seenMaxDays: 4, seenChegaAte: '2026-11-19' })).toEqual(charged)
+    expect(await charge({ seenMaxDays: 4, seenChegaAte: '2026-11-25' })).toEqual(charged)
+    expect(await charge({ seenMaxDays: 4 })).toEqual(charged)
+    expect(await charge({ seenChegaAte: '2026-11-19' })).toEqual(charged)
+  })
+
+  test.each([
+    ['menos dias que os vistos (viu 5, agora 4)', { seenMaxDays: 5 }],
+    ['sem os dias vistos (a data vale sozinha)', {}],
+  ])('data nova mais tarde, com %s → 409 frete_mudou', async (_, seen) => {
+    const error = await refusal(charge({ ...seen, seenChegaAte: '2026-11-18' }))
+    expect(error).toMatchObject({
+      status: 409,
+      code: 'frete_mudou',
+      message: 'O prazo de entrega mudou: chega até qui., 19 de nov. Confira e confirme.',
+    })
+  })
+
+  test('preço mudou e a data anda, com os mesmos dias → uma frase só com os dois', async () => {
+    const error = await refusal(
+      charge({ seenCents: 2000, seenMaxDays: 4, seenChegaAte: '2026-11-18' }),
+    )
+    expect(error).toMatchObject({
+      status: 409,
+      code: 'frete_mudou',
+      message:
+        'O frete mudou para R$ 23,50 e agora chega até qui., 19 de nov. Confira o novo total e confirme.',
+    })
   })
 
   test('preço e prazo mudaram → uma frase só com os dois', async () => {

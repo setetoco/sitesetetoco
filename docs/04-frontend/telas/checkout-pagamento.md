@@ -178,7 +178,7 @@ Regra: frete ou total que mudou no servidor fica marcado como não confirmado e 
 
 **O frete** (`frete_mudou`):
 
-- O resumo da Entrega passa a mostrar também o prazo da cotação nova. O frete também "muda" quando o preço é o mesmo e o prazo máximo cresceu.
+- O resumo da Entrega passa a mostrar também o prazo da cotação nova. O frete também "muda" quando o preço é o mesmo e o prazo máximo cresceu, ou quando os dias são os mesmos e o "chega até" ficou para depois (a cotação é de outro dia): a tela manda ao servidor a data que mostrou (`seenChegaAte`, junto do valor e do prazo vistos), e o "Confirmar" passa a valer a data nova.
 - Os textos: "O prazo de entrega mudou: chega até <dia>. Confira e confirme." e, com o preço, "O frete mudou para R$ X e agora chega até <dia>. Confira o novo total e confirme." (o ponto do mês abreviado fecha a frase). Só o preço, sem prazo maior: "O frete mudou para R$ X. Confira o novo total e confirme.".
 - A recusa que chega depois de a cliente trocar o frete, ou o CEP (mesmo com o mesmo serviço e valor: a recotação é a do endereço antigo, P-1113), não grava o frete antigo nem pede "Confirmar" (`sameDeliveryChoice` em `src/lib/checkout/pendingValidity.ts`).
 - A marca é o `shipping.confirmMessage` no estado do checkout: só a mensagem do servidor, com o valor e a data, nada da cliente. Sobrevive ao F5 e à troca entre Pix e Cartão. Até o "Confirmar", nem o "Pagar" nem o "Gerar código Pix" vão ao servidor, só mostram a mensagem e "Confirmar".

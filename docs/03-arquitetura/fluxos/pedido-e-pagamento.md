@@ -113,7 +113,7 @@ Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code
 | Total dos produtos mudou | 409 | `total_mudou` |
 | Item fora de venda ou sem estoque | 409 | — |
 | Variação sem a opção de um tipo do produto, apagada ou na lixeira do painel (`hasEveryOption` em `src/lib/product/variantLabel.ts`, a mesma regra da página e do carrinho; o Pix já gerado segue valendo, se nada mais mudou): "A opção escolhida de "Guia" não está mais disponível. Volte ao carrinho e remova o item para continuar." (texto do dono, 24/12/2026), com o nome do produto; os ids do produto e da variação vão ao log | 409 | — |
-| Frete: item não cotável, serviço sumiu, serviço que o Melhor Envio não confirmou, preço ou prazo mudou, cidade ou UF que não é a do CEP, Melhor Envio fora | 409, 409, 409, 409, 400, 503 | `itens`, `frete_indisponivel`, `frete_nao_confirmado`, `frete_mudou`, `endereco_cep`, `frete_fora` |
+| Frete: item não cotável, serviço sumiu, serviço que o Melhor Envio não confirmou, preço, prazo ou data de entrega mudou, cidade ou UF que não é a do CEP, Melhor Envio fora | 409, 409, 409, 409, 400, 503 | `itens`, `frete_indisponivel`, `frete_nao_confirmado`, `frete_mudou`, `endereco_cep`, `frete_fora` |
 | Carrinho já comprado | 409 | — |
 | Carrinho comprado durante a criação do Pix pela própria tentativa (o aviso do MP liquidou antes de a criação voltar) | 200 | `status: 'approved'` (a tela vai à Confirmação; nada é cancelado) |
 | Pix criado sem código (a order `processing`/`in_process`, P-1106) | 200 | `status: 'in_process'`, `pixGerando: true`, a referência e o prazo, sem `pix`; a tela espera o código pelo estado da compra (`gerando` → `aguardando` com o QR) |
@@ -403,7 +403,7 @@ A rota `POST /conta/desistencia` ([rotas e API](../../05-backend/rotas-e-api.md)
 | Pix reaberto só com a mesma impressão do checkout e o frete que a tela mostra (`shippingHolds`); mudou, o Pix antigo é cancelado na hora (pela fila, se o código ainda está sendo gerado) | `checkoutFingerprint` em `src/lib/checkout/fingerprint.ts`, rota `/checkout/pix-aberto` |
 | "Conferir" da tela depois de um "Pagar" sem resposta | Rota `/checkout/tentativa` |
 
-**O frete do Pix reaberto.** Enquanto a tela mostra o mesmo frete, o Pix reaberto vale o frete gravado quando foi gerado, sem recotar: a loja absorve a diferença (D-0042). Se a cliente recota e o frete da tela muda (serviço, valor ou prazo máximo maior), o Pix é cancelado, e a cliente gera outro (`shippingHolds`).
+**O frete do Pix reaberto.** Enquanto a tela mostra o mesmo frete, o Pix reaberto vale o frete gravado quando foi gerado, sem recotar: a loja absorve a diferença (D-0042). Se a cliente recota e o frete da tela muda (serviço, valor ou prazo máximo maior), o Pix é cancelado, e a cliente gera outro (`shippingHolds`). A data do "chega até" não entra nesta regra: ela anda sozinha à meia-noite, e o Pix gerado às 23h50 cairia sem ninguém ter mudado nada. A data é conferida só na cobrança (`shippingForCharge`, no documento do frete; D-0103). Um caso fica como está: o Pix gerado antes da meia-noite, com a cliente tentando o cartão depois dela. O cartão recebe o `frete_mudou` pela data, e, até o "Confirmar", a tela esconde o código do Pix (como em todo frete não confirmado); o Pix não é cancelado e segue pagável no banco, e o próximo pagamento confere as tentativas anteriores antes de cobrar.
 
 ## Prazos
 

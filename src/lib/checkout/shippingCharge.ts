@@ -44,10 +44,11 @@ export const shippingDays = ({ minDays, maxDays }: { minDays: number; maxDays: n
  * → 409 `frete_indisponivel`; serviço escolhido que o Melhor Envio devolveu com aviso de erro ou
  * fora do formato, numa resposta com alguma opção válida ou só com avisos → 409
  * `frete_nao_confirmado` (a loja não sabe o motivo, e não culpa o CEP: a Entrega cota de novo e
- * mostra o que existe; sem nada válido e com linha fora do formato é o `frete_fora`); valor diferente do visto, ou prazo máximo maior que o
- * visto (decisão do dono, 07/12/2026) → 409 `frete_mudou` com
+ * mostra o que existe; sem nada válido e com linha fora do formato é o `frete_fora`); valor diferente do visto, prazo máximo maior que o
+ * visto (decisão do dono, 07/12/2026) ou "chega até" depois do visto (D-0103: os mesmos dias
+ * úteis contados de outro dia dão outra data) → 409 `frete_mudou` com
  * `details: { cents, prazoMin, prazoMax, chegaAte }` (o preço e o prazo da cotação nova,
- * para a tela mostrar os dois antes do "Confirmar"). O prazo visto só serve para essa
+ * para a tela mostrar os dois antes do "Confirmar"). O prazo e a data vistos só servem para essa
  * comparação, a favor do cliente: o cobrado e o devolvido são sempre os desta cotação.
  * Toda recusa deixa o código no log. Nenhum dado do cliente em log; a frase do `endereco_cep`
  * leva a cidade ou o estado do CEP (do ViaCEP ou da faixa), nunca o que a cliente digitou.
@@ -56,7 +57,13 @@ export async function shippingForCharge(
   req: PayloadRequest,
   input: {
     delivery: Pick<CheckoutDelivery, 'postalCode' | 'city' | 'state'>
-    shipping: { service: ShippingServiceKey; seenCents: number; seenMaxDays?: number }
+    shipping: {
+      service: ShippingServiceKey
+      seenCents: number
+      seenMaxDays?: number
+      /** O "chega até" que a tela mostrou, `YYYY-MM-DD`. */
+      seenChegaAte?: string
+    }
     items: QuoteItem[]
   },
   deps: QuoteDeps,
@@ -112,8 +119,14 @@ export async function shippingForCharge(
     maxDays: input.shipping.seenMaxDays,
   }
   const quoted = { service: option.servico, cents, maxDays: option.prazoMax }
-  if (!shippingHolds(seen, quoted)) {
-    const { price: priceChanged, later: arrivesLater } = shippingChange(seen, quoted)
+  // A data vista é conferida só aqui, nunca no Pix reaberto (`shippingHolds`): lá, um Pix gerado
+  // às 23h50 cairia à meia-noite (D-0042, D-0069). Dias `YYYY-MM-DD` comparam como texto.
+  const seenDay = input.shipping.seenChegaAte
+  const laterDay = seenDay !== undefined && option.chegaAte > seenDay
+  if (!shippingHolds(seen, quoted) || laterDay) {
+    const change = shippingChange(seen, quoted)
+    const priceChanged = change.price
+    const arrivesLater = change.later || laterDay
     // Textos do dono (07/12/2026). O mês abreviado já termina em ponto ("dez."): ele mesmo
     // fecha a frase, sem um segundo ponto.
     const day = arrival(option.chegaAte).replace(/\.$/, '')

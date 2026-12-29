@@ -181,6 +181,7 @@ export function usePaymentAttempt({
         service: shipping.service,
         seenCents: shipping.seenCents,
         seenMaxDays: shipping.maxDays,
+        seenChegaAte: shipping.chegaAte,
       },
       seenProductsCents: productsCents,
       deviceId: readDeviceId(),
