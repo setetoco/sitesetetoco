@@ -303,12 +303,12 @@ describe('checkout: o foco vai ao título da tela nova (spec "Telas" 11)', () =>
   test.each([
     ['o CPF', 'cpf' as const, 'CPF'],
     [
-      'o CEP recusado',
+      'a Cidade recusada',
       {
-        field: 'postalCode' as const,
-        message: 'A cidade e o estado não batem com o CEP. Confira.',
+        field: 'city' as const,
+        message: 'Este CEP é de São Paulo — SP. Corrija a cidade e o estado, ou troque o CEP.',
       },
-      'Comece pelo CEP',
+      'Cidade',
     ],
   ])(
     'o pedido de foco do Pagamento vale mais: %s, e o h1 nunca recebe o foco',

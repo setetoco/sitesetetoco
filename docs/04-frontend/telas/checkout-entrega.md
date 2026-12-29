@@ -29,9 +29,15 @@ Só compra quem tem conta (D-0036).
 #### CEP e endereço
 
 - CEP primeiro: "Comece pelo CEP" (já com o CEP do rascunho, senão o salvo do checkout, senão o do carrinho, `localStorage['frete']`), "Digite o CEP e buscamos o endereço." e "Não sei meu CEP" (busca dos Correios em nova aba, dito ao leitor).
-- A resposta preenche rua, bairro, cidade e UF (editáveis) e mostra os outros campos (número, complemento, quem vai receber e ponto de referência; os 3 últimos são opcionais; os limites estão em `src/lib/checkout/contract.ts`). Outro CEP válido esvazia os 4 campos na hora, também os digitados à mão; o mesmo CEP nunca troca o que ela digitou; e os outros campos nunca mudam; o CEP vira a linha do lugar com "Trocar CEP".
+- A resposta preenche rua, bairro, cidade e UF e mostra os outros campos (número, complemento, quem vai receber e ponto de referência; os 3 últimos são opcionais; os limites estão em `src/lib/checkout/contract.ts`). Outro CEP válido esvazia os 4 campos na hora, também os digitados à mão; o mesmo CEP nunca troca a rua e o bairro que ela digitou; e os outros campos nunca mudam; o CEP vira a linha do lugar com "Trocar CEP".
+- A Cidade e a UF são as do CEP. Quando ele as traz, ficam só de leitura, com o fundo da linha do lugar (a UF vira um campo de texto no lugar da lista, com o mesmo rótulo); seguem no Tab e no envio, e para mudar é "Trocar CEP" (`useCepAddress`).
+  - A trava é do CEP, não da resposta na tela: a recotação que falha e o CEP incompleto não a abrem; outro CEP válido abre, até a resposta dele.
+  - Valor que não passa no contrato (UF fora das 27, cidade vazia ou com mais de 80 caracteres) não trava: ninguém o corrigiria.
+  - A cidade ou a UF que ela tinha (a guardada, ou a digitada com o ViaCEP fora) é trocada pela do CEP. Outra grafia da mesma cidade (acento, caixa, pontuação): em silêncio. Outra cidade ou outra UF: com o aviso "Confira o endereço antes de continuar.", até o próximo envio.
+- Sem a cidade do CEP (ViaCEP fora, ou CEP que ele não conhece): Cidade e UF abertas. Depois da resposta, a UF é conferida pela faixa do CEP (`cepMismatch` em `src/lib/checkout/address.ts`, a mesma conferência do pagamento; a tabela está em `src/lib/checkout/cepState.ts`): "Este CEP é do estado de São Paulo (SP). Corrija o estado ou troque o CEP." (com "do", "da" ou "do Distrito Federal", conforme o estado). A frase não cabe nos 90 px da UF: fica abaixo da Cidade e da UF, na largura dos dois, ligada à UF; no resumo de erros, vai inteira, sem o rótulo na frente. CEP fora da tabela: aceita. O erro é do CEP: outro CEP o tira, sem virar "Selecione.".
+- O que não se vê sai do texto dos campos em silêncio, antes dos limites (colar do WhatsApp ou de uma planilha traz): quebra de linha e tabulação viram espaço; caracteres de controle e de formato (largura zero, direção do texto) saem (`contract.ts`).
 - Depois de "Trocar CEP", o mesmo CEP colado por cima (ou preenchido pelo navegador) traz o endereço de volta, com o foco nele (só o CEP inteiro, com ou sem a máscara: a tecla que a máscara recusa não conta); sair do campo sem mexer não traz (aí quem mostra é o envio).
-- A opção vazia da UF fica vazia na tela ("Selecione" não cabe nos 90 px do campo) e se chama "Selecione" para o leitor de tela (`aria-label`; conferido no Chrome).
+- A opção vazia da UF (a lista, quando o CEP veio sem a cidade) fica vazia na tela ("Selecione" não cabe nos 90 px do campo) e se chama "Selecione" para o leitor de tela (`aria-label`; conferido no Chrome).
 - "Sem número" grava `S/N`.
 
 #### Forma de envio
@@ -49,12 +55,23 @@ Só compra quem tem conta (D-0036).
   - O link dele no resumo leva ao 1º rádio; consultando (sem rádios), ao erro no cartão (focável enquanto está na tela).
 - Válido, mas com o endereço escondido ("Trocar CEP" sem CEP novo): não passa. O endereço aparece com o aviso "Confira o endereço antes de continuar." (cor de aviso, no cartão e uma vez na região viva), até o próximo envio ou outro "Trocar CEP".
 
+#### A volta do Pagamento
+
+O servidor recusou ao pagar e a tela volta à Entrega, com a mensagem dele no lugar a corrigir e o foco nela (uma vez; sem `role="alert"`: quem anuncia é o foco). O CEP grande não aparece: o CEP está certo.
+
+- A tela abre com o que foi enviado, que é o que o servidor recusou: o rascunho mais novo, que ela não enviou, não entra.
+- A recusa que chega depois de ela trocar o frete ou o endereço na Entrega não vale mais: nem mensagem, nem volta (`usePaymentAttempt`, a regra da P-1113). E o envio válido da Entrega descarta o pedido de foco que chegou com ela já aberta.
+
+- **Cidade ou UF que não é a do CEP** (`endereco_cep`): a mensagem no campo que o servidor apontou (a Cidade; a UF, quando só o estado difere), com o foco nele. Fica no blur e no envio enquanto o CEP e o valor forem os mesmos (`refused`, lido pelo `resolver` de `deliveryFields.ts`). Sai quando ela corrige, com outro CEP (sem virar erro de campo vazio), ou quando a resposta do CEP traz a cidade: aí a tela corrige, trava, tira o erro e mostra "Confira o endereço antes de continuar.", sem mover o foco.
+- **Forma de envio que sumiu ou não foi confirmada** (`frete_indisponivel`, `frete_nao_confirmado`): a mensagem no cartão "Forma de envio", acima das opções, desde o 1º desenho, com o foco. O serviço guardado não volta marcado: ela escolhe de novo. A mensagem sai quando ela escolhe (o foco que estava nela vai ao rádio marcado), quando outro CEP é cotado, quando o envio cobra a escolha ("Escolha uma forma de envio." toma o lugar), quando a cotação não traz o que escolher (o aviso do cartão toma o lugar e o foco) e quando ninguém acha o CEP (o foco vai ao CEP, com o erro dele) (`useShippingChoice`).
+
 #### Foco da Entrega
 
 Nunca no `body`:
 
 - o resumo de erros ou o erro da escolha que some com o foco nele (a resposta da cotação chegou) → o CEP, se ela o recusou (ele volta com o erro); o rádio marcado, se trouxe o serviço; senão o "Continuar" (`useFocusLeave`);
 - a linha do lugar que some com o foco em "Trocar CEP" (a recotação do mesmo CEP foi recusada) → o CEP, que voltou com o erro;
+- a UF que troca de controle com o foco nela (a lista vira o campo só de leitura, ou o contrário) → o controle novo; na Cidade, que só muda de estado, o foco fica;
 - o endereço à vista sem cotação possível continua à vista quando ela passa a ser possível, até a resposta do CEP;
 - link do resumo para um campo que não aceita o foco: segue o `#` (Formulários 4);
 - apertar um botão, link ou rótulo do formulário com o ponteiro não tira o foco do campo em que o cliente está (`keepFocusOnPress`, em `src/components/store/`, no `<form>`): o erro do blur mudaria a altura da tela, o controle sairia de baixo do ponteiro antes de soltar, e o clique se perderia. O campo é conferido quando o foco sai dele ou no envio, o clique segue normal e o teclado não muda. Apertar um campo de texto ou a lista da UF leva o foco, como sempre;

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { formatBRL } from '@/lib/locale'
 
 import type { InitiateOutcome } from './api'
+import type { DeliveryRefusalTarget } from './CheckoutState'
 
 /** Os textos do anti-robô (o recusado e o que nem carregou), os mesmos dos formulários. */
 export { BLOCKED, ROBOT } from '@/lib/turnstileMessages'
@@ -67,8 +68,9 @@ export const CONFIRMING_WAIT_MS = 150_000
  *   a tela mostra o valor novo e pede "Confirmar" antes de cobrar. No frete, `days` é o
  *   prazo da cotação nova, quando o servidor o mandou inteiro (senão a tela segue com o
  *   prazo que tinha);
- * - `delivery`: o frete sumiu, não foi confirmado, ou o CEP não serve: volta à Entrega com o
- *   erro no CEP;
+ * - `delivery`: volta à Entrega, com a mensagem no lugar a corrigir (`target`): a forma de
+ *   envio que sumiu ou não foi confirmada, no cartão "Forma de envio"; a cidade ou a UF que
+ *   não batem com o CEP, no campo que o servidor apontou (sem ele, a Cidade);
  * - `cart`: os itens (estoque, preço) ou o carrinho já comprado (409 sem código); o
  *   painel lê o carrinho de novo, e o comprado sai do navegador (`PurchasedCartWatch`);
  * - `wait`: o pagamento anterior está sendo confirmado (`confirmando`);
@@ -98,8 +100,9 @@ export type PaymentRefusal =
       days?: ShippingDays
       message: string
     }
+  | { action: 'delivery'; target: DeliveryRefusalTarget; message: string }
   | {
-      action: 'delivery' | 'cart' | 'retry' | 'lost' | 'login' | 'paused' | 'previous'
+      action: 'cart' | 'retry' | 'lost' | 'login' | 'paused' | 'previous'
       message: string
     }
   | { action: 'wait' | 'ongoing' | 'generating'; message: string; reference?: string }
@@ -147,8 +150,10 @@ export function paymentRefusal({
     if (code === 'total_mudou') return { action: 'confirm', changed: 'products', cents, message }
     return { action: 'confirm', changed: 'shipping', cents, ...daysOf(details), message }
   }
-  if (code === 'frete_indisponivel' || code === 'frete_nao_confirmado' || code === 'endereco_cep')
-    return { action: 'delivery', message }
+  if (code === 'frete_indisponivel' || code === 'frete_nao_confirmado')
+    return { action: 'delivery', target: 'shipping', message }
+  if (code === 'endereco_cep')
+    return { action: 'delivery', target: details?.campo === 'state' ? 'state' : 'city', message }
   if (code === 'itens' || (status === 409 && !code)) return { action: 'cart', message }
   if (code === 'login') return { action: 'login', message }
   if (code === 'cartao_pausado') return { action: 'paused', message }

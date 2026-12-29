@@ -42,6 +42,8 @@ const pagamento = `${base}/checkout/pagamento`
 
 const RIO = { cep: '20040020', masked: '20040-020' }
 const SAO_PAULO = { cep: '01310100', masked: '01310-100' }
+/** O CEP que o ViaCEP falso não conhece e o Melhor Envio falso cota: a Entrega abre sem a cidade. */
+const NO_CITY_CEP = '20010000'
 const PAC = 'Correios PAC, 5 a 7 dias úteis, R$ 24,90'
 const SEDEX = 'Correios SEDEX, 2 a 3 dias úteis, R$ 39,90'
 
@@ -182,7 +184,9 @@ async function watchBodyFocus(page: Page) {
 const form = (page: Page) => page.locator('main form')
 /** Só o campo à vista: com o endereço escondido ele não é achado (e o `toHaveValue` falha). */
 const field = (page: Page, name: string) => form(page).getByRole('textbox', { name, exact: true })
-const ufField = (page: Page) => form(page).getByRole('combobox', { name: 'UF', exact: true })
+/** A UF: o campo só de leitura que o CEP trouxe, ou a lista, quando ele veio sem a cidade. */
+const ufField = (page: Page) => form(page).getByLabel('UF', { exact: true })
+const ufSelect = (page: Page) => form(page).getByRole('combobox', { name: 'UF', exact: true })
 /** O CEP grande sai da tela (com o valor) quando o endereço aparece: achado também escondido. */
 const cepField = (page: Page) =>
   form(page).getByRole('textbox', { name: 'Comece pelo CEP', exact: true, includeHidden: true })
@@ -271,6 +275,9 @@ async function expectRioAddress(page: Page) {
   await expect(cepField(page)).toHaveValue(RIO.masked)
   await expect(field(page, 'Cidade')).toHaveValue('Rio de Janeiro')
   await expect(ufField(page)).toHaveValue('RJ')
+  // A cidade e a UF são as do CEP: só de leitura.
+  await expect(field(page, 'Cidade')).not.toBeEditable()
+  await expect(ufField(page)).not.toBeEditable()
   await expect(deliveryOptions(page).getByRole('radio')).toHaveCount(2)
   await expect(deliveryOption(page, PAC)).toBeAttached()
   await expect(deliveryOption(page, SEDEX)).toBeAttached()
@@ -1335,13 +1342,18 @@ test.describe('Entrega do checkout', () => {
     await rioWithPacInCart(page)
     await cartToDelivery(page)
     await expectRioAddress(page)
-    await ufField(page).selectOption('')
+    // A lista só existe no CEP que veio sem a cidade (com ela, a UF é a do CEP, só de leitura).
+    await changeCep(page).click()
+    await expect(cepField(page)).toBeFocused()
+    await page.keyboard.type(NO_CITY_CEP)
+    await expect(ufSelect(page)).toBeVisible()
+    await ufSelect(page).selectOption('')
     expect(
-      await ufField(page).evaluate(
+      await ufSelect(page).evaluate(
         (select: HTMLSelectElement) => select.selectedOptions[0]?.textContent,
       ),
     ).toBe('')
-    await expect(ufField(page)).toMatchAriaSnapshot(`
+    await expect(ufSelect(page)).toMatchAriaSnapshot(`
       - combobox "UF":
         - option "Selecione" [selected]
     `)

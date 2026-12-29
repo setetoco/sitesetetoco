@@ -12,7 +12,6 @@ import { axeViolations } from '../helpers/axe'
 import { quoteOk } from '../helpers/fakeQuoteRoute'
 import {
   ACCOUNT_EMAIL,
-  cepError,
   cepField,
   change,
   checkout,
@@ -20,15 +19,13 @@ import {
   CPF,
   DELIVERY,
   EMAIL,
-  expectVisible,
+  expectHidden,
   field,
   fillValid,
   local,
   NO_PLACE,
   NO_WRITES,
   page,
-  PAULISTA,
-  revealed,
   route,
   settle,
   setupDeliveryTests,
@@ -693,44 +690,27 @@ describe('DeliveryForm: pedido de foco do Pagamento', () => {
     expect(checkout.takeFocusRequest()).toBeNull()
   })
 
-  test('CEP recusado no Pagamento: o CEP grande com a mensagem do servidor, em foco, uma vez', async () => {
-    const message = 'A cidade e o estado não batem com o CEP. Confira.'
-    route.mockResolvedValue(quoteOk(PAULISTA))
-    const { rerender } = render(shop(false))
-    act(() => {
-      checkout.save({ email: EMAIL, contact: CONTACT, cpf: CPF, delivery: DELIVERY })
-      checkout.requestFocus({ field: 'postalCode', message })
-    })
-    rerender(shop())
-    await waitFor(() => expect(document.activeElement).toBe(cepField()))
-    expect(cepError()?.textContent).toBe(message)
-    // a cotação do mesmo CEP responde: o CEP e a mensagem seguem à vista
-    await settle()
-    expectVisible(cepField(), 'CEP')
-    expect(cepError()?.textContent).toBe(message)
-    expectVisible(field('Rua / Avenida'), 'Rua')
-    expect(checkout.takeFocusRequest()).toBeNull()
-  })
-
-  test('CEP recusado no Pagamento, sob StrictMode: o foco vai ao CEP uma vez; o estado mudando e outro desenho não o trazem de volta', async () => {
-    const message = 'A cidade e o estado não batem com o CEP. Confira.'
-    route.mockResolvedValue(quoteOk(PAULISTA))
+  // A Cidade, a UF e a forma de envio que o Pagamento recusou: `checkout-delivery-lock`.
+  test('Cidade recusada no Pagamento, sob StrictMode: o foco vai a ela uma vez; o estado mudando e outro desenho não o trazem de volta', async () => {
+    const message = 'Este CEP é de São Paulo — SP. Corrija a cidade e o estado, ou troque o CEP.'
+    route.mockResolvedValue(quoteOk(NO_PLACE))
     const tree = (form: boolean) => <StrictMode>{shop(form)}</StrictMode>
     const { rerender } = render(tree(false))
     act(() => {
       checkout.save({ email: EMAIL, contact: CONTACT, cpf: CPF, delivery: DELIVERY })
-      checkout.requestFocus({ field: 'postalCode', message })
+      checkout.requestFocus({ field: 'city', message })
     })
     rerender(tree(true))
-    await waitFor(() => expect(document.activeElement).toBe(cepField()))
-    // a cotação do CEP respondeu (o endereço à vista): o cliente vai ao nome
-    await revealed()
+    await waitFor(() => expect(document.activeElement).toBe(field('Cidade')))
+    await settle()
     const name = field('Nome completo')
     name.focus()
     act(() => checkout.save({ email: 'outro@exemplo.com.br' }))
     rerender(tree(true))
     expect(document.activeElement).toBe(name)
-    expect(cepError()?.textContent).toBe(message)
+    expect(document.getElementById(`${field('Cidade').id}-error`)?.textContent).toBe(message)
+    // o CEP grande não abre por causa da cidade: o CEP está certo
+    expectHidden(cepField())
   })
 
   test('sem pedido, o foco não é movido', async () => {

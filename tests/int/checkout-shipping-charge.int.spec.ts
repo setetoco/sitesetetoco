@@ -3,7 +3,7 @@ import type { PostgresAdapter } from '@payloadcms/db-postgres'
 import { createLocalReq, getPayload, type Payload, type PayloadRequest } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { addressMatchesCep } from '@/lib/checkout/address'
+import { addressMatchesCep, cepMismatch } from '@/lib/checkout/address'
 import { shippingForCharge } from '@/lib/checkout/shippingCharge'
 import type { QuoteItem } from '@/lib/shipping/quote'
 import type { Shipping as ShippingDoc } from '@/payload-types'
@@ -200,6 +200,104 @@ describe('addressMatchesCep', () => {
     expect(
       addressMatchesCep({ cidade: 'São Paulo', uf: 'SP' }, { ...sp, city: 'Santo André' }),
     ).toBe(false)
+  })
+})
+
+/**
+ * O que não bate com o CEP, o campo a corrigir e a frase (`cepMismatch`): a mesma conferência
+ * na Entrega e no Pagamento. Com a cidade do ViaCEP, a cidade e a UF; sem ela, só a UF, pela
+ * faixa do CEP.
+ */
+describe('cepMismatch', () => {
+  const paulistaCep = { postalCode: '01310100', city: 'São Paulo', state: 'SP' as const }
+  const viaCep = { cidade: 'São Paulo', uf: 'SP' }
+  const PLACE = 'Este CEP é de São Paulo — SP. Corrija a cidade e o estado, ou troque o CEP.'
+
+  test('com a cidade do ViaCEP: tudo igual → nada a corrigir', () => {
+    expect(cepMismatch(viaCep, paulistaCep)).toBeNull()
+    expect(cepMismatch(viaCep, { ...paulistaCep, city: ' sao paulo ' })).toBeNull()
+  })
+
+  test('com a cidade do ViaCEP: cidade diferente → o campo Cidade, com a cidade e a UF do CEP', () => {
+    expect(cepMismatch(viaCep, { ...paulistaCep, city: 'Osasco' })).toEqual({
+      field: 'city',
+      message: PLACE,
+    })
+    // As duas diferentes: quem corrige a cidade vê as duas na frase.
+    expect(cepMismatch(viaCep, { ...paulistaCep, city: 'Manaus', state: 'AM' })).toEqual({
+      field: 'city',
+      message: PLACE,
+    })
+  })
+
+  test('com a cidade do ViaCEP: só a UF diferente → o campo UF, com a mesma frase', () => {
+    expect(cepMismatch(viaCep, { ...paulistaCep, state: 'RJ' })).toEqual({
+      field: 'state',
+      message: PLACE,
+    })
+  })
+
+  test('sem a cidade do ViaCEP: a UF da faixa do CEP → nada a corrigir, com qualquer cidade', () => {
+    expect(cepMismatch(null, { ...paulistaCep, city: 'Qualquer' })).toBeNull()
+  })
+
+  test.each([
+    ['01310100', 'AM', 'Este CEP é do estado de São Paulo (SP). Corrija o estado ou troque o CEP.'],
+    [
+      '20040002',
+      'SP',
+      'Este CEP é do estado do Rio de Janeiro (RJ). Corrija o estado ou troque o CEP.',
+    ],
+    ['40020000', 'SP', 'Este CEP é do estado da Bahia (BA). Corrija o estado ou troque o CEP.'],
+    ['70040010', 'GO', 'Este CEP é do Distrito Federal (DF). Corrija o estado ou troque o CEP.'],
+  ] as const)(
+    'sem a cidade do ViaCEP: CEP %s com a UF %s → o campo UF, com o estado do CEP',
+    (postalCode, state, message) => {
+      expect(cepMismatch(null, { postalCode, city: 'Qualquer', state })).toEqual({
+        field: 'state',
+        message,
+      })
+    },
+  )
+
+  test('sem a cidade do ViaCEP e CEP fora da tabela das faixas → aceita', () => {
+    expect(cepMismatch(null, { postalCode: '78950000', city: 'Qualquer', state: 'AC' })).toBeNull()
+  })
+
+  // Texto para a cliente: a frase de cada uma das 27, com a preposição do estado.
+  test.each([
+    ['69900000', 'do estado do Acre (AC)'],
+    ['57000000', 'do estado de Alagoas (AL)'],
+    ['68900000', 'do estado do Amapá (AP)'],
+    ['69000000', 'do estado do Amazonas (AM)'],
+    ['40000000', 'do estado da Bahia (BA)'],
+    ['60000000', 'do estado do Ceará (CE)'],
+    ['70000000', 'do Distrito Federal (DF)'],
+    ['29000000', 'do estado do Espírito Santo (ES)'],
+    ['74000000', 'do estado de Goiás (GO)'],
+    ['65000000', 'do estado do Maranhão (MA)'],
+    ['78000000', 'do estado de Mato Grosso (MT)'],
+    ['79000000', 'do estado de Mato Grosso do Sul (MS)'],
+    ['30000000', 'do estado de Minas Gerais (MG)'],
+    ['66000000', 'do estado do Pará (PA)'],
+    ['58000000', 'do estado da Paraíba (PB)'],
+    ['80000000', 'do estado do Paraná (PR)'],
+    ['50000000', 'do estado de Pernambuco (PE)'],
+    ['64000000', 'do estado do Piauí (PI)'],
+    ['20000000', 'do estado do Rio de Janeiro (RJ)'],
+    ['59000000', 'do estado do Rio Grande do Norte (RN)'],
+    ['90000000', 'do estado do Rio Grande do Sul (RS)'],
+    ['76800000', 'do estado de Rondônia (RO)'],
+    ['69300000', 'do estado de Roraima (RR)'],
+    ['88000000', 'do estado de Santa Catarina (SC)'],
+    ['01000000', 'do estado de São Paulo (SP)'],
+    ['49000000', 'do estado de Sergipe (SE)'],
+    ['77000000', 'do estado do Tocantins (TO)'],
+  ])('a frase da UF do CEP %s: "Este CEP é %s."', (postalCode, place) => {
+    const state = place.endsWith('(SP)') ? 'RJ' : 'SP'
+    expect(cepMismatch(null, { postalCode, city: 'x', state })?.message).toBe(
+      `Este CEP é ${place}. Corrija o estado ou troque o CEP.`,
+    )
   })
 })
 
@@ -433,25 +531,49 @@ describe('shippingForCharge', () => {
     })
   })
 
-  test('UF do ViaCEP diferente → 400 endereco_cep, sem o endereço na mensagem', async () => {
+  // A frase leva a cidade e a UF do CEP (do ViaCEP), nunca o que a cliente digitou.
+  test('UF do ViaCEP diferente → 400 endereco_cep no campo UF, com a cidade do CEP na frase', async () => {
     const error = await refusal(charge({ address: { ...delivery, state: 'RJ' } }))
     expect(error).toMatchObject({
       status: 400,
       code: 'endereco_cep',
-      message: 'A cidade e o estado não batem com o CEP. Confira.',
+      message: 'Este CEP é de São Paulo — SP. Corrija a cidade e o estado, ou troque o CEP.',
     })
-    expect(error.details).toBeUndefined()
+    expect(error.details).toEqual({ campo: 'state' })
+    expect(error.message).not.toContain('RJ')
+    expect(error.message).not.toContain(delivery.street)
   })
 
-  test('cidade do ViaCEP diferente → 400 endereco_cep', async () => {
+  test('cidade do ViaCEP diferente → 400 endereco_cep no campo Cidade', async () => {
     const error = await refusal(charge({ address: { ...delivery, city: 'Santo André' } }))
     expect(error).toMatchObject({ status: 400, code: 'endereco_cep' })
+    expect(error.details).toEqual({ campo: 'city' })
+    expect(error.message).not.toContain('Santo André')
   })
 
-  test('ViaCEP fora → aceita a cidade e a UF digitadas', async () => {
+  test.each<[string, Handler]>([
+    ['fora do ar', () => json({}, 500)],
+    ['sem conhecer o CEP', () => json({ erro: 'true' })],
+  ])(
+    'ViaCEP %s e UF de outro estado → 400 endereco_cep no campo UF, pelo estado da faixa do CEP',
+    async (_, viaCep) => {
+      quiet()
+      const error = await refusal(
+        charge({ address: { ...delivery, city: 'Manaus', state: 'AM' } }, fakeFetch({ viaCep })),
+      )
+      expect(error).toMatchObject({
+        status: 400,
+        code: 'endereco_cep',
+        message: 'Este CEP é do estado de São Paulo (SP). Corrija o estado ou troque o CEP.',
+      })
+      expect(error.details).toEqual({ campo: 'state' })
+    },
+  )
+
+  test('ViaCEP fora e a UF do CEP → aceita a cidade digitada', async () => {
     quiet()
     const result = await charge(
-      { address: { ...delivery, city: 'Qualquer', state: 'RJ' } },
+      { address: { ...delivery, city: 'Qualquer' } },
       fakeFetch({ viaCep: () => json({}, 500) }),
     )
     expect(result).toMatchObject({ service: 'sedex', cents: 2350 })

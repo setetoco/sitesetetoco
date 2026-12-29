@@ -809,7 +809,7 @@ function GeneratingNotice({ focusOnShow }: { focusOnShow: boolean }) {
  *     ser lido de novo, ou não soma o total do servidor, não há "Confirmar" (mensagem de
  *     erro com "Tentar de novo");
  *   - `frete_indisponivel`/`frete_nao_confirmado`/`endereco_cep`: volta à Entrega com a
- *     mensagem no CEP;
+ *     mensagem no lugar a corrigir (o cartão "Forma de envio", a Cidade ou a UF);
  *   - `itens` ou 409 sem `code` (estoque, preço, carrinho já comprado): o carrinho é lido
  *     de novo (comprado, a guarda o tira do navegador e abre o `/carrinho` vazio, com o
  *     aviso) e fica "Voltar ao carrinho";

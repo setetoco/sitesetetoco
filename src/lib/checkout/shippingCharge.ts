@@ -1,6 +1,6 @@
 import type { PayloadRequest } from 'payload'
 
-import { addressMatchesCep } from '@/lib/checkout/address'
+import { cepMismatch } from '@/lib/checkout/address'
 import type { CheckoutDelivery, CheckoutShipping } from '@/lib/checkout/contract'
 import { shippingChange, shippingHolds } from '@/lib/checkout/pendingValidity'
 import { formatBRL, saoPauloDayKey } from '@/lib/locale'
@@ -14,8 +14,10 @@ import { PaymentError } from '@/payments/mercadopago/amount'
 const GONE = 'Esta forma de envio não está mais disponível para o seu CEP. Escolha outra.'
 const UNCONFIRMED =
   'Não conseguimos confirmar esta forma de envio agora. Confira as opções e escolha de novo.'
-const ADDRESS = 'A cidade e o estado não batem com o CEP. Confira.'
 const ITEMS = 'Algum item do carrinho mudou. Volte ao carrinho para conferir.'
+
+/** O `details` do `endereco_cep`: o campo da Entrega a corrigir. */
+type AddressDetails = { campo: 'city' | 'state' }
 
 /** O `details` do `frete_mudou`: o preço e o prazo da cotação nova. */
 type ShippingDetails = { cents: number; prazoMin: number; prazoMax: number; chegaAte: string }
@@ -37,7 +39,8 @@ export const shippingDays = ({ minDays, maxDays }: { minDays: number; maxDays: n
  * estrito (todo item cobrado precisa ser cotado). Recusa com `PaymentError`
  * (`code` para a tela reagir), sem gravar nada: linha que o servidor não vende
  * → 409 `itens`; Melhor Envio fora (mesmo com o CEP fora do ViaCEP) → 503 `frete_fora`; cidade/UF diferentes das
- * do ViaCEP → 400 `endereco_cep`; serviço que sumiu (ou CEP que ninguém atende)
+ * do ViaCEP ou, sem a cidade dele, UF que não é a da faixa do CEP (`cepMismatch`) → 400
+ * `endereco_cep` com `details: { campo }`, o campo da Entrega a corrigir; serviço que sumiu (ou CEP que ninguém atende)
  * → 409 `frete_indisponivel`; serviço escolhido que o Melhor Envio devolveu com aviso de erro ou
  * fora do formato, numa resposta com alguma opção válida ou só com avisos → 409
  * `frete_nao_confirmado` (a loja não sabe o motivo, e não culpa o CEP: a Entrega cota de novo e
@@ -46,7 +49,8 @@ export const shippingDays = ({ minDays, maxDays }: { minDays: number; maxDays: n
  * `details: { cents, prazoMin, prazoMax, chegaAte }` (o preço e o prazo da cotação nova,
  * para a tela mostrar os dois antes do "Confirmar"). O prazo visto só serve para essa
  * comparação, a favor do cliente: o cobrado e o devolvido são sempre os desta cotação.
- * Toda recusa deixa o código no log. Nenhum dado do cliente em log ou mensagem.
+ * Toda recusa deixa o código no log. Nenhum dado do cliente em log; a frase do `endereco_cep`
+ * leva a cidade ou o estado do CEP (do ViaCEP ou da faixa), nunca o que a cliente digitou.
  */
 export async function shippingForCharge(
   req: PayloadRequest,
@@ -64,7 +68,12 @@ export async function shippingForCharge(
     { strict: true },
   )
   /** A recusa, com o código no log: sem ele, a cliente parada no Pagamento não deixa rastro. */
-  const refuse = (message: string, status: number, code: string, details?: ShippingDetails) => {
+  const refuse = (
+    message: string,
+    status: number,
+    code: string,
+    details?: ShippingDetails | AddressDetails,
+  ) => {
     req.payload.logger.info({ msg: 'Pagamento: frete recusado', code })
     return new PaymentError(message, status, { code, ...(details ? { details } : {}) })
   }
@@ -80,9 +89,8 @@ export async function shippingForCharge(
     // `naoEncontrado`: o ViaCEP não conhece o CEP e o Melhor Envio não devolveu opção nenhuma.
     throw missing(quote.unconfirmed)
   }
-  if (!addressMatchesCep(quote.body.local, input.delivery)) {
-    throw refuse(ADDRESS, 400, 'endereco_cep')
-  }
+  const mismatch = cepMismatch(quote.body.local, input.delivery)
+  if (mismatch) throw refuse(mismatch.message, 400, 'endereco_cep', { campo: mismatch.field })
   const option = quote.body.opcoes.find(({ servico }) => servico === input.shipping.service)
   if (!option) throw missing(quote.unconfirmed)
 

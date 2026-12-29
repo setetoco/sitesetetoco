@@ -227,16 +227,23 @@ describe('DeliveryForm: endereço pelo CEP (13C2)', () => {
     },
   )
 
-  test('endereço salvo ("Alterar"): campos à vista ao abrir, e a consulta não pisa no que veio do estado', async () => {
-    route.mockResolvedValue(quoteOk(CENTRO_RIO))
+  // A cidade e a UF guardadas que não são as do CEP: `checkout-delivery-lock`.
+  test('endereço salvo ("Alterar"): campos à vista ao abrir, e a consulta não pisa na rua e no bairro que vieram do estado', async () => {
+    route.mockResolvedValue(quoteOk(PAULISTA))
     const { rerender } = render(shop(false))
-    act(() => checkout.save({ email: EMAIL, contact: CONTACT, delivery: DELIVERY }))
+    act(() =>
+      checkout.save({
+        email: EMAIL,
+        contact: CONTACT,
+        delivery: { ...DELIVERY, street: 'Alameda Santos', district: 'Jardim Paulista' },
+      }),
+    )
     rerender(shop())
     expectAddressVisible()
     expectHidden(cepField())
     await waitFor(() => expect(route).toHaveBeenCalled())
     await settle()
-    expectAddress('Avenida Paulista', 'Bela Vista', 'São Paulo', 'SP')
+    expectAddress('Alameda Santos', 'Jardim Paulista', 'São Paulo', 'SP')
     expectAddressVisible()
   })
 

@@ -680,8 +680,8 @@ describe('CardPanel — envio', () => {
     // nada foi pago: o Brick não pode ouvir "deu certo"
     expect(await pay()).toBe('rejeitou')
     expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
-    // G11b: a Entrega abre com o erro e o foco no CEP.
-    expect(checkout.takeFocusRequest()).toEqual({ field: 'postalCode', message })
+    // G11b: a Entrega abre com a mensagem e o foco no cartão "Forma de envio".
+    expect(checkout.takeFocusRequest()).toEqual({ field: 'shipping', message })
     expect(cardPanel()!.querySelector('p[tabindex="-1"]')).toBeNull()
     expect(guard.paying.at(-1)).toBe(false)
   })

@@ -87,6 +87,48 @@ describe('deliverySchema e contactSchema', () => {
     })
   })
 
+  // Texto colado (WhatsApp, planilha) traz o que não se vê: sai em silêncio, e a quebra de linha
+  // vira espaço. A cliente não teria o que corrigir.
+  test('caracteres invisíveis saem do endereço e a quebra de linha vira espaço', () => {
+    const { delivery } = checkoutData()
+    const parsed = deliverySchema.parse({
+      ...delivery,
+      street: '\u200BRua das\nFlores\u0000',
+      number: '\u202E12\u202C',
+      complement: 'Apto\r\n34\u200F',
+      district: 'Vila\tNova\uFEFF',
+      city: 'São\u00AD Paulo',
+      recipient: '\u2066Maria\u2069',
+      reference: 'Portão\u2028azul\u0007',
+    })
+    expect(parsed).toMatchObject({
+      street: 'Rua das Flores',
+      number: '12',
+      complement: 'Apto 34',
+      district: 'Vila Nova',
+      city: 'São Paulo',
+      recipient: 'Maria',
+      reference: 'Portão azul',
+    })
+  })
+
+  test('campo só com invisíveis conta como vazio, e o limite vale depois da limpeza', () => {
+    const { delivery } = checkoutData()
+    expect(issues(deliverySchema.safeParse({ ...delivery, street: '\u200B\n\u200B' }))).toEqual({
+      street: 'Digite a rua.',
+    })
+    const eighty = 'a'.repeat(80)
+    expect(deliverySchema.safeParse({ ...delivery, street: `\u200B${eighty}\u200B` }).success).toBe(
+      true,
+    )
+  })
+
+  test('acento, cedilha, emoji e o "º" do número ficam', () => {
+    const { delivery } = checkoutData()
+    const street = 'Praça da Sé, nº 3 – fundos (ação) 😀'
+    expect(deliverySchema.parse({ ...delivery, street }).street).toBe(street)
+  })
+
   test('UF minúscula ou fora da lista → "Selecione."', () => {
     const { delivery } = checkoutData()
     for (const state of ['sp', 'XX']) {

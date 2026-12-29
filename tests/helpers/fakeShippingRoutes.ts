@@ -3,6 +3,8 @@
  * src/lib/shipping/melhorEnvio.ts e viaCep.ts leem:
  * - `01310100` (São Paulo/SP): o PAC recusa o trecho (`error`), sobra só o SEDEX;
  * - `20040020` (Rio de Janeiro/RJ): PAC e SEDEX;
+ * - `20010000`: o ViaCEP diz `{ erro: true }` (CEP que ele não conhece) e o Melhor Envio cota
+ *   PAC e SEDEX: a Entrega abre sem a cidade, com a Cidade e a UF para digitar;
  * - `99999999`: o ViaCEP diz `{ erro: true }` e o Melhor Envio recusa os dois.
  * Outro CEP, origem fora do seed ou rota desconhecida: erro HTTP ("agora não").
  * Usadas pelo servidor falso do e2e (`fakeShipping.ts`, porta 3999) e, sem porta nem rede,
@@ -24,12 +26,14 @@ const refused = (id: number, name: string) => ({
 const QUOTES: Record<string, unknown[]> = {
   '01310100': [refused(1, 'PAC'), sedex],
   '20040020': [pac, sedex],
+  '20010000': [pac, sedex],
   '99999999': [refused(1, 'PAC'), refused(2, 'SEDEX')],
 }
 
 const PLACES: Record<string, unknown> = {
   '01310100': { cep: '01310-100', localidade: 'São Paulo', uf: 'SP' },
   '20040020': { cep: '20040-020', localidade: 'Rio de Janeiro', uf: 'RJ' },
+  '20010000': { erro: true },
   '99999999': { erro: true },
 }
 

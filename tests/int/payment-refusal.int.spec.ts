@@ -93,15 +93,31 @@ describe('paymentRefusal', () => {
     }
   })
 
-  test.each(['frete_indisponivel', 'frete_nao_confirmado', 'endereco_cep'])(
-    '%s: volta à Entrega com o erro no CEP',
+  test.each(['frete_indisponivel', 'frete_nao_confirmado'])(
+    '%s: volta à Entrega, com a mensagem no cartão "Forma de envio"',
     (code) => {
       expect(paymentRefusal(fail(409, code))).toEqual({
         action: 'delivery',
+        target: 'shipping',
         message: `mensagem do servidor (${code})`,
       })
     },
   )
+
+  test.each([
+    [{ campo: 'city' }, 'city'],
+    [{ campo: 'state' }, 'state'],
+    // Sem o campo, ou com um que a tela não conhece: a Cidade, que é quem a frase manda corrigir.
+    [undefined, 'city'],
+    [{ campo: 'postalCode' }, 'city'],
+    [{ campo: 7 }, 'city'],
+  ])('endereco_cep com %j: volta à Entrega, com a mensagem no campo %s', (details, target) => {
+    expect(paymentRefusal(fail(400, 'endereco_cep', details))).toEqual({
+      action: 'delivery',
+      target,
+      message: 'mensagem do servidor (endereco_cep)',
+    })
+  })
 
   // P-1151: sem login no servidor (a sessão caiu: e-mail trocado ou saiu noutro aparelho), a
   // tela volta à Entrega, que pede o login; "Tentar de novo" só repetiria a recusa.

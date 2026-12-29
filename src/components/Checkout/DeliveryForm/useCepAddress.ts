@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { CEP_ERRORS } from '@/components/Shipping/messages'
+import { sameCity } from '@/lib/checkout/address'
+import { deliverySchema } from '@/lib/checkout/contract'
 import type { ShippingQuoteView } from '@/components/Shipping/useShippingQuoteFor'
 
 import type { useCheckoutState } from '../CheckoutState'
@@ -7,6 +9,7 @@ import {
   ADDRESS_FIELDS,
   CEP_SHAPE,
   isUf,
+  isWideStateError,
   type FilledBy,
   type FilledName,
   type Form,
@@ -14,10 +17,14 @@ import {
   type Validation,
 } from './deliveryFields'
 
+/** A cidade do CEP passa no contrato do endereço (nem vazia, nem longa demais). */
+const fitsCity = (cidade: string) => deliverySchema.shape.city.safeParse(cidade).success
+
 /**
- * O CEP do formulário da Entrega: o erro do CEP, rua, bairro, cidade e UF pela cotação, o
- * endereço à vista ou escondido, "Trocar CEP" e o foco quando o CEP sai da tela. A ordem dos
- * efeitos do formulário depende do lugar desta chamada nele: não mover.
+ * O CEP do formulário da Entrega: o erro do CEP, rua, bairro, cidade e UF pela cotação, a
+ * Cidade e a UF travadas quando o CEP as dá, o endereço à vista ou escondido, "Trocar CEP" e o
+ * foco quando o CEP sai da tela. A ordem dos efeitos do formulário depende do lugar desta
+ * chamada nele: não mover.
  */
 export function useCepAddress({
   cep,
@@ -27,6 +34,8 @@ export function useCepAddress({
   noNumberId,
   checkout,
   rejectedCepRef,
+  refusedRef,
+  unplacedRef,
   filledRef,
   getValues,
   setValue,
@@ -41,6 +50,8 @@ export function useCepAddress({
   noNumberId: string
   checkout: ReturnType<typeof useCheckoutState>
   rejectedCepRef: Validation['rejected']
+  refusedRef: Validation['refused']
+  unplacedRef: Validation['unplaced']
   filledRef: RefObject<FilledBy>
   getValues: Form['getValues']
   setValue: Form['setValue']
@@ -48,14 +59,14 @@ export function useCepAddress({
   setError: Form['setError']
   clearErrors: Form['clearErrors']
 }) {
-  const { hydrated, peekFocusRequest } = checkout
+  const { hydrated } = checkout
   // O CEP válido que chega ao campo tira o erro de formato ou de campo vazio do envio anterior
   // (o formulário só confere de novo no blur, e a cotação deste CEP já está na tela). O da
-  // rota e o do Pagamento têm dono: a resposta da cotação e o blur.
+  // rota tem dono: a resposta da cotação.
   useEffect(() => {
     if (cep === null) return
     const type = getFieldState('postalCode').error?.type
-    if (type && type !== 'server' && type !== 'payment') clearErrors('postalCode')
+    if (type && type !== 'server') clearErrors('postalCode')
   }, [cep, getFieldState, clearErrors])
 
   /** A rota respondeu por este CEP com endereço (ou sem) para preencher à mão. */
@@ -69,6 +80,38 @@ export function useCepAddress({
     ? `${local.bairro ? `${local.bairro}, ` : ''}${local.cidade} — ${local.uf}`
     : null
 
+  /**
+   * A Cidade e a UF travadas (só leitura): são as do CEP `cep`, que as trouxe. A trava é do
+   * CEP, não da resposta na tela: a recotação que falha e o CEP incompleto não a abrem; outro
+   * CEP válido, sim, até a resposta dele. Valor que não passa no contrato (UF fora das 27,
+   * cidade vazia ou longa demais) nunca trava: ninguém o corrigiria.
+   */
+  const [lock, setLock] = useState<{ cep: string; city: boolean; state: boolean } | null>(null)
+  const lockNow =
+    view.status === 'idle' || view.cep === lock?.cep
+      ? lock
+      : local
+        ? { cep: view.cep, city: fitsCity(local.cidade), state: isUf(local.uf) }
+        : null
+  /**
+   * O aviso de conferir o endereço, até o próximo envio: o último envio era válido e só mostrou
+   * o endereço escondido, ou o CEP trocou a cidade ou a UF que ela tinha.
+   */
+  const [confirming, setConfirming] = useState(false)
+  if (lockNow !== lock) {
+    setLock(lockNow)
+    // A trava chega e troca o que ela tinha (o guardado, ou o digitado com o ViaCEP fora): só
+    // outra cidade ou outra UF avisam; outra grafia da mesma cidade e o campo vazio, não.
+    if (lockNow && local) {
+      const city = lockNow.city ? getValues('city') : ''
+      const state = lockNow.state ? getValues('state') : ''
+      if ((city !== '' && !sameCity(local.cidade, city)) || (state !== '' && state !== local.uf)) {
+        setConfirming(true)
+      }
+    }
+  }
+  const locked = { city: lock?.city ?? false, state: lock?.state ?? false }
+
   // O erro da rota é da resposta na tela: cada resposta com ele marca o campo, a seguinte sem
   // ele o tira. Por `setError`, que não move o foco (o padrão do carrinho).
   useEffect(() => {
@@ -78,6 +121,12 @@ export function useCepAddress({
     else if (getFieldState('postalCode').error?.type === 'server') clearErrors('postalCode')
   }, [view, serverError, setError, clearErrors, getFieldState, rejectedCepRef])
 
+  // A UF pela faixa do CEP: só depois da resposta dele, sem a cidade e com a UF aberta. Junto
+  // com o desenho (efeito de layout): o blur que chega logo depois dos campos à vista já a lê.
+  useLayoutEffect(() => {
+    unplacedRef.current = answered && !local && !locked.state ? view.cep : null
+  }, [view, answered, local, locked.state, unplacedRef])
+
   /**
    * Rua, bairro, cidade e UF são do CEP (`filledRef`):
    * - outro CEP válido: os 4 saem já, no `loading`, sem esperar a resposta (ela pode não vir,
@@ -85,7 +134,10 @@ export function useCepAddress({
    *   resposta dele os preenche (vazio onde ela não traz);
    * - o mesmo CEP (recotação, "Tentar de novo", o CEP salvo ao abrir): a resposta só mexe no
    *   campo vazio ou no que a consulta escreveu e o cliente não mudou. O que veio do estado ou
-   *   o cliente digitou para este CEP (também durante a consulta dele) nunca é trocado.
+   *   o cliente digitou para este CEP (também durante a consulta dele) nunca é trocado. A
+   *   exceção são a Cidade e a UF que o CEP dá: são sempre as dele (travadas).
+   * A recusa do Pagamento guardada (`refusedRef`) sai com outro CEP e com a trava, e o erro da
+   * UF pela faixa sai com outro CEP, sem virarem erro de campo vazio.
    * Antes da pintura e antes do efeito do foco: os campos aparecem já preenchidos e o foco
    * acha o 1º vazio de verdade.
    */
@@ -93,6 +145,13 @@ export function useCepAddress({
     // CEP incompleto: nada muda.
     if (view.status === 'idle') return
     const sameCep = filledRef.current.cep === view.cep
+    const refused = refusedRef.current
+    if (refused && (!sameCep || local)) {
+      refusedRef.current = null
+      clearErrors(refused.field)
+    }
+    // O erro da UF pela faixa era do CEP anterior: sai com ele, também sem virar "Selecione.".
+    if (!sameCep && isWideStateError(getFieldState('state').error?.type)) clearErrors('state')
     // O mesmo CEP sem endereço novo (consultando, ViaCEP ou frete fora): nada muda.
     if (!local && sameCep) return
     const next: Record<FilledName, string> = {
@@ -101,8 +160,20 @@ export function useCepAddress({
       city: local?.cidade ?? '',
       state: local && isUf(local.uf) ? local.uf : '',
     }
+    const forced = {
+      street: false,
+      district: false,
+      city: !!local && fitsCity(next.city),
+      state: next.state !== '',
+    }
     for (const name of Object.keys(next) as FilledName[]) {
       const current = getValues(name)
+      if (forced[name]) {
+        filledRef.current.values[name] = next[name]
+        if (getFieldState(name).error) clearErrors(name)
+        if (current !== next[name]) setValue(name, next[name])
+        continue
+      }
       if (sameCep && current !== '' && current !== filledRef.current.values[name]) continue
       filledRef.current.values[name] = next[name]
       if (current !== next[name]) {
@@ -110,12 +181,10 @@ export function useCepAddress({
       }
     }
     filledRef.current.cep = view.cep
-  }, [view, local, getValues, setValue, getFieldState, filledRef])
+  }, [view, local, getValues, setValue, getFieldState, clearErrors, filledRef, refusedRef])
 
   /** Os campos do endereço à vista: pela resposta, pelo endereço salvo ou pelo envio. */
   const [revealed, setRevealed] = useState(false)
-  /** O último envio era válido e só mostrou o endereço escondido: o aviso de conferir, até o próximo envio. */
-  const [confirming, setConfirming] = useState(false)
   /** "Trocar CEP" com este CEP no campo: a resposta dele só revela de novo depois de o CEP mudar. */
   const [changing, setChanging] = useState<{ cep: string | null } | null>(null)
   /** O endereço salvo ("Alterar", F5) é lido uma vez, depois do `hydrated`. */
@@ -135,19 +204,6 @@ export function useCepAddress({
   if (serverError && !fixingCep) setFixingCep(true)
   if (answered && fixingCep) setFixingCep(false)
   /**
-   * O Pagamento recusou o CEP (pedido de foco com a mensagem do servidor): o CEP grande à
-   * vista desde a montagem, até a resposta de outro CEP. Lido sem consumir o pedido (quem
-   * o consome é o efeito do foco).
-   */
-  const [paymentRefused, setPaymentRefused] = useState(() => {
-    const request = peekFocusRequest()
-    return request !== null && request !== 'cpf'
-  })
-  if (paymentRefused && answered && view.cep !== checkout.delivery?.postalCode) {
-    setPaymentRefused(false)
-  }
-
-  /**
    * Sem linha vendável a rota não é chamada (a guarda da 13D já leva ao carrinho): o endereço
    * e o CEP à vista, por defesa. Uma vez à vista assim, ficam (a cotação passar a ser possível
    * não os esconde: o foco pode estar neles) até a resposta do CEP, que troca a tela como sempre.
@@ -156,11 +212,8 @@ export function useCepAddress({
   if (!canQuote && !unquoted) setUnquoted(true)
   if (unquoted && canQuote && answered) setUnquoted(false)
   const addressShown = unquoted || revealed
-  /**
-   * O CEP grande: até haver endereço, sem cotação possível, com o CEP em correção ou
-   * recusado no Pagamento.
-   */
-  const heroShown = !revealed || unquoted || fixingCep || paymentRefused
+  /** O CEP grande: até haver endereço, sem cotação possível, ou com o CEP em correção. */
+  const heroShown = !revealed || unquoted || fixingCep
   const isShown = (name: Name) =>
     name === 'postalCode' ? heroShown : ADDRESS_FIELDS.includes(name) ? addressShown : true
 
@@ -221,6 +274,7 @@ export function useCepAddress({
   return {
     serverError,
     place,
+    locked,
     setRevealed,
     confirming,
     setConfirming,

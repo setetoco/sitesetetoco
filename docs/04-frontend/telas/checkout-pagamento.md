@@ -166,7 +166,8 @@ Pix e Cartão leem a mesma recusa (`paymentRefusal`); a mensagem fica perto do b
 | Recusa | Para onde vai |
 | --- | --- |
 | Frete ou total dos produtos mudou | Fica: o resumo com o valor novo, a mensagem em âmbar e "Confirmar" ([abaixo](#frete-ou-total-mudou)) |
-| Frete indisponível, forma de envio que o servidor não confirmou, ou cidade/UF que não bate com o CEP | Volta à Entrega com a mensagem no CEP |
+| Frete indisponível, ou forma de envio que o servidor não confirmou | Volta à Entrega com a mensagem no cartão "Forma de envio" (Checkout 7, "A volta do Pagamento") |
+| Cidade ou UF que não é a do CEP (`endereco_cep`) | Volta à Entrega com a mensagem na Cidade ou na UF, o campo que o servidor apontou (`details.campo`; sem ele, a Cidade). Nesta linha e na de cima: se ela trocou o frete ou o endereço enquanto o pedido ia, a recusa atrasada não vale e a tela fica como está |
 | Itens, ou carrinho já comprado | O carrinho é lido de novo (comprado, o vigia da loja o tira do navegador: Checkout 4) e fica "Voltar ao carrinho" |
 | Sem login no servidor (`login`, 401: a sessão caiu, pelo e-mail trocado ou pela saída noutro aparelho, D-0052) | A conta sai da memória da tela e a Entrega abre, com o bloco da conta para entrar de novo e o mesmo carrinho (P-1151) |
 | O resto, também o carrinho que não é o da conta logada (`conta`, 403, cuja mensagem pede para atualizar a página) | "Tentar de novo" no Pix; no Cartão, o Brick pronto |

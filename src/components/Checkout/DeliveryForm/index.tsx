@@ -46,9 +46,11 @@ import {
   FIELD_ORDER,
   LABEL,
   NO_NUMBER,
+  PAYMENT_REFUSED,
   accountNameOf,
   draftNameOf,
   checkedOption,
+  isWideStateError,
   optional,
   resolver,
   startValues,
@@ -77,14 +79,17 @@ import { useShippingChoice } from './useShippingChoice'
  *   da tela); o erro do blur antes do 1º envio fica só no campo.
  * - Envio válido: o estado do checkout recebe só os campos do contrato (o CPF
  *   fica em memória) e a tela vai ao Pagamento.
- * - Pedido de foco do Pagamento (sem o CPF): consumido uma vez, foca o CPF.
+ * - Pedido de foco do Pagamento, consumido uma vez: sem o CPF, foca o CPF; com a recusa do
+ *   servidor, a mensagem e o foco na Cidade, na UF ou no cartão "Forma de envio", e a tela
+ *   abre com o que foi enviado (sem o rascunho).
  * - Endereço "CEP primeiro" (`cep-hero`, `addr-skel` e `cep-loc` do protótipo): o
  *   CEP válido vai à cotação do frete (`lines`: as linhas da guarda); consultando,
  *   o esqueleto; a resposta preenche rua, bairro, cidade e UF e mostra os campos,
  *   com a linha do lugar e "Trocar CEP". Esses 4 campos são do CEP: outro CEP
  *   válido no campo os esvazia já (também os do endereço salvo e os que o cliente
  *   digitou) e a resposta dele os preenche; com o mesmo CEP, a resposta só mexe no
- *   campo vazio ou no que ela mesma preencheu. Número, complemento, quem recebe e
+ *   campo vazio ou no que ela mesma preencheu, menos na Cidade e na UF, que são sempre as
+ *   do CEP que as traz (só de leitura). Número, complemento, quem recebe e
  *   referência nunca mudam. Sem endereço na resposta ou com o frete fora: à mão. CEP
  *   recusado: erro no campo, e o CEP fica à vista até a resposta do CEP corrigido.
  *   Os campos escondidos ficam no formulário (`hidden`, fora do Tab, do leitor e
@@ -139,13 +144,15 @@ export function DeliveryForm({
   const noNumberId = `${uid}noNumber`
   const router = useRouter()
   const checkout = useCheckoutState()
-  const { hydrated, save, takeFocusRequest } = checkout
+  const { hydrated, save, takeFocusRequest, peekFocusRequest } = checkout
   const account = useAuth().user ?? null
   const accountID = account?.id ?? null
   const accountEmail = account?.email
   const accountName = accountNameOf(account)
   const sentName = checkout.contact?.name
-  const rejectedCepRef = useRef<{ cep: string; message: string } | null>(null)
+  const rejectedCepRef = useRef<Validation['rejected']['current']>(null)
+  const refusedRef = useRef<Validation['refused']['current']>(null)
+  const unplacedRef = useRef<Validation['unplaced']['current']>(null)
   const {
     control,
     register,
@@ -160,7 +167,7 @@ export function DeliveryForm({
     formState: { errors, submitCount, isSubmitting },
   } = useForm<Values, Validation, z.output<typeof schema>>({
     resolver,
-    context: { rejected: rejectedCepRef },
+    context: { rejected: rejectedCepRef, refused: refusedRef, unplaced: unplacedRef },
     defaultValues: { ...EMPTY, noNumber: false },
     mode: 'onBlur',
     reValidateMode: 'onBlur',
@@ -210,7 +217,11 @@ export function DeliveryForm({
   useEffect(() => {
     if (!hydrated || startedRef.current) return
     startedRef.current = true
-    const draft = readDeliveryDraft(accountID)
+    // O que o Pagamento recusou é o que ela enviou (o estado): a Entrega abre com isso, e a
+    // mensagem fala do que está na tela. O rascunho mais novo, que não foi enviado, não entra.
+    const request = peekFocusRequest()
+    const refused = request !== null && request !== 'cpf'
+    const draft = refused ? null : readDeliveryDraft(accountID)
     // O rascunho é o mais novo: vence o estado (o campo que ela apagou fica vazio).
     const start = { ...startValues(checkout, account), ...draft }
     for (const name of FIELD_ORDER) {
@@ -224,10 +235,11 @@ export function DeliveryForm({
       ? draft.postalCode || null
       : (checkout.delivery?.postalCode ?? null)
     openingCepRef.current = getValues('postalCode')
-    // O serviço do estado, senão o do carrinho: o hook só o marca se vier na cotação.
+    // O serviço do estado, senão o do carrinho: o hook só o marca se vier na cotação. O que o
+    // Pagamento recusou não volta marcado: a mensagem pede para ela escolher.
     const service = checkout.shipping?.service ?? readSaved(accountID)?.servico
-    if (service) choose(service)
-  }, [hydrated, checkout, account, accountID, getValues, setValue, choose])
+    if (service && !(refused && request.field === 'shipping')) choose(service)
+  }, [hydrated, checkout, account, accountID, getValues, setValue, choose, peekFocusRequest])
 
   // O e-mail da conta, quando o login chegar (pode ser depois da 1ª renderização).
   useEffect(() => {
@@ -237,22 +249,32 @@ export function DeliveryForm({
   }, [accountEmail, setValue, clearErrors])
 
   // O pedido do Pagamento vale uma vez: o `takeFocusRequest` o consome (a 2ª rodada do
-  // StrictMode não acha mais nada). O CEP que o servidor recusou ao pagar recebe a mensagem
-  // dele e o foco (o CEP grande já está à vista: `paymentRefused`), por `setError` de tipo
-  // próprio, que a resposta da cotação não apaga (o blur e o envio, sim).
+  // StrictMode não acha mais nada). Depois dos valores iniciais (o efeito acima). A forma de
+  // envio recusada: o foco vai à mensagem, que já está no cartão (`useShippingChoice`). A
+  // Cidade ou a UF recusada: o campo recebe a mensagem do servidor e o foco; ela fica enquanto
+  // o CEP e o valor forem os mesmos (`refusedRef`, lido pelo `resolver`: o blur não a apaga).
   useEffect(() => {
     if (!hydrated) return
     const request = takeFocusRequest()
+    if (request === null) return
     if (request === 'cpf') setFocus('cpf')
-    else if (request) {
-      setError('postalCode', { type: 'payment', message: request.message })
-      document.getElementById(`${uid}postalCode`)?.focus()
+    else if (request.field === 'shipping') {
+      document.getElementById(`${uid}shippingRefusal`)?.focus()
+    } else {
+      const { field, message } = request
+      const typed = cepSchema.safeParse(getValues('postalCode'))
+      if (typed.success) {
+        refusedRef.current = { field, cep: typed.data, value: getValues(field), message }
+      }
+      setError(field, { type: PAYMENT_REFUSED, message })
+      document.getElementById(`${uid}${field}`)?.focus()
     }
-  }, [hydrated, takeFocusRequest, setFocus, setError, uid])
+  }, [hydrated, takeFocusRequest, setFocus, setError, getValues, uid])
 
   const {
     serverError,
     place,
+    locked,
     setRevealed,
     confirming,
     setConfirming,
@@ -273,6 +295,8 @@ export function DeliveryForm({
     noNumberId,
     checkout,
     rejectedCepRef,
+    refusedRef,
+    unplacedRef,
     filledRef,
     getValues,
     setValue,
@@ -303,6 +327,9 @@ export function DeliveryForm({
     retryPending,
     shippingNotice,
     retryQuote,
+    refusal,
+    refusalRef,
+    refusalFocus,
   } = useShippingChoice({
     view,
     servico,
@@ -314,6 +341,7 @@ export function DeliveryForm({
     hydrated,
     startedRef,
     openingCepRef,
+    checkout,
     getValues,
     onShippingChange,
     onRestored,
@@ -379,6 +407,9 @@ export function DeliveryForm({
     }
     if (!chosen) return
     setLeaving(true)
+    // O pedido de foco que chegou com esta tela já aberta (a resposta atrasada de um pagamento)
+    // falava do envio anterior: não abre a próxima Entrega.
+    takeFocusRequest()
     save({
       email: values.email,
       contact: knownFields(contactSchema, values) as CheckoutContact,
@@ -405,6 +436,16 @@ export function DeliveryForm({
   }
 
   const hintId = `${uid}cepHint`
+
+  // A UF troca de controle quando trava ou destrava (lista de escolher ↔ campo só de leitura,
+  // com o mesmo id): se o foco estava nela, vai ao controle novo, nunca ao `body`.
+  const stateBlockRef = useRef<HTMLDivElement>(null)
+  const stateFocus = useFocusLeave(stateBlockRef, false, () =>
+    document.getElementById(idOf('state'))?.focus(),
+  )
+  /** A frase longa da UF (a recusa do Pagamento, a faixa do CEP): na largura da Cidade e da UF. */
+  const wideStateError = isWideStateError(errors.state?.type) ? errors.state?.message : undefined
+  const stateErrorId = `${idOf('state')}-error`
 
   return (
     <form
@@ -597,42 +638,74 @@ export function DeliveryForm({
             error={errors.district?.message}
             {...register('district')}
           />
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,5.625rem)] gap-3.5">
+          {/* A Cidade e a UF que o CEP dá ficam só de leitura (seguem no Tab e no envio), com o
+              fundo da linha do lugar: para mudar, "Trocar CEP". */}
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,5.625rem)] gap-3.5 [&_input[readonly]]:bg-superficie-elevada">
             <Field
               id={idOf('city')}
               label={LABEL.city}
               autoComplete="address-level2"
               error={errors.city?.message}
               {...register('city')}
+              readOnly={locked.city}
             />
-            <FieldShell id={idOf('state')} label={LABEL.state} error={errors.state?.message}>
-              {(a11y) => (
-                <div className="relative">
-                  <select
-                    {...register('state')}
-                    {...a11y}
-                    autoComplete="address-level1"
-                    className={cn(
-                      fieldControlClass,
-                      'min-h-11 w-full appearance-none border pr-8 text-base',
-                    )}
-                  >
-                    {/* Vazia na tela ("Selecione" não cabe nos 90 px do campo: 73,5 px de texto
-                        em 44 px); o nome é para o leitor de tela, que sem ele diz "em branco". */}
-                    <option value="" aria-label="Selecione" />
-                    {BR_STATES.map(({ uf }) => (
-                      <option key={uf} value={uf}>
-                        {uf}
-                      </option>
-                    ))}
-                  </select>
-                  <Icon
-                    name="chevronDown"
-                    className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-texto-secundario"
-                  />
-                </div>
+            <div ref={stateBlockRef} data-slot="state-field" {...stateFocus}>
+              {locked.state ? (
+                <Field
+                  id={idOf('state')}
+                  label={LABEL.state}
+                  autoComplete="address-level1"
+                  {...register('state')}
+                  readOnly
+                />
+              ) : (
+                <FieldShell
+                  id={idOf('state')}
+                  label={LABEL.state}
+                  error={wideStateError ? undefined : errors.state?.message}
+                  describedBy={wideStateError ? stateErrorId : undefined}
+                >
+                  {(a11y) => (
+                    <div className="relative">
+                      <select
+                        {...register('state')}
+                        {...a11y}
+                        aria-invalid={errors.state ? true : undefined}
+                        autoComplete="address-level1"
+                        className={cn(
+                          fieldControlClass,
+                          'min-h-11 w-full appearance-none border pr-8 text-base',
+                        )}
+                      >
+                        {/* Vazia na tela ("Selecione" não cabe nos 90 px do campo: 73,5 px de
+                            texto em 44 px); o nome é para o leitor de tela, que sem ele diz "em
+                            branco". */}
+                        <option value="" aria-label="Selecione" />
+                        {BR_STATES.map(({ uf }) => (
+                          <option key={uf} value={uf}>
+                            {uf}
+                          </option>
+                        ))}
+                      </select>
+                      <Icon
+                        name="chevronDown"
+                        className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-texto-secundario"
+                      />
+                    </div>
+                  )}
+                </FieldShell>
               )}
-            </FieldShell>
+            </div>
+            {/* A frase não cabe nos 90 px da UF: fica abaixo dos dois, ligada à UF pelo id. */}
+            {wideStateError && !locked.state ? (
+              <p
+                id={stateErrorId}
+                className="col-span-2 flex items-start gap-1.5 text-sm text-feedback-erro-texto"
+              >
+                <Icon name="alert" className="mt-0.5 shrink-0" />
+                <span>{wideStateError}</span>
+              </p>
+            ) : null}
           </div>
           <Field
             id={idOf('recipient')}
@@ -674,11 +747,21 @@ export function DeliveryForm({
             ) : null}
           </div>
         ) : null}
+        {/* A recusa do Pagamento: focável (o foco chega a ela ao abrir), sem `role="alert"`. */}
+        {refusal ? (
+          <div className="mb-2.5" {...refusalFocus}>
+            <CardAlert id={shippingIds.refusal} ref={refusalRef} focusable className="text-pretty">
+              {refusal}
+            </CardAlert>
+          </div>
+        ) : null}
         <ShippingOptions
           view={view}
           servico={servico}
           choose={choose}
-          describedBy={shippingMissing ? shippingIds.error : undefined}
+          describedBy={
+            shippingMissing ? shippingIds.error : refusal ? shippingIds.refusal : undefined
+          }
           firstOptionId={shippingIds.firstOption}
           silentLoading={loadingAnnounced}
         />

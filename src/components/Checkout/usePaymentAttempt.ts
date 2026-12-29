@@ -250,10 +250,20 @@ export function usePaymentAttempt({
         save({ productsConfirm: { cents: refused.cents, message } })
         await refreshWithin(refreshCart)
         return { kind: 'refused', step: 'confirm', message, productsCents: refused.cents }
-      case 'delivery':
-        requestFocus({ field: 'postalCode', message })
+      case 'delivery': {
+        // A recusa fala da forma de envio ou do endereço do clique. Trocados na Entrega enquanto
+        // o pedido ia, ela não vale mais: a escolha nova fica, sem a mensagem velha (P-1113).
+        const now = readLatest().delivery
+        const stillRefused =
+          refused.target === 'shipping'
+            ? sameDeliveryChoice(clicked, latestChoice())
+            : now?.postalCode === delivery.postalCode &&
+              now[refused.target] === delivery[refused.target]
+        if (!stillRefused) return { kind: 'left' }
+        requestFocus({ field: refused.target, message })
         router.push('/checkout/entrega')
         return { kind: 'left' }
+      }
       case 'login':
         askLogin()
         return { kind: 'left' }

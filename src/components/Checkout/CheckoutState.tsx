@@ -57,11 +57,13 @@ type CheckoutShipping = {
 }
 
 /**
- * Campo que a Entrega deve focar ao abrir (pedido do Pagamento, vale uma vez): o CPF
- * (sumiu no F5) ou o CEP, com a mensagem do servidor que o recusou ao pagar (forma de
- * envio que sumiu, cidade e UF que não batem com o CEP).
+ * O que a Entrega deve focar ao abrir (pedido do Pagamento, vale uma vez): o CPF (sumiu no
+ * F5) ou o lugar da recusa do servidor ao pagar, com a mensagem dele: a Cidade ou a UF que
+ * não batem com o CEP, ou o cartão "Forma de envio" (a forma de envio que sumiu ou não foi
+ * confirmada).
  */
-type FocusField = 'cpf' | { field: 'postalCode'; message: string }
+export type DeliveryRefusalTarget = 'city' | 'state' | 'shipping'
+type FocusField = 'cpf' | { field: DeliveryRefusalTarget; message: string }
 
 type CheckoutState = CheckoutData & {
   /**

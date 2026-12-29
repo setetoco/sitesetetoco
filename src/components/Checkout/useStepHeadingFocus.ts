@@ -47,8 +47,8 @@ function loadedByLinkFromSite(): boolean {
  * "voltar" do navegador ou a guarda que manda de uma tela à outra (o Next não move o
  * foco, que cairia no `body`). Na carga nova do documento (`useHydrating`) o foco fica
  * onde está, menos na que um link do site abriu (`loadedByLinkFromSite`). Na Entrega, um
- * pedido de foco pendente (`peekFocusRequest`: o CPF ou o CEP que o Pagamento mandou
- * corrigir) vale mais que o `h1`; nas outras telas ele não vale (é para um campo da
+ * pedido de foco pendente (`peekFocusRequest`: o CPF, a Cidade, a UF ou a forma de envio que o
+ * Pagamento mandou corrigir) vale mais que o `h1`; nas outras telas ele não vale (é para um campo da
  * Entrega: se sobrou sem uso, o foco não pode cair no `body`).
  *
  * Se a hidratação falhar (uma extensão mexeu no HTML), o React desenha a tela de novo no

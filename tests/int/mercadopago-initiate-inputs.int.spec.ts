@@ -377,7 +377,8 @@ describe('frete recotado no pagamento: o servidor cobra produtos + frete', () =>
       error: true,
       status: 400,
       code: 'endereco_cep',
-      message: 'A cidade e o estado não batem com o CEP. Confira.',
+      message: 'Este CEP é de São Paulo — RJ. Corrija a cidade e o estado, ou troque o CEP.',
+      details: { campo: 'state' },
     })
     expectNothingCreated(txs)
   })

@@ -57,6 +57,8 @@ O sandbox dá preço até para CEP que não existe: preço no teste não prova q
 | CEP geral da cidade | Vem sem rua e bairro: a resposta da cotação só os traz quando o ViaCEP os tem |
 | CEP fora de 8 números | Nem vai ao ViaCEP (`notFound`) |
 
+Sem a cidade do ViaCEP (`notFound` ou `unavailable`), a loja ainda confere a UF do endereço pela faixa do CEP: `stateOfCep` em `src/lib/checkout/cepState.ts`, uma tabela fixa com as faixas das 27 UFs (30 faixas: o Amazonas, o Distrito Federal e Goiás têm 2 cada). CEP fora da tabela não é recusado. A tabela é a das faixas de CEP por UF dos Correios (a busca de faixas do `buscacepinter.correios.com.br`), conferida em 2026-12-29 em 3 listas públicas iguais. Faixa de UF muda muito raramente; ao mudar, é nesse arquivo, com o teste `tests/int/cep-state.int.spec.ts`.
+
 ## Testes
 
 | Teste | O que cobre |

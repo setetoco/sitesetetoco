@@ -632,16 +632,90 @@ describe('PixPanel — respostas de erro', () => {
       'Não conseguimos confirmar esta forma de envio agora. Confira as opções e escolha de novo.',
       409,
     ],
-    ['endereco_cep', 'A cidade e o estado não batem com o CEP. Confira.', 400],
-  ])('%s → volta à Entrega com o erro no CEP', async (code, message, status) => {
-    initiate.mockResolvedValue({ status: 200, body: refused(status, message, { code }) })
+  ])(
+    '%s → volta à Entrega com a mensagem no cartão "Forma de envio"',
+    async (code, message, status) => {
+      initiate.mockResolvedValue({ status: 200, body: refused(status, message, { code }) })
+      await renderStep()
+      await choosePix()
+      await generate()
+      await settle()
+      expect(router.push).toHaveBeenCalledWith('/checkout/entrega')
+      expect(checkout.takeFocusRequest()).toEqual({ field: 'shipping', message })
+    },
+  )
+
+  test.each([
+    ['a Cidade', { campo: 'city' }, 'city'],
+    ['a UF', { campo: 'state' }, 'state'],
+    ['a Cidade, sem o campo na resposta', undefined, 'city'],
+    ['a Cidade, com um campo que a tela não conhece', { campo: 'postalCode' }, 'city'],
+  ])('endereco_cep → volta à Entrega com a mensagem em %s', async (_, details, field) => {
+    const message = 'Este CEP é de São Paulo — SP. Corrija a cidade e o estado, ou troque o CEP.'
+    initiate.mockResolvedValue({
+      status: 200,
+      body: refused(400, message, { code: 'endereco_cep', ...(details ? { details } : {}) }),
+    })
     await renderStep()
     await choosePix()
     await generate()
     await settle()
     expect(router.push).toHaveBeenCalledWith('/checkout/entrega')
-    expect(checkout.takeFocusRequest()).toEqual({ field: 'postalCode', message })
+    expect(checkout.takeFocusRequest()).toEqual({ field, message })
   })
+
+  // A resposta fala do endereço e do frete do clique: trocados na Entrega enquanto o pedido ia,
+  // a recusa atrasada não vale mais (a resposta velha não vence a escolha nova, P-1113).
+  test.each([
+    [
+      'o frete trocado',
+      'frete_indisponivel',
+      undefined,
+      () =>
+        checkout.save({
+          shipping: {
+            service: 'sedex',
+            seenCents: 3990,
+            minDays: 3,
+            maxDays: 3,
+            chegaAte: '2026-11-20',
+          },
+        }),
+    ],
+    [
+      'a cidade corrigida',
+      'endereco_cep',
+      { campo: 'city' },
+      () => checkout.save({ delivery: { ...checkout.delivery!, city: 'Outra Cidade' } }),
+    ],
+    [
+      'a UF corrigida',
+      'endereco_cep',
+      { campo: 'state' },
+      () => checkout.save({ delivery: { ...checkout.delivery!, state: 'AM' } }),
+    ],
+  ])(
+    '%s enquanto o pedido ia: o %s atrasado não leva à Entrega nem deixa pedido de foco',
+    async (_, code, details, change) => {
+      let answer!: (reply: Reply) => void
+      initiate.mockReturnValueOnce(new Promise<Reply>((resolve) => (answer = resolve)))
+      await renderStep()
+      await choosePix()
+      await generate()
+      await settle()
+      act(change)
+      await act(async () =>
+        answer({
+          status: 200,
+          body: refused(409, 'mensagem do servidor', { code, ...(details ? { details } : {}) }),
+        }),
+      )
+      await settle()
+      expect(router.push).not.toHaveBeenCalledWith('/checkout/entrega')
+      expect(checkout.peekFocusRequest()).toBeNull()
+      expect(screen.queryByText('mensagem do servidor')).toBeNull()
+    },
+  )
 
   // P-1151: a sessão caiu (e-mail trocado ou saiu noutro aparelho). A tela tira a conta da
   // memória e volta à Entrega, que pede o login; "Tentar de novo" só repetiria a recusa.

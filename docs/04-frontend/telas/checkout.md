@@ -97,7 +97,7 @@ As idas de 2 a 4 são por `router.replace`.
 
 - O `h1` da etapa ("Entrega", "Pagamento"; só para o leitor, porque o protótipo não tem título à vista) recebe o foco ao chegar por navegação dentro do site ("Finalizar compra", "Continuar para o pagamento", "Alterar", o voltar do navegador, a guarda).
 - A carga nova do documento deixa o foco no início (link direto, F5, voltar do navegador), menos a aberta por um link do próprio site, como o "Finalizar compra", que é um `<a>` por causa da CSP rígida (D-0053): pelo tipo da navegação (`navigate`) e pelo `referrer` da mesma origem, ela também leva o foco ao `h1` (`useStepHeadingFocus`).
-- Um pedido de foco para a Entrega (o CPF, ou o CEP recusado ao pagar) vale mais que o `h1` só na Entrega: no Pagamento e na Confirmação o pedido que sobrou sem uso não vale, e o foco vai ao `h1`.
+- Um pedido de foco para a Entrega (o CPF, ou o que o servidor recusou ao pagar: a Cidade, a UF ou a forma de envio) vale mais que o `h1` só na Entrega: no Pagamento e na Confirmação o pedido que sobrou sem uso não vale, e o foco vai ao `h1`.
 - Se a hidratação falhar (uma extensão mexeu no HTML), a carga nova também leva o foco ao `h1`: aceito. Sem anel à vista: Acessibilidade 2.
 - Confirmação: o 1º estado é anunciado pela região viva, sem mexer no foco, salvo se o foco já estava no título (chegou do Pagamento); cada mudança de estado e o "Atualizar" levam o foco ao título.
 - Recusa (Pix e Cartão): o foco vai à mensagem. Código gerado agora: o foco vai ao "Copiar código". Código que saiu com o foco no painel: "Gerar novo código".

@@ -605,8 +605,8 @@ type CardPanelProps = {
  * tela mostra (o valor do Brick nunca vai: quem cobra é o servidor) e a identificação do
  * aparelho, se o script de segurança já a criou (`useDeviceId`). Nada do cartão fica no
  * estado nem no navegador. A Promise que o Brick espera só resolve se cobrou; em todo o
- * resto rejeita, também quando a tela sai para a Entrega (sem o CPF da compradora, ou o
- * CEP recusado). As respostas:
+ * resto rejeita, também quando a tela sai para a Entrega (sem o CPF da compradora, ou com a
+ * forma de envio ou o endereço recusados). As respostas:
  * - recusado (os status de `NOT_CHARGING`, os que não cobram): a mensagem da
  *   categoria do motivo (`refusalMessage`) com o foco, e o Brick volta ao formulário
  *   para outro cartão; a recusa que pausou o cartão (`cardPaused`, D-0044): a mensagem da
@@ -616,7 +616,8 @@ type CardPanelProps = {
  * - as recusas do servidor pela `paymentRefusal`, como no Pix: `frete_mudou`/`total_mudou`
  *   → o resumo com o valor novo e "Confirmar", sem o Brick (nada a pagar antes); se o
  *   carrinho relido não soma o total do servidor, o erro e o Brick para tentar de novo;
- *   `frete_indisponivel`/`frete_nao_confirmado`/`endereco_cep` → a Entrega com o erro no CEP;
+ *   `frete_indisponivel`/`frete_nao_confirmado`/`endereco_cep` → a Entrega, com a mensagem
+ *   no lugar a corrigir (`target`);
  *   `itens` ou 409 sem
  *   código → o carrinho lido de novo (comprado, a guarda o tira do navegador) e "Voltar ao
  *   carrinho"; `cartao_pausado` (o teto de recusas, D-0044) → a mensagem, sem o Brick; o

@@ -4,7 +4,8 @@ import type { Resolver, UseFormReturn } from 'react-hook-form'
 import { z } from 'zod'
 
 import { readSaved } from '@/components/Cart/useShippingQuote'
-import { cpfSchema } from '@/lib/brFields'
+import { cepSchema, cpfSchema } from '@/lib/brFields'
+import { cepMismatch } from '@/lib/checkout/address'
 import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
 import { emailSchema } from '@/lib/emailRule'
 
@@ -107,14 +108,39 @@ const isUf = (uf: string) => deliverySchema.shape.state.safeParse(uf).success
 type Validation = {
   /** O CEP que a rota recusou e a mensagem dela, enquanto essa for a resposta na tela. */
   rejected: RefObject<{ cep: string; message: string } | null>
+  /**
+   * A Cidade ou a UF que o Pagamento recusou, com o CEP e o valor de então: a mensagem do
+   * servidor fica no campo enquanto os dois forem os mesmos.
+   */
+  refused: RefObject<{
+    field: 'city' | 'state'
+    cep: string
+    value: string
+    message: string
+  } | null>
+  /**
+   * O CEP que a cotação respondeu sem a cidade (ViaCEP fora, ou CEP que ele não conhece), com a
+   * UF aberta: só nele a UF é conferida pela faixa do CEP.
+   */
+  unplaced: RefObject<string | null>
 }
+
+/** O `type` dos erros que não vêm do Zod: a recusa do Pagamento e a UF fora da faixa do CEP. */
+const PAYMENT_REFUSED = 'payment'
+const STATE_OFF_CEP = 'cepState'
+/** O erro da UF que não cabe na coluna dela: uma frase inteira, que já diz o campo. */
+const isWideStateError = (type: string | number | undefined) =>
+  type === PAYMENT_REFUSED || type === STATE_OFF_CEP
 
 const validate = zodResolver(schema)
 
 /**
- * O erro da rota ("CEP não encontrado…") é daquele CEP: o blur e o envio o
- * mantêm enquanto o campo tiver o CEP recusado. Sem isto, a validação o
- * apagava (o CEP tem 8 números válidos) e o envio passaria.
+ * Além do esquema, os erros que têm dono fora dele, mantidos no blur e no envio enquanto valem
+ * (sem isto, a validação os apagava e o envio passaria):
+ * - o da rota ("CEP não encontrado…"), enquanto o campo tiver o CEP recusado;
+ * - o do Pagamento, na Cidade ou na UF, enquanto o CEP e o valor recusado forem os mesmos;
+ * - a UF que não é a da faixa do CEP, só no CEP que veio sem a cidade (`cepMismatch`: a mesma
+ *   conferência do servidor, para a Entrega não deixar passar o que o Pagamento recusa).
  */
 const resolver: Resolver<Values, Validation, z.output<typeof schema>> = async (
   values,
@@ -122,12 +148,24 @@ const resolver: Resolver<Values, Validation, z.output<typeof schema>> = async (
   options,
 ) => {
   const result = await validate(values, validation, options)
+  const extra: Partial<Record<Name, { type: string; message: string }>> = {}
   const rejected = validation?.rejected.current
-  if (!rejected || values.postalCode !== rejected.cep) return result
-  return {
-    values: {},
-    errors: { ...result.errors, postalCode: { type: 'server', message: rejected.message } },
+  if (rejected && values.postalCode === rejected.cep) {
+    extra.postalCode = { type: 'server', message: rejected.message }
   }
+  const typedCep = cepSchema.safeParse(values.postalCode)
+  const cep = typedCep.success ? typedCep.data : null
+  const refused = validation?.refused.current
+  if (refused && cep === refused.cep && values[refused.field] === refused.value) {
+    extra[refused.field] = { type: PAYMENT_REFUSED, message: refused.message }
+  }
+  const state = deliverySchema.shape.state.safeParse(values.state)
+  if (!extra.state && state.success && cep !== null && cep === validation?.unplaced.current) {
+    const mismatch = cepMismatch(null, { postalCode: cep, city: values.city, state: state.data })
+    if (mismatch) extra.state = { type: STATE_OFF_CEP, message: mismatch.message }
+  }
+  if (Object.keys(extra).length === 0) return result
+  return { values: {}, errors: { ...result.errors, ...extra } }
 }
 
 /** O código do erro do Zod (o `type` do erro no react-hook-form). */
@@ -213,6 +251,8 @@ export {
   FIELD_ORDER,
   ADDRESS_FIELDS,
   isUf,
+  PAYMENT_REFUSED,
+  isWideStateError,
   resolver,
   summaryText,
   checkedOption,

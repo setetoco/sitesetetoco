@@ -2,16 +2,18 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 
 import type { ShippingQuoteView } from '@/components/Shipping/useShippingQuoteFor'
 import { cepSchema } from '@/lib/brFields'
+import { useFocusLeave } from '@/components/store/useFocusLeave'
 import { NO_DELIVERY, UNAVAILABLE } from '@/lib/shipping/messages'
 import type { ShippingServiceKey } from '@/lib/shipping/services'
 
+import type { useCheckoutState } from '../CheckoutState'
 import { checkedOption, type Form } from './deliveryFields'
 
 /**
  * A Forma de envio do formulário da Entrega: a opção marcada, o aviso sem cotação, "Tentar de
- * novo" e o foco dele, o erro da escolha e os avisos a quem monta a tela (`onShippingChange`,
- * `onRestored`, `onQuotingChange`). A ordem dos efeitos do formulário depende do lugar desta
- * chamada nele: não mover.
+ * novo" e o foco dele, o erro da escolha, a recusa do Pagamento e os avisos a quem monta a
+ * tela (`onShippingChange`, `onRestored`, `onQuotingChange`). A ordem dos efeitos do
+ * formulário depende do lugar desta chamada nele: não mover.
  */
 export function useShippingChoice({
   view,
@@ -24,6 +26,7 @@ export function useShippingChoice({
   hydrated,
   startedRef,
   openingCepRef,
+  checkout,
   getValues,
   onShippingChange,
   onRestored,
@@ -39,6 +42,7 @@ export function useShippingChoice({
   hydrated: boolean
   startedRef: RefObject<boolean>
   openingCepRef: RefObject<string>
+  checkout: ReturnType<typeof useCheckoutState>
   getValues: Form['getValues']
   onShippingChange?: (shipping: { name: string; cents: number } | null) => void
   onRestored?: () => void
@@ -77,9 +81,39 @@ export function useShippingChoice({
       error: `${uid}shippingError`,
       noQuote: `${uid}shippingNoQuote`,
       retry: `${uid}shippingRetry`,
+      refusal: `${uid}shippingRefusal`,
     }),
     [uid],
   )
+
+  /**
+   * A forma de envio que o Pagamento recusou (sumiu, ou não foi confirmada): a mensagem do
+   * servidor, no cartão, desde o 1º desenho (lida sem consumir o pedido de foco: quem o consome
+   * e traz o foco é o formulário). Uma mensagem por vez: sai quando ela escolhe, quando outro
+   * CEP é cotado, quando o envio cobra a escolha, e quando a cotação do CEP dela não traz o
+   * que escolher (o aviso do cartão ou o erro do CEP tomam o lugar).
+   */
+  const [refusal, setRefusal] = useState(() => {
+    const request = checkout.peekFocusRequest()
+    return request !== null && request !== 'cpf' && request.field === 'shipping'
+      ? request.message
+      : null
+  })
+  const otherCep = view.status !== 'idle' && view.cep !== checkout.delivery?.postalCode
+  if (refusal !== null && (chosen || choiceAsked || noQuote || serverError || otherCep)) {
+    setRefusal(null)
+  }
+  // A mensagem saiu com o foco nela, sem ação do cliente no foco (a resposta chegou, ou o
+  // ponteiro marcou a opção sem levar o foco): vai ao que a substituiu, nunca ao `body`.
+  const refusalRef = useRef<HTMLParagraphElement>(null)
+  const refusalFocus = useFocusLeave(refusalRef, refusal !== null, () => {
+    const target = serverError
+      ? document.getElementById(`${uid}postalCode`)
+      : (document.getElementById(shippingIds.noQuote) ??
+        checkedOption(shippingIds.firstOption) ??
+        document.getElementById(shippingIds.firstOption))
+    target?.focus()
+  })
 
   /**
    * "Tentar de novo" em andamento (o CEP dele): até a resposta, o aviso e o botão ficam na
@@ -164,5 +198,8 @@ export function useShippingChoice({
     retryPending,
     shippingNotice,
     retryQuote,
+    refusal,
+    refusalRef,
+    refusalFocus,
   }
 }

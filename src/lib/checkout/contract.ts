@@ -16,9 +16,23 @@ const TEXT_MAX = 80
 const NUMBER_MAX = 10
 const tooLong = (max: number) => `Use no máximo ${max} caracteres.`
 
+/**
+ * O que não se vê sai do texto do endereço, em silêncio (colar do WhatsApp ou de uma planilha
+ * traz): a quebra de linha e a tabulação viram espaço; os caracteres de controle e os de
+ * formato (largura zero, direção do texto, hífen invisível) saem. A cliente não teria o que
+ * corrigir, e eles iriam ao pedido e à etiqueta.
+ */
+const visible = (value: string) =>
+  value.replace(/\r\n|[\n\r\t\u000B\u000C\u0085\u2028\u2029]/g, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '')
+
 const text = (empty: string, max = TEXT_MAX) =>
-  z.string().trim().min(1, empty).max(max, tooLong(max))
-const optionalText = z.string().trim().max(TEXT_MAX, tooLong(TEXT_MAX)).optional()
+  z.string().overwrite(visible).trim().min(1, empty).max(max, tooLong(max))
+const optionalText = z
+  .string()
+  .overwrite(visible)
+  .trim()
+  .max(TEXT_MAX, tooLong(TEXT_MAX))
+  .optional()
 
 const UFS: readonly UfCode[] = BR_STATES.map((s) => s.uf)
 
