@@ -1,7 +1,7 @@
 # Regras de negócio
 
 > Objetivo: reunir num lugar os números e as regras comerciais da loja. · Ler antes de: mexer em preço, pagamento, estoque, frete ou pedido. · Fonte de verdade de: as regras; os números vivem no código citado em cada linha.
-> Conferido contra o código em: 2026-12-29, commit 8702e5e.
+> Conferido contra o código em: 2026-12-29, commit c524230.
 
 O código é a fonte dos números. Esta página diz o que cada um significa e onde ele mora; mudou o número, muda o código e esta página no mesmo commit.
 

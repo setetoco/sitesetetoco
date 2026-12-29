@@ -17,7 +17,7 @@ Contado em 29/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 
 | Etapa | Abertas | Bloqueiam o lançamento |
 | --- | --- | --- |
-| 11.2 — Acertos | 69 | P-1740, P-2441 |
+| 11.2 — Acertos | 72 | P-1740, P-2441 |
 | 12 — E-mails de pedido | 6 | P-1204, P-1220 |
 | 13 — Conta do cliente | 15 | P-1302, P-1182 |
 | 14 — Admin: pedidos, estoque, clientes | 20 | P-1418, P-1419 |
@@ -34,7 +34,7 @@ Contado em 29/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 4 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **280** | **58 itens** |
+| **Total em aberto** | **283** | **58 itens** |
 
 ## 11.2 — Acertos
 
@@ -111,6 +111,9 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 | P-2474 | Entrega: a forma de envio escolhida e ainda não enviada não volta depois de recarregar a página; e os itens mudados em outra aba usam o frete antigo por um instante (o Pagamento pede a confirmação). Sem prejuízo: o servidor cota de novo ao cobrar | `src/components/Checkout/DeliveryForm/deliveryDraft.ts`, `src/components/Checkout/DeliveryForm/useShippingChoice.ts` | revisão do item 3 da etapa 11 (29/12/2026) |
 | P-2479 | Reorganizar a tela da Entrega: 903 linhas num arquivo, e o endereço à vista depende de vários estados soltos. Mudança de forma é tarefa própria, com OK do dono (`.claude/rules/codigo.md`), sem mudar o comportamento nem os testes | `src/components/Checkout/DeliveryForm/index.tsx` | revisão do item 3 da etapa 11 (29/12/2026) |
 | P-2480 | O nome de quem compra não passa pela limpeza de caracteres invisíveis (largura zero, direção do texto) que o endereço já tem. Decidir se a regra do nome ganha a mesma limpeza, na Entrega e na conta | `src/lib/nameRule.ts`, `src/lib/checkout/contract.ts` | revisão do item 3 da etapa 11 (29/12/2026) |
+| P-2482 | A mesma coisa escrita em mais de um lugar, que ficou de fora da correção do item 3: o nome do serviço montado à mão no carrinho e na Entrega (já existe `shippingName`); o "chega até" em 5 telas; a leitura do frete guardado no aparelho, que mora na pasta do carrinho e é usada pelo checkout; e a espera da releitura do carrinho, igual na cotação e no pagamento. Juntar só o que é a mesma regra; o que toca arquivo de pagamento, na revisão dele | `src/components/Cart/useShippingQuote.ts`, `src/components/Checkout/DeliveryForm/useShippingChoice.ts`, `src/components/Shipping/useShippingQuoteFor.ts` | revisão do item 3 da etapa 11 (29/12/2026) |
+| P-2483 | Leitor de tela na Entrega e no carrinho, para conferir com um leitor de verdade antes de mexer: o erro do envio pode ser dito duas vezes (o resumo e a região do campo que tinha o foco); o Enter no CEP do carrinho com erro não é dito; o texto dos avisos fica repetido nas regiões vivas ao ler a página com as setas; "Escolha uma opção de entrega." não está ligado ao grupo de rádios; a recusa do frete que vira "sem cotação" é dita duas vezes. **Texto do dono:** uma dica na Cidade e na UF travadas, dizendo que vêm do CEP e como mudar | `src/components/store/FieldErrorAnnouncer.tsx`, `src/components/Cart/ShippingCalculator.tsx`, `src/components/Checkout/DeliveryForm/index.tsx` | revisão do item 3 da etapa 11 (29/12/2026) |
+| P-2484 | Tipos que deixam passar o caso errado, sem defeito hoje: os códigos de recusa do frete são texto solto no servidor e na tela (código novo não reprova o `tsc`); o aviso de item sem medidas aceita ir sem o número do item; e o "chega até" do resumo do pedido é conferido só pelo formato, não como um dia que existe | `src/lib/checkout/shippingCharge.ts`, `src/components/Checkout/paymentRefusal.ts`, `src/payments/jobs/ownerAlert.ts`, `src/components/Checkout/api.ts` | revisão do item 3 da etapa 11 (29/12/2026) |
 
 ## 12 — E-mails de pedido
 
@@ -374,7 +377,7 @@ Começa por abrir a porta: tirar a senha da P-2320. Estas pedem a loja aberta ou
 | --- | --- | --- | --- |
 | P-2501 | Google Search Console: cadastrar a loja e mandar o `sitemap.xml` (P-1801), só depois de abrir a porta (P-2320) | — | escopo 34; revisão geral (23/12/2026) |
 | P-1701 | Conferir os números de `LIMITS` com tráfego real (muitas clientes atrás do mesmo IP da operadora). Os que já se sabe apertados mudam antes, na P-2078. O limite por IP já vale no código nas rotas públicas, no login, no cadastro, no "esqueci a senha", no contato, no carrinho e na leitura e na escrita da `/api`; o cabeçalho do IP na hospedagem é a P-2306 | `src/lib/rateLimit/index.ts` | decisão do dono (07/12/2026) e etapas 7, 9, 10, 11 |
-| P-1904 | "Serviço indisponível no momento" do Melhor Envio conta como recusa e vira "Não entregamos neste CEP pelos Correios.", no carrinho e na Entrega (no Pagamento, o serviço escolhido que veio com aviso já volta à Entrega com "Não conseguimos confirmar esta forma de envio agora."): decidir a mensagem com os motivos reais do log, que desde 29/12/2026 guarda toda recusa | `NO_DELIVERY` em `src/lib/shipping/messages.ts` | revisão final da etapa 10 |
+| P-1904 | "Serviço indisponível no momento" do Melhor Envio conta como recusa e vira "Não entregamos neste CEP pelos Correios.", no carrinho e na Entrega (no Pagamento, o serviço escolhido que veio com aviso já volta à Entrega com "Não conseguimos confirmar esta forma de envio agora."): decidir a mensagem com os motivos reais do log, que desde 29/12/2026 guarda toda recusa. Junto: com o ViaCEP sem o CEP e todos os serviços com aviso, a tela diz "CEP não encontrado. Confira os números.", mesmo sem saber se o CEP existe | `NO_DELIVERY` em `src/lib/shipping/messages.ts` | revisão final da etapa 10 |
 | P-1212 | Acompanhar quantos Pix nascem sem código e quanto o código leva para chegar: o log "Código Pix chegou" já leva os segundos (`recordPixCode` em `settle.ts`); falta o painel ou alerta que conte (Sentry/PostHog). Com a taxa alta, rever a espera de ~90 s (decisão B do dono) | `src/payments/mercadopago/settle.ts`, `src/components/Checkout/PixPanel.tsx` | revisão de 20/12/2026 |
 
 ## Ao atualizar o Payload

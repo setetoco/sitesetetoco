@@ -1,8 +1,9 @@
+import { BR_STATES, type UfCode } from '@/lib/brStates'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 
 /** Rua e bairro só quando o ViaCEP os tem (CEP geral da cidade vem sem eles). */
 type LookupResult =
-  | { ok: true; city: string; uf: string; street?: string; district?: string }
+  | { ok: true; city: string; uf: UfCode; street?: string; district?: string }
   | { ok: false; reason: 'notFound' | 'unavailable' }
 
 /** Base do ViaCEP em produção (a dos testes vem de `viaCepBaseUrl`). */
@@ -14,10 +15,16 @@ export const TIMEOUT_MS = 4000
 const isFilled = (value: unknown): value is string =>
   typeof value === 'string' && value.trim() !== ''
 
+/** A UF da lista da loja; a que não é uma das 27 não passaria em nenhuma conferência do endereço. */
+const ufOf = (value: unknown): UfCode | null =>
+  typeof value === 'string'
+    ? (BR_STATES.find(({ uf }) => uf === value.trim().toUpperCase())?.uf ?? null)
+    : null
+
 /**
  * Confirma a cidade/UF (e a rua e o bairro, se houver) de um CEP no ViaCEP (`GET /ws/{cep}/json/`). CEP fora
  * de 8 números nem vai ao ViaCEP; `{ "erro": true }` (CEP inexistente) →
- * `notFound`; rede, HTTP ≠ 200, 4 s ou resposta fora do formato →
+ * `notFound`; rede, HTTP ≠ 200, 4 s ou resposta fora do formato (a UF fora das 27 também) →
  * `unavailable`. O CEP do cliente (dado pessoal) nunca vai para log.
  */
 export async function lookupCep(
@@ -45,14 +52,15 @@ export async function lookupCep(
   const { erro, localidade, uf, logradouro, bairro } = (data ?? {}) as Record<string, unknown>
   // A doc do ViaCEP diz `"erro": "true"`; o booleano também vale.
   if (erro === true || erro === 'true') return { ok: false, reason: 'notFound' }
-  if (!isFilled(localidade) || !isFilled(uf)) {
+  const state = ufOf(uf)
+  if (!isFilled(localidade) || state === null) {
     console.error('ViaCEP: resposta sem cidade/UF')
     return { ok: false, reason: 'unavailable' }
   }
   return {
     ok: true,
     city: localidade,
-    uf,
+    uf: state,
     ...(isFilled(logradouro) ? { street: logradouro } : {}),
     ...(isFilled(bairro) ? { district: bairro } : {}),
   }

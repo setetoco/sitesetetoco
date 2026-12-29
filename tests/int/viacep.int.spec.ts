@@ -122,6 +122,8 @@ describe('lookupCep', () => {
     ['corpo que não é JSON', async () => new Response('<html>', { status: 200 })],
     ['JSON sem cidade/UF', async () => json({ cep: '09010-000' })],
     ['UF vazia', async () => json({ ...SANTO_ANDRE, uf: '' })],
+    // nenhuma das 27 passaria na conferência do pagamento: a loja segue pela faixa do CEP
+    ['UF fora das 27', async () => json({ ...SANTO_ANDRE, uf: 'XX' })],
     ['cidade que não é texto', async () => json({ ...SANTO_ANDRE, localidade: 123 })],
     ['JSON que não é objeto', async () => json(null)],
   ])('%s → unavailable, com log sem o CEP', async (_, response) => {

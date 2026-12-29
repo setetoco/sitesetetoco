@@ -15,7 +15,11 @@ const QUOTE_TIMEOUT_MS = 15_000
 /** Quanto a cotação espera o carrinho relido (quem relê pode não ter prazo). */
 const REREAD_TIMEOUT_MS = 10_000
 
-/** A releitura do carrinho; sem resposta no prazo, como a falha: vale o erro da cotação. */
+/**
+ * A releitura do carrinho; sem resposta no prazo, como a falha: vale o erro da cotação. Igual ao
+ * `refreshWithin` do pagamento (`usePaymentAttempt`), de propósito à parte: aquele é arquivo de
+ * pagamento, e os dois se juntam na revisão dele (P-2482).
+ */
 const rereadWithin = (reread: () => Promise<void>) =>
   new Promise<void>((resolve) => {
     const timer = setTimeout(resolve, REREAD_TIMEOUT_MS)

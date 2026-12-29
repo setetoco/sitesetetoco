@@ -31,8 +31,8 @@ function cartSecret(): string | null {
 
 /**
  * O fim de uma tentativa de pagamento, igual para o Pix e o Cartão:
- * - `left`: a tela saiu para a Entrega (sem o CPF em memória, ou o servidor recusou o
- *   frete ou o CEP), ou o painel saiu da tela no meio da verificação anti-robô, ou a
+ * - `left`: a tela saiu para a Entrega (sem o CPF em memória, ou o servidor recusou a forma
+ *   de envio, a Cidade ou a UF), ou o painel saiu da tela no meio da verificação anti-robô, ou a
  *   cliente trocou o frete enquanto o pedido ia (a recotação do frete antigo não vale mais).
  *   Nada foi cobrado e não há o que mostrar;
  * - `answered`: o servidor criou o pagamento (o painel lê o `outcome`: o código do Pix, ou

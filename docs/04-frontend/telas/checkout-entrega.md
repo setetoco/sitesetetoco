@@ -1,7 +1,7 @@
 # Tela: Entrega do checkout
 
 > Objetivo: regras da tela de Entrega (`/checkout/entrega`). · Ler antes de: mexer no formulário, no CEP ou na forma de envio do checkout. · Fonte de verdade de: a tela de Entrega (Checkout 7 e 8).
-> Conferido contra o código em: 2026-12-29, commit 8702e5e.
+> Conferido contra o código em: 2026-12-29, commit c524230.
 
 O que vale em todas as telas (moldura, guarda, resumo, dados guardados, foco do título): [checkout](checkout.md). Código: `DeliveryStep` e `DeliveryForm` em `src/components/Checkout/`. Desenho de partida (antigo): `docs/prototypes/checkout-entrega.html`; em conflito vale este documento.
 
@@ -38,7 +38,7 @@ Só compra quem tem conta (D-0036).
   - A trava é do CEP, não da resposta na tela: a recotação que falha e o CEP incompleto não a abrem; outro CEP válido abre, até a resposta dele.
   - Valor que não passa no contrato (UF fora das 27, cidade vazia ou com mais de 80 caracteres) não trava: ninguém o corrigiria.
   - A cidade ou a UF que ela tinha (a guardada, ou a digitada com o ViaCEP fora) é trocada pela do CEP. Outra grafia da mesma cidade (acento, caixa, pontuação): em silêncio. Outra cidade ou outra UF: com o aviso "Confira o endereço antes de continuar.", até o próximo envio.
-- Sem a cidade do CEP (ViaCEP fora, ou CEP que ele não conhece): Cidade e UF abertas. Depois da resposta, a UF é conferida pela faixa do CEP (`cepMismatch` em `src/lib/checkout/address.ts`, a mesma conferência do pagamento; a tabela está em `src/lib/checkout/cepState.ts`): "Este CEP é do estado de São Paulo (SP). Corrija o estado ou troque o CEP." (com "do", "da" ou "do Distrito Federal", conforme o estado). A frase não cabe nos 90 px da UF: fica abaixo da Cidade e da UF, na largura dos dois, ligada à UF; no resumo de erros, vai inteira, sem o rótulo na frente. CEP fora da tabela: aceita. O erro é do CEP: outro CEP o tira, sem virar "Selecione.".
+- Sem a cidade do CEP (ViaCEP fora, ou CEP que ele não conhece): Cidade e UF abertas. Depois da resposta, a UF é conferida pela faixa do CEP (`cepMismatch` em `src/lib/checkout/address.ts`, a mesma conferência do pagamento; a tabela está em `src/lib/checkout/cepState.ts`). O erro que entra ao sair da UF é dito ao leitor de tela como o dos outros campos, embora a frase more abaixo dos dois campos: "Este CEP é do estado de São Paulo (SP). Corrija o estado ou troque o CEP." (com "do", "da" ou "do Distrito Federal", conforme o estado). A frase não cabe nos 90 px da UF: fica abaixo da Cidade e da UF, na largura dos dois, ligada à UF; no resumo de erros, vai inteira, sem o rótulo na frente. CEP fora da tabela: aceita. O erro é do CEP: outro CEP o tira, sem virar "Selecione.".
 - O que não se vê sai do texto dos campos em silêncio, antes dos limites (colar do WhatsApp ou de uma planilha traz): quebra de linha e tabulação viram espaço; caracteres de controle e de formato (largura zero, direção do texto) saem (`contract.ts`).
 - Depois de "Trocar CEP", o mesmo CEP colado por cima (ou preenchido pelo navegador) traz o endereço de volta, com o foco nele (só o CEP inteiro, com ou sem a máscara: a tecla que a máscara recusa não conta); sair do campo sem mexer não traz (aí quem mostra é o envio).
 - A opção vazia da UF (a lista, quando o CEP veio sem a cidade) fica vazia na tela ("Selecione" não cabe nos 90 px do campo) e se chama "Selecione" para o leitor de tela (`aria-label`; conferido no Chrome).
@@ -59,7 +59,7 @@ Só compra quem tem conta (D-0036).
 - Sem frete escolhido: "Escolha uma forma de envio." no cartão e no resumo.
   - Esse erro é do envio feito com um CEP válido, que a rota não recusou, e sem opção marcada: fica até haver escolha. Trocar o CEP depois de um envio com escolha, ou digitar o CEP depois de um envio sem ele, não o traz (e o CEP válido digitado tira o "Informe o CEP." do campo e do resumo).
   - O link dele no resumo leva ao 1º rádio; consultando (sem rádios), ao erro no cartão (focável enquanto está na tela).
-- "Continuar" com a cotação ainda rodando e os campos certos: o envio espera a resposta (o botão mostra "Enviando…") e sai sozinho quando ela chega. Com o serviço marcado, vai ao Pagamento; sem ele, acusa a escolha. Mexer num campo durante a espera a cancela. Erro de campo aparece na hora, sem esperar a cotação.
+- "Continuar" com a cotação ainda rodando e os campos certos: o envio espera a resposta (o botão mostra "Enviando…") e sai sozinho quando ela chega. Com o serviço marcado, vai ao Pagamento; sem ele, acusa a escolha. Mexer num campo, "Trocar CEP" ou "Voltar ao carrinho" durante a espera a cancelam. A resposta que troca a cidade ou a UF que ela tinha também a encerra sem enviar: o aviso de conferir o endereço fica, e o envio seguinte é dela. A espera é dita ao leitor de tela ("Enviando…", numa região viva: com o Enter num campo, o foco não está no botão). Erro de campo aparece na hora, sem esperar a cotação.
 - Válido, mas com o endereço escondido ("Trocar CEP" sem CEP novo): não passa. O endereço aparece com o aviso "Confira o endereço antes de continuar." (cor de aviso, no cartão e uma vez na região viva), até o próximo envio ou outro "Trocar CEP".
 
 #### A volta do Pagamento
@@ -86,7 +86,8 @@ Nunca no `body`:
 - o CEP some com o foco nele → o 1º campo vazio do endereço, ou a caixa "Sem número";
 - a resposta do "Tentar de novo" → o rádio marcado, senão o 1º rádio, senão o que sobrou;
 - o rádio marcado some com o foco nele (a recotação o tirou) → o 1º rádio que ficou, senão o que sobrou;
-- tentar enviar sem cotação (Enter, ou o botão travado) → o aviso do cartão.
+- tentar enviar sem cotação (Enter, ou o botão travado) → o aviso do cartão;
+- o aviso sem cotação que some com o foco nele ou no "Tentar de novo" (os itens mudaram e a recotação trouxe opções) → o rádio marcado, senão o "Continuar".
 
 ### Checkout 8: anúncios da Entrega
 

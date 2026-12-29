@@ -139,11 +139,17 @@ describe('segredo do Turnstile', () => {
 const SHIPPING_DIRS = ['src/lib/shipping', 'src/app/(app)/carrinho/frete']
 const shippingFiles = SHIPPING_DIRS.flatMap(filesUnder).filter((f) => /\.[cm]?[jt]sx?$/.test(f))
 /** O CEP, o endereço e a chave. */
-const SHIPPING_PRIVATE = /\bcep\b|postal|logradouro|bairro|localidade|token|authorization|headers/i
+const SHIPPING_PRIVATE =
+  /\bcep|postal|logradouro|bairro|localidade|street|district|\bcity|cidade|token|authorization|headers/i
+/** O CEP no meio de um nome (`toCep`, `originCep`): com a caixa, para não casar com "exception". */
+const CEP_IN_NAME = /[a-z]Cep(?![a-z])/
 /** Sem os textos fixos entre aspas: "CEP" e "token" no texto do aviso não são o valor deles. */
 const withoutFixedText = (args: string) => args.replace(/'[^'\n]*'|"[^"\n]*"/g, "''")
 const privateInShippingLog = (source: string, file?: string) =>
-  logArguments(source, file).filter((args) => SHIPPING_PRIVATE.test(withoutFixedText(args)))
+  logArguments(source, file).filter((args) => {
+    const code = withoutFixedText(args)
+    return SHIPPING_PRIVATE.test(code) || CEP_IN_NAME.test(code)
+  })
 
 describe('CEP, endereço e chave fora dos logs do frete', () => {
   test('as pastas vigiadas têm código (a trava não vigia caminho errado)', () => {
@@ -166,6 +172,9 @@ describe('CEP, endereço e chave fora dos logs do frete', () => {
     "payload.logger.error({ msg: 'x', token: config.token })",
     "payload.logger.error({ msg: 'x', headers })",
     'payload.logger.error(`Frete: falhou para ${cep}`)',
+    "console.error('Frete: falhou', input.toCep)",
+    "payload.logger.error({ msg: 'x', destino: local.city })",
+    "payload.logger.error({ msg: 'x', rua: address.street })",
   ])('a trava reprova: %s', (source) => {
     expect(privateInShippingLog(source)).toHaveLength(1)
   })

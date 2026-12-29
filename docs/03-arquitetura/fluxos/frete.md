@@ -1,7 +1,7 @@
 # Fluxo: frete
 
 > Objetivo: mostrar como o frete é cotado no carrinho, na Entrega e no pagamento. · Ler antes de: mexer em `src/lib/shipping/`, em `src/lib/checkout/shippingCharge.ts`, no global "Frete" ou nas telas de frete. · Fonte de verdade de: o desenho do fluxo; os números ficam no código e nas [regras de negócio](../../01-produto/regras-de-negocio.md).
-> Conferido contra o código em: 2026-12-29, commit 8702e5e.
+> Conferido contra o código em: 2026-12-29, commit c524230.
 
 ## Uma regra, três lugares
 

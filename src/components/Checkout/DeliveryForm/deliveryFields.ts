@@ -133,7 +133,7 @@ type Validation = {
 const PAYMENT_REFUSED = 'payment'
 const STATE_OFF_CEP = 'cepState'
 /** O erro da UF que não cabe na coluna dela: uma frase inteira, que já diz o campo. */
-const isWideStateError = (type: string | number | undefined) =>
+const isWideStateError = (type: string | number | undefined): boolean =>
   type === PAYMENT_REFUSED || type === STATE_OFF_CEP
 
 const validate = zodResolver(schema)

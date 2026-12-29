@@ -15,8 +15,9 @@ import { ErrorSummary } from '@/components/store/ErrorSummary'
 import { keepFocusOnPress } from '@/components/store/keepFocusOnPress'
 import { useFocusLeave } from '@/components/store/useFocusLeave'
 import { Field, FieldShell, fieldControlClass } from '@/components/store/Field'
+import { FieldErrorAnnouncer } from '@/components/store/FieldErrorAnnouncer'
 import { LoadingAnnouncer } from '@/components/store/Skeleton'
-import { Button } from '@/components/ui/button'
+import { Button, PENDING_LABEL } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Icon } from '@/components/ui/icon'
 import { Label } from '@/components/ui/label'
@@ -104,15 +105,15 @@ import { useShippingChoice } from './useShippingChoice'
  *   esqueleto (com "Carregando…", menos com `loadingAnnounced`); as opções num
  *   grupo de rádio, marcado ao abrir o serviço do estado,
  *   senão o do carrinho, se vier na cotação. Sem cotação (rota fora ou nenhuma
- *   opção): o aviso no cartão ("Tentar de novo" com a rota fora) e o "Continuar"
+ *   opção): o aviso no cartão, com "Tentar de novo", e o "Continuar"
  *   travado com ele. Tentando de novo, o aviso e o botão ficam (com o esqueleto) até a
  *   resposta; ela leva o foco que estava no botão ao rádio marcado ou ao 1º (nunca ao
  *   `body`; apertado com o ponteiro, o botão não recebe o foco, que fica onde estava). Sem cotação,
  *   a tentativa de envio (o Enter num campo, o "Continuar" travado) leva o foco ao
  *   aviso. CEP recusado: nada à vista no cartão (o erro está no CEP); a região
  *   viva das opções o anuncia, como anuncia as opções.
- * - Envio sem frete escolhido com um CEP válido (também consultando) nunca passa:
- *   "Escolha uma forma de envio." no cartão e no resumo, até haver escolha. O envio
+ * - Envio sem frete escolhido com um CEP válido nunca passa: "Escolha uma forma de envio." no
+ *   cartão e no resumo, até haver escolha. Consultando, o envio espera a resposta (`waitForQuote`). O envio
  *   válido grava o serviço, o preço e o prazo da opção marcada na tela.
  * - `onShippingChange` (o resumo do pedido): o nome e o preço da opção marcada a cada
  *   mudança, `null` quando nenhuma fica marcada.
@@ -416,6 +417,10 @@ export function DeliveryForm({
   }
   const choiceErrorRef = useRef<HTMLParagraphElement>(null)
   const choiceErrorFocus = useFocusLeave(choiceErrorRef, shippingMissing, focusAfterErrorLeft)
+  // O aviso sem cotação e o "Tentar de novo" somem quando uma recotação que ela não pediu (os
+  // itens mudaram) traz opções. `visible` falso: quem decide é sempre o `onLeave`.
+  const noQuoteRef = useRef<HTMLDivElement>(null)
+  const noQuoteFocus = useFocusLeave(noQuoteRef, false, focusAfterErrorLeft)
 
   /** Pedido de envio já aceito: o botão fica "Enviando…" até a troca de tela. */
   const [leaving, setLeaving] = useState(false)
@@ -431,9 +436,13 @@ export function DeliveryForm({
   const formRef = useRef<HTMLFormElement>(null)
   /** Quem espera a cotação: `true` quando ela responde, `false` se a espera caiu antes. */
   const quoteWaitRef = useRef<((answered: boolean) => void) | null>(null)
+  const quotingRef = useRef(quoting)
   useEffect(() => {
-    if (!quoting) quoteWaitRef.current?.(true)
-  }, [quoting])
+    quotingRef.current = quoting
+    // A resposta que trocou a cidade ou a UF que ela tinha liga o aviso de conferir o endereço:
+    // a espera acaba sem enviar, e o envio seguinte é um gesto dela, depois de ver o aviso.
+    if (!quoting) quoteWaitRef.current?.(!confirming)
+  }, [quoting, confirming])
   useEffect(() => () => quoteWaitRef.current?.(false), [])
   const waitForQuote = async () => {
     quoteWaitRef.current?.(false)
@@ -443,6 +452,9 @@ export function DeliveryForm({
         quoteWaitRef.current = null
         resolve(value)
       }
+      // A resposta chegou entre o clique e esta espera (o `onValid` ainda era o do desenho
+      // anterior): ninguém mais a avisaria, e o botão ficaria ocupado para sempre.
+      if (!quotingRef.current) quoteWaitRef.current(true)
     })
     setWaitingQuote(false)
     // Pelo formulário: o envio lê o desenho de agora (a opção marcada, os erros), não o do clique.
@@ -640,7 +652,11 @@ export function DeliveryForm({
           <Button
             variant="link"
             size="md"
-            onClick={changeCep}
+            // Trocar o CEP é mexer no formulário: o envio que esperava a cotação não sai mais.
+            onClick={() => {
+              quoteWaitRef.current?.(false)
+              changeCep()
+            }}
             // 44 px por cima da borda da linha (`-my-px`): a linha fica com os 44 px do campo.
             className="-my-px ml-auto shrink-0 px-3 text-sm font-medio text-destaque-texto no-underline hover:text-acao-primaria-hover hover:underline"
           >
@@ -728,6 +744,11 @@ export function DeliveryForm({
               readOnly={locked.city}
             />
             <div ref={stateBlockRef} data-slot="state-field" {...stateFocus}>
+              {/* A frase larga mora fora do bloco do campo: o erro que entra ao sair da UF é
+                  dito por aqui (o rótulo e o `focusout` são os deste bloco). */}
+              <FieldErrorAnnouncer
+                error={wideStateError && !locked.state ? wideStateError : undefined}
+              />
               {locked.state ? (
                 <Field
                   id={idOf('state')}
@@ -816,7 +837,7 @@ export function DeliveryForm({
           </p>
         ) : null}
         {shippingNotice ? (
-          <div className="flex flex-col items-start gap-3">
+          <div ref={noQuoteRef} className="flex flex-col items-start gap-3" {...noQuoteFocus}>
             <CardAlert id={shippingIds.noQuote} focusable className="text-pretty">
               {shippingNotice}
             </CardAlert>
@@ -870,6 +891,7 @@ export function DeliveryForm({
         <div className="flex flex-col-reverse items-stretch gap-4 sm:flex-row sm:items-center sm:justify-between">
           <Link
             href="/carrinho"
+            onClick={() => quoteWaitRef.current?.(false)}
             className="inline-flex min-h-11 items-center justify-center gap-1.5 text-sm text-texto-secundario hover:text-texto-primario hover:underline"
           >
             <Icon name="arrowLeft" />
@@ -880,6 +902,8 @@ export function DeliveryForm({
               antes do `submit` do formulário: o clique responde aqui (na captura).
               Apertar o botão com o ponteiro não tira o foco do campo (`keepFocusOnPress`, no
               formulário): quem confere o campo é o envio. */}
+          {/* Com o Enter num campo, o foco não está no botão: a espera é dita por aqui. */}
+          <LoadingAnnouncer label={waitingQuote ? PENDING_LABEL : ''} />
           <Button
             ref={submitRef}
             type="submit"

@@ -313,6 +313,19 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     expect(checkedRadios()).toEqual([])
   })
 
+  test('o aviso sem cotação some com o foco nele (os itens mudaram e a recotação trouxe opções): o foco vai ao "Continuar", nunca ao body', async () => {
+    route.mockResolvedValueOnce(UNAVAILABLE_REPLY).mockResolvedValueOnce(quoteOk(BOTH))
+    const { rerender } = render(shop())
+    fillIdentification()
+    typeCep('01310100')
+    await within(shippingCard()).findByRole('button', { name: 'Tentar de novo' })
+    await submit()
+    expect(document.activeElement).toBe(notice(UNAVAILABLE_TEXT))
+    await changeItems(() => rerender(page(true, [{ ...VELA, quantity: 3 }])))
+    await waitFor(() => radio('PAC'))
+    expect(document.activeElement).toBe(submitButton())
+  })
+
   test('Melhor Envio fora: o aviso e "Tentar de novo"; o "Continuar" travado com o motivo', async () => {
     route.mockResolvedValue(UNAVAILABLE_REPLY)
     render(shop())
@@ -870,7 +883,7 @@ describe('DeliveryForm: resumo de erros e foco (G8a)', () => {
   const chooseError = () => within(shippingCard()).queryByText(CHOOSE_TEXT)
 
   /** "Alterar": tudo salvo (com o PAC, ou sem frete) e o formulário aberto com a cotação ainda em curso. */
-  async function openSavedWhileQuoting({ service = true } = {}) {
+  async function openSavedWhileQuoting({ service = true, delivery = DELIVERY } = {}) {
     const reply = pending()
     route.mockReturnValue(reply.promise)
     const { rerender } = render(shop(false))
@@ -879,7 +892,7 @@ describe('DeliveryForm: resumo de erros e foco (G8a)', () => {
         email: EMAIL,
         contact: CONTACT,
         cpf: CPF,
-        delivery: DELIVERY,
+        delivery,
         ...(service
           ? {
               shipping: {
@@ -1039,6 +1052,53 @@ describe('DeliveryForm: resumo de erros e foco (G8a)', () => {
       await settle()
       expect(summary()).toBeNull()
       expect(router.push).not.toHaveBeenCalled()
+    })
+
+    test('a espera é dita ao leitor de tela, e a região esvazia quando ela acaba', async () => {
+      const reply = await openSavedWhileQuoting({ service: false })
+      await submit()
+      await settle()
+      expect(busy()).toBe('true')
+      expect(saidIn()).toContain('Enviando…')
+      await reply.resolve(quoteOk(BOTH))
+      await waitFor(() => expect(busy()).toBeNull())
+      await settle()
+      expect(saidIn()).not.toContain('Enviando…')
+    })
+
+    // O envio que sai sozinho não é um gesto dela depois do aviso: o aviso fica, e ela confirma.
+    test('a cotação troca a cidade que ela tinha: o aviso de conferir o endereço fica, e o envio não sai sozinho', async () => {
+      const reply = await openSavedWhileQuoting({ delivery: { ...DELIVERY, city: 'Campinas' } })
+      await submit()
+      await settle()
+      expect(busy()).toBe('true')
+      await reply.resolve(quoteOk({ ...BOTH, local: PAULISTA.local }))
+      await waitFor(() => expect(busy()).toBeNull())
+      await settle()
+      expect(saidIn()).toContain('Confira o endereço antes de continuar.')
+      expect(router.push).not.toHaveBeenCalled()
+      expect(field('Cidade').value).toBe('São Paulo')
+      // o envio seguinte é dela: vai ao Pagamento
+      await submit()
+      await waitFor(() =>
+        expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/pagamento'),
+      )
+    })
+
+    test('"Trocar CEP" durante a espera a encerra: a cotação que chega não envia nem traz o endereço de volta', async () => {
+      const reply = await openSavedWhileQuoting()
+      await submit()
+      await settle()
+      expect(busy()).toBe('true')
+      fireEvent.click(changeCepButton())
+      await settle()
+      expect(busy()).toBeNull()
+      expectVisible(cepField())
+      await reply.resolve(quoteOk(BOTH))
+      await settle()
+      expect(router.push).not.toHaveBeenCalled()
+      expectVisible(cepField())
+      expect(summary()).toBeNull()
     })
 
     test('com erro em outro campo: o resumo sai na hora, sem a escolha e sem espera', async () => {

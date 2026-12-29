@@ -163,7 +163,7 @@ describe('o e-mail do aviso', () => {
     })
     expect(OWNER_ALERTS['frete-limite']).toEqual({
       subject: 'o frete da loja parou',
-      body: `O Melhor Envio recusou cotações da loja por excesso de pedidos em 1 minuto. Enquanto durar, ninguém calcula o frete nem paga. Se você não está com muitas clientes agora, pode ser alguém forçando a loja. ${DAILY}`,
+      body: `O Melhor Envio está recusando as cotações da loja. Enquanto durar, o frete não é calculado. Confira o painel do Melhor Envio. ${DAILY}`,
     })
     expect(OWNER_ALERTS['produto-sem-medidas']).toEqual({
       subject: 'produto sem peso ou medidas',

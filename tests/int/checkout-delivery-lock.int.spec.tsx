@@ -293,6 +293,20 @@ describe('DeliveryForm: o estado pela faixa do CEP, sem a cidade do ViaCEP', () 
     expect(block!.contains(stateError())).toBe(false)
   })
 
+  // A frase mora fora do bloco da UF (não cabe nos 90 px): o anúncio do blur tem de sair mesmo assim.
+  test('o erro da faixa que entra ao sair da UF é dito ao leitor de tela, uma vez, com o rótulo', async () => {
+    await open()
+    change('UF', 'AM')
+    uf().focus()
+    field('Cidade').focus()
+    await waitFor(() => expect(stateError()?.textContent).toBe(STATE))
+    const said = () =>
+      [...document.querySelectorAll('[data-slot="field-error-announcer"]')]
+        .map((region) => region.textContent)
+        .filter(Boolean)
+    await waitFor(() => expect(said()).toEqual([`UF: ${STATE}`]))
+  })
+
   test('consultando outro CEP, a faixa ainda não acusa; respondido sem a cidade, acusa pelo CEP novo', async () => {
     const reply = pending()
     route.mockReturnValueOnce(quoteOk(NO_PLACE)).mockReturnValue(reply.promise)

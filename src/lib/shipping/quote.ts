@@ -8,7 +8,11 @@ import { alarmShipping } from '@/lib/shipping/alarm'
 import { addBusinessDays, deliveryWindow } from '@/lib/shipping/deliveryDate'
 import type { MelhorEnvioEnv } from '@/lib/shipping/env'
 import { getShippingSettings } from '@/lib/shipping/getShippingSettings'
-import { quoteMelhorEnvio, type ShippingPackageItem } from '@/lib/shipping/melhorEnvio'
+import {
+  quoteMelhorEnvio,
+  type QuoteResult as MelhorEnvioResult,
+  type ShippingPackageItem,
+} from '@/lib/shipping/melhorEnvio'
 import { SHIPPING_SERVICES, type ShippingServiceKey } from '@/lib/shipping/services'
 import { lookupCep } from '@/lib/shipping/viaCep'
 
@@ -153,6 +157,12 @@ async function sellableItems(
   return [...packed.values()]
 }
 
+/** O aviso ao dono de cada motivo do Melhor Envio fora; `null`: a queda passageira não avisa. */
+const ALARM_CAUSE: Record<
+  Extract<MelhorEnvioResult, { ok: false }>['reason'],
+  'token' | 'limite' | null
+> = { unauthorized: 'token', limited: 'limite', unavailable: null }
+
 /**
  * Cotação do frete do carrinho (`POST /carrinho/frete`) e do pagamento
  * (`shippingForCharge`, com `strict`: toda linha precisa ser cotável): CEP de
@@ -196,9 +206,9 @@ export async function quoteCart(
   // resposta dele não dá para dizer que o CEP não existe (o ViaCEP também não acha CEP novo),
   // e o cliente tenta de novo em vez de trocar um CEP certo (decisão do dono, 03/12/2026).
   if (!quote.ok) {
-    // As duas causas que pedem o dono avisam; a queda passageira, não.
-    if (quote.reason === 'unauthorized') await alarmShipping(payload, { cause: 'token' })
-    if (quote.reason === 'limited') await alarmShipping(payload, { cause: 'limite' })
+    // As duas causas que pedem o dono avisam; a queda passageira, não. Motivo novo reprova o `tsc`.
+    const cause = ALARM_CAUSE[quote.reason]
+    if (cause) await alarmShipping(payload, { cause })
     return { ok: false, erro: 'indisponivel' }
   }
   // Ele respondeu: o ViaCEP sem o CEP e nenhuma opção é "CEP não encontrado" (o cliente

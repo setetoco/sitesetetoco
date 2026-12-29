@@ -33,7 +33,7 @@ type QuoteInput = {
  * CEP": a loja não sabe o motivo, e o pagamento não diz à cliente que a forma de envio acabou.
  * `limited`: o limite de chamadas da conta no Melhor Envio (HTTP 429).
  */
-type QuoteResult =
+export type QuoteResult =
   | { ok: true; services: QuotedService[]; unconfirmed: ShippingServiceKey[] }
   | { ok: false; reason: 'unavailable' | 'unauthorized' | 'limited' }
 

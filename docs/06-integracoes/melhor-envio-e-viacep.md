@@ -1,7 +1,7 @@
 # Melhor Envio e ViaCEP
 
 > Objetivo: dizer como a loja fala com o Melhor Envio (preço e prazo do frete) e com o ViaCEP (endereço do CEP). · Ler antes de: mexer em `src/lib/shipping/` ou nas chaves do Melhor Envio. · Fonte de verdade de: a integração; o fluxo está em [frete](../03-arquitetura/fluxos/frete.md).
-> Conferido contra o código em: 2026-12-29, commit 8702e5e.
+> Conferido contra o código em: 2026-12-29, commit c524230.
 
 ## Melhor Envio
 
@@ -53,7 +53,7 @@ O sandbox dá preço até para CEP que não existe: preço no teste não prova q
 | Resposta | O que a loja faz |
 | --- | --- |
 | `{ "erro": true }` (ou `"true"`, em texto) | CEP não existe (`notFound`) |
-| Rede, HTTP diferente de 200, tempo, formato estranho | `unavailable`: segue sem a cidade |
+| Rede, HTTP diferente de 200, tempo, formato estranho (a UF que não é uma das 27 também) | `unavailable`: segue sem a cidade, e a UF é conferida pela faixa do CEP |
 | CEP geral da cidade | Vem sem rua e bairro: a resposta da cotação só os traz quando o ViaCEP os tem |
 | CEP fora de 8 números | Nem vai ao ViaCEP (`notFound`) |
 
