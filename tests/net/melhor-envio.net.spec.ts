@@ -63,10 +63,13 @@ describe('Melhor Envio (sandbox)', () => {
   // "tente de novo"). Visto em 05/12/2026: o CEP 00000-000 volta com HTTP 200 e a recusa em
   // cada serviço, nunca com 4xx (que a loja leria como "fora do ar"). Outro CEP que não existe
   // pode vir com preço (o 99999-999 veio): a cotação é por faixa, e a venda segue sem a cidade.
+  // Cada serviço recusado fica em `unconfirmed`: a loja não sabe o motivo da recusa.
   test('CEP que não existe (00000-000): responde com a recusa de cada serviço, não com erro da API', async () => {
     const result = await quote('00000000')
 
-    expect(result).toEqual({ ok: true, services: [] })
+    expect(result).toMatchObject({ ok: true, services: [] })
+    if (!result.ok) return
+    expect([...result.unconfirmed].sort()).toEqual(['pac', 'sedex'])
   })
 
   test('item mínimo (25 g, 20×1×1 cm) também é cotado', async () => {
