@@ -12,14 +12,16 @@ import { lockStock, type StockCollection } from '@/lib/stock/stockWrite'
  * O estoque muda só pelo "Ajustar estoque" (`stockEndpoints`) e pela venda (`incStock`). Criar
  * grava o número que vier: no painel, a tela "Criar" já grava o rascunho com 0 (autosave), e o
  * estoque inicial entra pelo ajuste, no histórico. Código do servidor sem conta (seed, scripts)
- * grava o que mandar.
+ * grava o que mandar. Salvar com conta sem achar a linha é recusado: é o item que outra aba apagou
+ * de vez depois de o Payload ler o documento, e gravar o da tela o criaria de novo.
  */
 export const keepRealStock =
   (collection: StockCollection): CollectionBeforeChangeHook =>
   async ({ data, operation, originalDoc, req }) => {
     if (operation !== 'update' || !req.user) return data
     const id = Number((originalDoc as { id?: unknown } | undefined)?.id)
-    if (!Number.isInteger(id)) return data
-    const real = await lockStock(req, { collection, id })
-    return real === null ? data : { ...data, inventory: real }
+    const real = Number.isInteger(id) ? await lockStock(req, { collection, id }) : null
+    // Sem a linha, não há número de verdade para pôr no lugar: recusar, nunca gravar o da tela.
+    if (real === null) throw new Error(`Salvar sem achar a linha do estoque (${collection})`)
+    return { ...data, inventory: real }
   }

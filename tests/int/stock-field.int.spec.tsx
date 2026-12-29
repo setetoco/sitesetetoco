@@ -3,6 +3,7 @@ import React from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { StockField } from '@/components/admin/StockField'
+import { NO_CLIENT_IP } from '@/lib/rateLimit/messages'
 import config from '@/payload.config'
 
 type Option = { label: string; value: string }
@@ -203,6 +204,59 @@ describe('estoque no painel', () => {
     await act(async () => answer(Response.json({ inventory: 8 })))
     await screen.findByText('8 unidades')
     expect(delta.value).toBe('-2')
+  })
+
+  test('recusado pelo limite de pedidos (429, no formato do Payload): mostra o motivo que veio', async () => {
+    ui.id = 7
+    const fetchMock = vi.mocked(fetch)
+    const answer = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (url, init) => {
+      if (init?.method !== 'POST') return answer(url, init)
+      calls.push({ url: String(url), init })
+      return Response.json(
+        { errors: [{ message: 'Muitas tentativas. Aguarde.' }] },
+        { status: 429 },
+      )
+    })
+    render(<StockField {...props} />)
+    await screen.findByText('3 unidades')
+    fireEvent.change(screen.getByLabelText('Somar ou tirar (ex.: 5 ou -2)'), {
+      target: { value: '2' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Ajustar estoque' }))
+    await waitFor(() => expect(ui.toast.error).toHaveBeenCalledWith('Muitas tentativas. Aguarde.'))
+    // Recusado antes de chegar à loja: nada mudou, nem relê.
+    expect(calls.map((c) => c.init?.method ?? 'GET')).toEqual(['GET', 'POST'])
+  })
+
+  test.each([
+    ['o motivo da loja: mostra o motivo', NO_CLIENT_IP, NO_CLIENT_IP],
+    [
+      'outro texto (hospedagem, proxy): o aviso de conferir fica',
+      'Service Unavailable',
+      'Não deu para confirmar o ajuste. Confira o estoque acima antes de repetir.',
+    ],
+  ])('503 por faltar o IP do cliente, %s, e lê o estoque de novo', async (_, message, shown) => {
+    ui.id = 7
+    const fetchMock = vi.mocked(fetch)
+    const answer = fetchMock.getMockImplementation()!
+    fetchMock.mockImplementation(async (url, init) => {
+      if (init?.method !== 'POST') return answer(url, init)
+      calls.push({ url: String(url), init })
+      return Response.json({ errors: [{ message }] }, { status: 503 })
+    })
+    render(<StockField {...props} />)
+    await screen.findByText('3 unidades')
+    fireEvent.change(screen.getByLabelText('Somar ou tirar (ex.: 5 ou -2)'), {
+      target: { value: '2' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Ajustar estoque' }))
+    await waitFor(() => expect(ui.toast.error).toHaveBeenCalledWith(shown))
+    // Erro do servidor: não se sabe se mudou. Relê, como em toda dúvida, com o motivo à vista.
+    await waitFor(() =>
+      expect(calls.map((c) => c.init?.method ?? 'GET')).toEqual(['GET', 'POST', 'GET']),
+    )
+    expect(ui.toast.error).toHaveBeenCalledTimes(1)
   })
 
   test('recusado (ficaria negativo): mostra o erro da loja e o número não muda', async () => {

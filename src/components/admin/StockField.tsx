@@ -13,6 +13,7 @@ import {
 import type { NumberFieldClientComponent } from 'payload'
 import { useCallback, useEffect, useId, useState } from 'react'
 
+import { NO_CLIENT_IP } from '@/lib/rateLimit/messages'
 import { STOCK_REASONS, type StockReason } from '@/lib/stock/reasons'
 
 /** A lista do painel pede um array comum (o da loja é só leitura). */
@@ -26,6 +27,21 @@ const UNCONFIRMED = 'Não deu para confirmar o ajuste. Confira o estoque acima a
 const READ_TIMEOUT_MS = 10_000
 const ADJUST_TIMEOUT_MS = 20_000
 
+const fieldOf = (body: unknown, key: string): unknown =>
+  typeof body === 'object' && body !== null ? (body as Record<string, unknown>)[key] : undefined
+
+/**
+ * O motivo da recusa: `error`, da rota do estoque, ou `errors[0].message`, da guarda da API (o
+ * limite de pedidos) e do Payload.
+ */
+function errorOf(body: unknown): string | undefined {
+  const own = fieldOf(body, 'error')
+  if (typeof own === 'string') return own
+  const list = fieldOf(body, 'errors')
+  const message = Array.isArray(list) ? fieldOf(list[0], 'message') : undefined
+  return typeof message === 'string' ? message : undefined
+}
+
 /** A resposta da rota do estoque, com prazo também para o corpo. Corpo que não é JSON: vazio. */
 async function stockRequest(url: string, timeoutMs: number, init?: RequestInit) {
   const controller = new AbortController()
@@ -37,15 +53,12 @@ async function stockRequest(url: string, timeoutMs: number, init?: RequestInit) 
       ...init,
       signal: controller.signal,
     })
-    const body = (await res.json().catch(() => null)) as {
-      inventory?: unknown
-      error?: string
-    } | null
-    const inventory = body?.inventory
+    const body: unknown = await res.json().catch(() => null)
+    const inventory = fieldOf(body, 'inventory')
     return {
       status: res.status,
       inventory: res.ok && typeof inventory === 'number' ? inventory : null,
-      error: body?.error,
+      error: errorOf(body),
     }
   } finally {
     clearTimeout(timer)
@@ -127,6 +140,8 @@ export const StockField: NumberFieldClientComponent = (props) => {
     setSending(true)
     // O que o dono digitou durante o envio já é o próximo ajuste: fica.
     const clearSent = () => setDelta((now) => (now === delta ? '' : now))
+    // O 503 da guarda da loja (sem o IP do cliente) vai no lugar do texto geral; o de outro, não.
+    let why: string | undefined
     try {
       const { status, inventory, error } = await stockRequest(url, ADJUST_TIMEOUT_MS, {
         method: 'POST',
@@ -138,12 +153,15 @@ export const StockField: NumberFieldClientComponent = (props) => {
         toast.error(error ?? 'Não foi possível ajustar o estoque.')
         return
       }
-      if (inventory === null) throw new Error(String(status))
+      if (inventory === null) {
+        if (status === 503 && error === NO_CLIENT_IP) why = error
+        throw new Error(String(status))
+      }
       show(inventory)
       clearSent()
       toast.success(`Estoque ajustado: agora ${inventory}.`)
     } catch {
-      toast.error(UNCONFIRMED)
+      toast.error(why ?? UNCONFIRMED)
       clearSent()
       setReal(null)
       await readStock(url).then(show, showReadFailed)

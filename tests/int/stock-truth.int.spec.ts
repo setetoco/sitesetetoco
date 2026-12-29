@@ -11,7 +11,13 @@ import {
 } from 'payload'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 
-import { incStock, lockStock, revalidateStock } from '@/lib/stock/stockWrite'
+import { keepRealStock } from '@/collections/Products/keepRealStock'
+import {
+  incStock,
+  lockStock,
+  revalidatePendingStock,
+  revalidateStock,
+} from '@/lib/stock/stockWrite'
 import type { User } from '@/payload-types'
 import config from '@/payload.config'
 
@@ -20,9 +26,9 @@ import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
 
 /**
- * Estoque com uma verdade só (parte 5 do checkout, passo 3; P-1141 e P-1401). A venda baixa só a
- * tabela principal (`settle.ts`); o painel abre o produto pela última versão (rascunho, com o
- * estoque de antes da venda) e salva o que abriu. Por isso:
+ * Estoque com uma verdade só (parte 5 do checkout, passo 3; P-1141 e P-1401). O número que vale é
+ * o da tabela principal; o painel abre o produto pela última versão (o rascunho), que pode guardar
+ * o estoque de antes, e salva o que abriu. Por isso:
  * - pela API e pelo painel (com conta), salvar, publicar ou restaurar uma versão nunca muda o
  *   estoque: vale o número da tabela principal, lido com a linha travada;
  * - o estoque muda pelo "Ajustar estoque" (`POST /api/{products,variants}/:id/estoque`), só do
@@ -84,6 +90,37 @@ const product = async (inventory: number, extra: Record<string, unknown> = {}) =
     })
   ).id
 
+/** Uma variação publicada, com o produto, o tipo e a opção dela. */
+const variant = async (inventory: number) => {
+  const stamp = `${Date.now()}-${Math.random()}`.replace('.', '')
+  const context = { disableRevalidate: true }
+  const type = await payload.create({
+    collection: 'variantTypes',
+    data: { name: `cor-${stamp}`, label: 'Cor' },
+    context,
+  })
+  const option = await payload.create({
+    collection: 'variantOptions',
+    data: { variantType: type.id, label: 'Branca', value: `branca-${stamp}` },
+    context,
+  })
+  const parent = await product(0, { enableVariants: true, variantTypes: [type.id] })
+  const created = await payload.create({
+    collection: 'variants',
+    data: {
+      product: parent,
+      options: [option.id],
+      inventory,
+      priceInBRLEnabled: true,
+      priceInBRL: 990,
+      _status: 'published',
+      ...shippingData(),
+    },
+    context,
+  })
+  return created.id
+}
+
 const stockOf = async (collection: 'products' | 'variants', id: number) =>
   (
     await payload.db.findOne<{ id: number; inventory?: number }>({
@@ -102,7 +139,46 @@ const latestVersionStock = async (collection: 'products' | 'variants', id: numbe
   return (docs[0]?.version as { inventory?: number } | undefined)?.inventory
 }
 
-/** A venda, como `settle.ts` baixa: só a tabela principal, sem passar pelo Payload. */
+/** A linha da tabela principal: a data de mudança é a do que está publicado. */
+const mainRow = (id: number) =>
+  payload.db.findOne<{ id: number; updatedAt: string; inventory: number | null }>({
+    collection: 'products',
+    where: { id: { equals: id } },
+  })
+
+/**
+ * A conta que o painel faz para dizer "há mudança sem publicar" (`getVersions`, do
+ * `@payloadcms/next`): os rascunhos mais novos que o publicado. Com 0, ele diz "Publicado" e
+ * desliga o "Publicar alterações".
+ */
+const unpublishedCount = async (id: number) =>
+  (
+    await payload.countVersions({
+      collection: 'products',
+      where: {
+        and: [
+          { parent: { equals: id } },
+          { 'version._status': { equals: 'draft' } },
+          { updatedAt: { greater_than: (await mainRow(id))!.updatedAt } },
+        ],
+      },
+    })
+  ).totalDocs
+
+/** O dono muda o preço e o painel guarda o rascunho sozinho, sem publicar. */
+const draftPrice = (id: number, priceInBRL: number) =>
+  rest(`/products/${id}?depth=0&draft=true&autosave=true`, admin, {
+    method: 'PATCH',
+    body: JSON.stringify({ priceInBRL, _status: 'draft' }),
+  })
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * Uma baixa só na tabela principal, por fora da loja: deixa a última versão com o estoque de antes,
+ * que é o caso que o salvar precisa aguentar. A venda de verdade (`incStock`) leva o número também
+ * à última versão, e tem os testes dela mais abaixo.
+ */
 const sell = (collection: 'products' | 'variants', id: number, quantity: number) =>
   payload.db.updateOne({
     collection,
@@ -124,6 +200,14 @@ const asPanel = async (collection: 'products' | 'variants', id: number, draft: b
     method: 'PATCH',
     body: JSON.stringify({ ...version, _status: draft ? 'draft' : 'published' }),
   })
+}
+
+/** Pedidos parados numa trava da tabela dos produtos (outra suíte no mesmo banco não conta). */
+const waitingLocks = async () => {
+  const { rows } = await (payload.db as unknown as PostgresAdapter).drizzle.execute(
+    sql`select count(*)::int as n from pg_locks l join pg_stat_activity a on a.pid = l.pid where not l.granted and a.datname = current_database() and a.query ilike '%"products"%'`,
+  )
+  return (rows[0] as { n: number }).n
 }
 
 beforeAll(async () => {
@@ -186,35 +270,11 @@ describe('salvar pela API e pelo painel nunca muda o estoque', () => {
   })
 
   test('variação: rascunho velho, venda, publicar → a venda fica', async () => {
-    const stamp = `${Date.now()}-${Math.random()}`.replace('.', '')
-    const type = await payload.create({
-      collection: 'variantTypes',
-      data: { name: `cor-${stamp}`, label: 'Cor' },
-      context: { disableRevalidate: true },
-    })
-    const option = await payload.create({
-      collection: 'variantOptions',
-      data: { variantType: type.id, label: 'Branca', value: `branca-${stamp}` },
-      context: { disableRevalidate: true },
-    })
-    const parent = await product(0, { enableVariants: true, variantTypes: [type.id] })
-    const variant = await payload.create({
-      collection: 'variants',
-      data: {
-        product: parent,
-        options: [option.id],
-        inventory: 6,
-        priceInBRLEnabled: true,
-        priceInBRL: 990,
-        _status: 'published',
-        ...shippingData(),
-      },
-      context: { disableRevalidate: true },
-    })
-    expect((await asPanel('variants', variant.id, true)).status).toBe(200)
-    await sell('variants', variant.id, 5)
-    expect((await asPanel('variants', variant.id, false)).status).toBe(200)
-    expect(await stockOf('variants', variant.id)).toBe(1)
+    const id = await variant(6)
+    expect((await asPanel('variants', id, true)).status).toBe(200)
+    await sell('variants', id, 5)
+    expect((await asPanel('variants', id, false)).status).toBe(200)
+    expect(await stockOf('variants', id)).toBe(1)
   })
 
   test('criar pela API grava o estoque inicial que vier', async () => {
@@ -244,8 +304,11 @@ describe('salvar pela API e pelo painel nunca muda o estoque', () => {
     const selling = await createLocalReq({}, payload)
     let sold: number | null | undefined
     const sale = incStock(selling, { collection: 'products', id }, -2).then((n) => (sold = n))
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    // A venda ainda espera a trava do salvar.
+    // O sinal: a venda parada na trava do salvar (ou já respondida, que é o defeito).
+    await vi.waitFor(
+      async () => expect(sold !== undefined || (await waitingLocks()) > 0).toBe(true),
+      4_000,
+    )
     expect(sold).toBeUndefined()
     await saving.payload.db.updateOne({
       collection: 'products',
@@ -257,6 +320,53 @@ describe('salvar pela API e pelo painel nunca muda o estoque', () => {
     await sale
     expect(sold).toBe(3)
     expect(await stockOf('products', id)).toBe(3)
+  })
+
+  test('o salvar de verdade, com uma venda ainda sendo gravada: espera a venda e não a desfaz', async () => {
+    const id = await product(5)
+    const selling = await createLocalReq({}, payload)
+    await initTransaction(selling)
+    let answered = false
+    let saving: ReturnType<typeof rest>
+    try {
+      expect(await incStock(selling, { collection: 'products', id }, -2)).toBe(3)
+      // O painel salva o que abriu, com o estoque de antes da venda.
+      saving = rest(`/products/${id}?depth=0`, admin, {
+        method: 'PATCH',
+        body: JSON.stringify({ title: 'Vela com nome novo', inventory: 5 }),
+      }).finally(() => (answered = true))
+      // O sinal: o salvar parado na trava da venda (ou já respondido, que é o defeito).
+      await vi.waitFor(async () => expect(answered || (await waitingLocks()) > 0).toBe(true), 4_000)
+      expect(answered).toBe(false)
+    } finally {
+      await commitTransaction(selling)
+    }
+    expect((await saving).status).toBe(200)
+    expect(await stockOf('products', id)).toBe(3)
+    expect(await latestVersionStock('products', id)).toBe(3)
+  })
+
+  test('cliente e visitante não gravam estoque ao salvar nem ao criar um produto: 403, nada muda', async () => {
+    const id = await product(5)
+    const body = JSON.stringify({ inventory: 50 })
+    for (const who of [customer, undefined]) {
+      expect((await rest(`/products/${id}?depth=0`, who, { method: 'PATCH', body })).status).toBe(
+        403,
+      )
+      expect((await rest('/products?depth=0', who, { method: 'POST', body })).status).toBe(403)
+    }
+    expect(await stockOf('products', id)).toBe(5)
+  })
+
+  test('salvar com conta sem achar a linha do estoque é recusado: o número da tela não passa', async () => {
+    const hook = keepRealStock('products')
+    const withUser = await createLocalReq({ user: admin }, payload)
+    const args = (originalDoc: object, req = withUser) =>
+      ({ data: { inventory: 50 }, operation: 'update', originalDoc, req }) as never
+    await expect(hook(args({ id: 999_999_999 }))).rejects.toThrow()
+    await expect(hook(args({}))).rejects.toThrow()
+    // Código do servidor sem conta (seed, scripts) grava o que mandar.
+    expect(await hook(args({}, await createLocalReq({}, payload)))).toEqual({ inventory: 50 })
   })
 
   test('duplicar não copia o estoque: a cópia começa com 0', async () => {
@@ -277,14 +387,6 @@ describe('salvar pela API e pelo painel nunca muda o estoque', () => {
     expect(await stockOf('products', id)).toBe(9)
   })
 })
-
-/** Pedidos parados numa trava da tabela dos produtos (outra suíte no mesmo banco não conta). */
-const waitingLocks = async () => {
-  const { rows } = await (payload.db as unknown as PostgresAdapter).drizzle.execute(
-    sql`select count(*)::int as n from pg_locks l join pg_stat_activity a on a.pid = l.pid where not l.granted and a.datname = current_database() and a.query ilike '%"products"%'`,
-  )
-  return (rows[0] as { n: number }).n
-}
 
 describe('"Ajustar estoque": só o admin, de uma vez, sem negativo, com histórico', () => {
   /** `as: null` é o visitante, sem login. */
@@ -391,6 +493,53 @@ describe('"Ajustar estoque": só o admin, de uma vez, sem negativo, com históri
     )
   })
 
+  test('somar num item com estoque vazio: responde e grava o número certo, com o histórico de 0 ao novo', async () => {
+    const id = await product(null as never)
+    const added = await adjust('products', id, { delta: 5, reason: 'entrada' })
+    expect(added.json()).toEqual({ inventory: 5 })
+    expect(await stockOf('products', id)).toBe(5)
+    const { docs } = await payload.find({
+      collection: 'stockMovements',
+      where: { product: { equals: id } },
+      depth: 0,
+    })
+    expect(docs.map((d) => [d.delta, d.before, d.after])).toEqual([[5, 0, 5]])
+  })
+
+  test.each(['2147483648', '99999999999', '007', '+7', '1e3'])(
+    'id fora da regra da loja (%s): 404 ao ler e ao ajustar, sem chegar ao banco',
+    async (raw) => {
+      const finds = vi.spyOn(payload.db, 'updateOne')
+      expect((await rest(`/products/${raw}/estoque`, admin)).status).toBe(404)
+      expect(
+        (
+          await rest(`/products/${raw}/estoque`, admin, {
+            method: 'POST',
+            body: JSON.stringify({ delta: 1, reason: 'entrada' }),
+          })
+        ).status,
+      ).toBe(404)
+      expect(finds).not.toHaveBeenCalled()
+      finds.mockRestore()
+    },
+  )
+
+  test.each(['cross-site', 'same-site'])(
+    'ajuste pedido por outro site (%s): 403, nada muda; o do próprio painel passa',
+    async (site) => {
+      const id = await product(5)
+      const from = (value: string) =>
+        rest(`/products/${id}/estoque`, admin, {
+          method: 'POST',
+          body: JSON.stringify({ delta: 1, reason: 'entrada' }),
+          headers: { 'Sec-Fetch-Site': value },
+        })
+      expect((await from(site)).status).toBe(403)
+      expect(await stockOf('products', id)).toBe(5)
+      expect((await from('same-origin')).json()).toEqual({ inventory: 6 })
+    },
+  )
+
   test('o ajuste atualiza a vitrine e o catálogo na hora, depois do commit', async () => {
     const id = await product(5)
     vi.mocked(revalidateTag).mockClear()
@@ -473,6 +622,106 @@ describe('"Ajustar estoque": só o admin, de uma vez, sem negativo, com históri
     expect((await rest(`/products/${id}/estoque`, admin)).json()).toEqual({ inventory: 9 })
   }, 15_000)
 
+  test('ajuste da variação: soma, e o histórico aponta para ela', async () => {
+    const id = await variant(6)
+    const removed = await adjust('variants', id, { delta: -2, reason: 'perda' })
+    expect(removed.json()).toEqual({ inventory: 4 })
+    expect(await stockOf('variants', id)).toBe(4)
+    expect(await latestVersionStock('variants', id)).toBe(4)
+    const { docs } = await payload.find({
+      collection: 'stockMovements',
+      where: { variant: { equals: id } },
+      depth: 0,
+    })
+    expect(docs.map((d) => [d.product ?? null, d.variant, d.delta, d.before, d.after])).toEqual([
+      [null, id, -2, 6, 4],
+    ])
+  })
+
+  test('o histórico não grava: o ajuste é desfeito junto (os dois ou nada)', async () => {
+    const id = await product(5)
+    const create = payload.create.bind(payload)
+    const failing = vi
+      .spyOn(payload, 'create')
+      .mockImplementation(((args: { collection: string }) =>
+        args.collection === 'stockMovements'
+          ? Promise.reject(new Error('histórico fora do ar'))
+          : create(args as never)) as never)
+    const error = vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
+    try {
+      const failed = await adjust('products', id, { delta: 4, reason: 'entrada' })
+      expect(failed.status).toBe(500)
+      expect(failed.text).not.toContain('inventory')
+    } finally {
+      failing.mockRestore()
+      error.mockRestore()
+    }
+    expect(await stockOf('products', id)).toBe(5)
+    expect(await latestVersionStock('products', id)).toBe(5)
+  })
+
+  test('a gravação final falha depois do histórico: nem o ajuste nem o histórico ficam', async () => {
+    const id = await product(5)
+    // Só o commit do ajuste falha: o 1º depois de o histórico ser gravado.
+    const create = payload.create.bind(payload)
+    const commit = payload.db.commitTransaction.bind(payload.db)
+    let written = false
+    const creating = vi.spyOn(payload, 'create').mockImplementation((async (args: {
+      collection: string
+    }) => {
+      const doc = await create(args as never)
+      // Só depois de gravado: um histórico com transação própria não é o commit que falha.
+      if (args.collection === 'stockMovements') written = true
+      return doc
+    }) as never)
+    const failing = vi.spyOn(payload.db, 'commitTransaction').mockImplementation(async (id) => {
+      if (!written) return commit(id)
+      written = false
+      throw new Error('commit fora do ar')
+    })
+    const error = vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
+    try {
+      expect((await adjust('products', id, { delta: 4, reason: 'entrada' })).status).toBe(500)
+      expect(creating).toHaveBeenCalledWith(
+        expect.objectContaining({ collection: 'stockMovements' }),
+      )
+    } finally {
+      creating.mockRestore()
+      failing.mockRestore()
+      error.mockRestore()
+    }
+    expect(await stockOf('products', id)).toBe(5)
+    const { totalDocs } = await payload.count({
+      collection: 'stockMovements',
+      where: { product: { equals: id } },
+    })
+    expect(totalDocs).toBe(0)
+    // A transação foi encerrada: a linha não ficou presa, e o ajuste seguinte passa.
+    const next = await adjust('products', id, { delta: 4, reason: 'entrada' })
+    expect(next.json()).toEqual({ inventory: 9 })
+  })
+
+  test('o histórico é só de acréscimo: nem o admin cria, muda ou apaga pela API', async () => {
+    const id = await product(5)
+    await adjust('products', id, { delta: 1, reason: 'entrada' })
+    const { docs } = await payload.find({
+      collection: 'stockMovements',
+      where: { product: { equals: id } },
+      depth: 0,
+    })
+    const movement = docs[0]!
+    const body = JSON.stringify({ delta: 99, before: 0, after: 99, reason: 'entrada' })
+    expect((await rest('/stockMovements', admin, { method: 'POST', body })).status).toBe(403)
+    expect(
+      (await rest(`/stockMovements/${movement.id}`, admin, { method: 'PATCH', body })).status,
+    ).toBe(403)
+    expect((await rest(`/stockMovements/${movement.id}`, admin, { method: 'DELETE' })).status).toBe(
+      403,
+    )
+    const kept = await payload.findByID({ collection: 'stockMovements', id: movement.id, depth: 0 })
+    expect([kept.delta, kept.before, kept.after]).toEqual([1, 5, 6])
+  })
+
   test('cliente não lê o histórico do estoque', async () => {
     const mine = await rest('/stockMovements?depth=0', customer)
     expect(mine.status).toBe(403)
@@ -490,11 +739,20 @@ describe('revalidar a vitrine depois do estoque mudar', () => {
     expect(() => revalidateStock(req)).not.toThrow()
     expect(info).toHaveBeenCalledTimes(1)
     expect(warn).not.toHaveBeenCalled()
+    // Sem nada pendente da falha de antes.
+    revalidatePendingStock(req)
+    vi.mocked(revalidateTag).mockClear()
+    revalidatePendingStock(req)
+    expect(revalidateTag).not.toHaveBeenCalled()
     vi.mocked(revalidateTag).mockImplementationOnce(() => {
       throw new Error('outra falha')
     })
     revalidateStock(req)
     expect(warn).toHaveBeenCalledTimes(1)
+    // A falha por outro motivo também fica pendente: a próxima chamada da fila atualiza a vitrine.
+    vi.mocked(revalidateTag).mockClear()
+    revalidatePendingStock(req)
+    expect(vi.mocked(revalidateTag).mock.calls).toContainEqual(['home-showcase', { expire: 0 }])
     info.mockRestore()
     warn.mockRestore()
   })
@@ -538,6 +796,45 @@ describe('a baixa da venda (incStock) leva o número novo à última versão', (
       5,
     )
     expect(await read()).toEqual(before)
+  })
+
+  test('a venda não mexe na data do produto: o painel segue avisando da mudança sem publicar', async () => {
+    const id = await product(5)
+    await pause(20)
+    expect((await draftPrice(id, 1500)).status).toBe(200)
+    expect(await unpublishedCount(id)).toBe(1)
+    const before = (await mainRow(id))!.updatedAt
+    await pause(20)
+    expect(
+      await incStock(await createLocalReq({}, payload), { collection: 'products', id }, -1),
+    ).toBe(4)
+    expect((await mainRow(id))!.updatedAt).toBe(before)
+    expect(await unpublishedCount(id)).toBe(1)
+  })
+
+  test('o "Ajustar estoque" também não: a mudança sem publicar segue à vista', async () => {
+    const id = await product(5)
+    await pause(20)
+    expect((await draftPrice(id, 1500)).status).toBe(200)
+    const before = (await mainRow(id))!.updatedAt
+    await pause(20)
+    const added = await rest(`/products/${id}/estoque`, admin, {
+      method: 'POST',
+      body: JSON.stringify({ delta: 2, reason: 'entrada' }),
+    })
+    expect(added.json()).toEqual({ inventory: 7 })
+    expect((await mainRow(id))!.updatedAt).toBe(before)
+    expect(await unpublishedCount(id)).toBe(1)
+  })
+
+  test('estoque vazio (item criado sem número) conta como 0: somar soma, tirar não passa', async () => {
+    const id = await product(null as never)
+    expect((await mainRow(id))!.inventory ?? null).toBeNull()
+    const req = () => createLocalReq({}, payload)
+    expect(await incStock(await req(), { collection: 'products', id }, -1)).toBeNull()
+    expect(await incStock(await req(), { collection: 'products', id }, 5)).toBe(5)
+    expect(await stockOf('products', id)).toBe(5)
+    expect(await latestVersionStock('products', id)).toBe(5)
   })
 
   test('sem estoque bastante: null e nada muda', async () => {

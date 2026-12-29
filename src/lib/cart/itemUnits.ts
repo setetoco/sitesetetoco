@@ -4,7 +4,7 @@ import { idOf } from '@/lib/product/stock'
 type ItemLine = { product?: unknown; variant?: unknown; quantity: number }
 
 /** Produto e variação de uma linha: a mesma chave no carrinho e no retrato da tentativa. */
-export const itemKey = (line: Omit<ItemLine, 'quantity'>) =>
+export const itemKey = (line: Omit<ItemLine, 'quantity'>): string =>
   `${idOf(line.product) ?? ''}:${idOf(line.variant) ?? ''}`
 
 /** As unidades por produto e variação, somadas (duas linhas do mesmo item contam juntas). */

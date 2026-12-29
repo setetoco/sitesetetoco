@@ -15,14 +15,28 @@ export type StockRef = { collection: StockCollection; id: number }
  * houver estoque bastante: dois pedidos pelo último item não passam os dois. Devolve o estoque
  * novo, ou `null` se o item não existe ou não há estoque bastante (nada muda).
  *
- * É a única escrita do estoque: a venda (`settle.ts`) e o "Ajustar estoque" do painel passam por
- * aqui. O número novo vai também à última versão do item: o painel abre o produto por ela (o
+ * É a escrita do estoque na loja em uso: a venda (`settle.ts`) e o "Ajustar estoque" do painel
+ * passam por aqui (criar um item e o código do servidor sem conta, como o seed, gravam o número
+ * direto). O número novo vai também à última versão do item: o painel abre o produto por ela (o
  * rascunho), e assim nunca mostra o estoque de antes (P-1141, P-1401).
  */
 export async function incStock(
   req: PayloadRequest,
+  ref: StockRef,
+  delta: number,
+): Promise<number | null> {
+  const inventory = await sumStock(req, ref, delta)
+  if (inventory === null) return null
+  await syncLatestVersion(req, ref, inventory)
+  return inventory
+}
+
+/** A soma na tabela principal. `null`: o item não existe ou não há estoque bastante. */
+async function sumStock(
+  req: PayloadRequest,
   { collection, id }: StockRef,
   delta: number,
+  retry = true,
 ): Promise<number | null> {
   const changed = await req.payload.db.updateOne({
     collection,
@@ -32,14 +46,26 @@ export async function incStock(
         ...(delta < 0 ? [{ inventory: { greater_than_equal: -delta } }] : []),
       ],
     },
-    data: { inventory: { $inc: delta } },
+    // Só o estoque. A data de mudança fica: o painel só avisa da mudança sem publicar enquanto o
+    // rascunho é mais novo que o publicado, e uma venda não pode esconder esse aviso.
+    data: { inventory: { $inc: delta }, updatedAt: null },
     options: { atomic: true },
     req,
   })
   if (!changed) return null
-  const inventory = (changed as { inventory?: number | null }).inventory ?? 0
-  await syncLatestVersion(req, { collection, id }, inventory)
-  return inventory
+  const inventory = (changed as { inventory?: number | null }).inventory
+  if (typeof inventory === 'number') return inventory
+  // Estoque vazio é zero (`hasStock`), mas no banco vazio mais `delta` segue vazio: grava o
+  // `delta`, só se ainda estiver vazio. Outro gravou no meio (sem transação): soma de novo, 1 vez.
+  const filled = await req.payload.db.updateOne({
+    collection,
+    where: { and: [{ id: { equals: id } }, { inventory: { exists: false } }] },
+    data: { inventory: delta, updatedAt: null },
+    options: { atomic: true },
+    req,
+  })
+  if (filled) return delta
+  return retry ? sumStock(req, { collection, id }, delta, false) : null
 }
 
 /**
@@ -103,7 +129,8 @@ async function syncLatestVersion(
   await req.payload.db.updateVersion({
     id: latest.id,
     collection,
-    // Só o estoque: as datas ficam (o `latest` da próxima versão é decidido por elas).
+    // Só o estoque: as datas ficam (o `latest` da próxima versão é decidido por elas). O tipo
+    // pede a versão inteira; o banco grava só as colunas que vierem.
     versionData: { updatedAt: null, version: { inventory } } as never,
     returning: false,
     req,
@@ -113,9 +140,9 @@ async function syncLatestVersion(
 /**
  * Atualiza a vitrine, a home e o catálogo depois que o estoque mudou (P-1406). Depois do commit:
  * antes dele, a 1ª visita leria o número velho e o guardaria. Uma falha aqui não desfaz o que já
- * foi gravado: só vai ao log. Fora de um pedido do Next (a conferência periódica pelo `autoRun`,
- * scripts) o Next não revalida: fica pendente, e a próxima chamada da fila pela rota (um pedido
- * do Next) revalida (`revalidatePendingStock`, P-1193).
+ * foi gravado: vai ao log e fica pendente, e a próxima chamada da fila pela rota (um pedido do
+ * Next) revalida (`revalidatePendingStock`, P-1193). É o caso de fora de um pedido do Next (a
+ * conferência periódica pelo `autoRun`, scripts), em que o Next não revalida.
  */
 export function revalidateStock(req: PayloadRequest): void {
   if (req.context.disableRevalidate) return
@@ -129,6 +156,8 @@ export function revalidateStock(req: PayloadRequest): void {
         ...safeErrorFields(error),
       })
     } else {
+      // Fica pendente também: a próxima chamada da fila tenta de novo.
+      pending.showcase = true
       req.payload.logger.warn({
         msg: 'Estoque mudou, mas a vitrine não foi atualizada',
         ...safeErrorFields(error),

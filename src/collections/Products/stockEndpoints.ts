@@ -9,6 +9,8 @@ import {
 import { z } from 'zod'
 
 import { isAdmin } from '@/access/isAdmin'
+import { parseDbId } from '@/lib/dbId'
+import { fromForeignSite } from '@/lib/http/foreignSite'
 import { STOCK_REASONS } from '@/lib/stock/reasons'
 import {
   incStock,
@@ -26,19 +28,11 @@ const adjustBody = z.object({
     .min(-MAX_STOCK_ADJUST)
     .max(MAX_STOCK_ADJUST)
     .refine((n) => n !== 0),
-  reason: z.enum(STOCK_REASONS.map((r) => r.value) as [string, ...string[]]),
+  reason: z.enum(STOCK_REASONS.map((r) => r.value)),
 })
 
 const json = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
-
-/** O id da rota, inteiro positivo; outro texto é um item que não existe. */
-const idOf = (raw: unknown): number | null => {
-  const id = Number(raw)
-  return typeof raw === 'string' && /^\d{1,15}$/.test(raw) && Number.isSafeInteger(id) && id > 0
-    ? id
-    : null
-}
 
 /**
  * O estoque de verdade, da tabela principal (o painel mostra este, não o da versão aberta). Lido com
@@ -49,7 +43,7 @@ const readStock =
   (collection: StockCollection): PayloadHandler =>
   async (req) => {
     if (!isAdmin({ req })) return json({ error: 'Sem permissão.' }, 403)
-    const id = idOf(req.routeParams?.id)
+    const id = parseDbId(req.routeParams?.id)
     if (id === null) return json({ error: 'Não encontrado.' }, 404)
     const shouldCommit = await initTransaction(req)
     try {
@@ -66,13 +60,15 @@ const readStock =
  * "Ajustar estoque" (decisão 5 da parte 5): só o admin. Soma `delta` de uma vez no banco, sem
  * deixar negativo (`incStock`, a mesma da venda), e grava o histórico (`stockMovements`: quem,
  * quanto, antes, depois e motivo) na mesma transação. Sem estoque bastante: 409 e nada muda.
- * Depois do commit, atualiza a vitrine e o catálogo.
+ * Pedido de outro site: 403 (`fromForeignSite`). Depois do commit, atualiza a vitrine e o catálogo.
  */
 const adjustStock =
   (collection: StockCollection): PayloadHandler =>
   async (req) => {
     if (!isAdmin({ req }) || !req.user) return json({ error: 'Sem permissão.' }, 403)
-    const id = idOf(req.routeParams?.id)
+    // Muda dado só com o cookie do painel: uma página de fora não ajusta em nome do dono (D-0052).
+    if (fromForeignSite(req.payload, req)) return json({ error: 'Sem permissão.' }, 403)
+    const id = parseDbId(req.routeParams?.id)
     if (id === null) return json({ error: 'Não encontrado.' }, 404)
     await addDataAndFileToRequest(req)
     const parsed = adjustBody.safeParse(req.data)
@@ -108,7 +104,7 @@ const adjustStock =
           delta,
           before: after - delta,
           after,
-          reason: reason as (typeof STOCK_REASONS)[number]['value'],
+          reason,
           user: req.user.id,
         },
         overrideAccess: true,
