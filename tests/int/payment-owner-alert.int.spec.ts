@@ -109,6 +109,31 @@ describe('o e-mail do aviso', () => {
     },
   )
 
+  // Texto do dono (29/12/2026). O assunto não é o do "aprovado sem pedido", que manda reembolsar.
+  test('pedido não criado: manda esperar e conferir, com a tentativa e o pagamento, sem dado da cliente', async () => {
+    const send = captureEmail()
+    await sendOwnerAlert(await createLocalReq({}, payload), {
+      kind: 'pedido-nao-criado',
+      transaction: 52,
+      payment: 'ORD123',
+    })
+    const message = send.mock.calls[0]![0] as { to: string[]; subject: string; text: string }
+    expect(message.to).toContain(ADMIN_EMAIL)
+    expect(message.subject).toBe(
+      'Loja 7 Toco: a loja não conseguiu criar o pedido de um pagamento aprovado',
+    )
+    expect(message.subject).not.toBe(`Loja 7 Toco: ${OWNER_ALERTS['aprovado-sem-pedido'].subject}`)
+    expect(message.text.split('\n')).toEqual([
+      'O Mercado Pago aprovou um pagamento há mais de 30 minutos, mas a loja não conseguiu criar o pedido, e a cliente ainda não vê a compra confirmada. A loja continua tentando sozinha. Veja se o pedido já apareceu no painel. Se não, confira o pagamento no painel do Mercado Pago e avise quem mantém o código da loja: a falha está no registro do servidor. Não reembolse antes de conferir.',
+      '',
+      expect.stringMatching(/^Tentativa nº 52: http\S+\/admin\/collections\/transactions\/52$/),
+      'Pagamento no Mercado Pago: ORD123',
+      '',
+      'Aviso automático da Loja 7 Toco.',
+    ])
+    expect(message.text).not.toMatch(/@/)
+  })
+
   // Texto do dono (24/12/2026).
   test('estorno ou contestação sem pedido: diz quando a cliente está sem comprar e o que fazer', () => {
     expect(OWNER_ALERTS['estorno-sem-pedido'].body).toBe(

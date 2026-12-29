@@ -91,8 +91,9 @@ export const LIMITS = {
   // põem 2 tarefas nem 2 avisos. A janela passa do
   // fim do Pix sendo gerado (1 h 2 min) e das novas tentativas da fila.
   otherPixQueued: { points: 1, duration: 3 * 60 * MINUTE },
-  // Não é limite de pedidos: o aviso ao dono de um pagamento sem tentativa na loja sai uma vez por
-  // pagamento (P-1159; `firstInWindow`, a chave é o id do pagamento no MP). Janela longa: o mesmo
+  // Não é limite de pedidos: o aviso ao dono de um pagamento sem tentativa na loja (P-1159) e o
+  // de um pagamento aprovado cujo pedido a loja não consegue criar saem uma vez por pagamento
+  // (`firstInWindow`; a chave é o tipo do aviso e o id do pagamento no MP). Janela longa: o mesmo
   // aviso do MP reenviado dias depois não avisa de novo; depois dela, a linha sai na limpeza.
   paymentAlert: { points: 1, duration: 30 * 24 * 60 * MINUTE },
 } as const satisfies Record<string, { points: number; duration: number }>

@@ -15,7 +15,11 @@ import type { PaymentEvent, Transaction, User } from '@/payload-types'
 import { idOf } from '@/lib/product/stock'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
-import { clearPaymentJobs, queuedOwnerAlerts } from '../helpers/paymentQueue'
+import {
+  clearPaymentAlertMarks,
+  clearPaymentJobs,
+  queuedOwnerAlerts,
+} from '../helpers/paymentQueue'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
 import { webhookRequest } from '../helpers/mercadopagoWebhook'
@@ -166,7 +170,12 @@ afterEach(() => {
   process.env.MERCADOPAGO_WEBHOOK_SECRET = savedSecret
   vi.restoreAllMocks()
 })
-afterAll(() => deleteDocsCreatedSince(startedAt))
+afterAll(async () => {
+  await deleteDocsCreatedSince(startedAt)
+  // As liquidações desfeitas daqui, com a aprovação de dias atrás, avisam o dono uma vez por
+  // pagamento: a contagem não fica para a rodada seguinte.
+  await clearPaymentAlertMarks(payload)
+})
 
 describe('cada mudança da tentativa vira um evento', () => {
   test('a criação: o 1º evento, com a origem de quem criou', async () => {

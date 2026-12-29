@@ -11,7 +11,8 @@ import { markPaymentWork } from './queued'
 /**
  * O aviso ao dono por e-mail (D-0045, P-1129, P-1139): o alerta de dinheiro que não pode ficar
  * só no log. Vai pela fila do pagamento, gravado na mesma transação do que o causou (pedido sem
- * estoque, pagamento em dobro, total pago diferente, estorno, contestação, aprovado sem pedido).
+ * estoque, pagamento em dobro, total pago diferente, estorno, contestação, aprovado sem pedido),
+ * ou numa transação própria, quando o que o causou foi desfeito (pedido não criado).
  * O texto diz o que houve e o que fazer; o e-mail leva só números e links do painel (e, no total
  * pago diferente, os 2 valores), nunca dado do cliente.
  */
@@ -48,6 +49,13 @@ export const OWNER_ALERTS = {
   'aprovado-sem-pedido': {
     subject: 'pagamento aprovado sem pedido',
     body: `O Mercado Pago aprovou um pagamento, mas a loja não criou pedido: a tentativa já estava encerrada, ou o pagamento não tem tentativa na loja. Confira no painel do Mercado Pago. ${HELD_MONEY_ADVICE}`,
+  },
+  // Texto do dono (29/12/2026). Manda esperar e conferir: o assunto não é o do "aprovado sem
+  // pedido", que manda reembolsar. O prazo é o de `ORDER_ALERT_AFTER_MS` (settle.ts): mudou lá,
+  // mudar aqui, com o OK dele.
+  'pedido-nao-criado': {
+    subject: 'a loja não conseguiu criar o pedido de um pagamento aprovado',
+    body: 'O Mercado Pago aprovou um pagamento há mais de 30 minutos, mas a loja não conseguiu criar o pedido, e a cliente ainda não vê a compra confirmada. A loja continua tentando sozinha. Veja se o pedido já apareceu no painel. Se não, confira o pagamento no painel do Mercado Pago e avise quem mantém o código da loja: a falha está no registro do servidor. Não reembolse antes de conferir.',
   },
   'valor-diferente': {
     subject: 'pagamento com valor diferente',

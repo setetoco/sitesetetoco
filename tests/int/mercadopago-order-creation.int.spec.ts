@@ -5,9 +5,11 @@ import {
   createLocalReq,
   getPayload,
   initTransaction,
+  killTransaction,
   type Payload,
+  ValidationError,
 } from 'payload'
-import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { DOUBLE_PAYMENT, STOCK_ISSUE } from '@/lib/orderIssue'
 import { queueOwnerAlert } from '@/payments/jobs/ownerAlert'
@@ -17,6 +19,11 @@ import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
+import {
+  clearPaymentAlertMarks,
+  clearPaymentJobs,
+  queuedOwnerAlerts,
+} from '../helpers/paymentQueue'
 import { shippingData } from '../helpers/shippingData'
 
 /**
@@ -622,5 +629,458 @@ describe('casos que não deviam existir ficam à vista no log', () => {
       req.transactionID = transactionID
       await commitTransaction(req)
     }
+  })
+})
+
+describe('a criação do pedido falha: a causa vai ao log e, passado o prazo, o dono é avisado', () => {
+  beforeEach(async () => {
+    await clearPaymentJobs(payload)
+    await clearPaymentAlertMarks(payload)
+  })
+
+  const FAILED_LOG = 'Pagamento aprovado: falha ao criar o pedido'
+  const ALERT_FAILED_LOG = 'Pagamento aprovado: falha ao avisar o dono do pedido não criado'
+  const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString()
+  /** A aprovação lida no Mercado Pago, há `minutes` minutos. */
+  const approved = (minutes: number) => ({ mp: { date_last_updated: minutesAgo(minutes) } })
+
+  /** A gravação do pedido falha com `error`: `times` vezes, ou sempre. */
+  const failOrder = (error: unknown = new Error('pedido fora do ar'), times = Infinity) => {
+    const create = payload.create.bind(payload)
+    let left = times
+    return vi
+      .spyOn(payload, 'create')
+      .mockImplementation(((args: { collection: string }) =>
+        args.collection === 'orders' && left-- > 0
+          ? Promise.reject(error)
+          : create(args as never)) as never)
+  }
+
+  const notCreated = async () =>
+    (await queuedOwnerAlerts(payload)).filter((alert) => alert.kind === 'pedido-nao-criado')
+
+  /** A tentativa nasceu há `minutes` minutos (direto no banco: a data de criação não se edita). */
+  const bornAgo = (id: number, minutes: number) =>
+    (payload.db as unknown as PostgresAdapter).drizzle.execute(
+      sql`update transactions set created_at = ${minutesAgo(minutes)} where id = ${id}`,
+    )
+
+  test('aprovado há 31 minutos: 1 aviso na fila, só com a tentativa e o pagamento; o erro sobe e nada fica gravado', async () => {
+    const vela = await product(5)
+    const { tx, cart, payment } = await attempt([{ product: vela, quantity: 2 }], approved(31))
+    const errors = logged('error')
+    failOrder()
+    await expect(settle(payment)).rejects.toThrow('pedido fora do ar')
+    expect(await notCreated()).toEqual([
+      { kind: 'pedido-nao-criado', transaction: tx.id, payment: String(payment.id) },
+    ])
+    expect(errors.entries()).toContainEqual({
+      msg: FAILED_LOG,
+      transactionID: tx.id,
+      paymentId: String(payment.id),
+      stage: 'pedido',
+      errorName: 'Error',
+    })
+    expect(await stockOf('products', vela)).toBe(5)
+    expect((await cartOf(cart!)).purchasedAt ?? null).toBeNull()
+    expect(await reload(tx.id)).toMatchObject({ status: 'pending', paymentIssue: null })
+    expect(await orderOf(tx.id)).toEqual([])
+  })
+
+  test('aprovado há 5 minutos: nenhum aviso (o Mercado Pago reenvia e a loja tenta de novo); a causa e a etapa vão ao log', async () => {
+    const vela = await product(5)
+    const { tx, payment } = await attempt([{ product: vela, quantity: 1 }], approved(5))
+    const errors = logged('error')
+    failOrder()
+    await expect(settle(payment)).rejects.toThrow('pedido fora do ar')
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+    expect(errors.entries()).toEqual([
+      {
+        msg: FAILED_LOG,
+        transactionID: tx.id,
+        paymentId: String(payment.id),
+        stage: 'pedido',
+        errorName: 'Error',
+      },
+    ])
+  })
+
+  test('o prazo é de 30 minutos, como o e-mail diz: com 29 não avisa, com 31 avisa', async () => {
+    const vela = await product(5)
+    const early = await attempt([{ product: vela, quantity: 1 }], approved(29))
+    const late = await attempt([{ product: vela, quantity: 1 }], approved(31))
+    logged('error')
+    failOrder()
+    await expect(settle(early.payment)).rejects.toThrow('pedido fora do ar')
+    expect(await notCreated()).toEqual([])
+    await expect(settle(late.payment)).rejects.toThrow('pedido fora do ar')
+    expect((await notCreated()).map((alert) => alert.transaction)).toEqual([late.tx.id])
+  })
+
+  test('falha 3 vezes depois do prazo: 1 aviso só, e o log da causa nas 3', async () => {
+    const vela = await product(5)
+    const { payment } = await attempt([{ product: vela, quantity: 1 }], approved(40))
+    const errors = logged('error')
+    failOrder()
+    for (let i = 0; i < 3; i++) await expect(settle(payment)).rejects.toThrow('pedido fora do ar')
+    expect(await notCreated()).toHaveLength(1)
+    expect(errors.messages().filter((msg) => msg === FAILED_LOG)).toHaveLength(3)
+  })
+
+  test('a fila recusa o aviso: sobe o erro da liquidação, a falha de avisar vai ao log, e a falha seguinte avisa', async () => {
+    const vela = await product(5)
+    const { tx, payment } = await attempt([{ product: vela, quantity: 1 }], approved(31))
+    const errors = logged('error')
+    failOrder()
+    vi.spyOn(payload.jobs, 'queue').mockRejectedValueOnce(new Error('fila fora do ar'))
+    await expect(settle(payment)).rejects.toThrow('pedido fora do ar')
+    expect(await notCreated()).toEqual([])
+    expect(errors.entries()).toContainEqual({
+      msg: ALERT_FAILED_LOG,
+      transactionID: tx.id,
+      paymentId: String(payment.id),
+      errorName: 'Error',
+    })
+    await expect(settle(payment)).rejects.toThrow('pedido fora do ar')
+    expect(await notCreated()).toHaveLength(1)
+  })
+
+  test('sem a hora da aprovação: o prazo conta da criação da tentativa', async () => {
+    const vela = await product(5)
+    const { tx, payment } = await attempt([{ product: vela, quantity: 1 }])
+    logged('error')
+    failOrder()
+    await expect(settle(payment)).rejects.toThrow('pedido fora do ar')
+    expect(await notCreated()).toEqual([])
+    await bornAgo(tx.id, 31)
+    await expect(settle(payment)).rejects.toThrow('pedido fora do ar')
+    expect(await notCreated()).toHaveLength(1)
+  })
+
+  test('tentativa antiga com a aprovação de agora (Pix pago tarde): nenhum aviso', async () => {
+    const vela = await product(5)
+    const { tx, payment } = await attempt([{ product: vela, quantity: 1 }], approved(2))
+    await bornAgo(tx.id, 300)
+    logged('error')
+    failOrder()
+    await expect(settle(payment)).rejects.toThrow('pedido fora do ar')
+    expect(await notCreated()).toEqual([])
+  })
+
+  test('o log leva os nomes dos campos recusados e nunca o valor', async () => {
+    const CPF = '529.982.247-25'
+    const EMAIL = 'cliente-da-compra@exemplo.com.br'
+    const long = 'x'.repeat(48)
+    const vela = await product(5)
+    const { tx, payment } = await attempt([{ product: vela, quantity: 1 }], approved(5))
+    const errors = logged('error')
+    const warns = logged('warn')
+    failOrder(
+      new ValidationError({
+        collection: 'orders',
+        errors: [
+          { path: 'items.0.quantity', message: `valor ${CPF} de ${EMAIL} recusado` },
+          { path: long, message: EMAIL },
+          { path: EMAIL, message: 'caminho que não é nome' },
+        ],
+      }),
+    )
+    await expect(settle(payment)).rejects.toThrow(ValidationError)
+    expect(errors.entries()).toEqual([
+      {
+        msg: FAILED_LOG,
+        transactionID: tx.id,
+        paymentId: String(payment.id),
+        stage: 'pedido',
+        errorName: 'ValidationError',
+        fields: ['items.0.quantity', long],
+      },
+    ])
+    const everything = JSON.stringify([...errors.entries(), ...warns.entries()])
+    expect(everything).not.toContain(CPF)
+    expect(everything).not.toContain(EMAIL)
+    expect(everything).not.toContain('@')
+  })
+
+  test('erro do banco: o código e, quando ele diz, a coluna, a restrição e a tabela, sem os parâmetros da consulta', async () => {
+    const EMAIL = 'cliente-da-compra@exemplo.com.br'
+    const vela = await product(5)
+    const { tx, payment } = await attempt([{ product: vela, quantity: 1 }], approved(5))
+    const errors = logged('error')
+    const dbError = (cause: Record<string, unknown>) =>
+      Object.assign(new Error(`Failed query: insert …\nparams: ${EMAIL}`), {
+        params: [EMAIL],
+        cause: Object.assign(new Error(`Key (customer_email)=(${EMAIL}) já existe`), {
+          detail: `Key (customer_email)=(${EMAIL})`,
+          ...cause,
+        }),
+      })
+    const create = failOrder(dbError({ code: '22003' }))
+    await expect(settle(payment)).rejects.toThrow('Failed query')
+    create.mockRestore()
+    failOrder(
+      dbError({
+        code: '23502',
+        column: 'customer_email',
+        constraint: 'orders_customer_email_check',
+        table: 'orders',
+      }),
+    )
+    await expect(settle(payment)).rejects.toThrow('Failed query')
+    const base = {
+      msg: FAILED_LOG,
+      transactionID: tx.id,
+      paymentId: String(payment.id),
+      stage: 'pedido',
+      errorName: 'Error',
+    }
+    expect(errors.entries()).toEqual([
+      { ...base, code: '22003' },
+      {
+        ...base,
+        code: '23502',
+        column: 'customer_email',
+        constraint: 'orders_customer_email_check',
+        table: 'orders',
+      },
+    ])
+    expect(JSON.stringify(errors.entries())).not.toContain('@')
+  })
+
+  test('depois do aviso a liquidação dá certo: o pedido nasce normal, sem aviso novo', async () => {
+    const vela = await product(5)
+    const { tx, payment } = await attempt([{ product: vela, quantity: 2 }], approved(31))
+    const errors = logged('error')
+    failOrder(undefined, 1)
+    await expect(settle(payment)).rejects.toThrow('pedido fora do ar')
+    expect(await notCreated()).toHaveLength(1)
+    expect(await settle(payment)).toBe('order-created')
+    expect(await orderOf(tx.id)).toHaveLength(1)
+    expect((await orderOf(tx.id))[0]!.stockIssue ?? null).toBeNull()
+    expect(await stockOf('products', vela)).toBe(3)
+    expect(await queuedOwnerAlerts(payload)).toHaveLength(1)
+    expect(errors.messages().filter((msg) => msg === FAILED_LOG)).toHaveLength(1)
+  })
+
+  test('tentativa já encerrada, aprovada depois, com a marca falhando uma vez: nenhum "pedido não criado"; a leitura seguinte avisa só do "aprovado sem pedido"', async () => {
+    const vela = await product(5)
+    const { tx, payment } = await attempt([{ product: vela, quantity: 1 }], approved(31))
+    await payload.update({ collection: 'transactions', id: tx.id, data: { status: 'cancelled' } })
+    const errors = logged('error')
+    vi.spyOn(payload.jobs, 'queue').mockRejectedValueOnce(new Error('fila fora do ar'))
+    await expect(settle(payment)).rejects.toThrow('fila fora do ar')
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+    expect(errors.messages()).not.toContain(FAILED_LOG)
+    expect(await settle(payment)).toBe('ignored')
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'aprovado-sem-pedido', transaction: tx.id, payment: String(payment.id) },
+    ])
+  })
+
+  test('outra liquidação já gravou o pedido quando esta, que caiu depois do prazo, decide o aviso: só o log', async () => {
+    const vela = await product(5)
+    const { tx, payment } = await attempt([{ product: vela, quantity: 1 }], approved(31))
+    const errors = logged('error')
+    failOrder(undefined, 1)
+    // A outra liquidação entra e termina logo depois de esta ser desfeita, antes de ela decidir o
+    // aviso. A que ainda não gravou não é vista: o aviso pode sair logo antes do pedido.
+    const rollback = payload.db.rollbackTransaction.bind(payload.db)
+    let other: Promise<SettleResult> | undefined
+    vi.spyOn(payload.db, 'rollbackTransaction').mockImplementation(async (id) => {
+      await rollback(id)
+      other ??= settle(payment)
+      await other
+    })
+    await expect(settle(payment)).rejects.toThrow('pedido fora do ar')
+    expect(await other).toBe('order-created')
+    expect(await orderOf(tx.id)).toHaveLength(1)
+    expect(await notCreated()).toEqual([])
+    expect(errors.messages()).toContain(FAILED_LOG)
+  })
+
+  test('o commit valeu e só a resposta dele se perdeu: o pedido existe, e nenhum aviso sai', async () => {
+    const vela = await product(5)
+    const { tx, payment } = await attempt([{ product: vela, quantity: 1 }], approved(31))
+    const errors = logged('error')
+    const commit = payload.db.commitTransaction.bind(payload.db)
+    vi.spyOn(payload.db, 'commitTransaction').mockImplementationOnce(async (id) => {
+      await commit(id)
+      throw new Error('conexão caiu na resposta')
+    })
+    await expect(settle(payment)).rejects.toThrow('conexão caiu na resposta')
+    expect(await orderOf(tx.id)).toHaveLength(1)
+    expect((await reload(tx.id)).status).toBe('succeeded')
+    expect(await notCreated()).toEqual([])
+    expect(errors.entries()).toContainEqual({
+      msg: FAILED_LOG,
+      transactionID: tx.id,
+      paymentId: String(payment.id),
+      stage: 'commit',
+      errorName: 'Error',
+    })
+  })
+
+  test('o pedido já existe e só falta ligá-lo à tentativa (dado antigo), e o fechamento falha depois do prazo: o log, sem o aviso de "pedido não criado"', async () => {
+    const vela = await product(5)
+    const { tx, payment } = await attempt([{ product: vela, quantity: 1 }], approved(31))
+    expect(await settle(payment)).toBe('order-created')
+    // A tentativa volta a aberta, sem o pedido, como uma gravação antiga a deixava.
+    await (payload.db as unknown as PostgresAdapter).drizzle.execute(
+      sql`update transactions set status = 'pending', order_id = null where id = ${tx.id}`,
+    )
+    await clearPaymentJobs(payload)
+    const errors = logged('error')
+    const updateOne = payload.db.updateOne.bind(payload.db)
+    vi.spyOn(payload.db, 'updateOne').mockImplementation(((args: {
+      collection: string
+      data: { status?: string }
+    }) =>
+      args.collection === 'transactions' && args.data.status === 'succeeded'
+        ? Promise.reject(new Error('fechamento falhou'))
+        : updateOne(args as never)) as never)
+    await expect(settle(payment)).rejects.toThrow('fechamento falhou')
+    expect(await notCreated()).toEqual([])
+    expect(errors.entries()).toContainEqual({
+      msg: FAILED_LOG,
+      transactionID: tx.id,
+      paymentId: String(payment.id),
+      stage: 'fechamento',
+      errorName: 'Error',
+    })
+    vi.restoreAllMocks()
+    expect(await settle(payment)).toBe('already-settled')
+    expect(await orderOf(tx.id)).toHaveLength(1)
+  })
+
+  test('a tentativa é cancelada enquanto a liquidação cai depois do prazo: nenhum "pedido não criado" (o aviso dela é o do "aprovado sem pedido")', async () => {
+    const vela = await product(5)
+    const { tx, payment } = await attempt([{ product: vela, quantity: 1 }], approved(31))
+    logged('error')
+    failOrder()
+    const rollback = payload.db.rollbackTransaction.bind(payload.db)
+    let cancelled = false
+    vi.spyOn(payload.db, 'rollbackTransaction').mockImplementation(async (id) => {
+      await rollback(id)
+      if (cancelled) return
+      cancelled = true
+      await payload.update({ collection: 'transactions', id: tx.id, data: { status: 'cancelled' } })
+    })
+    await expect(settle(payment)).rejects.toThrow('pedido fora do ar')
+    expect(await notCreated()).toEqual([])
+  })
+
+  test('liquidação dentro da transação de quem chama: só o log, sem aviso, mesmo com a transação já encerrada pela gravação que falhou', async () => {
+    const vela = await product(5)
+    const { tx, payment } = await attempt([{ product: vela, quantity: 1 }], approved(31))
+    const errors = logged('error')
+    const req = await createLocalReq({}, payload)
+    await initTransaction(req)
+    // Como o Payload faz quando uma gravação falha no banco: encerra a transação do `req` antes
+    // de o erro subir. Sem ela, um aviso entraria numa transação nova, fora da de quem chamou.
+    const create = payload.create.bind(payload)
+    vi.spyOn(payload, 'create').mockImplementation((async (args: { collection: string }) => {
+      if (args.collection !== 'orders') return create(args as never)
+      await killTransaction(req)
+      throw new Error('pedido fora do ar')
+    }) as never)
+    const queue = vi.spyOn(payload.jobs, 'queue')
+    try {
+      await expect(settlePayment(req, payment)).rejects.toThrow('pedido fora do ar')
+    } finally {
+      await killTransaction(req)
+    }
+    expect(queue).not.toHaveBeenCalled()
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+    expect(errors.entries()).toContainEqual({
+      msg: FAILED_LOG,
+      transactionID: tx.id,
+      paymentId: String(payment.id),
+      stage: 'pedido',
+      errorName: 'Error',
+    })
+  })
+
+  test('tentativa recusada que o Mercado Pago aprova depois, com a criação falhando: avisa como a aberta', async () => {
+    const vela = await product(5)
+    const { tx, payment } = await attempt([{ product: vela, quantity: 1 }], approved(31))
+    await payload.update({ collection: 'transactions', id: tx.id, data: { status: 'failed' } })
+    logged('error')
+    failOrder()
+    await expect(settle(payment)).rejects.toThrow('pedido fora do ar')
+    expect(await notCreated()).toEqual([
+      { kind: 'pedido-nao-criado', transaction: tx.id, payment: String(payment.id) },
+    ])
+    expect((await reload(tx.id)).status).toBe('failed')
+  })
+
+  test('falha depois de o pedido gravado (o log do aviso cai): não é "pedido não criado", nem com o prazo passado', async () => {
+    const vela = await product(5)
+    const { tx, payment } = await attempt([{ product: vela, quantity: 1 }], {
+      cartItems: null,
+      ...approved(31),
+    })
+    const errors = logged('error')
+    // A tentativa sem carrinho deixa um aviso para depois do commit.
+    vi.spyOn(payload.logger, 'warn').mockImplementation(() => {
+      throw new Error('log fora do ar')
+    })
+    await expect(settle(payment)).rejects.toThrow('log fora do ar')
+    expect(await orderOf(tx.id)).toHaveLength(1)
+    expect(errors.messages()).not.toContain(FAILED_LOG)
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+  })
+
+  describe('o log diz a etapa em que a criação parou', () => {
+    const updateFails = (when: (args: { collection: string; data: unknown }) => boolean) => {
+      const updateOne = payload.db.updateOne.bind(payload.db)
+      vi.spyOn(payload.db, 'updateOne').mockImplementation(((args: {
+        collection: string
+        data: unknown
+      }) =>
+        when(args) ? Promise.reject(new Error('etapa falhou')) : updateOne(args as never)) as never)
+    }
+    const statusOf = (data: unknown) => (data as { status?: string }).status
+
+    test.each([
+      [
+        'tomada',
+        () =>
+          updateFails((a) => a.collection === 'transactions' && statusOf(a.data) === 'processing'),
+      ],
+      ['carrinho', () => updateFails((a) => a.collection === 'carts')],
+      ['estoque', () => updateFails((a) => a.collection === 'products')],
+      [
+        'fechamento',
+        () =>
+          updateFails((a) => a.collection === 'transactions' && statusOf(a.data) === 'succeeded'),
+      ],
+      [
+        'aviso',
+        () => vi.spyOn(payload.jobs, 'queue').mockRejectedValueOnce(new Error('etapa falhou')),
+      ],
+      [
+        'commit',
+        () =>
+          vi
+            .spyOn(payload.db, 'commitTransaction')
+            .mockRejectedValueOnce(new Error('etapa falhou')),
+      ],
+    ] as const)('%s', async (stage, breakIt) => {
+      const vela = await product(5)
+      const { tx, payment } = await attempt([{ product: vela, quantity: 1 }], approved(5))
+      const errors = logged('error')
+      breakIt()
+      await expect(settle(payment)).rejects.toThrow('etapa falhou')
+      expect(errors.entries()).toContainEqual({
+        msg: FAILED_LOG,
+        transactionID: tx.id,
+        paymentId: String(payment.id),
+        stage,
+        errorName: 'Error',
+      })
+      vi.restoreAllMocks()
+      expect((await reload(tx.id)).status).toBe('pending')
+      expect(await stockOf('products', vela)).toBe(5)
+    })
   })
 })

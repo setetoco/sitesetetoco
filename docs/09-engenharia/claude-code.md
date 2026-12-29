@@ -175,7 +175,7 @@ São gerais, para qualquer projeto, e o arquivo deles não se edita. O que segue
 
 O `silent-failure-hunter` contraria a loja em cinco pontos. O pedido dele leva também:
 
-> - Log do servidor: do erro, só `safeErrorFields` (do Cloudinary, só a mensagem). Id interno pode (`transactionID`, `paymentId`, `orderID`, `jobID`). Nunca CPF, e-mail, telefone, endereço, CEP, a referência da tentativa nem a mensagem crua do erro.
+> - Log do servidor: do erro, só `safeErrorFields` e `failedFields`, que dá só nomes de campo (do Cloudinary, só a mensagem). Id interno pode (`transactionID`, `paymentId`, `orderID`, `jobID`). Nunca CPF, e-mail, telefone, endereço, CEP, a referência da tentativa nem a mensagem crua do erro.
 > - `catch` calado com o motivo num comentário ou num teste está certo.
 > - `logForDebugging`, `logError`, `logEvent` e `constants/errorIds.ts` não existem aqui.
 > - Mensagem para a cliente: sem detalhe técnico, e login e cadastro nunca dizem se o e-mail tem conta. Texto novo é só sugestão.

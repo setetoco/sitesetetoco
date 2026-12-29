@@ -237,7 +237,10 @@ const ORDER_DIRS = [
   'src/components/Orders',
 ]
 const orderFiles = ORDER_DIRS.flatMap(filesUnder).filter((f) => /\.[cm]?[jt]sx?$/.test(f))
-/** `fn(x)`, com um nome só como argumento: a forma aceita de `safeErrorFields`. */
+/**
+ * `fn(x)`, com um nome só como argumento: a forma aceita de `safeErrorFields` e de `failedFields`
+ * (do mesmo arquivo: só os nomes do que o erro recusou).
+ */
 const isSafeCall = (node: ts.Node, fn: string) =>
   ts.isCallExpression(node) &&
   ts.isIdentifier(node.expression) &&
@@ -298,10 +301,11 @@ function errorNames(tree: ts.Node): Set<string> {
 /**
  * Os nomes que o código de um argumento lê: o texto entre aspas não conta (a palavra
  * "error" num aviso não é o erro), nem o nome de um campo (`{ errorName: … }`, `x.name`),
- * nem o que entra por `safeErrorFields(x)`. O que está em `${…}` é código e conta.
+ * nem o que entra por `safeErrorFields(x)` ou `failedFields(x)`. O que está em `${…}` é código e
+ * conta.
  */
 function namesRead(arg: ts.Node): string[] {
-  if (isSafeCall(arg, 'safeErrorFields')) return []
+  if (isSafeCall(arg, 'safeErrorFields') || isSafeCall(arg, 'failedFields')) return []
   if (ts.isIdentifier(arg)) {
     const parent = arg.parent
     const isFieldName =
@@ -316,7 +320,7 @@ function namesRead(arg: ts.Node): string[] {
   return names
 }
 
-/** Logs que leem um erro fora de `safeErrorFields`. */
+/** Logs que leem um erro fora de `safeErrorFields` e de `failedFields`. */
 function readsRawError(source: string, file?: string): ts.CallExpression[] {
   const names = errorNames(parse(source, file))
   return logCalls(source, file).filter((call) =>
@@ -340,7 +344,7 @@ function orderLogOffenders(source: string, file?: string): string[] {
 }
 
 /**
- * Logs do fonte que leem um erro fora de `safeErrorFields`, mais o log passado adiante
+ * Logs do fonte que leem um erro fora de `safeErrorFields` e de `failedFields`, mais o log passado adiante
  * sem chamada. Só a regra do erro: os ids da transação e do pagamento (`tx.id`,
  * `paymentId`) são nossos ou do Mercado Pago e entram como estão.
  */
@@ -492,7 +496,8 @@ describe('link de acesso ao pedido fora dos logs', () => {
 /**
  * Todo log do servidor: o erro do banco se chama só `Error`, e a mensagem dele repete
  * os parâmetros da consulta (a busca digitada, ids, e-mail). O erro só entra por
- * `safeErrorFields` (nome e código), nunca por `(error as Error)?.name` nem inteiro.
+ * `safeErrorFields` (nome e código) ou por `failedFields` (os nomes do que ele recusou), nunca
+ * por `(error as Error)?.name` nem inteiro.
  * Fica de fora o componente de navegador (`'use client'`): o log dele fica no
  * aparelho do próprio cliente.
  */
@@ -512,7 +517,7 @@ const errorLogFiles = ERROR_LOG_DIRS.flatMap(filesUnder).filter(
   (f) => /\.[cm]?[jt]sx?$/.test(f) && !isClientModule(f),
 )
 
-describe('erro só por `safeErrorFields` nos logs do servidor', () => {
+describe('erro só por `safeErrorFields` e `failedFields` nos logs do servidor', () => {
   test('as pastas vigiadas têm código (a trava não vigia caminho errado)', () => {
     for (const dir of ERROR_LOG_DIRS) {
       expect(errorLogFiles.some((f) => f.startsWith(path.join(dir)))).toBe(true)
@@ -538,6 +543,10 @@ describe('erro só por `safeErrorFields` nos logs do servidor', () => {
     'try { run() } catch (error) { console.error(`Falha ao ler "${error}"`) }',
     'try { run() } catch (error) { console.error(`${JSON.stringify({ a }) + error.message}`) }',
     'try { run() } catch (error) { console.error(`x ${ok ? `y` : error}`) }',
+    // `failedFields` só vale com o erro inteiro e sozinho, como `safeErrorFields`.
+    "payload.logger.error({ msg: 'x', ...failedFields(error), detail: error.detail })",
+    "payload.logger.error({ msg: 'x', fields: failedFields(error.data) })",
+    "payload.logger.error({ msg: 'x', ...failedFields(error, true) })",
   ])('a trava reprova o erro fora da função segura: %s', (source) => {
     expect(errorLogOffenders(source)).toHaveLength(1)
   })
@@ -547,6 +556,8 @@ describe('erro só por `safeErrorFields` nos logs do servidor', () => {
     "try { run() } catch (updateError) { payload.logger.error({ msg: 'x', transactionID, ...safeErrorFields(updateError) }) }",
     "payload.logger.warn({ msg: 'Pix anterior não cancelado', transactionID: tx.id, paymentId })",
     "try { run() } catch (error) { console.error('Estado da compra: falhou', safeErrorFields(error)) }",
+    // Os nomes do que o erro recusou, pela outra função segura do mesmo arquivo.
+    "payload.logger.error({ msg: 'x', transactionID: tx.id, stage, ...safeErrorFields(error), ...failedFields(error) })",
     // A palavra "error" no texto do aviso não é o erro.
     "payload.logger.warn({ msg: 'Turnstile: error-codes vazios', transactionID: tx.id })",
     "// .catch(console.error) leva o erro inteiro\npayload.logger.info({ msg: 'x', paymentId })",

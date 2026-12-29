@@ -76,12 +76,16 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
       // Marca antes de ler: outra consulta ao mesmo tempo não lê de novo.
       const last: LastRead = { at }
       lastRead.set(reference, last)
+      // O que o log da falha diz: o MP não respondeu, ou respondeu e a loja falhou ao aplicar (ou
+      // depois de aplicar) o que leu.
+      let applying = false
       try {
         const mp = gateway()
         const req = await createLocalReq({ context: sourceContext('estado') }, payload)
         // Pedido novo (a fila cancela os outros Pix do carrinho) ou aviso ao dono: adianta a fila
         // depois da resposta.
         const settle = async (payment: PaymentResponse) => {
+          applying = true
           await settlePayment(req, payment)
           if (queuedPaymentWork(req)) kickPaymentQueue(payload)
         }
@@ -96,9 +100,12 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
         }
         tx = (await findAttempt(payload, reference, customerID)) ?? tx
       } catch (error) {
-        // MP fora ou sem Access Token: vale o que o banco tem. Só o nome e o código do erro no log.
+        // MP fora, sem Access Token, ou a loja não aplicou o que leu: vale o que o banco tem. Só
+        // o nome e o código do erro no log.
         payload.logger.error({
-          msg: 'Estado da compra: falha ao ler o pagamento no Mercado Pago',
+          msg: applying
+            ? 'Estado da compra: falha ao aplicar o pagamento lido no Mercado Pago'
+            : 'Estado da compra: falha ao ler o pagamento no Mercado Pago',
           transactionID: tx.id,
           ...safeErrorFields(error),
         })

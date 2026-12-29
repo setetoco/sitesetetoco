@@ -28,7 +28,7 @@ import { idOf } from '@/lib/product/stock'
 import { firstInWindow } from '@/lib/rateLimit'
 import { isStoreLive } from '@/lib/startup/readyToServe'
 import { countLateCardRefusal } from '@/lib/rateLimit/cardRefusals'
-import { safeErrorFields } from '@/lib/safeErrorFields'
+import { failedFields, safeErrorFields } from '@/lib/safeErrorFields'
 import { incStock, revalidateStock, type StockCollection } from '@/lib/stock/stockWrite'
 import type { Cart, Transaction } from '@/payload-types'
 import { OTHER_PIX_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
@@ -820,6 +820,21 @@ const wholeNumber = (value: unknown): number | undefined =>
 /** Alerta de dinheiro: aprovado no MP, sem pedido aqui. */
 export const APPROVED_WITHOUT_ORDER = 'Pagamento aprovado sem pedido: conferir e reembolsar'
 
+/** O log da criação do pedido que falhou e foi desfeita: a etapa e a causa (`reportOrderFailure`). */
+const ORDER_NOT_CREATED = 'Pagamento aprovado: falha ao criar o pedido'
+
+/**
+ * Quanto depois da aprovação a criação do pedido que ainda falha vira aviso ao dono (escolha
+ * dele). O texto do aviso diz o número (`OWNER_ALERTS['pedido-nao-criado']`).
+ */
+const ORDER_ALERT_AFTER_MS = 30 * 60_000
+
+/** Onde a criação do pedido parou. */
+type OrderStage = 'tomada' | 'carrinho' | 'estoque' | 'pedido' | 'fechamento' | 'aviso' | 'commit'
+
+/** A tentativa que o `approve` toma para virar pedido: aberta, ou recusada que o MP aprovou depois. */
+const CLAIMABLE: Transaction['status'][] = ['pending', 'failed']
+
 /** Fechada sem pedido e que o `approve` não toma: aprovada depois, é dinheiro sem pedido. */
 const CLOSED_UNPAID: ReadonlySet<Transaction['status']> = new Set([
   'cancelled',
@@ -930,6 +945,9 @@ async function approve(
     )
   }
 
+  // A etapa da criação do pedido, para o log da falha. `null`: a falha não é da criação (a
+  // tentativa não foi tomada, ou o pedido já está gravado).
+  let stage: OrderStage | null = 'tomada'
   const shouldCommit = await openTransaction(req)
   try {
     const claimed = await payload.db.updateOne({
@@ -937,7 +955,7 @@ async function approve(
       where: {
         and: [
           { id: { equals: transaction.id } },
-          { status: { in: ['pending', 'failed'] } },
+          { status: { in: CLAIMABLE } },
           { order: { exists: false } },
         ],
       },
@@ -946,6 +964,7 @@ async function approve(
       req,
     })
     if (!claimed) {
+      stage = null
       if (shouldCommit) await commitTransaction(req)
       // Já paga (webhook repetido, outra liquidação) é o normal. Fechada (cancelada,
       // vencida ou estornada) e aprovada no MP é dinheiro recebido sem pedido: o erro, só com os
@@ -996,6 +1015,7 @@ async function approve(
     }
     // Pedido já criado para esta transação (uma gravação antiga a devolveu a `pending`):
     // não cria outro, só corrige a transação.
+    stage = 'pedido'
     const { docs: existing } = await payload.find({
       collection: 'orders',
       depth: 0,
@@ -1005,9 +1025,13 @@ async function approve(
       req,
     })
     if (existing[0]) {
+      stage = 'fechamento'
       await setTransaction({ order: existing[0].id, status: 'succeeded', mercadopago: approval })
+      stage = 'aviso'
       await queuePaidAlert(existing[0].id)
+      stage = 'commit'
       if (shouldCommit) await commitTransaction(req)
+      stage = null
       logSettled()
       return 'already-settled'
     }
@@ -1032,11 +1056,14 @@ async function approve(
         }),
       )
     }
+    stage = 'carrinho'
     const doublePayment = cartID !== undefined && (await settleCart(req, cartID, items))
+    stage = 'estoque'
     const shortage = doublePayment ? null : await takeStock(req, items)
     const outOfStock = shortage !== null
     const issue = doublePayment ? DOUBLE_PAYMENT : outOfStock ? STOCK_ISSUE : undefined
 
+    stage = 'pedido'
     const order = await payload.create({
       collection: 'orders',
       data: {
@@ -1057,11 +1084,13 @@ async function approve(
       },
       req,
     })
+    stage = 'fechamento'
     await setTransaction({
       order: order.id,
       status: 'succeeded',
       mercadopago: { statusDetail: payment.status_detail, ...approval },
     })
+    stage = 'aviso'
     if (items.length === 0) {
       // Não há caminho conhecido até aqui (a tentativa nasce do carrinho conferido).
       afterCommit.push(() =>
@@ -1127,16 +1156,104 @@ async function approve(
       })
     }
     await queuePaidAlert(order.id)
+    stage = 'commit'
     if (shouldCommit) await commitTransaction(req)
+    stage = null
     logSettled()
     // A vitrine e o catálogo mostram o estoque novo na hora (P-1406). Depois do commit: antes,
     // a 1ª visita leria o número velho e o guardaria. Sem baixa (dobro, sem estoque), nada muda.
     if (!doublePayment && !outOfStock) revalidateStock(req)
   } catch (error) {
     if (shouldCommit) await killTransaction(req)
+    if (stage) {
+      await reportOrderFailure(
+        req,
+        { transaction, payment, approvedAt, stage, ownTransaction: shouldCommit },
+        error,
+      )
+    }
     throw error
   }
   return 'order-created'
+}
+
+/**
+ * A criação do pedido de um pagamento aprovado falhou e já foi desfeita. A causa vai ao log: a
+ * etapa, o nome e o código do erro e os nomes dos campos, nunca valor. Se a aprovação passou do
+ * prazo (sem a hora dela, conta a criação da tentativa), o dono é avisado por e-mail, uma vez por
+ * pagamento: a loja segue tentando sozinha (o MP reenvia e a conferência periódica relê), e o
+ * aviso é para a falha que se repete. Sem marca na tentativa: nada muda no que barra a cliente.
+ * Nunca lança: o erro que sobe é o da liquidação.
+ */
+async function reportOrderFailure(
+  req: PayloadRequest,
+  failure: {
+    transaction: Transaction
+    payment: PaymentResponse
+    approvedAt: string | undefined
+    stage: OrderStage
+    /** A transação desfeita era da liquidação. Se era de quem chamou, ele desfaz: só o log. */
+    ownTransaction: boolean
+  },
+  error: unknown,
+): Promise<void> {
+  const { payload } = req
+  const { transaction, stage } = failure
+  const paymentId = String(failure.payment.id)
+  payload.logger.error({
+    msg: ORDER_NOT_CREATED,
+    transactionID: transaction.id,
+    paymentId,
+    stage,
+    ...safeErrorFields(error),
+    ...failedFields(error),
+  })
+  if (!failure.ownTransaction) return
+  const since = Date.parse(failure.approvedAt ?? transaction.createdAt)
+  if (!(Date.now() - since > ORDER_ALERT_AFTER_MS)) return
+  try {
+    // A releitura, a contagem e o aviso juntos, ou nada: se a fila recusa, a contagem volta e a
+    // falha seguinte avisa.
+    await inTransaction(req, async () => {
+      // Lida de novo: outra liquidação pode já ter gravado o pedido (ou o commit desta valeu e só
+      // a resposta se perdeu), e a tentativa encerrada nesse meio-tempo tem o aviso dela (o do
+      // "aprovado sem pedido", que manda reembolsar). Só avisa da que a loja ainda vai tentar. A
+      // liquidação de outro que ainda não gravou não aparece aqui: o aviso pode sair logo antes de
+      // o pedido nascer, e o texto manda olhar o painel primeiro.
+      const now = await payload.findByID({
+        collection: 'transactions',
+        id: transaction.id,
+        depth: 0,
+        disableErrors: true,
+        overrideAccess: true,
+        select: { status: true, order: true },
+        req,
+      })
+      if (!now || !CLAIMABLE.includes(now.status) || now.order) return
+      // O pedido existe e só não foi ligado à tentativa (o ramo do pedido já criado): não é
+      // "pedido não criado".
+      const { totalDocs: orders } = await payload.count({
+        collection: 'orders',
+        where: { transactions: { equals: transaction.id } },
+        overrideAccess: true,
+        req,
+      })
+      if (orders > 0) return
+      if (!(await firstInWindow(req, 'paymentAlert', `pedido-nao-criado:${paymentId}`))) return
+      await queueOwnerAlert(req, {
+        kind: 'pedido-nao-criado',
+        transaction: transaction.id,
+        payment: paymentId,
+      })
+    })
+  } catch (alertError) {
+    payload.logger.error({
+      msg: 'Pagamento aprovado: falha ao avisar o dono do pedido não criado',
+      transactionID: transaction.id,
+      paymentId,
+      ...safeErrorFields(alertError),
+    })
+  }
 }
 
 /**

@@ -1023,6 +1023,47 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     expect(reads).toEqual([a.paymentId])
   })
 
+  test('o MP respondeu e a loja falhou ao aplicar o pagamento: o log não diz que a leitura falhou, e a leitura seguinte aplica', async () => {
+    const a = await attempt()
+    mp = () => a.payment({ status: 'approved', status_detail: 'accredited' })
+    const updateOne = payload.db.updateOne.bind(payload.db)
+    // A tomada da tentativa (pending → processing) falha uma vez.
+    const db = vi.spyOn(payload.db, 'updateOne').mockImplementation(async (args) => {
+      if ((args.data as { status?: string }).status === 'processing') {
+        throw Object.assign(new Error(`Failed query\nparams: ${EMAIL}`), {
+          cause: { code: '57014' },
+        })
+      }
+      return updateOne(args)
+    })
+    const log = vi.spyOn(payload.logger, 'error')
+    clock = a.created + 11_000
+    try {
+      expect(await status(a.reference)).toEqual({ estado: 'aguardando' })
+      expect(log.mock.calls.map(([entry]) => entry)).toEqual([
+        {
+          msg: 'Pagamento aprovado: falha ao criar o pedido',
+          transactionID: a.tx.id,
+          paymentId: a.paymentId,
+          stage: 'tomada',
+          errorName: 'Error',
+          code: '57014',
+        },
+        {
+          msg: 'Estado da compra: falha ao aplicar o pagamento lido no Mercado Pago',
+          transactionID: a.tx.id,
+          errorName: 'Error',
+          code: '57014',
+        },
+      ])
+    } finally {
+      db.mockRestore()
+      log.mockRestore()
+    }
+    clock = a.created + 22_000
+    expect(await status(a.reference)).toMatchObject({ estado: 'pago' })
+  })
+
   test('falha ao ler o MP: o log leva o id da transação, o nome e o código do erro, sem a mensagem', async () => {
     const a = await attempt()
     mp = () => {
@@ -1269,7 +1310,9 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
         status: 'pending',
         mercadopago: { paymentId: a.paymentId, statusDetail: 'accredited' },
       })
+      // A liquidação diz a causa e a etapa; o estado da compra, que o achado não foi aplicado.
       expect(log.mock.calls.map(([entry]) => (entry as { msg: string }).msg)).toEqual([
+        'Pagamento aprovado: falha ao criar o pedido',
         'Estado da compra: falha ao aplicar o pagamento achado pela referência',
       ])
     } finally {

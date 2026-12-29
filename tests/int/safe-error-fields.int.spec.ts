@@ -2,7 +2,7 @@
 import { getPayload, type Payload } from 'payload'
 import { beforeAll, describe, expect, test } from 'vitest'
 
-import { safeErrorFields } from '@/lib/safeErrorFields'
+import { failedFields, safeErrorFields } from '@/lib/safeErrorFields'
 import config from '@/payload.config'
 
 /**
@@ -62,6 +62,81 @@ describe('safeErrorFields', () => {
       expect(safeErrorFields({ cause: { code: value } })).toEqual({})
     },
   )
+
+  describe('failedFields: só os nomes do que o erro recusou', () => {
+    const CPF = '529.982.247-25'
+
+    test('erro de validação do Payload: o caminho de cada campo, nunca a mensagem', () => {
+      const error = {
+        name: 'ValidationError',
+        data: {
+          collection: 'orders',
+          errors: [
+            { path: 'items.0.quantity', message: `valor ${CPF} recusado`, label: EMAIL },
+            { path: 'contact.cpf', message: CPF },
+          ],
+        },
+      }
+      const fields = failedFields(error)
+      expect(fields).toEqual({ fields: ['items.0.quantity', 'contact.cpf'] })
+      expect(JSON.stringify(fields)).not.toMatch(new RegExp(`${EMAIL}|${CPF}`))
+    })
+
+    test('erro de restrição do Postgres (em `cause`): a coluna, a restrição e a tabela, sem o detalhe', () => {
+      const error = Object.assign(databaseError(), {
+        cause: {
+          code: '23505',
+          column: 'customer_email',
+          constraint: 'orders_customer_email_idx',
+          table: 'orders',
+          detail: `Key (customer_email)=(${EMAIL}) already exists.`,
+        },
+      })
+      const fields = failedFields(error)
+      expect(fields).toEqual({
+        column: 'customer_email',
+        constraint: 'orders_customer_email_idx',
+        table: 'orders',
+      })
+      expect(JSON.stringify(fields)).not.toMatch(new RegExp(`${EMAIL}|${TOKEN}`))
+    })
+
+    test('nome com ponto e nome de 63 letras passam; com 64, ou com outro sinal, não', () => {
+      const [ok, tooLong] = ['a'.repeat(63), 'a'.repeat(64)]
+      const errors = [
+        'delivery.address.zip',
+        ok,
+        tooLong,
+        EMAIL,
+        CPF,
+        '52998224725',
+        '0.quantity',
+        'duas palavras',
+        '',
+        7,
+      ].map((path) => ({ path }))
+      expect(failedFields({ data: { errors } })).toEqual({
+        fields: ['delivery.address.zip', ok],
+      })
+      expect(failedFields({ cause: { column: tooLong, constraint: EMAIL, table: 42 } })).toEqual({})
+    })
+
+    test('muitos campos recusados: só os 10 primeiros', () => {
+      const errors = Array.from({ length: 30 }, (_, i) => ({ path: `items.${i}.quantity` }))
+      expect(failedFields({ data: { errors } }).fields).toHaveLength(10)
+    })
+
+    test.each([null, undefined, 'falhou', 42, {}, { data: null }, { data: { errors: 'x' } }])(
+      'erro sem nomes, ou valor que não é erro: nada (%s)',
+      (value) => {
+        expect(failedFields(value)).toEqual({})
+      },
+    )
+
+    test('erro do banco sem campo (formato): nada', () => {
+      expect(failedFields(databaseError())).toEqual({})
+    })
+  })
 
   describe('erro de verdade do banco', () => {
     let payload: Payload

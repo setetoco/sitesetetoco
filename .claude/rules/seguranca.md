@@ -45,7 +45,7 @@ Este arquivo é de rota pública, conta, limite ou proteção. Antes de mudar, l
 - Corpo da rota: lido por `readBody` (`src/lib/http/readBody.ts`), que tem teto, e conferido com Zod, com máximo em cada texto e lista. Modelo: `accountBody` e `emailSchema` em `src/lib/auth/accountRoute.ts`.
 - Rota que muda dado só com o cookie, sem senha, código nem segredo: recusar pedido de outro site (`fromForeignSite` em `src/lib/http/foreignSite.ts`). Toda rota que entra na conta (põe o cookie de login) também recusa, mesmo com senha ou token (`refuseForeignLogin`).
 - Leitura em nome da cliente: `overrideAccess: false`, ou conferir a dona antes; dado de outra conta responde o mesmo 404 do que não existe.
-- Nenhum dado da cliente em log; erro só por `safeErrorFields` (`src/lib/safeErrorFields.ts`).
+- Nenhum dado da cliente em log; erro só por `safeErrorFields` e `failedFields` (`src/lib/safeErrorFields.ts`).
 - Resposta, tempo e mensagem nunca dizem se um e-mail tem conta (a única exceção aceita, a de `/conta/codigo`, está no documento de segurança).
 - Achou falha: parar e levar ao dono antes de corrigir; enquanto ela está aberta, nada no repositório diz como provocá-la (D-0078).
 - Antes do commit: `/code-review`, `/security-review` e os 2 revisores do Pronto (`docs/07-qualidade/pronto.md`).
