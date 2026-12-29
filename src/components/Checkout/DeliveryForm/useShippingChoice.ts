@@ -3,7 +3,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import type { ShippingQuoteView } from '@/components/Shipping/useShippingQuoteFor'
 import { cepSchema } from '@/lib/brFields'
 import { useFocusLeave } from '@/components/store/useFocusLeave'
-import { NO_DELIVERY, UNAVAILABLE } from '@/lib/shipping/messages'
+import { unavailableOf } from '@/components/Shipping/messages'
+import { NO_DELIVERY } from '@/lib/shipping/messages'
 import type { ShippingServiceKey } from '@/lib/shipping/services'
 
 import type { useCheckoutState } from '../CheckoutState'
@@ -53,10 +54,14 @@ export function useShippingChoice({
     view.status === 'ready'
       ? view.body.opcoes.find((option) => option.servico === servico)
       : undefined
-  /** Sem cotação para escolher: o aviso do cartão, que também trava o "Continuar". */
+  /**
+   * Sem cotação para escolher: o aviso do cartão, que também trava o "Continuar". "Agora não"
+   * com a frase do carrinho (`unavailableOf`: a do limite quando a rota respondeu 429), a
+   * mesma que a região viva das opções diz.
+   */
   const noQuote =
     view.status === 'error' && view.erro === 'indisponivel'
-      ? UNAVAILABLE
+      ? unavailableOf(view)
       : view.status === 'ready' && view.body.opcoes.length === 0
         ? NO_DELIVERY
         : null
@@ -116,22 +121,23 @@ export function useShippingChoice({
   })
 
   /**
-   * "Tentar de novo" em andamento (o CEP dele): até a resposta, o aviso e o botão ficam na
-   * tela, e o foco fica no botão. O botão não gira: quem diz a espera é o esqueleto das
-   * opções (um indicador por bloco). Outro CEP no meio encerra.
+   * "Tentar de novo" em andamento (o CEP dele e a frase que estava na tela): até a resposta, o
+   * aviso e o botão ficam, e o foco fica no botão. O botão não gira: quem diz a espera é o
+   * esqueleto das opções (um indicador por bloco). Outro CEP no meio encerra.
    */
-  const [retrying, setRetrying] = useState<string | null>(null)
-  const retryPending = retrying !== null && view.status === 'loading' && view.cep === retrying
+  const [retrying, setRetrying] = useState<{ cep: string; notice: string } | null>(null)
+  const retryPending = retrying !== null && view.status === 'loading' && view.cep === retrying.cep
   if (retrying !== null && !retryPending) setRetrying(null)
   /** O aviso do cartão: sem cotação, ou tentando de novo. */
-  const shippingNotice = noQuote ?? (retryPending ? UNAVAILABLE : null)
+  const shippingNotice = noQuote ?? (retryPending ? retrying.notice : null)
   /** O pedido de foco do "Tentar de novo": vale só para a resposta dele. */
   const retryFocus = useRef(false)
   const retryQuote = () => {
-    // Consultando, o botão segue na tela: outro clique não cota de novo.
-    if (view.status !== 'error') return
+    // Consultando, o botão segue na tela: outro clique não cota de novo. Vale para "agora não"
+    // e para "não entregamos" (o Melhor Envio pode ter recusado os serviços só por um momento).
+    if (noQuote === null || view.status === 'idle' || view.status === 'loading') return
     retryFocus.current = true
-    setRetrying(view.cep)
+    setRetrying({ cep: view.cep, notice: noQuote })
     retry()
   }
   // A resposta do "Tentar de novo" pode tirar da tela o botão em foco. Antes da pintura: o
@@ -195,7 +201,6 @@ export function useShippingChoice({
     shippingMissing,
     hasOptions,
     shippingIds,
-    retryPending,
     shippingNotice,
     retryQuote,
     refusal,

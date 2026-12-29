@@ -29,6 +29,8 @@ Só compra quem tem conta (D-0036).
 #### CEP e endereço
 
 - CEP primeiro: "Comece pelo CEP" (já com o CEP do rascunho, senão o salvo do checkout, senão o do carrinho, `localStorage['frete']`), "Digite o CEP e buscamos o endereço." e "Não sei meu CEP" (busca dos Correios em nova aba, dito ao leitor).
+- O endereço salvo abre sem o campo do CEP (a linha do lugar com "Trocar CEP") só quando o CEP que abriu a tela é válido. Se ela saiu no meio do "Trocar CEP" e o rascunho guardou o CEP pela metade ou vazio, o campo do CEP abre à vista, com o endereço, para ela terminar.
+- O endereço na tela é do CEP que veio com ele (o do rascunho ou o do estado): a resposta desse CEP só preenche o campo vazio. Vale também quando o carrinho cotou outro CEP depois do envio e o rascunho voltou sem o CEP: a rua que ela corrigiu fica (`filledRef`).
 - A resposta preenche rua, bairro, cidade e UF e mostra os outros campos (número, complemento, quem vai receber e ponto de referência; os 3 últimos são opcionais; os limites estão em `src/lib/checkout/contract.ts`). Outro CEP válido esvazia os 4 campos na hora, também os digitados à mão; o mesmo CEP nunca troca a rua e o bairro que ela digitou; e os outros campos nunca mudam; o CEP vira a linha do lugar com "Trocar CEP".
 - A Cidade e a UF são as do CEP. Quando ele as traz, ficam só de leitura, com o fundo da linha do lugar (a UF vira um campo de texto no lugar da lista, com o mesmo rótulo); seguem no Tab e no envio, e para mudar é "Trocar CEP" (`useCepAddress`).
   - A trava é do CEP, não da resposta na tela: a recotação que falha e o CEP incompleto não a abrem; outro CEP válido abre, até a resposta dele.
@@ -42,9 +44,9 @@ Só compra quem tem conta (D-0036).
 
 #### Forma de envio
 
-- A peça do carrinho (`ShippingOptions`, Carrinho 13), cotada com o CEP do endereço; vem marcado o serviço salvo do checkout, senão o do carrinho, se estiver na cotação.
+- A peça do carrinho (`ShippingOptions`, Carrinho 13), cotada com o CEP do endereço. Vem marcado, se estiver na cotação: com o mesmo CEP no carrinho e na tela, o serviço que o carrinho guardou (vale a última escolha; decisão do dono, 29/12/2026); senão o salvo do checkout; senão o do carrinho. O envio válido grava a escolha no `localStorage['frete']` quando o CEP guardado é o mesmo (`keepChosenService`): na volta ao carrinho, ela é a marcada. Com outro CEP guardado, nada muda lá.
 - Sem CEP: "Preencha o CEP acima para ver as opções e os prazos.".
-- Sem cotação: o aviso no cartão ("Tentar de novo" quando a rota falhou) e "Continuar para o pagamento" `aria-disabled`, ligado ao aviso.
+- Sem cotação: o aviso no cartão, sempre com "Tentar de novo" (na falha, no limite de tentativas e em "Não entregamos neste CEP pelos Correios.", que pode ser só de agora), e "Continuar para o pagamento" `aria-disabled`, ligado ao aviso. A frase é a mesma na tela e no leitor (`unavailableOf`): no 429, "Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.". Durante o "Tentar de novo", o aviso que estava na tela fica até a resposta.
 
 #### Envio do formulário
 

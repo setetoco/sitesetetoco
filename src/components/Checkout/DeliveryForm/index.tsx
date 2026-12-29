@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useForm, useWatch, type FieldErrors } from 'react-hook-form'
 import type { z } from 'zod'
 
-import { readSaved } from '@/components/Cart/useShippingQuote'
+import { keepChosenService, readSaved } from '@/components/Cart/useShippingQuote'
 import { ShippingOptions } from '@/components/Shipping/ShippingOptions'
 import { useShippingQuoteFor } from '@/components/Shipping/useShippingQuoteFor'
 import { BrField, formatBrValue } from '@/components/store/BrField'
@@ -229,15 +229,19 @@ export function DeliveryForm({
       if (value && !getValues(name)) setValue(name, value)
     }
     if (getValues('number') === NO_NUMBER) setValue('noNumber', true)
-    // O endereço salvo é do CEP salvo; o do rascunho, do CEP do rascunho (a resposta dele só
-    // preenche o campo vazio, nunca apaga nem troca o que ela digitou).
-    filledRef.current.cep = draft
-      ? draft.postalCode || null
-      : (checkout.delivery?.postalCode ?? null)
+    // O endereço na tela é do CEP que veio com ele: o do rascunho ou, se o rascunho voltou sem o
+    // CEP (o carrinho cotou outro) ou não há rascunho, o do estado. A resposta desse CEP só
+    // preenche o campo vazio, nunca apaga nem troca o que ela digitou (P-1324).
+    const addressCep =
+      draft && 'postalCode' in draft ? draft.postalCode : checkout.delivery?.postalCode
+    filledRef.current.cep = addressCep || null
     openingCepRef.current = getValues('postalCode')
-    // O serviço do estado, senão o do carrinho: o hook só o marca se vier na cotação. O que o
-    // Pagamento recusou não volta marcado: a mensagem pede para ela escolher.
-    const service = checkout.shipping?.service ?? readSaved(accountID)?.servico
+    // Com o mesmo CEP, vale a última escolha: a do carrinho (o envio da Entrega grava a dela lá,
+    // `keepChosenService`). Senão a do estado, senão a do carrinho: o hook só marca a que vier na
+    // cotação. O que o Pagamento recusou não volta marcado: a mensagem pede para ela escolher.
+    const saved = readSaved(accountID)
+    const cartChoice = saved?.cep === openingCepRef.current ? saved.servico : undefined
+    const service = cartChoice ?? checkout.shipping?.service ?? saved?.servico
     if (service && !(refused && request.field === 'shipping')) choose(service)
   }, [hydrated, checkout, account, accountID, getValues, setValue, choose, peekFocusRequest])
 
@@ -305,6 +309,18 @@ export function DeliveryForm({
     clearErrors,
   })
 
+  // O endereço salvo abre sem o CEP grande. Se o CEP que abriu a tela não é válido (ela saiu no
+  // meio do "Trocar CEP", e o rascunho guardou o CEP pela metade ou vazio), ele fica à vista
+  // para ela terminar. Depois dos valores iniciais (o efeito lá em cima roda antes deste).
+  const cepCheckedRef = useRef(false)
+  useEffect(() => {
+    if (!hydrated || cepCheckedRef.current) return
+    cepCheckedRef.current = true
+    if (checkout.delivery && !cepSchema.safeParse(getValues('postalCode')).success) {
+      setFixingCep(true)
+    }
+  }, [hydrated, checkout, getValues, setFixingCep])
+
   const noNumber = useWatch({ control, name: 'noNumber' })
   const toggleNoNumber = (checked: boolean) => {
     // A caixa desliga o Número. Com o ponteiro o foco não vem à caixa (`keepFocusOnPress`; no
@@ -324,7 +340,6 @@ export function DeliveryForm({
     shippingMissing,
     hasOptions,
     shippingIds,
-    retryPending,
     shippingNotice,
     retryQuote,
     refusal,
@@ -410,6 +425,7 @@ export function DeliveryForm({
     // O pedido de foco que chegou com esta tela já aberta (a resposta atrasada de um pagamento)
     // falava do envio anterior: não abre a próxima Entrega.
     takeFocusRequest()
+    keepChosenService(accountID, values.postalCode, chosen.servico)
     save({
       email: values.email,
       contact: knownFields(contactSchema, values) as CheckoutContact,
@@ -740,11 +756,9 @@ export function DeliveryForm({
             <CardAlert id={shippingIds.noQuote} focusable className="text-pretty">
               {shippingNotice}
             </CardAlert>
-            {view.status === 'error' || retryPending ? (
-              <Button id={shippingIds.retry} variant="primary" size="md" onClick={retryQuote}>
-                Tentar de novo
-              </Button>
-            ) : null}
+            <Button id={shippingIds.retry} variant="primary" size="md" onClick={retryQuote}>
+              Tentar de novo
+            </Button>
           </div>
         ) : null}
         {/* A recusa do Pagamento: focável (o foco chega a ela ao abrir), sem `role="alert"`. */}

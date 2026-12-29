@@ -90,6 +90,26 @@ function writeSaved(saved: Saved): void {
 }
 
 /**
+ * A Entrega enviou a forma de envio do CEP `cep`: com esse mesmo CEP guardado, o serviço guardado
+ * passa a ser o dela (vale a última escolha, no carrinho e na Entrega). Outro CEP guardado, o de
+ * outra conta ou nenhuma conta: o que está guardado fica.
+ */
+export function keepChosenService(
+  account: number | null,
+  cep: string,
+  servico: ShippingServiceKey,
+): void {
+  if (account === null) return
+  const saved = readSaved(account)
+  if (saved?.cep !== cep) return
+  writeSaved({
+    cep: saved.cep,
+    servico,
+    ...(saved.account === undefined ? {} : { account: saved.account }),
+  })
+}
+
+/**
  * A conta `account` entrou neste aparelho: o CEP sem dona passa a ser dela, e o de outra conta (que
  * não passou pelo "Sair") sai.
  */
@@ -131,11 +151,17 @@ export function useShippingQuote(
    * mais a do CEP guardado.
    */
   const [asked, setAsked] = useState(false)
+  /**
+   * O campo mostra outro CEP que não o da resposta na tela, e ela ainda não pediu "Calcular"
+   * (P-2007): a recotação pelos itens espera, para o resultado do CEP antigo não cair no novo.
+   */
+  const [away, setAway] = useState(false)
   /** O CEP do último "Calcular", até ser guardado, e a última saída de conta até ali. */
   const calculated = useRef<{ cep: string; lastSignOut: string } | null>(null)
   const quote = useShippingQuoteFor(target, lines, {
     initialService: saved?.servico ?? null,
     onStaleItems,
+    holdRequote: away,
   })
   const { view, servico } = quote
   // Ajuste no desenho (padrão do React para estado que segue outro valor).
@@ -209,11 +235,13 @@ export function useShippingQuote(
       calculated.current = { cep: next, lastSignOut: lastSignOut() }
       setCep(next)
       setAsked(true)
+      setAway(false)
       setTarget(next)
       quote.retry()
     },
     choose: quote.choose,
     typed: (next) => {
+      setAway(next !== cep)
       // A tecla que a máscara recusa não muda nada.
       if (next === cep) return
       if (!opened) setAsked(true)

@@ -721,6 +721,95 @@ describe('ShippingCalculator — erros', () => {
     expect(cepInput().hasAttribute('aria-invalid')).toBe(false)
   })
 
+  // P-2007: a resposta na tela é de um CEP, e o campo já mostra outro (sem "Calcular"). A
+  // recotação pelos itens espera: o resultado dela cairia no CEP que ela está digitando.
+  test.each([
+    ['404', { status: 404, body: { erro: 'naoEncontrado' } } as QuoteReply, '20040020', null],
+    ['"não entregamos"', quoteOk({ ...SANTO_ANDRE, opcoes: [] }), '20040020', null],
+    [
+      '404 e CEP pela metade (o erro de digitação fica)',
+      { status: 404, body: { erro: 'naoEncontrado' } } as QuoteReply,
+      '0901',
+      'Informe um CEP válido (8 números).',
+    ],
+  ])(
+    '%s → outro CEP digitado, sem "Calcular" → o "+" não cota o CEP antigo; de volta a ele, cota com os itens de agora',
+    async (_, reply, other, typingError) => {
+      await failing(reply)
+      await settle()
+      await leave(other)
+      vi.useFakeTimers()
+      try {
+        pressPlus()
+        // 1º o carrinho com as 2 velas na tela; depois, o tempo da recotação pelos itens (400 ms)
+        await act(() => vi.advanceTimersByTimeAsync(2000))
+        expect(screen.getByText('2 itens')).toBeTruthy()
+        await act(() => vi.advanceTimersByTimeAsync(2000))
+        expect(route).toHaveBeenCalledOnce()
+        expect(notFound()).toBeNull()
+        expect(cepInput().hasAttribute('aria-invalid')).toBe(typingError !== null)
+        if (typingError) expect(within(summary()).queryByText(typingError, VISIBLE)).not.toBeNull()
+        expect(cepInput().value.replace(/\D/g, '')).toBe(other)
+        fireEvent.change(cepInput(), { target: { value: '09010000' } })
+        await act(() => vi.advanceTimersByTimeAsync(400))
+        expect(route).toHaveBeenCalledTimes(2)
+        expect(route.mock.calls[1]![0]).toMatchObject({
+          cep: '09010000',
+          itens: [{ produto: 3, quantidade: 2 }],
+        })
+      } finally {
+        vi.useRealTimers()
+      }
+    },
+  )
+
+  test('404 → outro CEP digitado e o CEP recusado de volta, sem mudar os itens: nada é cotado de novo', async () => {
+    await failing({ status: 404, body: { erro: 'naoEncontrado' } })
+    await settle()
+    vi.useFakeTimers()
+    try {
+      fireEvent.change(cepInput(), { target: { value: '20040020' } })
+      fireEvent.change(cepInput(), { target: { value: '09010000' } })
+      await act(() => vi.advanceTimersByTimeAsync(2000))
+      expect(route).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('404 → outro CEP e "Calcular": a recotação pelos itens volta a valer, com o CEP novo', async () => {
+    await failing({ status: 404, body: { erro: 'naoEncontrado' } })
+    await settle()
+    route.mockResolvedValue(quoteOk(SANTO_ANDRE))
+    await calculate('20040020')
+    await waitFor(() => expect(options()).toHaveLength(2))
+    pressPlus()
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(3), { timeout: 2000 })
+    expect(route.mock.calls[2]![0]).toMatchObject({
+      cep: '20040020',
+      itens: [{ produto: 3, quantidade: 2 }],
+    })
+  })
+
+  test('404 → "+" → outro CEP digitado com a recotação no ar → ela cai: o campo fica, com o digitado', async () => {
+    await failing({ status: 404, body: { erro: 'naoEncontrado' } })
+    await within(summary()).findByText(NOT_FOUND, VISIBLE)
+    const second = deferred()
+    route.mockReturnValueOnce(second.promise)
+    pressPlus()
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2), { timeout: 2000 })
+    const field = cepInput()
+    field.focus()
+    fireEvent.change(field, { target: { value: '20040' } })
+    await act(async () => second.release(quoteOk(SANTO_ANDRE)))
+    await settle()
+    expect(signals[1]!.aborted).toBe(true)
+    expect(options()).toHaveLength(0)
+    expect(cepInput()).toBe(field)
+    expect(field.value.replace(/\D/g, '')).toBe('20040')
+    expect(document.activeElement).toBe(field)
+  })
+
   test('404 → recotação sozinha volta "agora não": o campo perde o erro do CEP e fica só a mensagem', async () => {
     await failing({ status: 404, body: { erro: 'naoEncontrado' } })
     await within(summary()).findByText(NOT_FOUND, VISIBLE)
@@ -735,24 +824,6 @@ describe('ShippingCalculator — erros', () => {
     await settle()
     expect(notFound()).toBeNull()
     expect(cepInput().hasAttribute('aria-invalid')).toBe(false)
-  })
-
-  test('erro de digitação na tela + recotação sozinha que volta "agora não": o erro de digitação fica', async () => {
-    await failing({ status: 404, body: { erro: 'naoEncontrado' } })
-    await within(summary()).findByText(NOT_FOUND, VISIBLE)
-    await leave('0901')
-    const typed = () => within(summary()).queryByText('Informe um CEP válido (8 números).', VISIBLE)
-    expect(typed()).not.toBeNull()
-    route.mockResolvedValue({ status: 503, body: { erro: 'indisponivel' } })
-    pressPlus()
-    await within(summary()).findByText(
-      'Não foi possível calcular o frete agora. Tente de novo em instantes.',
-      VISIBLE,
-      { timeout: 2000 },
-    )
-    await settle()
-    expect(typed()).not.toBeNull()
-    expect(cepInput().getAttribute('aria-invalid')).toBe('true')
   })
 
   test('503 → "Não foi possível calcular o frete agora. Tente de novo em instantes."', async () => {

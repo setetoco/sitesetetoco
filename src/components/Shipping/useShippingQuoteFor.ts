@@ -5,12 +5,28 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CartLineData } from '@/lib/cart/lines'
 // O contrato da rota (só tipos): `quote.ts` lê o banco e fica no servidor.
 import type { QuoteBody, QuoteItem } from '@/lib/shipping/contract'
+import { parseQuoteBody } from '@/lib/shipping/quoteBody'
 import type { ShippingServiceKey } from '@/lib/shipping/services'
 
 /** Espera depois da última mudança dos itens antes de recotar. */
 const REQUOTE_DELAY_MS = 400
 /** A rota já corta ViaCEP (4 s) e Melhor Envio (8 s): 15 s só pega a rede travada. */
 const QUOTE_TIMEOUT_MS = 15_000
+/** Quanto a cotação espera o carrinho relido (quem relê pode não ter prazo). */
+const REREAD_TIMEOUT_MS = 10_000
+
+/** A releitura do carrinho; sem resposta no prazo, como a falha: vale o erro da cotação. */
+const rereadWithin = (reread: () => Promise<void>) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, REREAD_TIMEOUT_MS)
+    // Quem relê não lança (a falha fica com ele); se lançar, vale o erro.
+    reread()
+      .catch(() => undefined)
+      .finally(() => {
+        clearTimeout(timer)
+        resolve()
+      })
+  })
 
 /** `cep` e `naoEncontrado` são do campo; `indisponivel` é "agora não" (rota, rede ou resposta fora do contrato). */
 export type QuoteError = 'cep' | 'naoEncontrado' | 'indisponivel'
@@ -85,10 +101,8 @@ async function requestQuote(
     if (response.status === 429) return { ok: false, erro: 'indisponivel', limited: true }
     const body: unknown = await response.json()
     if (response.ok) {
-      const quote = body as QuoteBody
-      return Array.isArray(quote?.opcoes)
-        ? { ok: true, body: quote }
-        : { ok: false, erro: 'indisponivel' }
+      const quote = parseQuoteBody(body)
+      return quote ? { ok: true, body: quote } : { ok: false, erro: 'indisponivel' }
     }
     const erro = (body as { erro?: unknown })?.erro
     if (response.status === 400 && erro === 'itens') {
@@ -125,7 +139,16 @@ export function useShippingQuoteFor(
   {
     initialService = null,
     onStaleItems,
-  }: { initialService?: ShippingServiceKey | null; onStaleItems?: () => Promise<void> } = {},
+    holdRequote = false,
+  }: {
+    initialService?: ShippingServiceKey | null
+    onStaleItems?: () => Promise<void>
+    /**
+     * A recotação pelos itens espera (a que está no ar cai), e a resposta na tela fica: o campo de
+     * quem chama já mostra outro CEP. Um CEP novo ou o `retry` cotam como sempre.
+     */
+    holdRequote?: boolean
+  } = {},
 ): ShippingQuoteFor {
   /** Muda a cada `retry`: o mesmo CEP, outra cotação. */
   const [attempt, setAttempt] = useState(0)
@@ -144,6 +167,8 @@ export function useShippingQuoteFor(
   })
   /** O CEP, a tentativa e os itens que já pediram a releitura: uma vez só (sem laço). */
   const rereadFor = useRef<string | null>(null)
+  /** O CEP, a tentativa e os itens da resposta na tela: a espera que acaba sem mudança não recota. */
+  const answeredFor = useRef<string | null>(null)
 
   const items = quoteItems(lines)
   const itemsKey = JSON.stringify(items)
@@ -157,7 +182,10 @@ export function useShippingQuoteFor(
     if (itemsKey === '[]') return
     // Novo CEP ou nova tentativa: cota já. Os mesmos (os itens mudaram): espera parar de mudar.
     const key = `${cep}#${attempt}`
-    const delay = lastTarget.current === key ? REQUOTE_DELAY_MS : 0
+    const asked = `${key}#${itemsKey}`
+    const requote = lastTarget.current === key
+    if (requote && (holdRequote || answeredFor.current === asked)) return
+    const delay = requote ? REQUOTE_DELAY_MS : 0
     lastTarget.current = key
     const controller = new AbortController()
     const timer = setTimeout(async () => {
@@ -165,11 +193,9 @@ export function useShippingQuoteFor(
       // Cancelada: já há uma cotação mais nova.
       if (controller.signal.aborted) return
       const reread = staleRef.current
-      const rereadKey = `${cep}#${attempt}#${itemsKey}`
-      if (!result.ok && result.staleItems && reread && rereadFor.current !== rereadKey) {
-        rereadFor.current = rereadKey
-        // Quem relê não lança (a falha fica com ele); se lançar, vale o erro.
-        await reread().catch(() => undefined)
+      if (!result.ok && result.staleItems && reread && rereadFor.current !== asked) {
+        rereadFor.current = asked
+        await rereadWithin(reread)
         // As linhas mudaram com o carrinho lido (ou o CEP): a cotação nova já roda.
         if (controller.signal.aborted) return
       }
@@ -180,13 +206,14 @@ export function useShippingQuoteFor(
         servicoRef.current = kept
         setServico(kept)
       }
+      answeredFor.current = asked
       setAnswer({ cep, attempt, ...result })
     }, delay)
     return () => {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [cep, attempt, itemsKey])
+  }, [cep, attempt, itemsKey, holdRequote])
 
   // O CEP que sai do campo e volta igual (A → incompleto → A) acha a resposta guardada e a
   // mostra já, sem esqueleto, enquanto a cotação nova roda por baixo e a troca se mudar. De

@@ -89,6 +89,7 @@ const WAIT_TEXT = 'Preencha o CEP acima para ver as opções e os prazos.'
 const UNAVAILABLE_TEXT = 'Não foi possível calcular o frete agora. Tente de novo em instantes.'
 
 const NO_DELIVERY_TEXT = 'Não entregamos neste CEP pelos Correios.'
+const TOO_MANY_TEXT = 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.'
 
 const CHOOSE_TEXT = 'Escolha uma forma de envio.'
 
@@ -118,6 +119,10 @@ const submitReason = () => {
 }
 
 describe('DeliveryForm: forma de envio (13C3B)', () => {
+  /** O aviso à vista no cartão (a região viva, só do leitor de tela, pode dizer o mesmo texto). */
+  const notice = (text: string) =>
+    within(shippingCard()).getByText(text, { ignore: '.sr-only' }).closest<HTMLElement>('[id]')
+
   test('o cartão: título, número e a linha do protótipo; sem CEP, o texto de espera', () => {
     render(shop())
     const card = shippingCard()
@@ -149,8 +154,31 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     expectVisible(within(shippingCard()).getByText(WAIT_TEXT))
   })
 
-  test('serviço do estado marcado ao abrir (vence o do carrinho)', async () => {
+  // Com o mesmo CEP, vale a última escolha (decisão do dono, 29/12/2026): o envio da Entrega
+  // grava a dele no aparelho, então a do carrinho só difere quando é mais nova.
+  test('o mesmo CEP no carrinho e no estado: o serviço que o carrinho guardou vence o do estado', async () => {
     local.setItem('frete', JSON.stringify({ cep: DELIVERY.postalCode, servico: 'pac' }))
+    route.mockResolvedValue(quoteOk(BOTH))
+    const { rerender } = render(shop(false))
+    act(() =>
+      checkout.save({
+        delivery: DELIVERY,
+        shipping: {
+          service: 'sedex',
+          seenCents: 3450,
+          minDays: 2,
+          maxDays: 3,
+          chegaAte: '2026-11-20',
+        },
+      }),
+    )
+    rerender(shop())
+    await waitFor(() => expect(radio('PAC').checked).toBe(true))
+    expect(radio('SEDEX').checked).toBe(false)
+  })
+
+  test('o carrinho cotou outro CEP: o serviço do estado segue marcado', async () => {
+    local.setItem('frete', JSON.stringify({ cep: '20040020', servico: 'pac' }))
     route.mockResolvedValue(quoteOk(BOTH))
     const { rerender } = render(shop(false))
     act(() =>
@@ -168,6 +196,25 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     rerender(shop())
     await waitFor(() => expect(radio('SEDEX').checked).toBe(true))
     expect(radio('PAC').checked).toBe(false)
+  })
+
+  test.each([
+    ['o mesmo CEP no carrinho: a escolha passa a ser a do aparelho', DELIVERY.postalCode, 'sedex'],
+    ['outro CEP no carrinho: o que ele guardou fica', '20040020', 'pac'],
+  ])('envio válido com %s', async (_, cartCep, kept) => {
+    local.setItem('frete', JSON.stringify({ cep: cartCep, servico: 'pac', account: 9 }))
+    route.mockResolvedValue(quoteOk(BOTH))
+    render(shop())
+    fillValid()
+    await waitFor(() => radio('SEDEX'))
+    pick('SEDEX')
+    await submit()
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith('/checkout/pagamento'))
+    expect(JSON.parse(local.getItem('frete')!)).toEqual({
+      cep: cartCep,
+      servico: kept,
+      account: 9,
+    })
   })
 
   test('o serviço do estado marca uma vez só: o estado mudando depois não desfaz a escolha do cliente', async () => {
@@ -191,8 +238,8 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     expect(radio('SEDEX').checked).toBe(false)
   })
 
-  test('F5: o serviço guardado no sessionStorage só chega depois de hidratar, e é o marcado (vence o do carrinho)', async () => {
-    local.setItem('frete', JSON.stringify({ cep: DELIVERY.postalCode, servico: 'pac' }))
+  test('F5: o serviço guardado no sessionStorage só chega depois de hidratar, e é o marcado (o carrinho cotou outro CEP)', async () => {
+    local.setItem('frete', JSON.stringify({ cep: '20040020', servico: 'pac' }))
     sessionStorage.setItem(
       'checkout',
       JSON.stringify({
@@ -323,9 +370,6 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
     return { again, button }
   }
-  /** O aviso à vista no cartão (a região viva, só do leitor de tela, pode dizer o mesmo texto). */
-  const notice = (text: string) =>
-    within(shippingCard()).getByText(text, { ignore: '.sr-only' }).closest<HTMLElement>('[id]')
 
   test('"Tentar de novo" pelo teclado: durante a consulta o aviso e o botão ficam, com o foco no botão; quem diz a espera é só o esqueleto', async () => {
     const { button } = await retryWithFocus()
@@ -348,7 +392,11 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
       UNAVAILABLE_REPLY,
       () => within(shippingCard()).getByRole('button', { name: 'Tentar de novo' }),
     ],
-    ['não entregamos (o botão sai): o aviso', quoteOk(NONE), () => notice(NO_DELIVERY_TEXT)],
+    [
+      'não entregamos: o botão, que fica',
+      quoteOk(NONE),
+      () => within(shippingCard()).getByRole('button', { name: 'Tentar de novo' }),
+    ],
     [
       'CEP recusado (o aviso sai): o campo do CEP',
       { status: 404, body: { erro: 'naoEncontrado' } },
@@ -428,15 +476,64 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     },
   )
 
-  test('não entregamos no CEP: o aviso e o "Continuar" travado com ele, sem "Tentar de novo"', async () => {
-    route.mockResolvedValue(quoteOk(NONE))
+  // O Melhor Envio às vezes recusa os serviços por alguns minutos: a tela não sabe se é o CEP.
+  test('não entregamos no CEP: o aviso, o "Continuar" travado com ele e "Tentar de novo", que cota de novo', async () => {
+    const again = pending()
+    route.mockResolvedValueOnce(quoteOk(NONE)).mockReturnValueOnce(again.promise)
     render(shop())
     typeCep('01310100')
     await waitFor(() => expect(submitButton().getAttribute('aria-disabled')).toBe('true'))
     expect(submitReason()).toEqual([NO_DELIVERY_TEXT])
     expectVisible(document.getElementById(submitButton().getAttribute('aria-describedby')!))
-    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
     expect(within(shippingCard()).queryAllByRole('radio')).toEqual([])
+    const button = within(shippingCard()).getByRole('button', { name: 'Tentar de novo' })
+    button.focus()
+    fireEvent.click(button)
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+    // durante a consulta, a frase que estava na tela e o botão ficam, com o foco
+    expect(notice(NO_DELIVERY_TEXT)).not.toBeNull()
+    expect(document.activeElement).toBe(button)
+    await again.resolve(quoteOk(BOTH))
+    await waitFor(() => expect(document.activeElement).toBe(radio('PAC')))
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+  })
+
+  // P-2055: a mesma frase na tela e no leitor de tela (a regra é a do carrinho, `unavailableOf`).
+  test('muitas cotações seguidas (429): a frase do limite no cartão, no motivo do "Continuar" e no leitor de tela', async () => {
+    const again = pending()
+    route
+      .mockResolvedValueOnce({ status: 429, body: { erro: 'limite' } })
+      .mockReturnValueOnce(again.promise)
+    render(shop())
+    typeCep('01310100')
+    await waitFor(() => expect(submitButton().getAttribute('aria-disabled')).toBe('true'))
+    expect(submitReason()).toEqual([TOO_MANY_TEXT])
+    expect(announcement()).toBe(TOO_MANY_TEXT)
+    expect(within(shippingCard()).queryByText(UNAVAILABLE_TEXT)).toBeNull()
+    // tentando de novo, a frase que estava na tela fica até a resposta
+    fireEvent.click(within(shippingCard()).getByRole('button', { name: 'Tentar de novo' }))
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+    expect(notice(TOO_MANY_TEXT)).not.toBeNull()
+    await again.resolve(quoteOk(BOTH))
+    await waitFor(() => radio('PAC'))
+  })
+
+  // A aba aberta durante uma atualização da loja pode receber um formato que não conhece.
+  test('resposta 200 com opção que a tela não conhece: ela sai e a válida fica; nenhuma válida, "agora não" com "Tentar de novo"', async () => {
+    const [pac] = NO_PLACE.opcoes
+    route
+      .mockResolvedValueOnce(
+        quoteOk({ ...NO_PLACE, opcoes: [{ ...pac!, servico: 'jadlog' as 'pac' }, pac!] }),
+      )
+      .mockResolvedValueOnce({ status: 200, body: { local: null, diasPostagem: 1, opcoes: [{}] } })
+    render(shop())
+    typeCep('01310100')
+    await waitFor(() => radio('PAC'))
+    expect(within(shippingCard()).getAllByRole('radio')).toHaveLength(1)
+    fireEvent.click(changeCepButton())
+    typeCep('20010000')
+    await within(shippingCard()).findByRole('button', { name: 'Tentar de novo' })
+    expect(submitReason()).toEqual([UNAVAILABLE_TEXT])
   })
 
   test.each([
@@ -635,6 +732,30 @@ describe('DeliveryForm: forma de envio (13C3B)', () => {
     typeCep('01310100')
     await waitFor(() => expect(onStaleItems).toHaveBeenCalledOnce())
     expect(route).toHaveBeenCalledOnce()
+  })
+
+  test('onStaleItems sem resposta (a internet travou): em 10 s a tela desiste da releitura e mostra o aviso com "Tentar de novo"', async () => {
+    const onStaleItems = vi.fn(() => new Promise<void>(() => {}))
+    route.mockResolvedValue({ status: 400, body: { erro: 'itens' } })
+    vi.useFakeTimers()
+    try {
+      render(
+        <CheckoutStateProvider>
+          <DeliveryForm lines={LINES} onStaleItems={onStaleItems} />
+        </CheckoutStateProvider>,
+      )
+      typeCep('01310100')
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(onStaleItems).toHaveBeenCalledOnce()
+      await act(() => vi.advanceTimersByTimeAsync(9_999))
+      expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+      await act(() => vi.advanceTimersByTimeAsync(1))
+      await act(async () => {})
+      within(shippingCard()).getByRole('button', { name: 'Tentar de novo' })
+      expect(submitReason()).toEqual([UNAVAILABLE_TEXT])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   // Rodada 11B: o resumo não anuncia o Total enquanto a cotação de um CEP novo roda.

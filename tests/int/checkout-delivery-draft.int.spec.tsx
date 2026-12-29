@@ -22,12 +22,14 @@ import {
   DELIVERY,
   EMAIL,
   expectAddress,
+  expectVisible,
   field,
   fillValid,
   LINES,
   local,
   PAC,
   page,
+  PAULISTA,
   pending,
   pick,
   Probe,
@@ -379,7 +381,7 @@ describe('DeliveryForm: rascunho da Entrega (auditoria 2.8)', () => {
   })
 
   test('F5 com o rascunho: o frete salvo segue marcado (o defeito antigo da recarga não volta)', async () => {
-    local.setItem('frete', JSON.stringify({ cep: DELIVERY.postalCode, servico: 'pac' }))
+    local.setItem('frete', JSON.stringify({ cep: '20040020', servico: 'pac' }))
     sessionStorage.setItem(
       'checkout',
       JSON.stringify({
@@ -446,6 +448,52 @@ describe('DeliveryForm: rascunho da Entrega (auditoria 2.8)', () => {
 
   // O CEP do carrinho mudou depois do rascunho (ela voltou ao carrinho e cotou outro CEP): vale o
   // CEP novo, como o frete escolhido lá; o endereço do CEP antigo sai, o resto do rascunho fica.
+  // P-1324: o rascunho volta sem o CEP (o carrinho cotou outro), e o endereço na tela é o do
+  // estado, do CEP do estado: a resposta desse CEP não é "outro CEP".
+  test('enviou a Entrega, cotou outro CEP no carrinho e voltou: a rua que ela corrigiu fica', async () => {
+    local.setItem('frete', JSON.stringify({ cep: DELIVERY.postalCode }))
+    route.mockResolvedValue(quoteOk(PAULISTA))
+    const { rerender } = render(shop(false))
+    act(() =>
+      checkout.save({
+        email: EMAIL,
+        contact: CONTACT,
+        delivery: { ...DELIVERY, street: 'Alameda Santos' },
+      }),
+    )
+    rerender(shop())
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(1))
+    await settle()
+    change('Complemento (opcional)', 'Apto 12')
+    cleanup()
+    local.setItem('frete', JSON.stringify({ cep: '09010000' }))
+    render(shop())
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(2))
+    await settle()
+    expect(field('Comece pelo CEP').value).toBe('01310-100')
+    expect(field('Rua / Avenida').value).toBe('Alameda Santos')
+    expect(field('Complemento (opcional)').value).toBe('Apto 12')
+  })
+
+  test('reabrir com o CEP pela metade no rascunho: o campo do CEP à vista, para terminar de digitar', async () => {
+    route.mockResolvedValue(quoteOk(PAULISTA))
+    const { rerender } = render(shop(false))
+    act(() => checkout.save({ email: EMAIL, contact: CONTACT, delivery: DELIVERY }))
+    rerender(shop())
+    await waitFor(() => expect(route).toHaveBeenCalledTimes(1))
+    await settle()
+    fireEvent.click(changeCepButton())
+    typeCep('0131')
+    cleanup()
+    render(shop())
+    await settle()
+    expect(field('Comece pelo CEP').value.replace(/\D/g, '')).toBe('0131')
+    expectVisible(field('Comece pelo CEP'))
+    typeCep('01310100')
+    await revealed()
+    expect(field('Rua / Avenida').value).toBe('Avenida Paulista')
+  })
+
   test('o carrinho cotou outro CEP depois do rascunho: vale o CEP novo do carrinho, sem o endereço do antigo', () => {
     local.setItem('frete', JSON.stringify({ cep: '01310100' }))
     render(page())

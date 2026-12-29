@@ -89,7 +89,7 @@ As idas de 2 a 4 são por `router.replace`.
   - O endereço dele é do CEP dele (a resposta desse CEP só preenche o campo vazio).
   - Se o carrinho cotou outro CEP depois do rascunho (ela voltou e trocou lá), vale o CEP novo do carrinho, como o frete escolhido lá: o CEP e o endereço do rascunho saem, o resto fica (o rascunho guarda o CEP do carrinho de quando foi gravado). O carrinho que cotou o mesmo CEP que ela digitou na Entrega não muda nada.
   - O frete marcado não entra no rascunho: continua vindo do estado, senão do carrinho (Checkout 7).
-- **Entrega já enviada**: o CEP, o endereço e o frete vêm juntos do estado (o que ela enviou e conferiu), mesmo que o carrinho cote outro CEP depois: nunca um CEP de um lugar e o frete de outro. É a regra; hoje, nesse caminho, a rua corrigida pode ser trocada pela do CEP (P-1324).
+- **Entrega já enviada**: o CEP, o endereço e o frete vêm juntos do estado (o que ela enviou e conferiu), mesmo que o carrinho cote outro CEP depois: nunca um CEP de um lugar e o frete de outro. A rua que ela corrigiu fica. Com o mesmo CEP no carrinho, a forma de envio marcada é a última escolhida, lá ou aqui ([Entrega](checkout-entrega.md), "Forma de envio").
 - O rascunho sai com o estado: na compra paga (`clear`, Checkout 13) e na saída da conta.
 - **De uma conta só**: o estado (também o CPF em memória) e o rascunho guardam a conta que os digitou. Enquanto não se sabe a conta, a tela espera. Sem conta (a sessão venceu sem o "Sair"), nada aparece e nada se apaga: a mesma conta que entra de novo continua de onde parou. Outra conta que entra os apaga. Quando cada dado sai: [dados pessoais](../../03-arquitetura/dados-pessoais.md#no-aparelho-da-cliente).
 

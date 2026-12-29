@@ -32,7 +32,7 @@ flowchart TD
 
 | Resposta da rota | Status | Quando |
 | --- | --- | --- |
-| Opções | 200 | Cotou; lista vazia = "Não entregamos neste CEP pelos Correios." |
+| Opções | 200 | Cotou; lista vazia = "Não entregamos neste CEP pelos Correios.". A tela confere o formato antes de usar (`parseQuoteBody` em `src/lib/shipping/quoteBody.ts`): a opção torta ou de serviço que a loja não conhece sai, o nome vem da lista da loja, e resposta fora do formato, ou com opções e nenhuma válida, é "agora não", nunca "Não entregamos" |
 | `cep` | 400 | CEP fora do formato |
 | `itens` | 400 | Corpo inválido ou nenhum item cotável. A tela relê o carrinho e o estoque e recota sozinha (P-1118; [tela do carrinho](../../04-frontend/telas/carrinho.md)) |
 | `naoEncontrado` | 404 | ViaCEP não tem o CEP e o Melhor Envio não deu opção |

@@ -882,10 +882,9 @@ describe('DeliveryForm: CEP recusado com o endereço à vista (13C2)', () => {
     expectAddress('Rua Primeiro de Março', 'Centro', 'Rio de Janeiro', 'RJ')
   })
 
-  test('rede de segurança: erro do CEP com o CEP escondido (estado com CEP incompleto) → o envio o mostra e o erro entra no resumo', async () => {
+  test('estado com o CEP incompleto: o campo do CEP à vista ao abrir, e o envio põe o erro dele no resumo', async () => {
     openSaved({ ...DELIVERY, postalCode: '0131010' })
-    expectAddressVisible()
-    expectHidden(cepField())
+    expectVisible(cepField())
     await submit()
     await waitFor(() => expect(document.activeElement).toBe(summary()))
     expectVisible(cepField())
