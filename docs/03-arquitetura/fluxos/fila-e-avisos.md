@@ -38,7 +38,7 @@ Uma tarefa por chave de cada vez (`enableConcurrencyControl`): `outrosPix`, por 
 
 - **`autoRun`:** a cada minuto, no servidor que fica de pé, mas só depois do 1º pedido à `/api` ou ao painel naquele processo. Por isso não basta sozinho na loja no ar. Nunca nos testes, nem no servidor do e2e e do perf (`PAYMENT_QUEUE_AUTORUN_OFF`, em [ambiente](../../08-operacao/ambiente.md)).
 - **A rota `/api/payload-jobs/run?queue=pagamentos`:** o agendador da hospedagem a chama com o `CRON_SECRET` (P-1156). Quem mais pode: [controle de acesso](../controle-de-acesso.md).
-- **`kickPaymentQueue`:** o webhook, o estado da compra, o pagamento anterior (`/checkout/anterior`), o `initiate` e a desistência (`/conta/desistencia`) respondem e adiantam a fila depois da resposta, sempre que puseram trabalho nela (`queuedPaymentWork`). Os avisos de no máximo 1 por hora não a adiantam: esperam o agendador. É o `after` do Next, e é só pressa: roda só as tarefas curtas (`outrosPix`, `avisoAoDono` e `confirmarDesistencia`), nunca a conferência periódica.
+- **`kickPaymentQueue`:** o webhook, o estado da compra, o pagamento anterior (`/checkout/anterior`), o `initiate` e a desistência (`/conta/desistencia`) respondem e adiantam a fila depois da resposta, sempre que puseram trabalho nela (`queuedPaymentWork`). A exceção: no webhook e no estado da compra, a liquidação que falha não a adianta ([pedido que a loja não consegue criar](#pedido-que-a-loja-não-consegue-criar)). Os avisos de no máximo 1 por hora não a adiantam: esperam o agendador. É o `after` do Next, e é só pressa: roda só as tarefas curtas (`outrosPix`, `avisoAoDono` e `confirmarDesistencia`), nunca a conferência periódica.
 
 ## Tarefa presa
 
@@ -116,6 +116,7 @@ O alerta de dinheiro que pede ação do dono vai também por e-mail a todas as c
 | `estornado`, `estorno-parcial`, `contestado` | Marca nova no pedido pago, ou detalhe novo da contestação (na mesma transação da marca) |
 | `estorno-sem-pedido` | Contestação ou estorno parcial de um pagamento pendente, ou qualquer estorno ou contestação de uma tentativa fechada sem pedido; uma vez por detalhe novo. O estorno total de um pagamento pendente só fecha a tentativa, sem aviso. Também sem aviso: o reembolso inteiro de uma tentativa com dinheiro sem pedido, quando quem o lê é o "Pagar" ou `/checkout/anterior`, ou quando a compra tem mais de um pagamento e a tentativa não tem o id gravado; aí só se grava o detalhe, e ela é liberada. Numa compra com mais de um pagamento e ainda sem pedido, a contestação do pagamento de valor diferente avisa uma vez por pagamento; a de outro pagamento sem pedido próprio só vai ao log (P-2080) ([estorno e contestação](pedido-e-pagamento.md#estorno-e-contestação)) |
 | `aprovado-sem-pedido`, `valor-diferente` | Marca gravada na tentativa; ou aprovado sem tentativa livre na loja ([abaixo](#aprovado-sem-tentativa-na-loja)) |
+| `pedido-nao-criado` | A criação do pedido de um pagamento aprovado falhou, foi desfeita, e a aprovação tem mais de 30 minutos ([abaixo](#pedido-que-a-loja-não-consegue-criar)); uma vez por pagamento |
 | `total-pago-diferente` | Pedido criado (ou já criado, se a tentativa voltou a pendente) de um pagamento cujo total pago no MP (`total_paid_amount`) é diferente do valor da tentativa: juros pagos pela cliente (a loja oferece parcelas sem juros) ou arredondamento; o e-mail traz o valor da compra e o total pago, e diz que a marca do pedido (dobro, sem estoque) vale mais (na mesma transação do pedido; um aviso por liquidação) |
 | `cartao-em-analise` | Cartão em análise há mais de 48 h que o MP não deixou cancelar (conferência periódica) |
 | `pix-em-analise` | Pix em análise no MP criado há mais de 24 h (conferência periódica; a tentativa segue aberta) |
@@ -139,9 +140,28 @@ Ficam fora da transação, e a falha ao enfileirar só vai ao log, com os ids:
 - os 4 que saem no máximo 1 vez por hora: `mp-conta`, `recusas-loja`, `sem-ip` e `senhas-erradas`;
 - o do estorno de uma tentativa achada agora pela referência.
 
+O `pedido-nao-criado` é o único que entra depois de o que o causou ser desfeito: numa transação própria, com a contagem dele.
+
 ### Aprovado sem tentativa na loja
 
 Um aviso por pagamento, só com o id dele, e só com a loja no ar. Fora dela, só o alerta no log: a conta de teste do MP é dividida com os testes (P-1159). A contagem `paymentAlert`, de 30 dias, fica na tabela dos limites, gravada na transação do aviso por `firstInWindow` (`src/lib/rateLimit/index.ts`): avisos do MP repetidos ou ao mesmo tempo não repetem o e-mail; o aviso que não entra na fila desfaz a contagem, e o reenvio do MP avisa.
+
+### Pedido que a loja não consegue criar
+
+Quando a criação do pedido falha, a liquidação é desfeita inteira e o erro sobe: o Mercado Pago reenvia o aviso e a conferência periódica relê a tentativa. O que o `approve` faz a mais, depois de desfazer (`reportOrderFailure` em `src/payments/mercadopago/settle.ts`):
+
+- **O log da causa**, a cada falha: "Pagamento aprovado: falha ao criar o pedido", com a tentativa, o id do pagamento, o nome e o código do erro, a etapa em que parou (`tomada`, `carrinho`, `estoque`, `pedido`, `fechamento`, `aviso` ou `commit`) e os nomes do que o erro recusou (`failedFields` em `src/lib/safeErrorFields.ts`: o caminho dos campos do erro de validação e a coluna, a restrição e a tabela do Postgres). Nunca valor nem mensagem.
+- **O e-mail ao dono**, quando a aprovação lida no Mercado Pago tem mais de 30 minutos (`ORDER_ALERT_AFTER_MS`; sem a hora dela, conta a criação da tentativa): a 1ª falha depois do prazo avisa. Uma vez por pagamento, pela contagem `paymentAlert` (chave `pedido-nao-criado:` e o id do pagamento). A tentativa não ganha marca: nada muda no que barra a cliente (D-0100), e a loja segue tentando.
+
+O aviso entra numa transação própria: a tentativa é lida de novo, a contagem é gravada e o aviso entra na fila, tudo junto. Não avisa se a tentativa já virou pedido, se foi encerrada (ela tem o aviso do "aprovado sem pedido") ou se já existe um pedido que aponta para ela. Se a fila recusa, a contagem volta, a falha vai ao log e a falha seguinte avisa; o erro que sobe é sempre o da liquidação. No webhook (que responde 500) e no estado da compra (que segue "aguardando"), a falha sai antes do `kickPaymentQueue`: o e-mail sai na rodada seguinte da fila. O "Pagar" e o `/checkout/anterior` a adiantam.
+
+Ficam de fora: a liquidação dentro da transação de quem chama (só o log; quem chamou desfaz), a tentativa já encerrada (o ramo do "aprovado sem pedido") e as falhas antes da liquidação (achar a tentativa, a marca do valor diferente, abrir a transação do banco). Com o banco fora do ar, ou sem conexão livre, não há e-mail, porque a fila mora nele: fica o log (P-2442).
+
+O que o aviso não garante:
+
+- A releitura não vê a liquidação de outro que ainda não gravou: o e-mail pode sair logo antes de o pedido nascer. O texto manda olhar o painel primeiro.
+- A contagem fica mesmo se o e-mail nunca sair (o Resend fora por mais tempo que as novas tentativas da fila): sobra o alerta "o aviso ao dono por e-mail falhou de vez" no log, e esse pagamento não avisa de novo por 30 dias (P-2442).
+- A falha que dura mais de 30 dias avisa de novo.
 
 ### Os que ficam só no log
 

@@ -60,7 +60,7 @@ Toast, cache, ícone e foto têm um caminho só, cobrado pelo ESLint: tabela em 
 
 ## Erros e logs
 
-- Log nunca leva segredo nem dado pessoal; erro vai ao log por `safeErrorFields` (nome e código). Regras e exceções: [segurança](../03-arquitetura/seguranca.md).
+- Log nunca leva segredo nem dado pessoal; erro vai ao log por `safeErrorFields` (nome e código) e, quando o log precisa dizer onde olhar, por `failedFields` (só os nomes do que o erro recusou). Regras e exceções: [segurança](../03-arquitetura/seguranca.md).
 - Mensagem para o cliente em português, sem detalhe técnico ([texto](../04-frontend/texto.md)).
 - Variável de ambiente faltando para na subida com o nome, nunca o valor ([variáveis](../08-operacao/ambiente.md)).
 

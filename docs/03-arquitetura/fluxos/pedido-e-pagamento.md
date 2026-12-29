@@ -9,7 +9,7 @@
 2. O pedido só nasce no servidor, de um pagamento lido na API do Mercado Pago (`settlePayment` em `src/payments/mercadopago/settle.ts`). O corpo do webhook nunca vale como prova.
 3. O navegador nunca confirma pagamento: o `confirmOrder` do adaptador lança `PaymentError` 409 (`mercadoPagoAdapter` em `src/payments/mercadopago/adapter.ts`), e o endpoint do plugin responde 500 "Error confirming order.". Nenhum pedido nasce por ali.
 4. Na dúvida, não cobra: o servidor responde 409 ou 503 (ou 502 `confirmando`, no cartão já enviado ao Mercado Pago) e a tela espera, em vez de cobrar de novo.
-5. Nenhum dado do cliente (CPF, e-mail, telefone, endereço, a referência da tentativa) vai para log. O teste `tests/int/checkout-secrets.int.spec.ts` trava isso em `src/payments/mercadopago/`, `src/lib/checkout/` e `src/app/(app)/checkout/`; a fila (`src/payments/jobs/`) e o teto de recusas ficam fora dessa trava, a que procura o dado pelo nome; neles vale só a do erro cru, a parte do mesmo teste que cobra `safeErrorFields` (P-2097). Falha do banco na edição dos itens do carrinho, que lê o segredo dele, sobe como erro limpo (`cleanError` em `src/lib/safeErrorFields.ts`), como em toda rota da `/api` (`cleanRestErrors` em `src/lib/http/cleanRestErrors.ts`); a da junção do login responde 503 e vai ao log só com o nome e o código (`safeErrorFields`); e a do webhook ao liquidar vai ao log só com o id, o nome e o código (`tests/int/payment-clean-logs.int.spec.ts`, P-1120). Ao navegador, a recusa do cartão vai só como categoria (`recusa`), nunca o `status_detail` cru (P-1132).
+5. Nenhum dado do cliente (CPF, e-mail, telefone, endereço, a referência da tentativa) vai para log. O teste `tests/int/checkout-secrets.int.spec.ts` trava isso em `src/payments/mercadopago/`, `src/lib/checkout/` e `src/app/(app)/checkout/`; a fila (`src/payments/jobs/`) e o teto de recusas ficam fora dessa trava, a que procura o dado pelo nome; neles vale só a do erro cru, a parte do mesmo teste que cobra `safeErrorFields` e `failedFields` (P-2097). Falha do banco na edição dos itens do carrinho, que lê o segredo dele, sobe como erro limpo (`cleanError` em `src/lib/safeErrorFields.ts`), como em toda rota da `/api` (`cleanRestErrors` em `src/lib/http/cleanRestErrors.ts`); a da junção do login responde 503 e vai ao log só com o nome e o código (`safeErrorFields`); e a do webhook ao liquidar vai ao log só com o id, o nome e o código (`tests/int/payment-clean-logs.int.spec.ts`, P-1120). Ao navegador, a recusa do cartão vai só como categoria (`recusa`), nunca o `status_detail` cru (P-1132).
 
 6. O que decide cobrança nunca é mudado à mão (D-0100): a situação da tentativa, o pedido ligado a ela e o carrinho comprado só mudam pela loja, com o que ela lê no Mercado Pago. Vale no painel e na API ([o que o dono muda](#o-que-o-dono-muda-à-mão)).
 
@@ -296,6 +296,8 @@ Busca vazia depois de 2 min (`PREVIOUS_ATTEMPT_GRACE_MS`) fecha a tentativa como
 
 As marcas ficam em `src/lib/orderIssue.ts` e aparecem no topo do pedido no painel (`src/components/admin/StockIssueAlert.tsx`). Os dois casos vão ao log no nível erro, com texto fixo (P-1139), e ao dono por e-mail ([aviso ao dono](fila-e-avisos.md#aviso-ao-dono-por-e-mail)). O log do "sem estoque" diz a causa (`sem-estoque`, `item-apagado` ou `variacao-apagada`), a linha do pedido que faltou (a posição, a partir de 1), quantas unidades eram pedidas e, quando o item ainda existe, a coleção e o id dele (na variação apagada, o id do produto); nada foi baixado, nem dos outros itens. Os alertas da liquidação só saem depois de ela estar gravada: desfeita, nenhum manda reembolsar. O reembolso é manual até a etapa 15.
 
+Se qualquer passo de 2 a 5 falha, a liquidação é desfeita inteira (nada de baixa, carrinho comprado ou pedido) e o erro sobe: o Mercado Pago reenvia e a conferência periódica tenta de novo. A falha vai ao log com a etapa e a causa, sem dado da cliente, e, se a aprovação já tem mais de 30 minutos, o dono recebe o aviso `pedido-nao-criado`, uma vez por pagamento: [pedido que a loja não consegue criar](fila-e-avisos.md#pedido-que-a-loja-não-consegue-criar).
+
 ## Estorno e contestação
 
 O Mercado Pago estorna (tudo ou parte) ou contesta um pagamento depois do pedido; o aviso chega pelo mesmo webhook e é lido na API, como sempre (D-0038). O evento próprio de contestação do Mercado Pago ("Contestações") ainda é ignorado: o webhook só trata o de order, e a loja percebe a contestação por ele ou pela conferência periódica (P-2080). `applyIssue` em `src/payments/mercadopago/settle.ts`:
@@ -335,7 +337,8 @@ Só o andamento do pedido (processando, concluído ou cancelado) e o endereço d
 | --- | --- |
 | Dinheiro entrou sem pedido, ou com valor diferente | Reembolsa o valor inteiro no Mercado Pago; a loja percebe e libera a cliente |
 | Só parte foi devolvida, sem pedido | Devolve o resto lá |
-| Pago sem estoque ou em dobro | Reembolsa lá; a loja marca o pedido, e ele põe "cancelado" |
+| Pago em dobro | Reembolsa lá; a loja marca o pedido, e ele põe "cancelado" |
+| Pago sem estoque | Se não tem como enviar, o mesmo. Se vai enviar, tira do estoque as unidades de cada item, em "Ajustar estoque" (no item que faltou, soma antes as que achou). A marca não sai do pedido enviado, e a cliente segue vendo "Em análise pela loja", sem o botão de desistir (P-2454) |
 | Contestação | Responde lá |
 | Endereço errado | Corrige no pedido |
 | O Mercado Pago recusou o reembolso | Ainda sem saída na loja (P-1510) |
