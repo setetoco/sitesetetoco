@@ -180,9 +180,12 @@ export function DeliveryStep() {
         <div className="noscript:hidden">
           {status === 'checking' ? <DeliverySkeleton /> : null}
           {status === 'error' ? <CartLoadError /> : null}
-          {status === 'joinFailed' ? (
-            <CartJoinError onRetry={retryJoin} retrying={joinRetrying} />
-          ) : null}
+          <CartJoinError
+            shown={status === 'joinFailed'}
+            onRetry={retryJoin}
+            retrying={joinRetrying}
+            onLeave={() => heading.current?.focus()}
+          />
           {status === 'sessionEnded' ? (
             <div className={GRID}>
               <div className={FORM_CELL}>

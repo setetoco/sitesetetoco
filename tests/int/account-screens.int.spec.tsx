@@ -557,6 +557,24 @@ describe('Criar conta', () => {
       ])
     })
 
+    // A conta que entra apaga o cadastro guardado antes de juntar o carrinho: o passo, que na
+    // volta só existe pelo guardado, segue na tela, ocupado, até a página sair.
+    test('na volta, confirmou e o carrinho ainda está sendo juntado: o passo do código segue na tela, ocupado', async () => {
+      await toCode()
+      reload()
+      replies['/conta/codigo'] = { body: { ok: true } }
+      replies['/api/users/login'] = { body: { user: ACCOUNT } }
+      flow.join.mockImplementation(() => new Promise<never>(() => {}))
+      type(SIGN_UP_COPY.code, '123456')
+      type(/^Senha/, 'senha-boa-123')
+      await click(SIGN_UP_COPY.confirm)
+      await waitFor(() => expect(flow.join).toHaveBeenCalled())
+      expect(stored()).toEqual({})
+      expect(screen.getByRole('heading', { name: SIGN_UP_COPY.codeTitle })).toBeTruthy()
+      expect(screen.queryByRole('heading', { name: SIGN_UP_COPY.title })).toBeNull()
+      expect(status()).toContain('Enviando…')
+    })
+
     test('sem a senha: o erro no campo, e nem o código nem o "Reenviar" vão ao servidor', async () => {
       await toCode()
       reload()
@@ -569,6 +587,20 @@ describe('Criar conta', () => {
       const password = screen.getByLabelText(/^Senha/)
       expect(password.getAttribute('aria-invalid')).toBe('true')
       expect(document.activeElement).toBe(password)
+    })
+
+    test('dois cliques seguidos no "Reenviar código" na volta: um pedido só', async () => {
+      await toCode()
+      reload()
+      replies['/conta/reenviar'] = { body: { ok: true } }
+      type(/^Senha/, 'senha-boa-123')
+      const resend = screen.getByRole('button', { name: SIGN_UP_COPY.resend })
+      await act(async () => {
+        fireEvent.click(resend)
+        fireEvent.click(resend)
+      })
+      await waitFor(() => expect(status()).toEqual([SIGN_UP_COPY.resent]))
+      expect(sent('/conta/reenviar')).toHaveLength(1)
     })
 
     test('outra senha na volta: o "Reenviar código" manda o nome e a senha de agora, que passam a valer com o código novo', async () => {
@@ -1634,6 +1666,35 @@ describe('acertos pequenos dos formulários da conta', () => {
     await waitFor(() => expect(container.querySelectorAll('input').length).toBeGreaterThan(0))
     for (const field of container.querySelectorAll('input'))
       expect(field.getAttribute('aria-required'), field.id).toBe('true')
+    window.history.replaceState(null, '', '/')
+  })
+
+  // O erro de quem só saiu do campo fica no campo: o resumo, que toma o foco, é do envio (antes
+  // dele, o Tab do nome ao e-mail cairia no resumo).
+  test.each([
+    ['Entrar', signIn],
+    ['Criar conta', signUp],
+    ['Esqueci minha senha', () => <ForgotPasswordForm titleAs="h1" links={{ signIn: LINKS }} />],
+    ['Nova senha', () => <ResetPasswordForm />],
+    [
+      'Minha conta',
+      () => <AccountSettings account={{ id: 9, name: 'Ana Souza', email: 'ana@exemplo.com.br' }} />,
+    ],
+  ])('%s: sair de um campo com erro, antes de enviar, não abre o resumo', async (_name, node) => {
+    window.history.replaceState(null, '', '/reset-password#token=abc')
+    const { container } = withAuth(node())
+    await waitFor(() => expect(container.querySelectorAll('input').length).toBeGreaterThan(0))
+    const fields = [...container.querySelectorAll('input')]
+    for (const field of fields) {
+      fireEvent.change(field, { target: { value: '' } })
+      fireEvent.blur(field)
+    }
+    await waitFor(() =>
+      expect(fields.filter((field) => field.getAttribute('aria-invalid') === 'true')).toHaveLength(
+        fields.length,
+      ),
+    )
+    expect(screen.queryAllByText('Corrija os campos marcados:')).toEqual([])
     window.history.replaceState(null, '', '/')
   })
 

@@ -627,6 +627,22 @@ describe('PaymentStep — pela guarda', () => {
     expect(retryJoin).toHaveBeenCalledTimes(1)
   })
 
+  test('joinFailed que dá lugar à etapa com o foco no "Tentar de novo": o foco vai ao título, nunca ao `<body>`', async () => {
+    guard.current = { status: 'joinFailed', lines: [], retryJoin: vi.fn(), joinRetrying: false }
+    const view = await renderStep()
+    screen.getByRole('button', { name: 'Tentar de novo' }).focus()
+    guard.current = { status: 'ready', lines: LINES }
+    view.rerender(
+      <CheckoutStateProvider>
+        <PaymentStep turnstileSiteKey={TURNSTILE_TEST_SITE_KEY} mercadoPagoPublicKey="" />
+      </CheckoutStateProvider>,
+    )
+    await settle()
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { level: 1, name: 'Pagamento' }),
+    )
+  })
+
   test('ready: o resumo da Entrega, a escolha da forma e o resumo do pedido (com as linhas da guarda)', async () => {
     guard.current = { status: 'ready', lines: LINES }
     await renderStep()

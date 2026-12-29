@@ -47,6 +47,7 @@ import {
   LABEL,
   NO_NUMBER,
   accountNameOf,
+  draftNameOf,
   checkedOption,
   optional,
   resolver,
@@ -143,6 +144,7 @@ export function DeliveryForm({
   const accountID = account?.id ?? null
   const accountEmail = account?.email
   const accountName = accountNameOf(account)
+  const sentName = checkout.contact?.name
   const rejectedCepRef = useRef<{ cep: string; message: string } | null>(null)
   const {
     control,
@@ -192,19 +194,18 @@ export function DeliveryForm({
   const startedRef = useRef(false)
   // O rascunho: cada mudança dos campos, só depois dos valores iniciais (antes, o e-mail da conta
   // ou um campo preenchido cedo gravariam um rascunho quase vazio por cima do guardado). O nome
-  // igual ao que a conta dá (o dela, ou nenhum) não é desta compra e fica fora: na volta vale o
-  // da conta de então, e o que ela corrigiu em "Minha conta" aparece.
+  // que a conta pôs no campo fica fora (`draftNameOf`).
   useEffect(
     () =>
       subscribe({
         formState: { values: true },
         callback: ({ values }) => {
           if (!startedRef.current) return
-          const fromAccount = values.name === accountName
-          writeDeliveryDraft(accountID, fromAccount ? { ...values, name: undefined } : values)
+          const name = draftNameOf(values.name, sentName, accountName)
+          writeDeliveryDraft(accountID, { ...values, name })
         },
       }),
-    [subscribe, accountID, accountName],
+    [subscribe, accountID, accountName, sentName],
   )
   useEffect(() => {
     if (!hydrated || startedRef.current) return

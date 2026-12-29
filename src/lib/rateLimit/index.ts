@@ -159,6 +159,12 @@ class Limiter {
  * já saiu.
  */
 const MEMORY_BLOCK = new Set<LimitName>(['api', 'apiRead', 'cart', 'ownerAlarm'])
+/**
+ * Contadores que só valem no banco, sem o reserva em memória: a contagem dos e-mails do dia e a
+ * marca de envio que falhou são lidas por outro servidor (o painel). Banco fora: o erro sobe, e
+ * quem chamou registra (`src/lib/emailHealth.ts`).
+ */
+const STORE_ONLY = new Set<LimitName>(['emailsDay', 'emailFailure'])
 type PgPool = PostgresAdapter['pool']
 
 /**
@@ -206,7 +212,7 @@ function limiterPool(payload: Payload): PgPool {
 /**
  * O contador de cada limite, na tabela `rate_limits` do Postgres da loja (vale para todos os
  * servidores). Banco fora do ar: o contador em memória do servidor assume (`insuranceLimiter`),
- * e o pedido não fica sem limite nem é recusado por isso.
+ * e o pedido não fica sem limite nem é recusado por isso. Os de `STORE_ONLY` não têm esse reserva.
  */
 export function limiterFor(payload: Payload, name: LimitName): Limiter {
   let limiter = limiters.get(name)
@@ -223,7 +229,9 @@ export function limiterFor(payload: Payload, name: LimitName): Limiter {
       keyPrefix: name,
       points,
       duration,
-      insuranceLimiter: new MemoryLimiter({ keyPrefix: name, points, duration }),
+      ...(STORE_ONLY.has(name)
+        ? {}
+        : { insuranceLimiter: new MemoryLimiter({ keyPrefix: name, points, duration }) }),
       // Os limites gerais da `/api`: quem passou fica barrado na memória do servidor até a janela
       // virar, sem uma ida ao banco por pedido de uma enxurrada.
       ...(MEMORY_BLOCK.has(name) ? { inMemoryBlockOnConsumed: points } : {}),

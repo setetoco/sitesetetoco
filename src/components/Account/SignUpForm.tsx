@@ -137,10 +137,14 @@ export function SignUpForm({
   // O cadastro enviado nesta carga da página, com a senha (só na memória).
   const [typed, setTyped] = useState<Sent | null>(null)
   const stored = usePendingSignUp()
+  // O passo que voltou pelo guardado na aba não some quando o guardado sai: a conta que entra o
+  // apaga antes de a página sair, e o passo segue na tela, ocupado, até lá.
+  const [resumed, setResumed] = useState(stored)
+  if (stored && stored !== resumed) setResumed(stored)
   // "Corrigir o e-mail": o formulário volta com o que a cliente digitou. A senha volta também: o
   // mesmo e-mail por confirmar, cadastrado de novo em 1 minuto, guarda a senha de antes (P-1166).
   const [previous, setPrevious] = useState<Sent | null>(null)
-  const sent = typed ?? (stored ? { ...stored, password: null } : null)
+  const sent = typed ?? (resumed ? { ...resumed, password: null } : null)
   if (sent)
     return (
       <CodeStep
@@ -154,6 +158,7 @@ export function SignUpForm({
         onBack={() => {
           setPrevious(sent)
           setTyped(null)
+          setResumed(null)
           forgetPendingSignUp()
         }}
         onResent={(password) => recordSend(sent.email, password)}
@@ -250,7 +255,7 @@ function DetailsStep({
         {SIGN_UP_COPY.title}
       </AccountTitle>
       <form noValidate className="flex flex-col gap-6" onSubmit={handleSubmit(onSubmit)}>
-        <ErrorSummary errors={summary} focusKey={submitCount} />
+        <ErrorSummary errors={submitCount > 0 ? summary : []} focusKey={submitCount} />
         <Field
           aria-required
           id={ids.name}
@@ -338,6 +343,7 @@ function CodeStep({
   const [failure, setFailure] = useState('')
   const [info, setInfo] = useState('')
   const [resending, setResending] = useState(false)
+  const resendBusy = useRef(false)
   const [leaving, leave] = useLeaving()
   const { humanToken, container, interactive } = useHumanToken()
   // O código já confirmou o e-mail e só a entrada falhou (limite, rede): o próximo envio só entra
@@ -387,8 +393,7 @@ function CodeStep({
     await finish(outcome.data, redirect)
   }
 
-  const resend = async () => {
-    if (resending) return
+  const sendAgain = async () => {
     setFailure('')
     setInfo('')
     // O código novo sai com o nome e a senha da tela: sem a senha, o erro no campo e nada enviado.
@@ -422,6 +427,17 @@ function CodeStep({
       setFocus('password')
     } else setFailure(outcome.message)
   }
+  // Um reenvio por vez: o 2º clique que chega antes de a tela desenhar o botão ocupado (a
+  // conferência da senha vem antes) não manda outro pedido.
+  const resend = async () => {
+    if (resendBusy.current) return
+    resendBusy.current = true
+    try {
+      await sendAgain()
+    } finally {
+      resendBusy.current = false
+    }
+  }
 
   const summary = [
     errors.code && { fieldId: ids.code, message: errors.code.message ?? '' },
@@ -435,7 +451,7 @@ function CodeStep({
       </AccountTitle>
       <p className="wrap-anywhere text-texto-secundario">{SIGN_UP_COPY.codeIntro(sent.email)}</p>
       <form noValidate className="flex flex-col gap-6" onSubmit={handleSubmit(onSubmit)}>
-        <ErrorSummary errors={summary} focusKey={submitCount} />
+        <ErrorSummary errors={submitCount > 0 ? summary : []} focusKey={submitCount} />
         <Field
           aria-required
           id={ids.code}

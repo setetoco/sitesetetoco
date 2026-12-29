@@ -1,7 +1,7 @@
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import { CartJoinWatch, JOIN_NOTICES } from '@/components/Cart/CartJoinWatch'
+import { CartJoinWatch, JOIN_NOTICES, resetJoinFailedSaid } from '@/components/Cart/CartJoinWatch'
 import {
   JOIN_STARTED_KEY,
   PENDING_JOIN_KEY,
@@ -51,6 +51,7 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', memoryStorage())
   vi.stubGlobal('sessionStorage', memoryStorage())
   shell.user = undefined
+  resetJoinFailedSaid()
   shell.reload.mockReset()
   shell.clearSession.mockReset()
   window.history.replaceState(null, '', '/busca?q=vela')
@@ -287,6 +288,51 @@ describe('o carrinho de convidado anotado antes do login, com a loja aberta já 
     },
   )
 
+  // A resposta chega com ela já em outra página da loja: abre de novo a página em que ela está,
+  // não a de quando a junção começou (ela seria levada de volta).
+  test.each([
+    ['o carrinho anotado antes do login', () => note()],
+    ['uma junção guardada', () => pending([saved('41')])],
+  ])(
+    '%s entra com ela já em outra página: abre de novo a página de agora',
+    async (_name, arrange) => {
+      shell.user = { id: 9 }
+      arrange()
+      let respond: (response: Response) => void = () => {}
+      fetchMock.mockImplementation(() => new Promise<Response>((resolve) => (respond = resolve)))
+      await mount()
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      window.history.replaceState(null, '', '/categorias/velas?cor=branca')
+      await act(async () =>
+        respond(new Response(JSON.stringify({ ok: true, cartID: 7, adjusted: false }))),
+      )
+      await waitFor(() =>
+        expect(shell.reload).toHaveBeenCalledExactlyOnceWith('/categorias/velas?cor=branca'),
+      )
+    },
+  )
+
+  // Abrir de novo uma página com formulário apagaria o que ela digitou: a carga nova espera a
+  // próxima página.
+  test('a resposta chega com ela numa página com formulário: a página não abre de novo ali, e sim na seguinte', async () => {
+    shell.user = { id: 9 }
+    note()
+    let respond: (response: Response) => void = () => {}
+    fetchMock.mockImplementation(() => new Promise<Response>((resolve) => (respond = resolve)))
+    const view = await mount()
+    window.history.replaceState(null, '', '/account')
+    view.rerender(<CartJoinWatch />)
+    await act(async () =>
+      respond(new Response(JSON.stringify({ ok: true, cartID: 7, adjusted: false }))),
+    )
+    await waitFor(() => expect(shell.clearSession).toHaveBeenCalledTimes(1))
+    expect(shell.reload).not.toHaveBeenCalled()
+    window.history.replaceState(null, '', '/produtos/vela')
+    view.rerender(<CartJoinWatch />)
+    await waitFor(() => expect(shell.reload).toHaveBeenCalledExactlyOnceWith('/produtos/vela'))
+    expect(takeJoinNotice()).toBe('joined')
+  })
+
   test('a junção já tinha chegado ao servidor (404): o aparelho esquece o carrinho de convidado e a página abre de novo, sem aviso', async () => {
     shell.user = { id: 9 }
     note()
@@ -326,7 +372,9 @@ describe('o carrinho de convidado anotado antes do login, com a loja aberta já 
     expect(takeJoinNotice()).toBe('joined')
   })
 
-  test('falhou: fica quieta, o carrinho do aparelho e a anotação ficam', async () => {
+  // A entrada não chegou a juntar nem a avisar: sem o aviso aqui, os itens de antes de entrar
+  // ficariam de fora sem ela saber.
+  test('falhou: avisa uma vez, e o carrinho do aparelho e a anotação ficam', async () => {
     shell.user = { id: 9 }
     note()
     answer(503)
@@ -334,7 +382,7 @@ describe('o carrinho de convidado anotado antes do login, com a loja aberta já 
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(shell.clearSession).not.toHaveBeenCalled()
     expect(shell.reload).not.toHaveBeenCalled()
-    expect(shell.error).not.toHaveBeenCalled()
+    await waitFor(() => expect(shell.error).toHaveBeenCalledExactlyOnceWith(JOIN_NOTICES.failed))
     expect(localStorage.getItem(JOIN_STARTED_KEY)).not.toBeNull()
   })
 

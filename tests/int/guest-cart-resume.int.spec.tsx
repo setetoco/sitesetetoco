@@ -219,6 +219,29 @@ describe('checkout aberto com a conta e um carrinho de convidado ainda por junta
     )
   })
 
+  // A junção em andamento pode concluir e pedir a página nova: a etapa não abre no meio dela.
+  test('o provider troca o carrinho pelo da conta com o "Tentar de novo" ainda correndo: a tela da falha fica até a resposta', async () => {
+    note()
+    shop.cart = { id: 41, items: [{}] }
+    answer(503)
+    const { result, rerender } = open(ANA)
+    await waitFor(() => expect(result.current.state).toBe('failed'))
+    let respond: (response: Response) => void = () => {}
+    fetchMock.mockImplementation(() => new Promise<Response>((resolve) => (respond = resolve)))
+    act(() => result.current.retry())
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    shop.cart = { id: 7, items: [{}] }
+    rerender({ account: ANA, signedInHere: false })
+    expect(result.current).toMatchObject({ state: 'failed', retrying: true })
+    expect(shop.toastError).not.toHaveBeenCalled()
+    // Falhou de novo: aí sim a etapa abre com o carrinho da conta, com o aviso.
+    await act(async () => respond(new Response('{}', { status: 503 })))
+    await waitFor(() => expect(result.current).toMatchObject({ state: 'none', retrying: false }))
+    await waitFor(() =>
+      expect(shop.toastError).toHaveBeenCalledExactlyOnceWith(JOIN_NOTICES.failed),
+    )
+  })
+
   test('a página logo depois da entrada já disse que a junção falhou: a etapa que abre sem juntar não repete o aviso', async () => {
     note()
     shop.cart = { id: 7, items: [{}] }

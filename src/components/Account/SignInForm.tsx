@@ -98,7 +98,7 @@ export function SignInForm({
     <div className="flex flex-col gap-6">
       <AccountTitle as={titleAs}>{SIGN_IN_COPY.title}</AccountTitle>
       <form noValidate className="flex flex-col gap-6" onSubmit={handleSubmit(onSubmit)}>
-        <ErrorSummary errors={summary} focusKey={submitCount} />
+        <ErrorSummary errors={submitCount > 0 ? summary : []} focusKey={submitCount} />
         <Field
           aria-required
           id={ids.email}

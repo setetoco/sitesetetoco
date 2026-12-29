@@ -167,6 +167,18 @@ const accountNameOf = (account: { name?: string | null } | null): string =>
   account?.name?.trim() ?? ''
 
 /**
+ * O nome que vai ao rascunho. O que a conta pôs no campo não é desta compra e fica fora: na volta
+ * vale o da conta de então, e o que ela corrigiu em "Minha conta" aparece. Só enquanto a Entrega
+ * não foi enviada (`sentName` ausente): depois, quem abre o campo é o nome enviado, e o rascunho
+ * guarda também a volta ao nome da conta e o campo apagado, que são o último que ela deixou.
+ */
+const draftNameOf = (
+  typed: string | undefined,
+  sentName: string | undefined,
+  accountName: string,
+): string | undefined => (sentName === undefined && typed === accountName ? undefined : typed)
+
+/**
  * De onde cada campo nasce ("Alterar" e F5, spec "Telas" 14): o estado do
  * checkout (o CPF só se ainda estiver em memória) e o e-mail da conta, que
  * vence. O nome é o da conta até ela dar o desta compra (o campo segue aberto, e o que ela
@@ -187,6 +199,7 @@ const startValues = (
 
 export {
   accountNameOf,
+  draftNameOf,
   NO_NUMBER,
   ACCOUNT_HINT,
   CEP_SEARCH_URL,

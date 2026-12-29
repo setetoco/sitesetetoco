@@ -107,7 +107,7 @@ export function ForgotPasswordForm({
       <AccountTitle as={titleAs}>{FORGOT_COPY.title}</AccountTitle>
       <p className="max-w-lg text-texto-secundario">{FORGOT_COPY.intro}</p>
       <form noValidate className="flex flex-col gap-6" onSubmit={handleSubmit(onSubmit)}>
-        <ErrorSummary errors={summary} focusKey={submitCount} />
+        <ErrorSummary errors={submitCount > 0 ? summary : []} focusKey={submitCount} />
         <Field
           aria-required
           id={emailID}

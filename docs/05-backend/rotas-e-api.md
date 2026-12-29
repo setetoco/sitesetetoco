@@ -92,7 +92,7 @@ Base `/api`, servidos por `src/app/(payload)/api/[...slug]/route.ts`.
 | `POST /api/users/logout` | Só o painel: a loja sai por `/conta/sair` | `api` | Padrão do Payload |
 | `POST /api/users` | Só o admin; a cliente cria conta por `/conta/cadastro` | `api` | Regra de acesso em [controle de acesso](../03-arquitetura/controle-de-acesso.md) |
 | `POST /api/users/verify/:id` | Ninguém: a loja confirma o e-mail por código (`/conta/codigo`) | `api` | 404, da loja (`src/collections/Users/index.ts`): o Payload registra a confirmação por link mesmo desligada (`auth.verify`). Teste `api-surface` |
-| `POST /api/users/first-register` | Só o painel, na tela de 1º acesso | `api` | Padrão do Payload: cria a primeira conta e já entra nela, enquanto não há nenhuma; com qualquer conta criada, 403 (P-2407) |
+| `POST /api/users/first-register` | Só o painel, na tela de 1º acesso | `api` | Padrão do Payload: cria a primeira conta, enquanto não há nenhuma; com qualquer conta criada, 403 (P-2407). Não entra nela: a chave da sessão não volta nas respostas (`removeTokenFromResponses`), e o cookie desse caminho nasce vazio. O dono entra em seguida pela tela de login, com a senha que criou |
 | `/api/addresses` | Provider do plugin; nenhuma tela hoje (P-1301) | `api` nas escritas | Do plugin; regra de acesso em [controle de acesso](../03-arquitetura/controle-de-acesso.md) |
 | `POST /api/form-submissions` | Formulário de contato (`src/blocks/Form/Component.tsx`) | `contact` | Só o admin lê os envios. Com `turnstileToken` (não gravado); sem ele aceito, 403. Nenhum e-mail a endereço digitado pelo visitante (`src/lib/forms/contactGuard.ts`) |
 

@@ -412,9 +412,12 @@ export function PaymentStep({
         <div className="noscript:hidden">
           {status === 'checking' ? <PaymentSkeleton /> : null}
           {status === 'error' ? <CartLoadError /> : null}
-          {status === 'joinFailed' ? (
-            <CartJoinError onRetry={guard.retryJoin} retrying={guard.joinRetrying} />
-          ) : null}
+          <CartJoinError
+            shown={status === 'joinFailed'}
+            onRetry={guard.retryJoin}
+            retrying={guard.joinRetrying}
+            onLeave={() => heading.current?.focus()}
+          />
           {status === 'ready' && recap ? (
             <div className={GRID}>
               {/* A entrada do resumo, depois dos 2 blocos, só a partir de `lg` (como na Entrega). */}

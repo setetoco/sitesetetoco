@@ -335,6 +335,31 @@ describe('DeliveryForm: rascunho da Entrega (auditoria 2.8)', () => {
     expect(field('Nome completo').value).toBe('Joana Souza')
   })
 
+  // Com a Entrega já enviada com outro nome, o nome de volta ao da conta (ou apagado, na conta
+  // sem nome) é o último que ela deixou: fica no rascunho, senão o enviado antes voltaria.
+  test.each([
+    ['trocado de volta para o da conta', 'Ana Souza', 'Ana Souza'],
+    ['apagado, na conta sem nome', null, ''],
+  ])(
+    'Entrega já enviada com outro nome, e o nome %s: a volta traz o que ela deixou',
+    (_case, accountName, left) => {
+      auth.user = { id: 9, email: ACCOUNT_EMAIL, name: accountName }
+      const { rerender } = render(page(false))
+      act(() =>
+        checkout.save({
+          email: ACCOUNT_EMAIL,
+          contact: { ...CONTACT, name: 'Joana Lima' },
+          delivery: DELIVERY,
+        }),
+      )
+      rerender(page())
+      expect(field('Nome completo').value).toBe('Joana Lima')
+      change('Nome completo', left)
+      leaveAndReturn()
+      expect(field('Nome completo').value).toBe(left)
+    },
+  )
+
   test('o rascunho vence o estado enviado antes: o campo mudado e o apagado ficam como ela deixou', () => {
     const { rerender } = render(page(false))
     act(() =>

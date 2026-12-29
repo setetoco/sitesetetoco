@@ -268,6 +268,35 @@ describe('salvar pela API e pelo painel nunca muda o estoque', () => {
     expect(await stockOf('products', id)).toBe(1)
   })
 
+  // "Restaurar como rascunho" e depois "Publicar": a data de criação, que o painel não pode
+  // escolher, vem do banco na restauração e segue no registro.
+  test('restaurar uma versão como rascunho mantém a data de criação, e o produto publica depois', async () => {
+    const id = await product(5)
+    const created = (await payload.findByID({ collection: 'products', id, depth: 0 })).createdAt
+    const { docs } = await payload.findVersions({
+      collection: 'products',
+      where: { parent: { equals: id } },
+      sort: 'createdAt',
+      limit: 1,
+      depth: 0,
+    })
+    const restored = await rest(`/products/versions/${docs[0]!.id}?depth=0&draft=true`, admin, {
+      method: 'POST',
+    })
+    expect(restored.status).toBe(200)
+    const latest = await payload.findVersions({
+      collection: 'products',
+      where: { and: [{ parent: { equals: id } }, { latest: { equals: true } }] },
+      limit: 1,
+      depth: 0,
+    })
+    expect(latest.docs[0]!.version.createdAt).toBe(created)
+    expect((await asPanel('products', id, false)).status).toBe(200)
+    expect((await payload.findByID({ collection: 'products', id, depth: 0 })).createdAt).toBe(
+      created,
+    )
+  })
+
   test('variação: rascunho velho, venda, publicar → a venda fica', async () => {
     const id = await variant(6)
     expect((await asPanel('variants', id, true)).status).toBe(200)

@@ -100,9 +100,11 @@ export function useGuestCartResume(
   let state: 'none' | 'joining' | 'failed' = 'joining'
   if (outcome === 'leaving') state = 'joining'
   else if (!due) state = 'none'
-  else if (outcome === 'failed') state = ownItems ? 'none' : 'failed'
+  // Com o "Tentar de novo" correndo, a tela da falha fica: a junção que conclui pede a página
+  // nova, e a etapa não abre no meio dela.
+  else if (outcome === 'failed') state = ownItems && !retrying ? 'none' : 'failed'
 
-  const skipped = due && outcome === 'failed' && ownItems
+  const skipped = due && outcome === 'failed' && ownItems && !retrying
   // A etapa vai abrir: com a conta conhecida, nada mais é retomado nesta carga.
   const opening = state === 'none' && account !== undefined
   useEffect(() => {

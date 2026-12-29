@@ -227,6 +227,26 @@ describe('DeliveryStep — pela guarda', () => {
     expect(document.activeElement).toBe(retry)
   })
 
+  test('joinFailed que dá lugar à etapa com o foco no "Tentar de novo": o foco vai ao título, nunca ao `<body>`', () => {
+    guard.current = { status: 'joinFailed', lines: [], retryJoin: vi.fn(), joinRetrying: false }
+    const view = renderStep()
+    screen.getByRole('button', { name: 'Tentar de novo' }).focus()
+    guard.current = { status: 'ready', lines: LINES }
+    view.rerender(<DeliveryStep />)
+    expect(deliveryForm()).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Entrega' }))
+  })
+
+  test('joinFailed que dá lugar à etapa com o foco em outro lugar: o foco não se move', () => {
+    guard.current = { status: 'joinFailed', lines: [], retryJoin: vi.fn(), joinRetrying: false }
+    const view = renderStep()
+    const before = document.activeElement
+    guard.current = { status: 'ready', lines: LINES }
+    view.rerender(<DeliveryStep />)
+    expect(deliveryForm()).toBeTruthy()
+    expect(document.activeElement).toBe(before)
+  })
+
   test('ready: formulário e resumo (um só), sem esqueleto', () => {
     guard.current = { status: 'ready', lines: LINES }
     renderStep()

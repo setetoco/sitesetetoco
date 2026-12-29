@@ -114,6 +114,48 @@ describe('a contagem do dia', () => {
   })
 })
 
+describe('o banco fora do ar na hora de contar ou marcar', () => {
+  // O limite abre conexões próprias com o construtor e as opções do pool da loja.
+  class DownPool {
+    options = {}
+    query = () => Promise.reject(new Error('banco fora'))
+    on() {}
+    end = async () => undefined
+  }
+  const down = () => {
+    const error = vi.fn()
+    const broken = { db: { pool: new DownPool() }, secret: 'segredo-de-teste', logger: { error } }
+    return { broken: broken as unknown as Payload, error }
+  }
+  beforeEach(() => resetRateLimiters())
+  afterEach(() => resetRateLimiters())
+
+  // A marca e a contagem valem para todos os servidores: guardadas só na memória de um, o painel
+  // (em outro) não as veria, e ninguém ficaria sabendo.
+  test('a marca de falha não fica só na memória do servidor: não marca, e o log diz', async () => {
+    const { broken, error } = down()
+    await expect(noteEmailFailure(broken, 'http_429')).resolves.toBeUndefined()
+    expect(error).toHaveBeenCalledTimes(1)
+    expect(error.mock.calls[0]?.[0]).toMatchObject({
+      msg: 'E-mails: falha ao marcar o envio que falhou',
+    })
+    await expect(emailFailing(broken)).resolves.toBe(false)
+    expect(error).toHaveBeenCalledTimes(2)
+    expect(error.mock.calls[1]?.[0]).toMatchObject({
+      msg: 'E-mails: falha ao ler a marca de envio que falhou',
+    })
+  })
+
+  test('o envio que deu certo não lança, e o log diz o que não foi gravado', async () => {
+    const { broken, error } = down()
+    await expect(noteEmailSent(broken, 1, NOON)).resolves.toBeUndefined()
+    expect(error.mock.calls.map(([entry]) => (entry as { msg: string }).msg)).toEqual([
+      'E-mails: falha ao tirar a marca de envio que falhou',
+      'E-mails: falha ao contar o envio do dia',
+    ])
+  })
+})
+
 describe('o aviso ao dono', () => {
   test('o texto do dono, com o número e sem dado de cliente', async () => {
     expect(OWNER_ALERTS['emails-perto-do-limite']).toEqual({
@@ -152,6 +194,8 @@ describe('a marca de envio que falhou', () => {
     ['http_400', false, 'o pedido estava torto'],
     ['http_422', false, 'o endereço foi recusado'],
     ['http_451', false, 'o Resend recusou a mensagem'],
+    ['http_404', true, 'resposta que a loja não espera: na dúvida, o dono fica sabendo'],
+    ['http_200', true, 'resposta que a loja não espera: na dúvida, o dono fica sabendo'],
   ])('%s marca? %s (%s)', (code, marks, _why) => {
     expect(marksEmailFailure(code)).toBe(marks)
   })

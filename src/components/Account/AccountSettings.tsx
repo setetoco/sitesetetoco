@@ -113,7 +113,7 @@ function NameForm({ user }: { user: Account }) {
         {SETTINGS_COPY.nameTitle}
       </AccountTitle>
       <form noValidate className="flex flex-col gap-6" onSubmit={handleSubmit(onSubmit)}>
-        <ErrorSummary errors={summary} focusKey={submitCount} />
+        <ErrorSummary errors={submitCount > 0 ? summary : []} focusKey={submitCount} />
         <Field
           aria-required
           id="conta-nome"
@@ -240,7 +240,7 @@ function AskEmailChange({
 
   return (
     <form noValidate className="flex flex-col gap-6" onSubmit={handleSubmit(onSubmit)}>
-      <ErrorSummary errors={summary} focusKey={submitCount} />
+      <ErrorSummary errors={submitCount > 0 ? summary : []} focusKey={submitCount} />
       <Field
         aria-required
         id="conta-novo-email"
@@ -322,7 +322,7 @@ function ConfirmEmailChange({
     <>
       <p className="wrap-anywhere text-texto-secundario">{SETTINGS_COPY.codeIntro(email)}</p>
       <form noValidate className="flex flex-col gap-6" onSubmit={handleSubmit(onSubmit)}>
-        <ErrorSummary errors={summary} focusKey={submitCount} />
+        <ErrorSummary errors={submitCount > 0 ? summary : []} focusKey={submitCount} />
         <Field
           aria-required
           id="conta-email-codigo"
@@ -390,7 +390,7 @@ function PasswordForm({ user }: { user: Account }) {
         {SETTINGS_COPY.passwordTitle}
       </AccountTitle>
       <form noValidate className="flex flex-col gap-6" onSubmit={handleSubmit(onSubmit)}>
-        <ErrorSummary errors={summary} focusKey={submitCount} />
+        <ErrorSummary errors={submitCount > 0 ? summary : []} focusKey={submitCount} />
         <Field
           aria-required
           id="conta-senha-atual"
