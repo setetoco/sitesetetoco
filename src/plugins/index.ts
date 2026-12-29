@@ -383,6 +383,8 @@ export const plugins: Plugin[] = [
         // loja grava pela Local API, que não confere acesso, com o que lê no Mercado Pago.
         access: {
           ...defaultCollection.access,
+          // Escrita aqui, não herdada do plugin: a tentativa leva a referência e o id do pagamento.
+          read: isAdmin,
           create: () => false,
           update: () => false,
           delete: () => false,

@@ -2,6 +2,9 @@ import type { CollectionOverride } from '@payloadcms/plugin-ecommerce/types'
 import type { CollectionConfig, Field, SelectField, SelectFieldValidation } from 'payload'
 import { select } from 'payload/shared'
 
+import { isAdmin } from '@/access/isAdmin'
+import { isDocumentOwner } from '@/access/isDocumentOwner'
+
 /** O que o dono muda à mão no pedido (D-0100). O resto é da loja. */
 const OWNER_FIELDS = ['status', 'delivery']
 
@@ -33,10 +36,10 @@ const ownerStatus = (field: SelectField): Field =>
   }) as SelectField
 
 /**
- * O pedido no painel e na API: ninguém o cria nem o apaga, e o admin muda só o andamento e o endereço de
- * entrega. Nos outros campos, o valor gravado fica, e a tela os mostra só para olhar; o que nascer depois já
- * nasce fechado. A loja (Local API, que não confere acesso) segue gravando. Para na subida se o plugin mudar
- * os 2 campos.
+ * O pedido no painel e na API: ninguém o cria nem o apaga, só o admin e a dona o leem, e o admin
+ * muda só o andamento e o endereço de entrega. Nos outros campos, o valor gravado fica, e a tela
+ * os mostra só para olhar; o que nascer depois já nasce fechado. A loja (Local API, que não
+ * confere acesso) segue gravando. Para na subida se o plugin mudar os 2 campos.
  */
 export const withOwnerEdits =
   (override: CollectionOverride): CollectionOverride =>
@@ -65,7 +68,14 @@ function ownerEdits(collection: CollectionConfig): CollectionConfig {
   }
   return {
     ...collection,
-    access: { ...collection.access, create: () => false, delete: () => false },
+    access: {
+      ...collection.access,
+      // Escritas aqui, não herdadas do plugin: uma versão nova dele não as afrouxa sem ninguém ver.
+      read: isDocumentOwner,
+      update: isAdmin,
+      create: () => false,
+      delete: () => false,
+    },
     fields,
   }
 }

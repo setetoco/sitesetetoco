@@ -13,6 +13,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vite
 import { POST as withdrawRoute } from '@/app/(app)/conta/desistencia/route'
 import { ACCOUNT_MESSAGES } from '@/lib/auth/accountRoute'
 import { orderSituation } from '@/lib/order/situation'
+import { keepServerMarks } from '@/lib/order/keepServerMarks'
 import { requestWithdrawal } from '@/lib/order/withdrawal'
 import { WITHDRAWAL_MESSAGES } from '@/lib/order/withdrawalMessages'
 import { PAYMENT_ISSUES } from '@/lib/orderIssue'
@@ -419,6 +420,57 @@ describe('os campos da desistência são do servidor', () => {
     const row = await stored(mine.id)
     expect(row?.withdrawalRequestedAt).toEqual(expect.any(String))
     expect(row?.withdrawalReason).toBe('comprei-errado')
+  })
+
+  test('salvar no painel com uma marca ainda sendo gravada: o salvar espera a trava da linha, e a marca fica', async () => {
+    const { user } = await account()
+    const admin = await account(['admin'])
+    const mine = await order(user)
+    // A loja grava a marca (um estorno) e ainda não fechou a transação dela.
+    const marking = await createLocalReq({}, payload)
+    await initTransaction(marking)
+    let answered = false
+    let saving: Promise<unknown>
+    try {
+      await payload.db.updateOne({
+        collection: 'orders',
+        where: { id: { equals: mine.id } },
+        data: { paymentIssue: PAYMENT_ISSUES.refunded },
+        req: marking,
+      })
+      saving = payload
+        .update({
+          collection: 'orders',
+          id: mine.id,
+          data: { status: 'completed' },
+          user: admin.user,
+          overrideAccess: false,
+        })
+        .finally(() => (answered = true))
+      // O sinal: o salvar chegou ao banco e espera a trava da linha do pedido.
+      await waitForLockWait()
+      expect(answered).toBe(false)
+    } finally {
+      await commitTransaction(marking)
+    }
+    await saving
+    expect(await stored(mine.id)).toMatchObject({
+      status: 'completed',
+      paymentIssue: PAYMENT_ISSUES.refunded,
+    })
+  })
+
+  test('salvar com conta sem achar a linha do pedido é recusado: as marcas da tela não passam', async () => {
+    const admin = await account(['admin'])
+    const withUser = await createLocalReq({ user: admin.user }, payload)
+    const args = (originalDoc: object, req = withUser) =>
+      ({ data: { stockIssue: null }, operation: 'update', originalDoc, req }) as never
+    await expect(keepServerMarks(args({ id: 999_999_999 }))).rejects.toThrow()
+    await expect(keepServerMarks(args({}))).rejects.toThrow()
+    // Código do servidor sem conta (a liquidação) grava o que mandar.
+    expect(await keepServerMarks(args({}, await createLocalReq({}, payload)))).toEqual({
+      stockIssue: null,
+    })
   })
 
   test('salvar no painel com a desistência gravada no meio (depois da leitura do painel): ela fica', async () => {

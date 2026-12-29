@@ -2,6 +2,8 @@
 import { getPayload, handleEndpoints, type Payload } from 'payload'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
+import { isAdmin } from '@/access/isAdmin'
+import { isDocumentOwner } from '@/access/isDocumentOwner'
 import { PAYMENT_ISSUES, STOCK_ISSUE } from '@/lib/orderIssue'
 import type { Order, User } from '@/payload-types'
 import config from '@/payload.config'
@@ -74,6 +76,7 @@ beforeAll(async () => {
       paymentIssue: PAYMENT_ISSUES.chargedBack,
       withdrawalRequestedAt: WITHDRAWN_AT,
       withdrawalReason: 'comprei-errado',
+      contact: { name: 'Fulana de Teste', phone: '11999990000', cpf: '52998224725' },
     },
   })
 })
@@ -131,6 +134,102 @@ describe('marcas internas do pedido: só o admin lê; só o servidor grava', () 
       }
     },
   )
+
+  test.each([
+    ['o CPF, pelo valor', () => '/orders?depth=0&where[contact.cpf][equals]=52998224725'],
+    ['o CPF, por existir', () => '/orders?depth=0&where[contact.cpf][exists]=true'],
+    ['o CPF, na ordem', () => '/orders?depth=0&sort=contact.cpf'],
+    [
+      'o id do pagamento da tentativa',
+      () => '/orders?depth=0&where[transactions.mercadopago.paymentId][exists]=true',
+    ],
+    [
+      'a referência da tentativa',
+      () => '/orders?depth=0&where[transactions.mercadopago.reference][exists]=true',
+    ],
+    ['a tentativa', () => '/orders?depth=0&where[transactions][exists]=true'],
+    ['a contagem pela marca', () => '/orders/count?where[stockIssue][exists]=true'],
+    ['a contagem pelo CPF', () => '/orders/count?where[contact.cpf][equals]=52998224725'],
+    [
+      'os pedidos dentro da conta, pela marca',
+      () => `/users/${customer.id}?depth=1&joins[orders][where][stockIssue][exists]=true`,
+    ],
+    [
+      'os pedidos dentro da conta, pelo CPF',
+      () => `/users/${customer.id}?depth=1&joins[orders][where][contact.cpf][exists]=true`,
+    ],
+    [
+      'os pedidos dentro da conta, na ordem da marca',
+      () => `/users/${customer.id}?depth=1&joins[orders][sort]=stockIssue`,
+    ],
+  ])(
+    'API REST, cliente dona: filtrar, contar ou ordenar por %s é recusado (nada vaza pelo filtro)',
+    async (_, path) => {
+      const mine = await rest(path(), customer.email)
+      expect(mine.status).toBeGreaterThanOrEqual(400)
+      expect(mine.status).toBeLessThan(500)
+      expect(mine.text).not.toContain('"docs"')
+      expect(mine.text).not.toContain('"totalDocs"')
+    },
+  )
+
+  test('a cliente dona não muda, não cria e não apaga o pedido; outra conta e a visitante nem o leem', async () => {
+    const json = { 'Content-Type': 'application/json' }
+    const patch = await rest(`/orders/${order.id}?depth=0`, customer.email, {
+      method: 'PATCH',
+      headers: json,
+      body: JSON.stringify({ status: 'cancelled', amount: 1 }),
+    })
+    expect(patch.status).toBe(403)
+    const post = await rest('/orders?depth=0', customer.email, {
+      method: 'POST',
+      headers: json,
+      body: JSON.stringify({ customer: customer.id, amount: 1, currency: 'BRL' }),
+    })
+    expect(post.status).toBe(403)
+    expect((await rest(`/orders/${order.id}`, customer.email, { method: 'DELETE' })).status).toBe(
+      403,
+    )
+    const stored = await payload.findByID({ collection: 'orders', id: order.id, depth: 0 })
+    expect([stored.status ?? null, stored.amount]).toEqual([order.status ?? null, 5000])
+
+    const other = await user('customer')
+    const theirs = await rest(`/orders/${order.id}?depth=0`, other.email)
+    expect([403, 404]).toContain(theirs.status)
+    expect(theirs.text).not.toContain('"amount"')
+    expect((await rest('/orders?depth=0', other.email)).text).not.toContain(`"id":${order.id},`)
+    const visitor = await rest(`/orders/${order.id}?depth=0`)
+    expect([403, 404]).toContain(visitor.status)
+    expect(visitor.text).not.toContain('"amount"')
+  })
+
+  test('a tentativa de pagamento: a cliente não lê nem a dela; só o admin', async () => {
+    const tx = await payload.create({
+      collection: 'transactions',
+      data: {
+        customer: customer.id,
+        amount: 5000,
+        currency: 'BRL',
+        status: 'pending',
+        paymentMethod: 'mercadopago',
+        mercadopago: { paymentId: `interno-${Date.now()}`, reference: crypto.randomUUID() },
+      },
+    })
+    for (const path of [`/transactions/${tx.id}?depth=0`, '/transactions?depth=0']) {
+      const mine = await rest(path, customer.email)
+      expect(mine.status, path).toBe(403)
+      expect(mine.text, path).not.toContain('reference')
+      expect((await rest(path)).status, path).toBe(403)
+    }
+    expect((await rest(`/transactions/${tx.id}?depth=0`, admin.email)).status).toBe(200)
+  })
+
+  test('as regras de quem lê e muda são as da loja (`isDocumentOwner` e `isAdmin`)', () => {
+    const orders = payload.collections.orders.config.access
+    const transactions = payload.collections.transactions.config.access
+    expect([orders.read, orders.update]).toEqual([isDocumentOwner, isAdmin])
+    expect(transactions.read).toBe(isAdmin)
+  })
 
   test('Local API com overrideAccess: false → a cliente dona não recebe as marcas; o admin recebe', async () => {
     const read = (as: User) =>
