@@ -28,6 +28,7 @@ import config from '@/payload.config'
 
 import { storedCheckoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { cookieToken } from '../helpers/session'
 
 /**
  * Desistir da compra pela loja (P-1185, parte 5 do checkout, passo 9; Decreto 7.962, art. 5º):
@@ -58,8 +59,8 @@ async function account(roles: ('admin' | 'customer')[] = ['customer']): Promise<
       body: JSON.stringify({ email, password: PASSWORD }),
     }),
   })
-  const { token } = await res.json()
-  return { user, token: token as string }
+  const token = cookieToken(res)
+  return { user, token }
 }
 
 /** Pedido pago da conta, como a liquidação o deixa (as marcas, direto no banco, como ela). */

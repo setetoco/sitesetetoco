@@ -17,6 +17,7 @@ import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { BUYER_CPF, checkoutData, storedCheckoutData } from '../helpers/checkoutData'
+import { sessionToken } from '../helpers/session'
 
 /**
  * Endereço, frete e contato do checkout (etapa 11): o formato que a tela e o
@@ -318,10 +319,7 @@ describe('CPF do comprador (contact.cpf): só o admin lê', () => {
   async function rest(path: string, email?: string) {
     const headers = new Headers()
     if (email) {
-      const { token } = await payload.login({
-        collection: 'users',
-        data: { email, password: PASSWORD },
-      })
+      const token = await sessionToken(payload, { email, password: PASSWORD })
       headers.set('Authorization', `JWT ${token}`)
     }
     const response = await handleEndpoints({

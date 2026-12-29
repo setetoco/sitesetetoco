@@ -46,10 +46,10 @@ const forgot = (email: unknown, headers?: Record<string, string>) =>
 
 type Mail = { to: string; subject: string; html: string }
 let mails: Mail[]
-/** Espia o envio do Payload (o "esqueci a senha" manda pelo adaptador, não por `payload.sendEmail`). */
+/** Espia o envio da loja (`payload.sendEmail`). */
 function catchMail() {
   mails = []
-  vi.spyOn(payload.email, 'sendEmail').mockImplementation(async (message) => {
+  vi.spyOn(payload, 'sendEmail').mockImplementation(async (message) => {
     mails.push(message as Mail)
   })
 }
@@ -270,10 +270,23 @@ describe('"esqueci a senha" (POST /api/users/forgot-password)', () => {
     expect(mails.map((mail) => mail.to)).toEqual([pending, confirmed])
   })
 
+  // Um envio lento não segura conexão do banco: quando o e-mail sai, o token já está gravado e
+  // à vista de qualquer outra conexão (a transação do Payload já fechou).
+  test('o link só sai depois de o token estar gravado', async () => {
+    const email = freshEmail()
+    await payload.create({ collection: 'users', data: { email, password: PASSWORD } })
+    const seen: Array<string | null | undefined> = []
+    vi.spyOn(payload, 'sendEmail').mockImplementation(async () => {
+      seen.push((await account(email))?.resetPasswordToken)
+    })
+    await forgot(email)
+    expect(seen).toEqual([expect.stringMatching(/^[0-9a-f]{40}$/)])
+  })
+
   test('envio que falha: a resposta é a mesma, e o log não leva o e-mail', async () => {
     const email = freshEmail()
     await payload.create({ collection: 'users', data: { email, password: PASSWORD } })
-    vi.spyOn(payload.email, 'sendEmail').mockRejectedValue(new Error(`recusado: ${email}`))
+    vi.spyOn(payload, 'sendEmail').mockRejectedValue(new Error(`recusado: ${email}`))
     const logged = vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
     const res = await forgot(email)
     expect(res.status).toBe(200)

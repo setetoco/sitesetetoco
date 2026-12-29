@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vite
 import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { sessionToken } from '../helpers/session'
 
 /**
  * A porta das páginas da conta (parte 5, passo 7): a conta vem do login lido no servidor, nunca
@@ -42,12 +43,7 @@ beforeAll(async () => {
     context: { publicSignup: true },
   })
   userId = user.id
-  token = (
-    await payload.login({
-      collection: 'users',
-      data: { email, password: 'senha-de-teste-longa' },
-    })
-  ).token!
+  token = await sessionToken(payload, { email, password: 'senha-de-teste-longa' })
 })
 
 // Sem dizer de quem são os dados, a página de quem saiu em outra aba ficaria à vista.

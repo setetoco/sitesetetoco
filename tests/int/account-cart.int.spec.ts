@@ -16,6 +16,7 @@ import type { Cart, Transaction } from '@/payload-types'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
+import { cookieToken } from '../helpers/session'
 
 // O teto de produtos diferentes num carrinho, pequeno no teste (o resto da regra é o de verdade).
 vi.mock('@/lib/cart/rules', async (importOriginal) => ({
@@ -80,8 +81,8 @@ async function customer(roles: ('admin' | 'customer')[] = ['customer']) {
       body: JSON.stringify({ email, password: PASSWORD }),
     }),
   })
-  const { token } = await res.json()
-  return { id, token: token as string }
+  const token = cookieToken(res)
+  return { id, token }
 }
 
 type Line = { product: number; variant?: number; quantity: number }

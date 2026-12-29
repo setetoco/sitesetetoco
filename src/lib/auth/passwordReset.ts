@@ -41,8 +41,9 @@ const escapeHtml = (text: string) =>
   )
 
 /**
- * O e-mail do "esqueci a senha" (o Payload manda em HTML): nada da conta, nem o nome, só o link.
- * Usado por `auth.forgotPassword` da coleção `users`.
+ * O e-mail do "esqueci a senha", em HTML: nada da conta, nem o nome, só o link. Quem manda é
+ * `requestPasswordReset`; o `auth.forgotPassword` da coleção `users` usa o mesmo texto, para um
+ * envio do próprio Payload nunca sair com o link do painel.
  */
 export const RESET_EMAIL = {
   subject: () => `${brand.name}: crie uma nova senha`,
@@ -61,9 +62,10 @@ export const RESET_EMAIL = {
 } as const
 
 /**
- * O trabalho do "esqueci a senha", depois da resposta: o `forgotPassword` do Payload (token,
- * validade, envio), dentro da cota do endereço (`withReservedEmail`, grupo `passwordReset`: sem
- * teto no dia, a espera dobra até uma hora). E-mail sem conta: nada. A conta por confirmar usa a
+ * O trabalho do "esqueci a senha", depois da resposta: o `forgotPassword` do Payload grava o token
+ * e a validade, sem mandar nada, e o e-mail sai depois, com a transação dele já fechada: um envio
+ * lento não segura conexão do banco. Tudo dentro da cota do endereço (`withReservedEmail`, grupo
+ * `passwordReset`: sem teto no dia, a espera dobra até uma hora). E-mail sem conta: nada. A conta por confirmar usa a
  * mesma cota, não a do código do cadastro: quem cadastra o e-mail de outra pessoa e gasta os
  * códigos do dia não tira dela esta saída (a senha nova pelo link confirma o e-mail).
  * Erro (banco, envio) só vai ao log, sem o e-mail: a cliente pede de novo.
@@ -83,7 +85,18 @@ async function requestPasswordReset(
       account,
       now,
       async () => {
-        await payload.forgotPassword({ collection: 'users', data: { email: account.email } })
+        // No tipo do Payload o token é sempre texto; sem achar a conta (apagada no meio), vem `null`.
+        const token: string | null = await payload.forgotPassword({
+          collection: 'users',
+          data: { email: account.email },
+          disableEmail: true,
+        })
+        if (token === null) return
+        await payload.sendEmail({
+          to: account.email,
+          subject: RESET_EMAIL.subject(),
+          html: RESET_EMAIL.html(payload.config.serverURL, token),
+        })
       },
       'passwordReset',
     )

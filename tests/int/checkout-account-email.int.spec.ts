@@ -11,6 +11,7 @@ import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { FAKE_TURNSTILE_TOKEN } from '../helpers/fakeTurnstile'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
+import { sessionToken } from '../helpers/session'
 
 /**
  * Compra só com conta (D-0036): o pedido usa o e-mail da conta (decisão do dono, 07/12/2026: a
@@ -46,24 +47,19 @@ describe('POST /api/payments/mercadopago/initiate: a logada paga com o e-mail da
       collection: 'users',
       data: { email: adminEmail, password: PASSWORD, roles: ['admin'] },
     })
-    adminToken = (
-      await payload.login({ collection: 'users', data: { email: adminEmail, password: PASSWORD } })
-    ).token!
+    adminToken = await sessionToken(payload, { email: adminEmail, password: PASSWORD })
     const email = `email-conta-${stamp}@exemplo.com.br`
     const user = await payload.create({
       collection: 'users',
       data: { email, password: PASSWORD, roles: ['customer'] },
     })
-    token = (await payload.login({ collection: 'users', data: { email, password: PASSWORD } }))
-      .token!
+    token = await sessionToken(payload, { email, password: PASSWORD })
     const otherEmail = `email-outra-conta-${stamp}@exemplo.com.br`
     await payload.create({
       collection: 'users',
       data: { email: otherEmail, password: PASSWORD, roles: ['customer'] },
     })
-    otherToken = (
-      await payload.login({ collection: 'users', data: { email: otherEmail, password: PASSWORD } })
-    ).token!
+    otherToken = await sessionToken(payload, { email: otherEmail, password: PASSWORD })
     const photo = await fakeMedia(payload, 'Foto do e-mail da conta')
     const product = await payload.create({
       collection: 'products',

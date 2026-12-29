@@ -22,6 +22,7 @@ import {
 } from '../helpers/paymentQueue'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
+import { sessionToken } from '../helpers/session'
 
 /**
  * Etapa 11, tarefa 7: reabrir o Pix pendente (`POST /checkout/pix-aberto`) só
@@ -154,11 +155,8 @@ beforeAll(async () => {
       collection: 'users',
       data: { email, password: PASSWORD, roles: ['customer'] },
     })
-    const { token } = await payload.login({
-      collection: 'users',
-      data: { email, password: PASSWORD },
-    })
-    return { doc, token: token! }
+    const token = await sessionToken(payload, { email, password: PASSWORD })
+    return { doc, token: token }
   }
   // O admin nasce antes da cliente.
   await payload.create({

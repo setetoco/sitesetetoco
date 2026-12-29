@@ -3,25 +3,43 @@ import type { Config, DateField } from 'payload'
 const CELL = '@/components/admin/AdminDates#AdminDateCell'
 const METADATA = '@/components/admin/AdminDates#AdminTimestamps'
 
-/** Extensão visual aplicada depois do e-commerce, inclusive a pedidos e transações. */
+const TIMESTAMPS = ['updatedAt', 'createdAt'] as const
+
+/**
+ * Só o servidor grava as datas: nenhum pedido de fora as escolhe, nem o da dona do registro nem
+ * o do admin (o Payload, sozinho, aceita a `createdAt` que vier no corpo).
+ */
+const SERVER_ONLY = { create: () => false, update: () => false }
+
+/**
+ * Aplicada depois do e-commerce, inclusive a pedidos e transações: as datas fechadas para
+ * pedidos de fora, em toda coleção, e a extensão visual do painel, nas que ele mostra.
+ */
 export function adminDatesPlugin(config: Config): Config {
   return {
     ...config,
     collections: config.collections?.map((collection) => {
-      if (collection.admin?.hidden === true) return collection
       const fields = [...collection.fields]
       if (collection.timestamps !== false) {
-        for (const name of ['updatedAt', 'createdAt'] as const) {
-          if (fields.some((f) => 'name' in f && f.name === name)) continue
+        for (const name of TIMESTAMPS) {
+          const at = fields.findIndex((f) => 'name' in f && f.name === name)
+          const own = fields[at]
+          if (own?.type === 'date') {
+            fields[at] = { ...own, access: { ...own.access, ...SERVER_ONLY } }
+            continue
+          }
+          if (own) continue
           fields.push({
             name,
             type: 'date',
             index: true,
             label: ({ t }) => t(name === 'createdAt' ? 'general:createdAt' : 'general:updatedAt'),
+            access: SERVER_ONLY,
             admin: { hidden: true, disableBulkEdit: true },
           })
         }
       }
+      if (collection.admin?.hidden === true) return { ...collection, fields }
       return {
         ...collection,
         admin: {

@@ -1,6 +1,8 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { z } from 'zod'
 
+import { ACCOUNT_NAME_MAX } from '@/lib/auth/accountName'
+
 /**
  * O cadastro que espera o código (D-0047), guardado nesta aba (`sessionStorage`, some ao fechar a
  * aba): a página recarregada volta ao passo do código, e não ao formulário vazio. Só o nome e o
@@ -11,7 +13,7 @@ export const PENDING_SIGN_UP_KEY = 'conta_cadastro'
 
 // Os tetos do formulário e da rota (`signUpSchema`): o guardado é lido como dado de fora.
 const pendingSchema = z.object({
-  name: z.string().min(1).max(100),
+  name: z.string().min(1).max(ACCOUNT_NAME_MAX),
   email: z.string().max(254).pipe(z.email()),
 })
 export type PendingSignUp = z.infer<typeof pendingSchema>

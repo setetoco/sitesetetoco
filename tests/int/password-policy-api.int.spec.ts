@@ -6,6 +6,7 @@ import { PASSWORD_MESSAGES } from '@/lib/auth/passwordPolicy'
 import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { cookieToken } from '../helpers/session'
 
 /**
  * A regra da senha pela API REST de verdade (o caminho do site e do painel): conta criada pelo admin, troca de
@@ -63,7 +64,7 @@ describe('regra da senha pela API REST', () => {
   test('conta de cliente criada pelo admin (POST /api/users): curta e comum recusadas, nada criado; 8 caracteres bons passam', async () => {
     // O cadastro da cliente é a rota da loja (tests/int/account-signup.int.spec.ts); pela API, só o admin.
     const login = await call('POST', '/login', { email: adminEmail, password: GOOD })
-    const { token } = (await login.json()) as { token: string }
+    const token = cookieToken(login)
     const short = freshEmail()
     await expectRefused(
       await call('POST', '', { email: short, password: 'curta' }, token),
@@ -90,7 +91,7 @@ describe('regra da senha pela API REST', () => {
       data: { email, password: GOOD, roles: ['customer'] },
     })
     const login = await call('POST', '/login', { email, password: GOOD })
-    const { token } = (await login.json()) as { token: string }
+    const token = cookieToken(login)
 
     await expectRefused(
       await call('PATCH', `/${user.id}`, { password: 'curta' }, token),
@@ -106,7 +107,7 @@ describe('regra da senha pela API REST', () => {
 
   test('admin trocando a própria senha: 15 caracteres; 13 recusados', async () => {
     const login = await call('POST', '/login', { email: adminEmail, password: GOOD })
-    const { token } = (await login.json()) as { token: string }
+    const token = cookieToken(login)
     await expectRefused(
       await call('PATCH', `/${adminId}`, { password: 'vela-azul-123' }, token),
       PASSWORD_MESSAGES.tooShort(15),

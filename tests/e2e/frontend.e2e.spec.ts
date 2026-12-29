@@ -10,6 +10,7 @@ import { STORE_URL } from '../helpers/storeUrl'
 import { expectHydrated } from '../helpers/hydration'
 import { knownSignupCode } from '../helpers/emailCode'
 import { fakeTurnstile } from '../helpers/fakeTurnstile'
+import { cookieToken } from '../helpers/session'
 
 const filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(filename)
@@ -366,7 +367,7 @@ test.describe('Frontend', () => {
         password,
       },
     })
-    if (isAdmin) adminToken = ((await login.json()) as { token: string }).token
+    if (isAdmin) adminToken = cookieToken(login)
   }
 
   async function createVariantsAndProducts(page: Page, request: APIRequestContext) {

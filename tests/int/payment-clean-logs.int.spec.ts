@@ -13,6 +13,7 @@ import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 import { webhookRequest } from '../helpers/mercadopagoWebhook'
 import { shippingData } from '../helpers/shippingData'
+import { sessionToken } from '../helpers/session'
 
 /**
  * Falha do banco nas rotas que leem o segredo do carrinho ou liquidam um pagamento (P-1120): a
@@ -62,8 +63,7 @@ beforeAll(async () => {
     // Num banco sem contas, a 1ª viraria admin.
     context: { publicSignup: true },
   })
-  token = (await payload.login({ collection: 'users', data: { email: EMAIL, password: PASSWORD } }))
-    .token!
+  token = await sessionToken(payload, { email: EMAIL, password: PASSWORD })
   productID = (
     await payload.create({
       collection: 'products',

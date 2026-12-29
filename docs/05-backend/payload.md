@@ -46,7 +46,7 @@ A ordem importa: os três últimos precisam do que o e-commerce cria. Lista em `
 | 4 | E-commerce | Produtos, variações, carrinho, pagamento, pedidos | Muitas: tabela abaixo |
 | 5 | `guardInitiate` (da loja) | Limite `payment` por IP, conta logada com o e-mail confirmado (401 `login`) e teto de 16 KB no corpo do `initiate`, nessa ordem | `src/payments/mercadopago/initiateGuard.ts` |
 | 6 | Busca (`productSearchPlugin`) | Índice dos produtos publicados | `src/plugins/search.ts`; ver [busca](../03-arquitetura/fluxos/busca.md) |
-| 7 | `adminDatesPlugin` (da loja) | Datas de criação e mudança no padrão brasileiro em toda coleção à vista no painel (as ocultas e os globais, não) | `src/plugins/adminDates.ts`, `src/components/admin/AdminDates.tsx` |
+| 7 | `adminDatesPlugin` (da loja) | Datas de criação e mudança no padrão brasileiro em toda coleção à vista no painel (as ocultas e os globais, não). Em toda coleção, também nas ocultas, fecha as duas datas para pedidos de fora (`docs/03-arquitetura/controle-de-acesso.md`) | `src/plugins/adminDates.ts`, `src/components/admin/AdminDates.tsx` |
 
 ## O que a loja mudou no e-commerce
 

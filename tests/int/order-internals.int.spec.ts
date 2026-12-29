@@ -9,6 +9,7 @@ import type { Order, User } from '@/payload-types'
 import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { sessionToken } from '../helpers/session'
 
 /**
  * Marcas internas do pedido (parte 5 do checkout, passo 1): "pago sem estoque" ou "em dobro"
@@ -47,10 +48,7 @@ const user = (role: 'admin' | 'customer') =>
 async function rest(path: string, email?: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers)
   if (email) {
-    const { token } = await payload.login({
-      collection: 'users',
-      data: { email, password: PASSWORD },
-    })
+    const token = await sessionToken(payload, { email, password: PASSWORD })
     headers.set('Authorization', `JWT ${token}`)
   }
   const response = await handleEndpoints({

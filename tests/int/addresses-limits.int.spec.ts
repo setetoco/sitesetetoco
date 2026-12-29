@@ -6,6 +6,7 @@ import { ADDRESS_FIELD_MAX, MAX_ADDRESSES, TOO_MANY_ADDRESSES } from '@/collecti
 import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { cookieToken } from '../helpers/session'
 
 /**
  * Endereços salvos da conta (coleção `addresses` do plugin): cada conta guarda no máximo
@@ -39,7 +40,7 @@ async function account(roles: ('admin' | 'customer')[] = ['customer']) {
       body: JSON.stringify({ email, password: PASSWORD }),
     }),
   })
-  return { id, token: ((await res.json()) as { token: string }).token }
+  return { id, token: cookieToken(res) }
 }
 
 const address = (extra: Record<string, unknown> = {}) => ({

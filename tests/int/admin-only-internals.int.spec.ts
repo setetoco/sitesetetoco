@@ -91,3 +91,23 @@ describe('agenda da fila (`payload-jobs-stats`): só o admin', () => {
     ).resolves.toBeTruthy()
   })
 })
+
+describe('datas de criação e de mudança: só o servidor grava', () => {
+  test('em toda coleção da loja, nenhum pedido de fora escolhe a data', async () => {
+    const payload = await getPayload({ config })
+    const dated = payload.config.collections.filter(
+      (c) => c.timestamps !== false && !c.slug.startsWith('payload-'),
+    )
+    expect(dated.map((c) => c.slug)).toEqual(expect.arrayContaining(['users', 'carts', 'orders']))
+    for (const collection of dated) {
+      for (const name of ['createdAt', 'updatedAt']) {
+        const field = collection.fields.find((f) => 'name' in f && f.name === name)
+        const access = field && 'access' in field ? field.access : undefined
+        for (const kind of ['create', 'update'] as const) {
+          const allowed = await access?.[kind]?.({ req: { user: asUser(['admin']) } } as never)
+          expect(allowed, `${collection.slug}.${name} (${kind})`).toBe(false)
+        }
+      }
+    }
+  })
+})

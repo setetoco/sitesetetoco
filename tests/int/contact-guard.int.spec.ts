@@ -11,6 +11,7 @@ import { dropVisitorAddressedEmails } from '@/lib/forms/contactGuard'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { HUMAN_TOKEN, siteverified } from '../helpers/fakeSiteverify'
+import { sessionToken } from '../helpers/session'
 
 /**
  * O formulário de contato (decisão 7 da parte 6): o anti-robô antes de gravar o envio e de
@@ -146,11 +147,8 @@ describe('anti-robô no envio do formulário', () => {
         collection: 'users',
         data: { email, password: 'senha-longa-123', roles },
       })
-      const { token } = await payload.login({
-        collection: 'users',
-        data: { email, password: 'senha-longa-123' },
-      })
-      return token!
+      const token = await sessionToken(payload, { email, password: 'senha-longa-123' })
+      return token
     }
     try {
       const admin = await post(submission(form), {

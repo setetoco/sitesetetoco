@@ -10,6 +10,7 @@ import { LIMITS, resetRateLimiters, storedKey, TOO_MANY_REQUESTS } from '@/lib/r
 import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { sessionToken } from '../helpers/session'
 
 /**
  * Na frente de toda a `/api` do Payload (src/app/(payload)/api/[...slug]/route.ts): teto de
@@ -98,7 +99,7 @@ describe('teto de bytes', () => {
         collection: 'users',
         data: { email, password, roles: [role], _verified: true } as never,
       })
-      const { token } = await payload.login({ collection: 'users', data: { email, password } })
+      const token = await sessionToken(payload, { email, password })
       return `outro=1; payload-token=${token}`
     }
     // O admin nasce antes da cliente.

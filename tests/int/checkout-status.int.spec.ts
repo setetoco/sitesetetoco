@@ -31,6 +31,7 @@ import { clearPaymentJobs, queuedOwnerAlerts, runOtherPixJobs } from '../helpers
 const kick = vi.hoisted(() => vi.fn())
 vi.mock('@/payments/jobs/kick', () => ({ kickPaymentQueue: kick }))
 import { shippingData } from '../helpers/shippingData'
+import { sessionToken } from '../helpers/session'
 
 /**
  * Etapa 11, tarefa 8: estado da compra pela referência da tentativa
@@ -103,11 +104,8 @@ beforeAll(async () => {
       // Num banco sem contas, a 1ª viraria admin.
       context: { publicSignup: true },
     })
-    const { token } = await payload.login({
-      collection: 'users',
-      data: { email, password: PASSWORD },
-    })
-    return [id, token!] as const
+    const token = await sessionToken(payload, { email, password: PASSWORD })
+    return [id, token] as const
   }
   ;[buyer, buyerToken] = await account(EMAIL)
   ;[stranger, strangerToken] = await account(`outra-estado-${stamp}@exemplo.com.br`)

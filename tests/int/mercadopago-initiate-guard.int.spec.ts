@@ -24,6 +24,7 @@ import { FAKE_TURNSTILE_TOKEN } from '../helpers/fakeTurnstile'
 import { fakeMedia } from '../helpers/media'
 import { clearPaymentJobs } from '../helpers/paymentQueue'
 import { shippingData } from '../helpers/shippingData'
+import { sessionToken } from '../helpers/session'
 
 /**
  * Teto de bytes no corpo do `POST /api/payments/mercadopago/initiate` (revisão da
@@ -252,7 +253,7 @@ describe('POST /api/payments/mercadopago/initiate de verdade (config da loja)', 
       // Num banco sem contas, a 1ª viraria admin.
       context: { publicSignup: true },
     })
-    token = (await payload.login({ collection: 'users', data: { email, password } })).token!
+    token = await sessionToken(payload, { email, password })
     cart = await payload.create({
       collection: 'carts',
       data: { customer: user.id, items: [{ product: product.id, quantity: 1 }], currency: 'BRL' },

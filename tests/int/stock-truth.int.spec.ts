@@ -24,6 +24,7 @@ import config from '@/payload.config'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
+import { sessionToken } from '../helpers/session'
 
 /**
  * Estoque com uma verdade só (parte 5 do checkout, passo 3; P-1141 e P-1401). O número que vale é
@@ -57,9 +58,7 @@ const user = (role: 'admin' | 'customer') =>
 async function rest(path: string, as?: User, init: RequestInit = {}) {
   const headers = new Headers(init.headers)
   if (as) {
-    tokens[as.email] ??= (
-      await payload.login({ collection: 'users', data: { email: as.email, password: PASSWORD } })
-    ).token!
+    tokens[as.email] ??= await sessionToken(payload, { email: as.email, password: PASSWORD })
     headers.set('Authorization', `JWT ${tokens[as.email]}`)
   }
   if (init.body) headers.set('Content-Type', 'application/json')

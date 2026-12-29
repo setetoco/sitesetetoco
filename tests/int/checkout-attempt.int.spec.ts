@@ -9,6 +9,7 @@ import config from '@/payload.config'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
+import { sessionToken } from '../helpers/session'
 
 /**
  * G10a-2 (decisões do dono de 06 e 07/12/2026): o "Conferir" da tela, depois de um "Pagar"
@@ -55,11 +56,8 @@ beforeAll(async () => {
       collection: 'users',
       data: { email, password: PASSWORD, roles: ['customer'] },
     })
-    const { token } = await payload.login({
-      collection: 'users',
-      data: { email, password: PASSWORD },
-    })
-    return { doc, token: token! }
+    const token = await sessionToken(payload, { email, password: PASSWORD })
+    return { doc, token: token }
   }
   // O admin nasce antes da cliente.
   await payload.create({

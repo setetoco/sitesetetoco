@@ -26,6 +26,7 @@ import config from '@/payload.config'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
+import { sessionToken } from '../helpers/session'
 
 /**
  * P-1134, P-2016, P-1169: o carrinho pela `/api` de verdade (a mesma rota do Next, com o guarda
@@ -130,12 +131,7 @@ beforeAll(async () => {
     collection: 'users',
     data: { email, password: 'senha-de-teste', roles: ['customer'], _verified: true } as never,
   })
-  customerToken = (
-    await payload.login({
-      collection: 'users',
-      data: { email, password: 'senha-de-teste' },
-    })
-  ).token!
+  customerToken = await sessionToken(payload, { email, password: 'senha-de-teste' })
   // Linhas de limite que outra suíte deixou no banco (o `test:perf` conta pedidos de verdade) não
   // entram na conta do 1º teste: o `afterEach` só limpa depois de cada um.
   await db().execute(sql`delete from rate_limits`)

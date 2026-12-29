@@ -18,6 +18,7 @@ import type { Cart } from '@/payload-types'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
+import { cookieToken } from '../helpers/session'
 
 /**
  * P-1133 (passo 2 da parte 5 do checkout): os itens do carrinho só mudam pelas 4 rotas do plugin
@@ -43,7 +44,7 @@ async function login(email: string, password: string) {
       body: JSON.stringify({ email, password }),
     }),
   })
-  return ((await res.json()) as { token: string }).token
+  return cookieToken(res)
 }
 
 async function account(roles: ('admin' | 'customer')[] = ['customer']) {

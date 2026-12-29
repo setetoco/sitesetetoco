@@ -17,6 +17,7 @@ import { releaseStuckJobs } from '@/payments/jobs/stuckJobs'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
+import { sessionToken } from '../helpers/session'
 
 /**
  * P-1137: as leituras da `/api` pela rota de verdade (a do Next, com o guarda da loja na frente).
@@ -108,20 +109,13 @@ beforeAll(async () => {
     collection: 'users',
     data: { email: adminEmail, password: 'senha-de-teste-longa', roles: ['admin'] },
   })
-  adminToken = (
-    await payload.login({
-      collection: 'users',
-      data: { email: adminEmail, password: 'senha-de-teste-longa' },
-    })
-  ).token!
+  adminToken = await sessionToken(payload, { email: adminEmail, password: 'senha-de-teste-longa' })
   const email = `leituras-${stamp}@exemplo.com.br`
   const customer = await payload.create({
     collection: 'users',
     data: { email, password: 'senha-de-teste', roles: ['customer'], _verified: true } as never,
   })
-  customerToken = (
-    await payload.login({ collection: 'users', data: { email, password: 'senha-de-teste' } })
-  ).token!
+  customerToken = await sessionToken(payload, { email, password: 'senha-de-teste' })
   for (let i = 0; i < MAX_READ_LIMIT + 2; i++) {
     await payload.create({
       collection: 'addresses',

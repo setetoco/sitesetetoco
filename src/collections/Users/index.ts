@@ -2,6 +2,7 @@ import type { CollectionConfig } from 'payload'
 
 import { isAdmin } from '@/access/isAdmin'
 import { adminOrSelf } from '@/access/adminOrSelf'
+import { ACCOUNT_NAME_MAX } from '@/lib/auth/accountName'
 import { forgotPasswordHandler, RESET_EMAIL, RESET_TTL_MS } from '@/lib/auth/passwordReset'
 
 import { deleteAccountData } from './hooks/deleteAccountData'
@@ -13,6 +14,7 @@ import { forgetLogin, limitAuth } from './hooks/limitAuth'
 import { refuseForeignLogin } from './hooks/refuseForeignLogin'
 import { refuseUnconfirmedEmail } from './hooks/refuseUnconfirmedEmail'
 import { requireCurrentPassword } from './hooks/requireCurrentPassword'
+import { validateName } from './validateName'
 
 export const Users: CollectionConfig = {
   slug: 'users',
@@ -46,12 +48,17 @@ export const Users: CollectionConfig = {
     maxLoginAttempts: 0,
     // O cookie de login só por HTTPS em produção; o dev e o e2e rodam em http://localhost.
     cookies: { secure: process.env.NODE_ENV === 'production', sameSite: 'Lax' },
+    // A chave da sessão viaja só no cookie de login, que o código da página não lê: nenhuma
+    // resposta (login, "quem sou eu", sessão renovada, senha nova) a repete no corpo.
+    removeTokenFromResponses: true,
     // O "esqueci a senha" da loja e do painel (src/lib/auth/passwordReset.ts): e-mail em
     // português com o link para a tela da loja, sempre no endereço da configuração.
     forgotPassword: {
       expiration: RESET_TTL_MS,
-      // O intervalo do Payload fica no padrão (15 s): a cota da loja vem antes, com no mínimo
-      // um minuto entre dois e-mails, e quem manda é ela (`requestPasswordReset`).
+      // Quem manda o e-mail é a loja (`requestPasswordReset`), depois de o Payload gravar o token:
+      // a espera entre dois e-mails é a da cota dela, de no mínimo um minuto (o intervalo do
+      // Payload, de 15 s, só vale quando é ele que manda). O assunto e o texto ficam aqui para um
+      // envio do Payload nunca sair com o link do painel.
       generateEmailSubject: () => RESET_EMAIL.subject(),
       generateEmailHTML: (args) =>
         RESET_EMAIL.html(args?.req?.payload.config.serverURL ?? '', args?.token ?? ''),
@@ -59,7 +66,18 @@ export const Users: CollectionConfig = {
   },
   // Antes dos endpoints do Payload (o 1º que casa vale): o "esqueci a senha" responde antes do
   // trabalho, no mesmo tempo para e-mail com conta ou sem (P-1320).
-  endpoints: [{ path: '/forgot-password', method: 'post', handler: forgotPasswordHandler }],
+  endpoints: [
+    { path: '/forgot-password', method: 'post', handler: forgotPasswordHandler },
+    // A confirmação por link do Payload: a loja confirma por código (`/conta/codigo`) e não a liga
+    // (`auth.verify`), mas o Payload registra o endpoint assim mesmo, e ele responde 500 com erro
+    // no log a cada chamada. Aqui, o "não encontrado" de uma rota que não existe.
+    {
+      path: '/verify/:id',
+      method: 'post',
+      handler: (req) =>
+        Response.json({ errors: [{ message: req.t('general:notFound') }] }, { status: 404 }),
+    },
+  ],
   hooks: {
     // O login de outro site recusado antes de tudo (P-1720). A regra da senha (não cria nada nem
     // conta se um e-mail existe), o limite do login (e a conta das senhas erradas), depois
@@ -84,6 +102,8 @@ export const Users: CollectionConfig = {
       name: 'name',
       type: 'text',
       label: 'Nome',
+      maxLength: ACCOUNT_NAME_MAX,
+      validate: validateName,
     },
     {
       name: 'roles',

@@ -14,6 +14,7 @@ import { BUYER_CPF, checkoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
+import { sessionToken } from '../helpers/session'
 
 /** O "adiantar a fila" (o `after` do Next), espiado. */
 const kick = vi.hoisted(() => vi.fn())
@@ -102,11 +103,8 @@ beforeAll(async () => {
       collection: 'users',
       data: { email, password: PASSWORD, roles: ['customer'] },
     })
-    const { token } = await payload.login({
-      collection: 'users',
-      data: { email, password: PASSWORD },
-    })
-    return { doc, token: token! }
+    const token = await sessionToken(payload, { email, password: PASSWORD })
+    return { doc, token: token }
   }
   // O admin nasce antes da cliente.
   await payload.create({

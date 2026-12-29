@@ -9,6 +9,7 @@ import { Field } from '@/components/store/Field'
 import { TurnstileSlot } from '@/components/Turnstile/TurnstileSlot'
 import { useHumanToken } from '@/components/Turnstile/useHumanToken'
 import { Button } from '@/components/ui/button'
+import { ACCOUNT_NAME_REQUIRED } from '@/lib/auth/accountName'
 import { useAuth } from '@/providers/Auth'
 
 import { postAccount } from './accountApi'
@@ -29,7 +30,7 @@ export const SIGN_UP_COPY = {
   email: 'E-mail',
   password: 'Senha',
   passwordHint: 'Pelo menos 8 caracteres.',
-  nameRequired: 'Informe o seu nome.',
+  nameRequired: ACCOUNT_NAME_REQUIRED,
   emailRequired: 'Informe o seu e-mail.',
   passwordRequired: 'Crie uma senha.',
   submit: 'Criar conta',

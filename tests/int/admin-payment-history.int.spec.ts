@@ -7,6 +7,7 @@ import type { Order, Transaction, User } from '@/payload-types'
 import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { sessionToken } from '../helpers/session'
 
 /**
  * Painel (parte 5 do checkout, passo 11): o histórico do pagamento (`paymentEvents`, P-1130)
@@ -38,10 +39,7 @@ const user = (role: 'admin' | 'customer') =>
 
 /** Chamada à API REST (`/api/...`) com o login de `email`. */
 async function rest(path: string, email: string) {
-  const { token } = await payload.login({
-    collection: 'users',
-    data: { email, password: PASSWORD },
-  })
+  const token = await sessionToken(payload, { email, password: PASSWORD })
   const response = await handleEndpoints({
     config,
     request: new Request(`http://localhost:3000/api${path}`, {

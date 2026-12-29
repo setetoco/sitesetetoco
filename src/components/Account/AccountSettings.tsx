@@ -6,6 +6,7 @@ import { useForm } from 'react-hook-form'
 import { ErrorSummary } from '@/components/store/ErrorSummary'
 import { Field } from '@/components/store/Field'
 import { Button } from '@/components/ui/button'
+import { ACCOUNT_NAME_REQUIRED } from '@/lib/auth/accountName'
 import type { User } from '@/payload-types'
 import { useAuth } from '@/providers/Auth'
 
@@ -17,7 +18,7 @@ export const SETTINGS_COPY = {
   title: 'Minha conta',
   nameTitle: 'Seu nome',
   name: 'Nome completo',
-  nameRequired: 'Informe o seu nome.',
+  nameRequired: ACCOUNT_NAME_REQUIRED,
   saveName: 'Salvar nome',
   nameSaved: 'Nome salvo.',
   emailTitle: 'E-mail',

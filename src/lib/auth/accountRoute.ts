@@ -2,6 +2,8 @@ import { z } from 'zod'
 
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 
+import { ACCOUNT_NAME_MAX } from './accountName'
+
 /** Textos para a cliente das rotas da conta. */
 export const ACCOUNT_MESSAGES = {
   invalid: 'Confira os dados e tente de novo.',
@@ -27,7 +29,7 @@ export const emailSchema = z.string().trim().max(254).pipe(z.email())
  * A senha passa depois pela regra (`passwordProblem`); o token, por `isHuman`.
  */
 export const signUpSchema = z.object({
-  name: z.string().trim().min(1).max(100),
+  name: z.string().trim().min(1).max(ACCOUNT_NAME_MAX),
   email: emailSchema,
   // A regra corta em 64; aqui só o teto do que se lê.
   password: z.string().min(1).max(1024),

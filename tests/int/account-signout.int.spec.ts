@@ -7,6 +7,7 @@ import { SIGN_OUT_EARLY } from '@/lib/auth/signOutCookie'
 import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { cookieToken } from '../helpers/session'
 
 /**
  * Passo 3.6.4: sair da conta pela rota da loja (`POST /conta/sair`). A resposta sempre vence o
@@ -27,7 +28,7 @@ const login = async (email: string) => {
       body: JSON.stringify({ email, password: PASSWORD }),
     }),
   })
-  return ((await res.json()) as { token: string }).token
+  return cookieToken(res)
 }
 
 async function signedIn() {

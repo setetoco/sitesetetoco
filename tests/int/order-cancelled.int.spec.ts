@@ -25,6 +25,7 @@ import {
   recentPix,
   setupInitiateTests,
 } from '../helpers/mercadopagoInitiate'
+import { sessionToken } from '../helpers/session'
 
 vi.mock('@/payments/jobs/kick', () => ({ kickPaymentQueue: vi.fn() }))
 
@@ -45,7 +46,7 @@ beforeAll(async () => {
   const email = `dono-cancela-${Date.now()}@exemplo.com.br`
   const password = 'senha-de-teste-longa'
   await payload.create({ collection: 'users', data: { email, password, roles: ['admin'] } })
-  token = (await payload.login({ collection: 'users', data: { email, password } })).token!
+  token = await sessionToken(payload, { email, password })
 })
 // Cada compra paga baixa o estoque do produto dos testes.
 beforeEach(() =>

@@ -27,6 +27,7 @@ import { cleanupTestUser, seedTestUser, testUser } from '../helpers/seedUser'
 import { smallTouchTargets } from '../helpers/touch'
 import { STORE_URL } from '../helpers/storeUrl'
 import { expectHydrated } from '../helpers/hydration'
+import { cookieToken } from '../helpers/session'
 
 /**
  * Página do produto num navegador de verdade, com o catálogo do e2e
@@ -541,7 +542,7 @@ test.describe('produto com o preço mudado no painel', () => {
     await seedTestUser()
     const signIn = await request.post(`${base}/api/users/login`, { data: testUser })
     expect(signIn.status()).toBe(200)
-    const { token } = (await signIn.json()) as { token: string }
+    const token = cookieToken(signIn)
     const payload = await getPayload({ config })
     const { docs } = await payload.find({
       collection: 'products',

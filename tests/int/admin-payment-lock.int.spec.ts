@@ -11,6 +11,7 @@ import { storedCheckoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
+import { sessionToken } from '../helpers/session'
 
 /**
  * O que decide cobrança nunca é mudado à mão (D-0100): a tentativa de pagamento e o carrinho são só para
@@ -31,11 +32,8 @@ async function account(roles: User['roles']) {
     collection: 'users',
     data: { email, password: PASSWORD, roles },
   })
-  const { token } = await payload.login({
-    collection: 'users',
-    data: { email, password: PASSWORD },
-  })
-  return { user, token: token! }
+  const token = await sessionToken(payload, { email, password: PASSWORD })
+  return { user, token: token }
 }
 
 async function rest(method: string, path: string, body?: unknown, token = admin.token) {

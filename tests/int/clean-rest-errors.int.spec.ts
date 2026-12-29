@@ -7,6 +7,7 @@ import type { Cart, User } from '@/payload-types'
 import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { sessionToken } from '../helpers/session'
 
 /**
  * A falha que sobe de uma rota da `/api` vai ao log do Payload inteira (`routeError`), e a mensagem
@@ -33,7 +34,7 @@ beforeAll(async () => {
   })
   const data = { email: EMAIL, password: PASSWORD }
   customer = await payload.create({ collection: 'users', data: { ...data, roles: ['customer'] } })
-  token = (await payload.login({ collection: 'users', data })).token!
+  token = await sessionToken(payload, data)
   const { id } = await payload.create({ collection: 'carts', data: { items: [], currency: 'BRL' } })
   const row = await payload.db.findOne<Cart>({ collection: 'carts', where: { id: { equals: id } } })
   cart = { id, secret: row!.secret! }

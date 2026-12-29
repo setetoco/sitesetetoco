@@ -24,6 +24,7 @@ import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { HUMAN_TOKEN, siteverified } from '../helpers/fakeSiteverify'
+import { cookieToken } from '../helpers/session'
 
 // Conta cada comparação de código e cada PBKDF2 de equalWork (o resto dos módulos é o de verdade).
 const compared = vi.hoisted(() => ({ count: 0, equalWork: 0, failHash: false }))
@@ -922,8 +923,8 @@ describe('troca do e-mail da conta', () => {
       collection: 'users',
       data: { name: 'Ana', email, password: PASSWORD },
     })
-    const { token } = await (await login(email, PASSWORD)).json()
-    return { id, email, token: token as string }
+    const token = cookieToken(await login(email, PASSWORD))
+    return { id, email, token }
   }
 
   test('a cliente não troca o próprio e-mail (403); o resto da conta, sim', async () => {
@@ -956,7 +957,7 @@ describe('troca do e-mail da conta', () => {
       collection: 'users',
       data: { email: adminEmail, password: 'senha-do-admin-123456', roles: ['admin'] },
     })
-    const { token } = await (await login(adminEmail, 'senha-do-admin-123456')).json()
+    const token = cookieToken(await login(adminEmail, 'senha-do-admin-123456'))
     const other = freshEmail()
     expect((await api('PATCH', `/${id}`, { email: other }, token)).status).toBe(200)
     expect((await account(other))?.id).toBe(id)

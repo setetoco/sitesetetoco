@@ -16,6 +16,7 @@ import config from '@/payload.config'
 
 import { HUMAN_TOKEN } from '../helpers/fakeSiteverify'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { cookieToken } from '../helpers/session'
 
 // O `after` do Next: fora de um pedido ele lança (o trabalho roda na hora); um teste o troca para
 // guardar o trabalho e rodar depois da resposta.
@@ -96,8 +97,8 @@ async function customer(password = PASSWORD) {
     collection: 'users',
     data: { name: 'Ana', email, password, roles: ['customer'] },
   })
-  const { token } = await (await login(email, password)).json()
-  return { id, email, token: token as string }
+  const token = cookieToken(await login(email, password))
+  return { id, email, token }
 }
 
 beforeAll(async () => {
@@ -164,7 +165,7 @@ describe('troca de senha pela conta (PATCH /api/users/:id)', () => {
   // O Payload guarda só a sessão de quem trocou (P-1164: a da senha já está resolvida).
   test('trocada a senha, a sessão de outro aparelho sai; a de quem trocou segue', async () => {
     const { id, email, token } = await customer()
-    const { token: other } = await (await login(email, PASSWORD)).json()
+    const other = cookieToken(await login(email, PASSWORD))
     const me = async (t: string) => (await (await api('GET', '/me', undefined, t)).json()).user
     expect((await me(other))?.id).toBe(id)
     const body = { password: 'senha-nova-da-ana-1', currentPassword: PASSWORD }
@@ -189,7 +190,7 @@ describe('troca de senha pela conta (PATCH /api/users/:id)', () => {
 
   test('trocado o e-mail, a sessão de outro aparelho sai; a de quem trocou segue', async () => {
     const { id, email, token } = await customer()
-    const { token: other } = await (await login(email, PASSWORD)).json()
+    const other = cookieToken(await login(email, PASSWORD))
     const me = async (t: string) => (await (await api('GET', '/me', undefined, t)).json()).user
     expect((await me(other))?.id).toBe(id)
     const next = freshEmail()
@@ -213,7 +214,7 @@ describe('troca de senha pela conta (PATCH /api/users/:id)', () => {
       collection: 'users',
       data: { email: adminEmail, password: 'senha-do-admin-123456', roles: ['admin'] },
     })
-    const { token } = await (await login(adminEmail, 'senha-do-admin-123456')).json()
+    const token = cookieToken(await login(adminEmail, 'senha-do-admin-123456'))
     expect((await api('PATCH', `/${id}`, { password: 'senha-nova-da-ana-1' }, token)).status).toBe(
       200,
     )
@@ -253,6 +254,56 @@ describe('troca de senha pela conta (PATCH /api/users/:id)', () => {
     )
     expect(last.status).toBe(429)
     expect(JSON.stringify(await last.json())).toContain(TOO_MANY_REQUESTS)
+  })
+})
+
+describe('o que a cliente muda na própria conta (PATCH /api/users/:id)', () => {
+  type Row = Record<string, unknown> & { id: number }
+  const row = async (id: number) =>
+    (await payload.db.findOne<Row>({ collection: 'users', where: { id: { equals: id } } }))!
+
+  test('a data de criação: o pedido não a muda', async () => {
+    const { id, token } = await customer()
+    const before = (await row(id)).createdAt
+    const res = await api('PATCH', `/${id}`, { createdAt: '2001-01-01T00:00:00.000Z' }, token)
+    expect(res.status).toBe(200)
+    expect((await row(id)).createdAt).toEqual(before)
+  })
+
+  test.each([
+    ['vazio', ''],
+    ['só de espaços', '   '],
+    ['com 101 letras', 'a'.repeat(101)],
+    ['que não é texto', null],
+  ])('nome %s: recusado, e o nome da conta fica', async (_case, name) => {
+    const { id, token } = await customer()
+    expect((await api('PATCH', `/${id}`, { name }, token)).status).toBe(400)
+    expect((await row(id)).name).toBe('Ana')
+  })
+
+  test('nome com 100 letras: salva', async () => {
+    const { id, token } = await customer()
+    const name = 'a'.repeat(100)
+    expect((await api('PATCH', `/${id}`, { name }, token)).status).toBe(200)
+    expect((await row(id)).name).toBe(name)
+  })
+
+  // Cada campo que só o servidor grava, mandado pela dona da conta: o pedido não o muda.
+  test.each<[string, Record<string, unknown>]>([
+    ['o papel', { roles: ['admin'] }],
+    ['o e-mail por confirmar', { emailUnconfirmed: true }],
+    ['o código do e-mail', { emailCode: { hash: 'x', attempts: 3, sentInWindow: 7 } }],
+    ['a troca de e-mail', { emailChange: { email: 'outra@exemplo.com.br', hash: 'x' } }],
+    ['a cota do "esqueci a senha"', { passwordReset: { sentInWindow: 7 } }],
+    ['o resumo da senha', { hash: 'x', salt: 'y' }],
+    ['o link de senha nova', { resetPasswordToken: 'x', resetPasswordExpiration: '2999-01-01' }],
+    ['as sessões', { sessions: [] }],
+  ])('%s: o pedido não muda', async (_case, body) => {
+    const { id, token } = await customer()
+    const before = await row(id)
+    await api('PATCH', `/${id}`, body, token)
+    const after = await row(id)
+    for (const field of Object.keys(body)) expect(after[field]).toEqual(before[field])
   })
 })
 

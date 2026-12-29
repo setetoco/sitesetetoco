@@ -11,6 +11,7 @@ import { cartCharge } from '@/payments/mercadopago/amount'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
+import { sessionToken } from '../helpers/session'
 
 /**
  * Retrato da compra completo (parte 5 do checkout, passo 4; decisões 4 e 7): a compra grava o
@@ -37,10 +38,7 @@ const user = (role: 'admin' | 'customer') =>
 async function rest(path: string, as?: User, init: RequestInit = {}) {
   const headers = new Headers(init.headers)
   if (as) {
-    const { token } = await payload.login({
-      collection: 'users',
-      data: { email: as.email, password: PASSWORD },
-    })
+    const token = await sessionToken(payload, { email: as.email, password: PASSWORD })
     headers.set('Authorization', `JWT ${token}`)
   }
   if (init.body) headers.set('Content-Type', 'application/json')

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { existsSync } from 'node:fs'
 
-import { getPayload } from 'payload'
+import { getPayload, handleEndpoints } from 'payload'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import config from '@/payload.config'
@@ -45,5 +45,23 @@ describe('endereço da loja no Payload', () => {
     const url = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000'
     expect(payload.config.serverURL).toBe(url)
     expect(payload.config.csrf).toContain(url)
+  })
+})
+
+describe('endpoint de confirmação por link do Payload (a loja confirma por código)', () => {
+  test('POST /api/users/verify/:id responde "não encontrado", sem erro no log', async () => {
+    const payload = await getPayload({ config })
+    const logged = vi.spyOn(payload.logger, 'error')
+    const res = await handleEndpoints({
+      config,
+      request: new Request('http://localhost:3000/api/users/verify/qualquer-coisa', {
+        method: 'POST',
+        headers: { 'x-forwarded-for': '198.51.100.77', 'Sec-Fetch-Site': 'same-origin' },
+      }),
+    })
+    expect(res.status).toBe(404)
+    expect(await res.json()).toEqual({ errors: [{ message: expect.any(String) }] })
+    expect(logged).not.toHaveBeenCalled()
+    logged.mockRestore()
   })
 })

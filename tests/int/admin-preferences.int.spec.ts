@@ -7,6 +7,7 @@ import type { User } from '@/payload-types'
 import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
+import { sessionToken } from '../helpers/session'
 
 /**
  * As preferências do painel (`payload-preferences`) são só do admin, e cada um só vê as suas: nem
@@ -26,8 +27,8 @@ let otherAdmin: { doc: User; token: string }
 const account = async (name: string, roles: User['roles']) => {
   const data = { email: `preferencias-${name}-${stamp}@exemplo.com.br`, password: PASSWORD }
   const doc = await payload.create({ collection: 'users', data: { ...data, roles } })
-  const { token } = await payload.login({ collection: 'users', data })
-  return { doc, token: token! }
+  const token = await sessionToken(payload, data)
+  return { doc, token: token }
 }
 
 beforeAll(async () => {

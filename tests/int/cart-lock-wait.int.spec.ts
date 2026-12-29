@@ -18,6 +18,7 @@ import type { Cart, User } from '@/payload-types'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { fakeMedia } from '../helpers/media'
 import { shippingData } from '../helpers/shippingData'
+import { cookieToken } from '../helpers/session'
 
 /**
  * A espera pela trava do carrinho tem prazo nas escritas do cliente (rotas de item, `PATCH`,
@@ -43,7 +44,7 @@ const loginOf = async (email: string) => {
       body: JSON.stringify({ email, password: PASSWORD }),
     }),
   })
-  return ((await res.json()) as { token: string }).token
+  return cookieToken(res)
 }
 
 beforeAll(async () => {

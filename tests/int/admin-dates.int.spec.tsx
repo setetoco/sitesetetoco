@@ -61,4 +61,30 @@ describe('datas do painel no fuso da loja', () => {
     expect(collection.fields).toEqual([])
     expect(orders.fields.some((f) => 'name' in f && f.name?.endsWith('_tz'))).toBe(false)
   })
+
+  test('só o servidor grava as datas: também na coleção escondida do painel e na que declara a sua', () => {
+    const closed = (collection: NonNullable<Config['collections']>[number], name: string) => {
+      const field = collection.fields.find((f) => 'name' in f && f.name === name)
+      const access = field && 'access' in field ? field.access : undefined
+      return [access?.create?.({} as never), access?.update?.({} as never)]
+    }
+    const read = () => true
+    const config = adminDatesPlugin({
+      collections: [
+        { slug: 'escondida', admin: { hidden: true }, fields: [] },
+        { slug: 'propria', fields: [{ name: 'createdAt', type: 'date', access: { read } }] },
+      ],
+      db: {} as Config['db'],
+      secret: 'unused-in-this-test',
+    })
+    const [hidden, own] = config.collections!
+    for (const name of ['createdAt', 'updatedAt']) {
+      expect(closed(hidden, name)).toEqual([false, false])
+      expect(closed(own, name)).toEqual([false, false])
+    }
+    // A coleção escondida fica sem a extensão visual; a regra de leitura declarada se mantém.
+    expect(hidden.admin?.components).toBeUndefined()
+    const declared = own.fields.find((f) => 'name' in f && f.name === 'createdAt')
+    expect(declared && 'access' in declared && declared.access?.read).toBe(read)
+  })
 })
