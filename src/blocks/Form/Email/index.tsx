@@ -2,7 +2,7 @@ import type { EmailField } from '@payloadcms/plugin-form-builder/types'
 import type { FieldErrors, FieldValues, UseFormRegister } from 'react-hook-form'
 
 import { Field } from '@/components/store/Field'
-import { emailSchema } from '@/lib/checkout/contract'
+import { emailSchema } from '@/lib/emailRule'
 
 import { errorOf, fieldId, INVALID_EMAIL, REQUIRED } from '../messages'
 import { Width } from '../Width'

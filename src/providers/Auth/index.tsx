@@ -27,6 +27,11 @@ type AuthContext = {
   setUser: (user: User | null) => void
   /** `undefined` enquanto confere; `null` para o visitante. */
   user?: User | null
+  /**
+   * As leituras da conta falharam todas, e a loja segue como visitante sem o servidor ter dito
+   * "visitante": a tela que afirma algo sobre a sessão (ela acabou) confere antes.
+   */
+  unsure: boolean
 }
 
 const Context = createContext({} as AuthContext)
@@ -49,6 +54,7 @@ export const ME_RETRY_MS = [1_000, 3_000] as const
  */
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUserState] = useState<User | null>()
+  const [unsure, setUnsure] = useState(false)
   // De quem são os dados que a página pode ter: `undefined`, não se sabe; `null`, de uma visitante, só com a
   // resposta do servidor ou o "Sair" feito aqui. Com a sessão vencida (`setUser(null)`), a conta fica: o
   // carrinho dela segue na tela.
@@ -65,6 +71,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     else if (left) owner.current = null
     if (!next || next.id !== current.current) noteAccountChange({ left })
     current.current = next?.id ?? null
+    setUnsure(false)
     setUserState(next)
   }, [])
   const setUser = useCallback((next: User | null) => change(next, false), [change])
@@ -122,8 +129,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // isso (o checkout trocaria a Entrega pelo login). Até o fim das novas tentativas, segue
       // "conferindo"; depois, visitante.
       const wait = ME_RETRY_MS[attempt]
-      if (wait === undefined) setUserState(null)
-      else timer = setTimeout(() => void fetchMe(attempt + 1), wait)
+      if (wait === undefined) {
+        setUnsure(true)
+        setUserState(null)
+      } else timer = setTimeout(() => void fetchMe(attempt + 1), wait)
     }
     void fetchMe(0)
     return () => {
@@ -132,7 +141,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [])
 
-  return <Context value={{ login, logout, setUser, user }}>{children}</Context>
+  return <Context value={{ login, logout, setUser, user, unsure }}>{children}</Context>
 }
 
 export const useAuth = (): AuthContext => use(Context)

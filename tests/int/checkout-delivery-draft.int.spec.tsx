@@ -46,7 +46,7 @@ import {
 /** O cliente da conta: `undefined` enquanto carrega, `null` sem login. */
 // O formulário só monta com login (D-0036). Sem o e-mail da conta, o campo dele se testa à mão.
 const auth = vi.hoisted(() => ({
-  user: { id: 9 } as { id: number; email?: string } | undefined,
+  user: { id: 9 } as { id: number; email?: string; name?: string | null } | undefined,
 }))
 vi.mock('@/providers/Auth', () => ({ useAuth: () => auth }))
 
@@ -296,6 +296,43 @@ describe('DeliveryForm: rascunho da Entrega (auditoria 2.8)', () => {
     expect(field('Nome completo').value).toBe('Joana Souza')
     // o e-mail é o da conta: fica fora do rascunho
     expect(sessionStorage.getItem(DRAFT_KEY)).not.toContain(ACCOUNT_EMAIL)
+  })
+
+  test('o nome da conta que ela apagou não volta sozinho (o rascunho vence a conta)', () => {
+    auth.user = { id: 9, email: ACCOUNT_EMAIL, name: 'Ana Souza' }
+    render(page())
+    expect(field('Nome completo').value).toBe('Ana Souza')
+    change('Nome completo', '')
+    leaveAndReturn()
+    expect(field('Nome completo').value).toBe('')
+  })
+
+  // O nome que a conta pôs no campo não é dela nesta compra: fora do rascunho, a conta segue valendo.
+  test.each([
+    ['corrigido', 'Ana Souza', 'Ana Souza Lima'],
+    ['posto numa conta que não tinha', null, 'Ana Souza'],
+  ])(
+    'o nome da conta %s em "Minha conta", sem ela mexer no campo da Entrega: a volta traz o da conta',
+    (_case, before, after) => {
+      auth.user = { id: 9, email: ACCOUNT_EMAIL, name: before }
+      render(page())
+      change('Celular / WhatsApp', '11987654321')
+      expect(sessionStorage.getItem(DRAFT_KEY)).toContain('11987654321')
+      if (before) expect(sessionStorage.getItem(DRAFT_KEY)).not.toContain(before)
+      auth.user = { id: 9, email: ACCOUNT_EMAIL, name: after }
+      leaveAndReturn()
+      expect(field('Nome completo').value).toBe(after)
+      expect(field('Celular / WhatsApp').value).not.toBe('')
+    },
+  )
+
+  test('o nome que ela digitou por cima do da conta fica no rascunho e vence a conta na volta', () => {
+    auth.user = { id: 9, email: ACCOUNT_EMAIL, name: 'Ana Souza' }
+    render(page())
+    change('Nome completo', 'Joana Souza')
+    auth.user = { id: 9, email: ACCOUNT_EMAIL, name: 'Ana Souza Lima' }
+    leaveAndReturn()
+    expect(field('Nome completo').value).toBe('Joana Souza')
   })
 
   test('o rascunho vence o estado enviado antes: o campo mudado e o apagado ficam como ela deixou', () => {

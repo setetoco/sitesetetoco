@@ -8,6 +8,7 @@ import { Field } from '@/components/store/Field'
 import { TurnstileSlot } from '@/components/Turnstile/TurnstileSlot'
 import { useHumanToken } from '@/components/Turnstile/useHumanToken'
 import { Button } from '@/components/ui/button'
+import { EMAIL_MAX } from '@/lib/emailRule'
 
 import { postAccount } from './accountApi'
 import {
@@ -35,13 +36,23 @@ type Props = {
   titleAs: TitleLevel
   links: { signIn: AccountLink }
   idPrefix?: string
+  /** O e-mail com que o campo abre: o já digitado noutra vista do bloco da conta. */
+  startEmail?: string
+  /** O link foi pedido para este e-mail (o bloco da conta o leva às outras vistas). */
+  onSent?: (email: string) => void
 }
 
 /**
  * "Esqueci a senha": `POST /api/users/forgot-password` (o endpoint da loja, que responde igual com
  * ou sem conta). A tela diz o mesmo nos dois casos.
  */
-export function ForgotPasswordForm({ titleAs, links, idPrefix = 'esqueci' }: Props) {
+export function ForgotPasswordForm({
+  titleAs,
+  links,
+  idPrefix = 'esqueci',
+  startEmail = '',
+  onSent,
+}: Props) {
   const [sentTo, setSentTo] = useState<string | null>(null)
   const [failure, setFailure] = useState('')
   const { humanToken, container, interactive } = useHumanToken()
@@ -57,7 +68,7 @@ export function ForgotPasswordForm({ titleAs, links, idPrefix = 'esqueci' }: Pro
     handleSubmit,
     register,
   } = useForm<{ email: string }>({
-    defaultValues: { email: '' },
+    defaultValues: { email: startEmail },
     mode: 'onBlur',
     reValidateMode: 'onBlur',
   })
@@ -73,8 +84,9 @@ export function ForgotPasswordForm({ titleAs, links, idPrefix = 'esqueci' }: Pro
       { email: email.trim(), turnstileToken: human.token },
       { refused: FORGOT_COPY.emailRequired },
     )
-    if (outcome.ok) setSentTo(email.trim())
-    else setFailure(outcome.message)
+    if (!outcome.ok) return setFailure(outcome.message)
+    setSentTo(email.trim())
+    onSent?.(email.trim())
   }
 
   if (sentTo)
@@ -101,7 +113,7 @@ export function ForgotPasswordForm({ titleAs, links, idPrefix = 'esqueci' }: Pro
           label={FORGOT_COPY.email}
           type="email"
           autoComplete="email"
-          maxLength={254}
+          maxLength={EMAIL_MAX}
           error={errors.email?.message}
           {...register('email', {
             validate: (value) => value.trim() !== '' || FORGOT_COPY.emailRequired,

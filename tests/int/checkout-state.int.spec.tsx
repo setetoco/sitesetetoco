@@ -13,6 +13,8 @@ import { takePurchasedCartNotice } from '@/components/Cart/purchasedCart'
 import { PurchasedCartWatch } from '@/components/Cart/PurchasedCartWatch'
 import { resetGuestCartResume } from '@/components/Cart/useGuestCartResume'
 import { JOIN_STARTED_KEY, retryPendingJoins } from '@/components/Cart/useJoinGuestCart'
+import { noteAccountChange } from '@/components/Account/signOutRequest'
+import { resetEndedSession } from '@/components/Checkout/endedSession'
 import { useCheckoutGuard } from '@/components/Checkout/useCheckoutGuard'
 import { cartSummary, type CartLineData } from '@/lib/cart/lines'
 import type { CheckoutContact, CheckoutDelivery } from '@/lib/checkout/contract'
@@ -40,6 +42,7 @@ vi.mock('@payloadcms/plugin-ecommerce/client/react', async () => ({
 const auth = vi.hoisted(() => ({
   user: { id: 9, email: 'cliente@exemplo.com.br' } as
     { id: number; email: string } | null | undefined,
+  unsure: false,
 }))
 vi.mock('@/providers/Auth', () => ({ useAuth: () => auth }))
 
@@ -105,7 +108,9 @@ const storedRaw = () => sessionStorage.getItem(KEY)
 
 beforeEach(() => {
   auth.user = { id: 9, email: 'cliente@exemplo.com.br' }
+  auth.unsure = false
   resetGuestCartResume()
+  resetEndedSession()
   vi.stubGlobal('sessionStorage', memoryStorage())
   vi.stubGlobal('localStorage', memoryStorage())
 })
@@ -439,6 +444,97 @@ describe('useCheckoutGuard — o carrinho', () => {
     act(() => vi.advanceTimersByTime(10_000))
     expect(result.current.guard.status).toBe('error')
     expect(router.replace).not.toHaveBeenCalled()
+  })
+})
+
+/**
+ * A sessão acabou sem o "Sair", e a página do checkout recarregou: o aparelho ainda guarda o
+ * carrinho da conta (a chave `cart` do plugin, sem o segredo que só o de convidado tem), que o
+ * visitante não consegue ler. Os itens seguem na conta: a Entrega pede para entrar de novo.
+ */
+describe('useCheckoutGuard — a sessão que acabou com o carrinho da conta no aparelho', () => {
+  beforeEach(() => {
+    auth.user = null
+    localStorage.setItem('cart', '7')
+    // O plugin ainda tenta ler o carrinho salvo (e não consegue).
+    server.mockImplementation(() => new Promise<Cart>(() => {}))
+  })
+
+  test('na Entrega: `sessionEnded`, sem esperar o carrinho e sem ir ao /carrinho', () => {
+    const { result } = renderGuard('entrega')
+    expect(result.current.guard.status).toBe('sessionEnded')
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
+  test('na Entrega, o plugin descarta a chave do carrinho que não leu: segue `sessionEnded`', () => {
+    const { result, rerender } = renderGuard('entrega')
+    localStorage.removeItem('cart')
+    rerender({ step: 'entrega', options: {} })
+    expect(result.current.guard.status).toBe('sessionEnded')
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
+  test('no Pagamento: vai à Entrega, que pede para entrar', () => {
+    const { result } = renderGuard('pagamento')
+    expect(result.current.guard.status).toBe('checking')
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
+  })
+
+  test('entrou pelo bloco da conta: segue `sessionEnded` (o bloco no lugar) até a página abrir de novo', () => {
+    const { result, rerender } = renderGuard('entrega')
+    auth.user = { id: 9, email: 'cliente@exemplo.com.br' }
+    rerender({ step: 'entrega', options: {} })
+    expect(result.current.guard.status).toBe('sessionEnded')
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
+  test('com a sessão ainda conferida: espera', () => {
+    auth.user = undefined
+    const { result } = renderGuard('entrega')
+    expect(result.current.guard.status).toBe('checking')
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    [
+      'carrinho de convidado (a chave com o segredo)',
+      () => localStorage.setItem('cart_secret', 's'),
+    ],
+    ['a conta saiu pelo "Sair" depois da carga', () => noteAccountChange({ left: true })],
+    ['nenhum carrinho salvo', () => localStorage.removeItem('cart')],
+    // "Não sei" não é "a sessão acabou": a tela não afirma o que o servidor não disse (P-2463).
+    [
+      'as leituras da conta falharam todas (visitante sem certeza)',
+      () => {
+        auth.unsure = true
+      },
+    ],
+  ])('não é sessão que acabou: %s → a regra do carrinho vazio (/carrinho)', async (_case, set) => {
+    if (_case.startsWith('a conta saiu')) {
+      // A carga viu o carrinho da conta; o "Sair" veio depois, e levou o carrinho do aparelho.
+      const { result, rerender } = renderGuard('entrega')
+      expect(result.current.guard.status).toBe('sessionEnded')
+      set()
+      localStorage.removeItem('cart')
+      rerender({ step: 'entrega', options: {} })
+      await waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith('/carrinho'))
+      return
+    }
+    set()
+    server.mockReset()
+    server.mockImplementation(async () => {
+      throw new Error('recusado')
+    })
+    const { result } = renderGuard('entrega')
+    expect(result.current.guard.status).not.toBe('sessionEnded')
+    localStorage.removeItem('cart')
+    localStorage.removeItem('cart_secret')
+    await waitFor(() => expect(router.replace).toHaveBeenCalledExactlyOnceWith('/carrinho'))
+  })
+
+  test('com itens no carrinho do aparelho (a visitante escolheu de novo, na mesma carga): a etapa segue a regra de sempre', () => {
+    const { result } = renderGuard('entrega', { cart: OK_CART })
+    expect(result.current.guard.status).toBe('ready')
   })
 })
 

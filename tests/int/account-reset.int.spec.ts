@@ -8,6 +8,7 @@ import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { HUMAN_TOKEN, siteverified } from '../helpers/fakeSiteverify'
+import { sessionToken } from '../helpers/session'
 
 // O `after` do Next: fora de um pedido ele lança (o trabalho roda na hora); os testes o trocam
 // para guardar o trabalho e rodar depois da resposta.
@@ -64,6 +65,7 @@ function holdAfter() {
 const account = (email: string) =>
   payload.db.findOne<{
     id: number
+    name?: string | null
     emailUnconfirmed?: boolean | null
     resetPasswordToken?: string | null
     resetPasswordExpiration?: string | null
@@ -173,6 +175,71 @@ describe('"esqueci a senha" (POST /api/users/forgot-password)', () => {
     catchMail()
     await forgot(email)
     expect(mails.map((mail) => mail.to)).toEqual([email])
+  })
+
+  // O nome da conta preenche a Identificação da compra: o de um cadastro que ninguém confirmou
+  // pode ser de outra pessoa, e não fica com quem provou ser a dona do e-mail.
+  test('a senha nova pelo link numa conta por confirmar: confirma o e-mail e tira o nome do cadastro', async () => {
+    const email = freshEmail()
+    await payload.create({
+      collection: 'users',
+      data: { name: 'Outra Pessoa', email, password: PASSWORD, emailUnconfirmed: true },
+      context: { publicSignup: true },
+    })
+    catchMail()
+    await forgot(email)
+    const token = linkIn(mails[0])!.split('#token=')[1]
+    expect((await api('/reset-password', { token, password: 'senha-nova-do-link-1' })).status).toBe(
+      200,
+    )
+    const after = await account(email)
+    expect(after?.emailUnconfirmed).toBe(false)
+    expect(after?.name ?? null).toBeNull()
+  })
+
+  // O aparelho pode ter outra conta logada: a regra do nome de quem está logada (`validateName`)
+  // não se aplica à conta do link.
+  test('a senha nova pelo link com outra cliente logada no aparelho: confirma e tira o nome do mesmo jeito', async () => {
+    const other = freshEmail()
+    await payload.create({
+      collection: 'users',
+      data: { name: 'Bia Lima', email: other, password: PASSWORD, roles: ['customer'] },
+    })
+    const session = await sessionToken(payload, { email: other, password: PASSWORD })
+    const email = freshEmail()
+    await payload.create({
+      collection: 'users',
+      data: { name: 'Outra Pessoa', email, password: PASSWORD, emailUnconfirmed: true },
+      context: { publicSignup: true },
+    })
+    catchMail()
+    await forgot(email)
+    const token = linkIn(mails[0])!.split('#token=')[1]
+    const res = await api(
+      '/reset-password',
+      { token, password: 'senha-nova-do-link-1' },
+      { Authorization: `JWT ${session}` },
+    )
+    expect(res.status).toBe(200)
+    const after = await account(email)
+    expect(after?.emailUnconfirmed).toBe(false)
+    expect(after?.name ?? null).toBeNull()
+    expect((await account(other))?.name).toBe('Bia Lima')
+  })
+
+  test('a senha nova pelo link numa conta confirmada: o nome fica', async () => {
+    const email = freshEmail()
+    await payload.create({
+      collection: 'users',
+      data: { name: 'Ana Souza', email, password: PASSWORD },
+    })
+    catchMail()
+    await forgot(email)
+    const token = linkIn(mails[0])!.split('#token=')[1]
+    expect((await api('/reset-password', { token, password: 'senha-nova-do-link-1' })).status).toBe(
+      200,
+    )
+    expect((await account(email))?.name).toBe('Ana Souza')
   })
 
   /** Pede o "esqueci a senha" como se fosse `ms` depois de agora. */

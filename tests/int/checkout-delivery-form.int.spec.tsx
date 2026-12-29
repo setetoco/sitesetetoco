@@ -43,7 +43,7 @@ import {
 /** O cliente da conta: `undefined` enquanto carrega, `null` sem login. */
 // O formulário só monta com login (D-0036). Sem o e-mail da conta, o campo dele se testa à mão.
 const auth = vi.hoisted(() => ({
-  user: { id: 9 } as { id: number; email?: string } | undefined,
+  user: { id: 9 } as { id: number; email?: string; name?: string | null } | undefined,
 }))
 vi.mock('@/providers/Auth', () => ({ useAuth: () => auth }))
 
@@ -598,6 +598,35 @@ describe('DeliveryForm: cliente logado', () => {
     await submit()
     await waitFor(() => expect(router.push).toHaveBeenCalled())
     expect(checkout.email).toBe(ACCOUNT_EMAIL)
+  })
+
+  // O nome que ela já deu no cadastro não é pedido de novo; o campo segue aberto.
+  test('o nome da conta preenche o campo, aberto para ela trocar, e o que ela deixar vai à compra', async () => {
+    auth.user = { id: 9, email: ACCOUNT_EMAIL, name: '  Ana Souza ' }
+    render(shop())
+    const name = field('Nome completo')
+    expect(name.value).toBe('Ana Souza')
+    expect(name.readOnly).toBe(false)
+    await chooseShipping()
+    fillValid({ email: false })
+    change('Nome completo', 'Ana Souza Lima')
+    await submit()
+    await waitFor(() => expect(router.push).toHaveBeenCalled())
+    expect(checkout.contact?.name).toBe('Ana Souza Lima')
+  })
+
+  test('o nome já dado nesta compra vence o da conta', () => {
+    auth.user = { id: 9, email: ACCOUNT_EMAIL, name: 'Ana Souza' }
+    const { rerender } = render(shop(false))
+    act(() => checkout.save({ contact: CONTACT }))
+    rerender(shop())
+    expect(field('Nome completo').value).toBe(CONTACT.name)
+  })
+
+  test.each([null, undefined, '   '])('a conta sem nome (%s): o campo abre vazio', (name) => {
+    auth.user = { id: 9, email: ACCOUNT_EMAIL, name }
+    render(shop())
+    expect(field('Nome completo').value).toBe('')
   })
 
   test('o login chega depois da 1ª renderização: o e-mail trava quando ele chega', () => {

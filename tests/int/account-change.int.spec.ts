@@ -284,6 +284,55 @@ describe('o que a cliente muda na própria conta (PATCH /api/users/:id)', () => 
     expect((await api('PATCH', `/${id}`, { name: 'Ana Maria' }, token)).status).toBe(200)
   })
 
+  // A regra do e-mail da loja vale também no campo da conta (o painel e a API, que só o admin usa).
+  test.each([
+    // Um endereço que o campo do Payload aceita e a regra da loja recusa.
+    ['fora da regra da loja', 'ana&bia@exemplo.com.br'],
+    ['comprido demais', `${'a'.repeat(250)}@exemplo.com.br`],
+  ])('conta criada pelo admin com e-mail %s: recusada, nada criado', async (_case, email) => {
+    const adminEmail = freshEmail()
+    await payload.create({
+      collection: 'users',
+      data: { email: adminEmail, password: 'senha-do-admin-123456', roles: ['admin'] },
+    })
+    const token = cookieToken(await login(adminEmail, 'senha-do-admin-123456'))
+    const res = await api('POST', '', { email, password: PASSWORD, roles: ['customer'] }, token)
+    expect(res.status).toBe(400)
+    expect(await byEmail(email)).toBeNull()
+  })
+
+  test('o admin troca o e-mail de uma conta por um fora da regra da loja: recusado, e o e-mail fica', async () => {
+    const { id, email } = await customer()
+    const adminEmail = freshEmail()
+    await payload.create({
+      collection: 'users',
+      data: { email: adminEmail, password: 'senha-do-admin-123456', roles: ['admin'] },
+    })
+    const token = cookieToken(await login(adminEmail, 'senha-do-admin-123456'))
+    const res = await api('PATCH', `/${id}`, { email: 'ana&bia@exemplo.com.br' }, token)
+    expect(res.status).toBe(400)
+    expect((await row(id)).email).toBe(email)
+  })
+
+  // A regra vale para o e-mail que entra ou muda: a conta gravada antes dela com um endereço que
+  // ela recusa segue salvando o resto e criando a senha nova pelo link.
+  test('conta já gravada com um e-mail fora da regra: salva o nome e troca a senha pelo link', async () => {
+    const { id, token } = await customer()
+    const odd = `ana&bia-${Date.now()}@exemplo.com.br`
+    await payload.db.updateOne({ collection: 'users', id, data: { email: odd } })
+    expect((await api('PATCH', `/${id}`, { name: 'Ana Maria' }, token)).status).toBe(200)
+    const reset = await payload.forgotPassword({
+      collection: 'users',
+      data: { email: odd },
+      disableEmail: true,
+    })
+    const res = await api('POST', '/reset-password', {
+      token: reset,
+      password: 'senha-nova-do-link-1',
+    })
+    expect(res.status).toBe(200)
+  })
+
   test('a data de criação: o pedido não a muda', async () => {
     const { id, token } = await customer()
     const before = (await row(id)).createdAt
@@ -292,10 +341,13 @@ describe('o que a cliente muda na própria conta (PATCH /api/users/:id)', () => 
     expect((await row(id)).createdAt).toEqual(before)
   })
 
+  // O nome que a cliente troca passa pela regra das telas (a do cadastro e da Entrega).
   test.each([
     ['vazio', ''],
     ['só de espaços', '   '],
-    ['com 101 letras', 'a'.repeat(101)],
+    ['só com o primeiro nome', 'Maria'],
+    ['com uma parte sem letra', 'Maria 2'],
+    ['com 81 caracteres', `Maria ${'a'.repeat(75)}`],
     ['que não é texto', null],
   ])('nome %s: recusado, e o nome da conta fica', async (_case, name) => {
     const { id, token } = await customer()
@@ -303,11 +355,21 @@ describe('o que a cliente muda na própria conta (PATCH /api/users/:id)', () => 
     expect((await row(id)).name).toBe('Ana')
   })
 
-  test('nome com 100 letras: salva', async () => {
+  test('nome e sobrenome com 80 caracteres: salva', async () => {
     const { id, token } = await customer()
-    const name = 'a'.repeat(100)
+    const name = `Maria ${'a'.repeat(74)}`
     expect((await api('PATCH', `/${id}`, { name }, token)).status).toBe(200)
     expect((await row(id)).name).toBe(name)
+  })
+
+  test('a conta com um nome de antes da regra (uma palavra) segue salvando o resto, e o nome fica', async () => {
+    const { id, token } = await customer()
+    const body = { name: 'Ana', password: 'senha-nova-da-ana-1', currentPassword: PASSWORD }
+    expect((await api('PATCH', `/${id}`, body, token)).status).toBe(200)
+    expect((await row(id)).name).toBe('Ana')
+    // sem o nome no pedido também: o Payload confere o campo com o que está gravado
+    const again = { password: 'senha-nova-da-ana-2', currentPassword: 'senha-nova-da-ana-1' }
+    expect((await api('PATCH', `/${id}`, again, token)).status).toBe(200)
   })
 
   // Cada campo que só o servidor grava, mandado pela dona da conta: o pedido não o muda.

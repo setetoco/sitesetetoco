@@ -1,8 +1,8 @@
 import { z } from 'zod'
 
+import { emailSchema } from '@/lib/emailRule'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
-
-import { ACCOUNT_NAME_MAX } from './accountName'
+import { fullNameSchema } from '@/lib/nameRule'
 
 /** Textos para a cliente das rotas da conta. */
 export const ACCOUNT_MESSAGES = {
@@ -21,15 +21,12 @@ export const accountOk = () => Response.json({ ok: true }, { headers: noStore })
 export const accountFail = (status: number, error: string, extra: Record<string, unknown> = {}) =>
   Response.json({ error, ...extra }, { status, headers: noStore })
 
-/** O e-mail como o formulário manda: até 254 caracteres (RFC 5321), sem espaço nas pontas. */
-export const emailSchema = z.string().trim().max(254).pipe(z.email())
-
 /**
  * O que o cadastro e o "Reenviar código" recebem: o nome, o e-mail e a senha que estão na tela.
  * A senha passa depois pela regra (`passwordProblem`); o token, por `isHuman`.
  */
 export const signUpSchema = z.object({
-  name: z.string().trim().min(1).max(ACCOUNT_NAME_MAX),
+  name: fullNameSchema,
   email: emailSchema,
   // A regra corta em 64; aqui só o teto do que se lê.
   password: z.string().min(1).max(1024),

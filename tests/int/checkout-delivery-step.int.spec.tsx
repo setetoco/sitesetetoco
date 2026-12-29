@@ -15,7 +15,7 @@ import type { CartLineData } from '@/lib/cart/lines'
 
 type Shipping = { name: string; cents: number } | null
 type Guard = {
-  status: 'checking' | 'ready' | 'error' | 'joinFailed'
+  status: 'checking' | 'ready' | 'error' | 'joinFailed' | 'sessionEnded'
   lines: CartLineData[]
   signingIn?: boolean
   reread?: () => Promise<void>
@@ -43,8 +43,8 @@ vi.mock('@/providers/Auth', () => ({ useAuth: () => auth }))
 
 /** O bloco da conta falso: diz para onde a página volta depois de entrar. */
 vi.mock('@/components/Account/AccountGate', () => ({
-  AccountGate: ({ redirect }: { redirect: string }) => (
-    <section aria-label="Bloco da conta" data-redirect={redirect} />
+  AccountGate: ({ redirect, intro }: { redirect: string; intro?: string }) => (
+    <section aria-label="Bloco da conta" data-redirect={redirect} data-intro={intro} />
   ),
 }))
 
@@ -270,6 +270,27 @@ describe('DeliveryStep — a conta', () => {
     expect(
       summary()!.compareDocumentPosition(gate()!) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
+  })
+
+  // A sessão acabou e a página recarregou: os itens seguem na conta, e a tela pede para entrar
+  // de novo, nunca "Seu carrinho está vazio".
+  test('sessionEnded: o bloco da conta com o aviso da sessão, dito ao leitor de tela; sem resumo nem formulário', async () => {
+    const notice = 'A sua sessão terminou. Entre de novo para continuar a compra.'
+    auth.user = null
+    guard.current = { status: 'sessionEnded', lines: [] }
+    const view = renderStep()
+    expect(gate()?.getAttribute('data-redirect')).toBe('/checkout/entrega')
+    expect(gate()?.getAttribute('data-intro')).toBe(notice)
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(notice))
+    expect(summary()).toBeNull()
+    expect(deliveryForm()).toBeNull()
+    expect(skeleton()).toBeNull()
+    expect(form.mounts).toEqual([])
+    // Entrou pelo bloco: ele fica no lugar até a página abrir de novo.
+    auth.user = { id: 9, email: 'cliente@exemplo.com.br' }
+    view.rerender(<DeliveryStep />)
+    expect(gate()?.getAttribute('data-intro')).toBe(notice)
+    expect(deliveryForm()).toBeNull()
   })
 
   test('sessão ainda conferida: o esqueleto, sem bloco da conta nem formulário', () => {

@@ -42,6 +42,8 @@ type Props = {
   links: { signUp: AccountLink; forgot: AccountLink }
   /** Prefixo dos ids dos campos (duas telas da conta na mesma página não repetem ids). */
   idPrefix?: string
+  /** O e-mail com que o campo abre: o já digitado noutra vista do bloco da conta. */
+  startEmail?: string
 }
 
 /**
@@ -49,7 +51,13 @@ type Props = {
  * (o servidor não diz qual; `LOGIN_REFUSED`). Entrou: a junção do carrinho e a página inteira em
  * `redirect` (`useFinishSignIn`).
  */
-export function SignInForm({ redirect, titleAs, links, idPrefix = 'entrar' }: Props) {
+export function SignInForm({
+  redirect,
+  titleAs,
+  links,
+  idPrefix = 'entrar',
+  startEmail = '',
+}: Props) {
   const { login } = useAuth()
   const finish = useFinishSignIn()
   const [failure, setFailure] = useState('')
@@ -62,7 +70,7 @@ export function SignInForm({ redirect, titleAs, links, idPrefix = 'entrar' }: Pr
     handleSubmit,
     register,
   } = useForm<Values>({
-    defaultValues: { email: '', password: '' },
+    defaultValues: { email: startEmail, password: '' },
     mode: 'onBlur',
     reValidateMode: 'onBlur',
   })

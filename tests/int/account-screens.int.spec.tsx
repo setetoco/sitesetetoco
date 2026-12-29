@@ -361,6 +361,41 @@ describe('Criar conta', () => {
     expect(screen.getByText(SIGN_UP_COPY.codeIntro('ana@exemplo.com.br'))).toBeTruthy()
   })
 
+  // O nome da conta é o da Entrega (`nameRule`): nome e sobrenome, com a frase de lá.
+  test.each(['', 'Ana', 'Ana 2'])(
+    'nome "%s": apontado no campo, com a frase da Entrega, e nada é mandado',
+    async (name) => {
+      renderSignUp()
+      type(SIGN_UP_COPY.name, name)
+      type(SIGN_UP_COPY.email, 'ana@exemplo.com.br')
+      type(/^Senha/, 'senha-boa-123')
+      await click(SIGN_UP_COPY.submit)
+      const field = screen.getByLabelText(SIGN_UP_COPY.name)
+      expect(field.getAttribute('aria-invalid')).toBe('true')
+      expect(screen.getAllByText('Digite seu nome e sobrenome.').length).toBeGreaterThan(0)
+      expect(sent('/conta/cadastro')).toEqual([])
+    },
+  )
+
+  // A regra do e-mail da loja (`emailRule`), com a frase da Entrega: o campo é apontado, e nada
+  // sai (o servidor só responderia "Confira os dados e tente de novo.").
+  test.each(['maria@gmail', 'maria', 'maria@@exemplo.com'])(
+    'e-mail mal escrito (%s): apontado no campo, com a frase, e nada é mandado',
+    async (email) => {
+      renderSignUp()
+      type(SIGN_UP_COPY.name, 'Ana Souza')
+      type(SIGN_UP_COPY.email, email)
+      type(/^Senha/, 'senha-boa-123')
+      await click(SIGN_UP_COPY.submit)
+      const field = screen.getByLabelText(SIGN_UP_COPY.email)
+      expect(field.getAttribute('aria-invalid')).toBe('true')
+      expect(
+        screen.getAllByText('Digite um e-mail válido, como nome@exemplo.com.').length,
+      ).toBeGreaterThan(0)
+      expect(sent('/conta/cadastro')).toEqual([])
+    },
+  )
+
   test('senha fora da regra: a frase do servidor no campo da senha', async () => {
     replies['/conta/cadastro'] = {
       status: 400,
@@ -609,7 +644,10 @@ describe('Criar conta', () => {
       ['sem o e-mail', JSON.stringify({ name: 'Ana Souza' })],
       ['nome vazio', JSON.stringify({ name: '', email: 'ana@exemplo.com.br' })],
       ['e-mail torto', JSON.stringify({ name: 'Ana Souza', email: 'ana' })],
-      ['nome comprido demais', JSON.stringify({ name: 'a'.repeat(101), email: 'a@b.co' })],
+      ['nome comprido demais', JSON.stringify({ name: `Ana ${'a'.repeat(77)}`, email: 'a@b.co' })],
+      // As regras do cadastro: o que a rota recusaria não volta ao passo do código, sem campo para corrigir.
+      ['só o primeiro nome', JSON.stringify({ name: 'Ana', email: 'ana@exemplo.com.br' })],
+      ['e-mail sem ponto no domínio', JSON.stringify({ name: 'Ana Souza', email: 'ana@gmail' })],
     ])('o guardado torto (%s) não vale: abre o formulário', (_name, value) => {
       sessionStorage.setItem(PENDING_SIGN_UP_KEY, value)
       renderSignUp()
@@ -1195,15 +1233,18 @@ describe('Minha conta (passo 3.6.2)', () => {
       expect(seen.at(-1)).toMatchObject({ name: 'Ana Maria', roles: ['admin'] })
     })
 
-    test('vazio: o erro no campo, e nada sai', async () => {
-      openSettings()
-      const part = region(SETTINGS_COPY.nameTitle)
-      typeIn(part, SETTINGS_COPY.name, '   ')
-      await clickIn(part, SETTINGS_COPY.saveName)
-      expect(part.getByLabelText(SETTINGS_COPY.name).getAttribute('aria-invalid')).toBe('true')
-      expect(part.getAllByText(SETTINGS_COPY.nameRequired).length).toBeGreaterThan(0)
-      expect(patches()).toEqual([])
-    })
+    test.each(['   ', 'Ana', 'Ana .'])(
+      'nome "%s" (vazio, sem sobrenome, parte sem letra): o erro no campo, com a frase da Entrega, e nada sai',
+      async (name) => {
+        openSettings()
+        const part = region(SETTINGS_COPY.nameTitle)
+        typeIn(part, SETTINGS_COPY.name, name)
+        await clickIn(part, SETTINGS_COPY.saveName)
+        expect(part.getByLabelText(SETTINGS_COPY.name).getAttribute('aria-invalid')).toBe('true')
+        expect(part.getAllByText('Digite seu nome e sobrenome.').length).toBeGreaterThan(0)
+        expect(patches()).toEqual([])
+      },
+    )
   })
 
   describe('senha', () => {
@@ -1296,6 +1337,20 @@ describe('Minha conta (passo 3.6.2)', () => {
       expect(sent('/conta/email')).toEqual([])
     })
 
+    test('e-mail novo mal escrito: apontado no campo, com a frase, e nada sai', async () => {
+      openSettings()
+      await clickIn(region(SETTINGS_COPY.emailTitle), SETTINGS_COPY.changeEmail)
+      const part = region(SETTINGS_COPY.emailTitle)
+      typeIn(part, SETTINGS_COPY.newEmail, 'maria@gmail')
+      typeIn(part, SETTINGS_COPY.currentPassword, 'senha-de-agora')
+      await clickIn(part, SETTINGS_COPY.sendCode)
+      expect(part.getByLabelText(SETTINGS_COPY.newEmail).getAttribute('aria-invalid')).toBe('true')
+      expect(
+        part.getAllByText('Digite um e-mail válido, como nome@exemplo.com.').length,
+      ).toBeGreaterThan(0)
+      expect(sent('/conta/email')).toEqual([])
+    })
+
     test('senha atual errada: a frase no campo da senha', async () => {
       replies['/conta/email'] = {
         status: 400,
@@ -1360,6 +1415,14 @@ describe('Bloco da conta no checkout', () => {
     expect(document.activeElement).toBe(document.body)
   })
 
+  test('com outra frase de cima (`intro`, a da sessão que acabou): ela no lugar da introdução', () => {
+    const intro = 'A sua sessão terminou. Entre de novo para continuar a compra.'
+    withAuth(<AccountGate redirect="/checkout/entrega" intro={intro} />)
+    expect(screen.getByText(intro)).toBeTruthy()
+    expect(screen.queryByText(GATE_COPY.intro)).toBeNull()
+    expect(title(SIGN_IN_COPY.title)).toBeTruthy()
+  })
+
   test('"Criar conta", "Esqueci a senha" e a volta trocam no lugar, com o foco no título novo', async () => {
     renderGate()
     await go(SIGN_IN_COPY.signUp)
@@ -1373,6 +1436,57 @@ describe('Bloco da conta no checkout', () => {
     expect(document.activeElement).toBe(title(SIGN_IN_COPY.title))
     // a introdução fica em todas as vistas
     expect(screen.getByText(GATE_COPY.intro)).toBeTruthy()
+  })
+
+  // O e-mail já digitado não é pedido de novo ao trocar de vista (WCAG 3.3.7).
+  test('o e-mail digitado segue de uma vista à outra, e o que ela corrigir numa vale na seguinte', async () => {
+    renderGate()
+    const email = () => (screen.getByLabelText(/^E-mail/) as HTMLInputElement).value
+    type(SIGN_IN_COPY.email, ' ana@exemplo.com.br ')
+    await go(SIGN_IN_COPY.signUp)
+    expect(email()).toBe('ana@exemplo.com.br')
+    type(SIGN_UP_COPY.email, 'ana.souza@exemplo.com.br')
+    await go(SIGN_UP_COPY.signIn)
+    expect(email()).toBe('ana.souza@exemplo.com.br')
+    await go(SIGN_IN_COPY.forgot)
+    expect(email()).toBe('ana.souza@exemplo.com.br')
+    type(FORGOT_COPY.email, '')
+    await go(FORGOT_COPY.back)
+    expect(email()).toBe('')
+    // a senha nunca segue
+    type(SIGN_IN_COPY.password, 'senha-da-ana')
+    await go(SIGN_IN_COPY.signUp)
+    expect((screen.getByLabelText(/^Senha/) as HTMLInputElement).value).toBe('')
+  })
+
+  // Sem o campo na tela (o passo do código, o "link enviado"), segue o e-mail que ela enviou.
+  test('do passo do código ao "Esqueci minha senha": o e-mail do cadastro, e não o digitado antes no "Entrar"', async () => {
+    replies['/conta/cadastro'] = { body: { ok: true } }
+    renderGate()
+    const email = () => (screen.getByLabelText(/^E-mail/) as HTMLInputElement).value
+    type(SIGN_IN_COPY.email, 'ana@exemplo.com.br')
+    await go(SIGN_IN_COPY.signUp)
+    type(SIGN_UP_COPY.name, 'Ana Souza')
+    type(SIGN_UP_COPY.email, 'ana.souza@exemplo.com.br')
+    type(/^Senha/, 'senha-boa-123')
+    await click(SIGN_UP_COPY.submit)
+    expect(title(SIGN_UP_COPY.codeTitle)).toBeTruthy()
+    await go(SIGN_UP_COPY.forgot)
+    expect(email()).toBe('ana.souza@exemplo.com.br')
+  })
+
+  test('do "link enviado" de volta ao "Entrar": o e-mail para onde o link foi', async () => {
+    replies['/api/users/forgot-password'] = { body: { message: 'ok' } }
+    renderGate()
+    type(SIGN_IN_COPY.email, 'ana@exemplo.com.br')
+    await go(SIGN_IN_COPY.forgot)
+    type(FORGOT_COPY.email, 'ana.souza@exemplo.com.br')
+    await click(FORGOT_COPY.submit)
+    expect(title(FORGOT_COPY.sentTitle)).toBeTruthy()
+    await go(FORGOT_COPY.back)
+    expect((screen.getByLabelText(/^E-mail/) as HTMLInputElement).value).toBe(
+      'ana.souza@exemplo.com.br',
+    )
   })
 
   test('entrou: a junção e a Entrega aberta de novo', async () => {

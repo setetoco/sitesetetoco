@@ -9,8 +9,13 @@ afterEach(() => {
 })
 
 function Who() {
-  const { user } = useAuth()
-  return <p>{user === undefined ? 'conferindo' : (user?.email ?? 'ninguém')}</p>
+  const { user, unsure } = useAuth()
+  return (
+    <>
+      <p>{user === undefined ? 'conferindo' : (user?.email ?? 'ninguém')}</p>
+      <p data-testid="certeza">{unsure ? 'sem certeza' : 'certo'}</p>
+    </>
+  )
 }
 
 const json = (body: unknown, status = 200) =>
@@ -57,6 +62,8 @@ describe('AuthProvider', () => {
         }
         await act(async () => vi.advanceTimersByTimeAsync(0))
         expect(screen.getByText('ninguém')).toBeTruthy()
+        // visitante sem o servidor ter dito: quem precisa da diferença a lê em `unsure`
+        expect(screen.getByTestId('certeza').textContent).toBe('sem certeza')
         expect(fetchMock).toHaveBeenCalledTimes(ME_RETRY_MS.length + 1)
         await act(async () => vi.advanceTimersByTimeAsync(60_000))
         expect(fetchMock).toHaveBeenCalledTimes(ME_RETRY_MS.length + 1)
@@ -250,7 +257,54 @@ describe('AuthProvider', () => {
       </AuthProvider>,
     )
     await waitFor(() =>
-      expect(screen.getByTestId('chaves').textContent).toBe('login,logout,setUser,user'),
+      expect(screen.getByTestId('chaves').textContent).toBe('login,logout,setUser,unsure,user'),
     )
+  })
+
+  test('o servidor diz "visitante": é certeza; e quem entra depois de as leituras falharem também', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({ user: null })),
+    )
+    const { unmount } = render(
+      <AuthProvider>
+        <Who />
+      </AuthProvider>,
+    )
+    await waitFor(() => expect(screen.getByText('ninguém')).toBeTruthy())
+    expect(screen.getByTestId('certeza').textContent).toBe('certo')
+    unmount()
+
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string) =>
+          url === '/api/users/login'
+            ? json({ user: { id: 1, email: 'ana@exemplo.com' } })
+            : json({}, 503),
+        ),
+      )
+      function SignIn() {
+        const { login } = useAuth()
+        return <button onClick={() => void login({ email: 'a', password: 'b' })}>entrar</button>
+      }
+      render(
+        <AuthProvider>
+          <Who />
+          <SignIn />
+        </AuthProvider>,
+      )
+      await act(async () => vi.advanceTimersByTimeAsync(ME_RETRY_MS[0] + ME_RETRY_MS[1]))
+      expect(screen.getByTestId('certeza').textContent).toBe('sem certeza')
+      await act(async () => {
+        screen.getByRole('button', { name: 'entrar' }).click()
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(screen.getByText('ana@exemplo.com')).toBeTruthy()
+      expect(screen.getByTestId('certeza').textContent).toBe('certo')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -5,7 +5,8 @@ import { z } from 'zod'
 
 import { readSaved } from '@/components/Cart/useShippingQuote'
 import { cpfSchema } from '@/lib/brFields'
-import { contactSchema, deliverySchema, emailSchema } from '@/lib/checkout/contract'
+import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
+import { emailSchema } from '@/lib/emailRule'
 
 import type { CheckoutData } from '../CheckoutState'
 import { DELIVERY_COPY } from '../deliveryCopy'
@@ -28,8 +29,8 @@ const CEP_SHAPE = /^\d{2}\.?\d{3}-?\d{3}$/
 const CONFIRM_ADDRESS = 'Confira o endereço antes de continuar.'
 
 /**
- * O e-mail vazio tem mensagem própria; a regra é a do contrato (`emailSchema`, a mesma
- * do servidor). Os outros campos: os esquemas do contrato e o do CPF. A UF nasce vazia no
+ * O e-mail vazio tem mensagem própria; a regra é a da loja (`emailSchema`, de `emailRule`).
+ * Os outros campos: os esquemas do contrato e o do CPF. A UF nasce vazia no
  * `select` (texto) e só passa se for uma das 27.
  */
 const schema = z.object({
@@ -161,16 +162,22 @@ const checkedOption = (firstOptionId: string) =>
     ?.closest('[role="radiogroup"]')
     ?.querySelector<HTMLElement>('input:checked') ?? null
 
+/** O nome que a conta dá ao campo "Nome completo"; sem nome na conta, vazio. */
+const accountNameOf = (account: { name?: string | null } | null): string =>
+  account?.name?.trim() ?? ''
+
 /**
  * De onde cada campo nasce ("Alterar" e F5, spec "Telas" 14): o estado do
  * checkout (o CPF só se ainda estiver em memória) e o e-mail da conta, que
- * vence. Sem CEP no estado, o que o carrinho guardou para a conta (`localStorage['frete']`, só
- * leitura).
+ * vence. O nome é o da conta até ela dar o desta compra (o campo segue aberto, e o que ela
+ * digitar ou apagar vence). Sem CEP no estado, o que o carrinho guardou para a conta
+ * (`localStorage['frete']`, só leitura).
  */
 const startValues = (
   data: CheckoutData,
-  account: { id: number; email: string } | null,
+  account: { id: number; email: string; name?: string | null } | null,
 ): Partial<Values> => ({
+  name: accountNameOf(account) || undefined,
   ...data.contact,
   ...data.delivery,
   email: account?.email ?? data.email ?? undefined,
@@ -179,6 +186,7 @@ const startValues = (
 })
 
 export {
+  accountNameOf,
   NO_NUMBER,
   ACCOUNT_HINT,
   CEP_SEARCH_URL,

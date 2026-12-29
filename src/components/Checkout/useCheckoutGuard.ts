@@ -2,17 +2,21 @@
 
 import { useCart } from '@payloadcms/plugin-ecommerce/client/react'
 import { useRouter } from 'next/navigation'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 
 import { usePurchasedCartExit } from '@/components/Cart/PurchasedCartWatch'
 import { useCartActions } from '@/components/Cart/useCartActions'
 import { useGuestCartResume } from '@/components/Cart/useGuestCartResume'
 import { cartSummary, toCartLines, type CartLineData } from '@/lib/cart/lines'
 import { useAuth } from '@/providers/Auth'
-import { contactSchema, deliverySchema, emailSchema } from '@/lib/checkout/contract'
+import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
+import { emailSchema } from '@/lib/emailRule'
 import type { Cart } from '@/payload-types'
 
 import { shippingSchema, useCheckoutState, type CheckoutData } from './CheckoutState'
+import { sessionEnded } from './endedSession'
+
+const subscribeNothing = () => () => {}
 
 /**
  * A Entrega está completa? E-mail válido, contato e endereço pelas regras da
@@ -84,6 +88,12 @@ const hasCompleteDelivery = ({ email, contact, delivery, shipping }: CheckoutDat
  * não tem itens seus no aparelho para comprar (a tela diz e oferece `retryJoin`, nunca o
  * carrinho vazio). Nada redireciona nesse meio-tempo: o carrinho do aparelho ainda não é o que
  * vai ser comprado. Só antes de a 1ª etapa da carga abrir.
+ *
+ * E antes de todas: a sessão que acabou sem o "Sair", com o carrinho da conta ainda salvo no
+ * aparelho e a página recarregada (`sessionEnded`). O visitante não lê esse carrinho, e a regra 1
+ * diria "carrinho vazio" com os itens guardados na conta: a Entrega dá `sessionEnded` (o bloco da
+ * conta com o aviso, sem esperar o carrinho que não vem) e o Pagamento vai a ela. Quem entra pelo
+ * bloco fica nele até a página abrir de novo.
  */
 export function useCheckoutGuard(
   step: 'entrega' | 'pagamento',
@@ -92,7 +102,7 @@ export function useCheckoutGuard(
     paying = false,
   }: { pixReopen?: 'checking' | 'available' | 'none' | 'limited'; paying?: boolean } = {},
 ): {
-  status: 'checking' | 'ready' | 'error' | 'joinFailed'
+  status: 'checking' | 'ready' | 'error' | 'joinFailed' | 'sessionEnded'
   lines: CartLineData[]
   signingIn: boolean
   /** Lê de novo o carrinho e o estoque (o frete recusou os itens, P-1118; `useCartActions`). */
@@ -108,13 +118,22 @@ export function useCheckoutGuard(
   const checkout = useCheckoutState()
   const { requestFocus } = checkout
   const router = useRouter()
-  const account = useAuth().user
+  const { user: account, unsure } = useAuth()
   // A carga da Entrega começou sem conta: a conta que aparece depois entrou pelo bloco da conta,
   // e a página vai abrir de novo (`useFinishSignIn`) depois da junção, que esvazia o carrinho do
   // provider. Só na Entrega: no Pagamento não há bloco, e nada pula as conferências.
   const [guestHere, setGuestHere] = useState(false)
   if (account === null && !guestHere) setGuestHere(true)
   const signingIn = step === 'entrega' && guestHere && Boolean(account)
+  // A sessão acabou sem o "Sair" (o carrinho da conta ainda salvo no aparelho, sem ninguém para
+  // lê-lo). Lido depois da hidratação: só o navegador sabe. Só com o servidor dizendo
+  // "visitante": as leituras da conta que falharam todas (`unsure`) não provam que ela acabou.
+  const endedHere = useSyncExternalStore(subscribeNothing, sessionEnded, () => false)
+  const overNow = account === null && !unsure && endedHere && !cart
+  // A Entrega mostrou o aviso: quem entra pelo bloco fica nele até a página abrir de novo.
+  const [shownOver, setShownOver] = useState(false)
+  if (step === 'entrega' && overNow && !shownOver) setShownOver(true)
+  const sessionOver = overNow || (shownOver && signingIn)
   // A conta que entrou nesta carga junta pela entrada; a que já abriu logada retoma aqui.
   const resume = useGuestCartResume(account, guestHere)
   const leaving = usePurchasedCartExit(paying)
@@ -126,14 +145,18 @@ export function useCheckoutGuard(
   /** As linhas da última vez em que a tela esteve pronta sem segurar um carrinho comprado. */
   const [payable, setPayable] = useState<CartLineData[] | null>(null)
 
-  let status: 'checking' | 'ready' | 'error' | 'joinFailed' = 'ready'
+  let status: 'checking' | 'ready' | 'error' | 'joinFailed' | 'sessionEnded' = 'ready'
   let redirect: '/carrinho' | '/checkout/entrega' | null = null
   let focusCpf = false
   const payment = step === 'pagamento'
 
   // O `error` vem antes do `leaving`: a saída do carrinho comprado que não aconteceu no
   // prazo (`useCartState`) mostra o "recarregar", não o esqueleto para sempre.
-  if (signingIn) {
+  if (sessionOver) {
+    // Só compra quem tem conta (D-0036): a Entrega pede o login, com o aviso da sessão.
+    if (payment) redirect = '/checkout/entrega'
+    else status = 'sessionEnded'
+  } else if (signingIn) {
     // pronta e parada até a recarga: as linhas de antes, sem redirecionar (o carrinho vazio da
     // junção levaria ao /carrinho, no meio da recarga)
   } else if (resume.state === 'failed') {

@@ -1,19 +1,13 @@
 'use client'
 
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
-import { z } from 'zod'
-
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { EMAIL_INVALID as INVALID_EMAIL, emailSchema } from '@/lib/emailRule'
 
-const emailSchema = z.email()
-
-/** O que houve + como resolver, sem culpar (docs/04-frontend/texto.md, Texto para o cliente 4). */
-const INVALID_EMAIL = 'Digite um e-mail válido, como nome@exemplo.com.'
-
-const isEmail = (value: string) => emailSchema.safeParse(value.trim()).success
+const isEmail = (value: string) => emailSchema.safeParse(value).success
 
 /**
  * Formulário da newsletter de exemplo (`.news-form` de home.html): a pílula

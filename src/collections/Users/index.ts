@@ -15,6 +15,7 @@ import { forgetLogin, limitAuth } from './hooks/limitAuth'
 import { refuseForeignLogin } from './hooks/refuseForeignLogin'
 import { refuseUnconfirmedEmail } from './hooks/refuseUnconfirmedEmail'
 import { requireCurrentPassword } from './hooks/requireCurrentPassword'
+import { validateEmail } from './hooks/validateEmail'
 import { validateName } from './validateName'
 
 export const Users: CollectionConfig = {
@@ -95,6 +96,7 @@ export const Users: CollectionConfig = {
       guardLogin,
       requireCurrentPassword,
     ],
+    beforeValidate: [validateEmail],
     beforeChange: [keepEmail],
     beforeLogin: [refuseUnconfirmedEmail],
     afterLogin: [forgetLogin],

@@ -9,7 +9,9 @@ import { Field } from '@/components/store/Field'
 import { TurnstileSlot } from '@/components/Turnstile/TurnstileSlot'
 import { useHumanToken } from '@/components/Turnstile/useHumanToken'
 import { Button } from '@/components/ui/button'
-import { ACCOUNT_NAME_REQUIRED } from '@/lib/auth/accountName'
+import { ACCOUNT_NAME_MAX } from '@/lib/auth/accountName'
+import { EMAIL_INVALID, EMAIL_MAX, emailSchema } from '@/lib/emailRule'
+import { fullNameProblem } from '@/lib/nameRule'
 import { useAuth } from '@/providers/Auth'
 
 import { postAccount } from './accountApi'
@@ -30,7 +32,6 @@ export const SIGN_UP_COPY = {
   email: 'E-mail',
   password: 'Senha',
   passwordHint: 'Pelo menos 8 caracteres.',
-  nameRequired: ACCOUNT_NAME_REQUIRED,
   emailRequired: 'Informe o seu e-mail.',
   passwordRequired: 'Crie uma senha.',
   submit: 'Criar conta',
@@ -112,6 +113,8 @@ type Props = {
   titleAs: TitleLevel
   links: { signIn: AccountLink; forgot: AccountLink }
   idPrefix?: string
+  /** O e-mail com que o campo abre: o já digitado noutra vista do bloco da conta. */
+  startEmail?: string
 }
 
 /**
@@ -123,7 +126,13 @@ type Props = {
  * O passo do código sobrevive à página recarregada (`pendingSignUp`): volta com o nome e o e-mail
  * guardados na aba e pede a senha de novo.
  */
-export function SignUpForm({ redirect, titleAs, links, idPrefix = 'cadastro' }: Props) {
+export function SignUpForm({
+  redirect,
+  titleAs,
+  links,
+  idPrefix = 'cadastro',
+  startEmail = '',
+}: Props) {
   // O cadastro enviado nesta carga da página, com a senha (só na memória).
   const [typed, setTyped] = useState<Sent | null>(null)
   const stored = usePendingSignUp()
@@ -155,6 +164,7 @@ export function SignUpForm({ redirect, titleAs, links, idPrefix = 'cadastro' }: 
       links={links}
       idPrefix={idPrefix}
       initial={previous}
+      startEmail={startEmail}
       onSent={(next) => {
         recordSend(next.email, next.password)
         storePendingSignUp({ name: next.name, email: next.email })
@@ -169,12 +179,14 @@ function DetailsStep({
   links,
   idPrefix,
   initial,
+  startEmail,
   onSent,
 }: {
   titleAs: TitleLevel
   links: Props['links']
   idPrefix: string
   initial: Sent | null
+  startEmail: string
   onSent: (sent: Values) => void
 }) {
   const [failure, setFailure] = useState('')
@@ -198,7 +210,7 @@ function DetailsStep({
   } = useForm<Values>({
     defaultValues: {
       name: initial?.name ?? '',
-      email: initial?.email ?? '',
+      email: initial?.email ?? startEmail,
       password: initial?.password ?? '',
     },
     mode: 'onBlur',
@@ -243,10 +255,10 @@ function DetailsStep({
           label={SIGN_UP_COPY.name}
           type="text"
           autoComplete="name"
-          maxLength={100}
+          maxLength={ACCOUNT_NAME_MAX}
           error={errors.name?.message}
           {...register('name', {
-            validate: (value) => value.trim() !== '' || SIGN_UP_COPY.nameRequired,
+            validate: fullNameProblem,
           })}
         />
         <Field
@@ -254,10 +266,13 @@ function DetailsStep({
           label={SIGN_UP_COPY.email}
           type="email"
           autoComplete="email"
-          maxLength={254}
+          maxLength={EMAIL_MAX}
           error={errors.email?.message}
           {...register('email', {
-            validate: (value) => value.trim() !== '' || SIGN_UP_COPY.emailRequired,
+            validate: (value) => {
+              if (value.trim() === '') return SIGN_UP_COPY.emailRequired
+              return emailSchema.safeParse(value).success || EMAIL_INVALID
+            },
           })}
         />
         <Field

@@ -3,13 +3,7 @@ import { getPayload } from 'payload'
 import { z } from 'zod'
 
 import { afterResponse, normalizeEmail } from '@/lib/auth/account'
-import {
-  ACCOUNT_MESSAGES,
-  accountBody,
-  accountFail,
-  accountOk,
-  emailSchema,
-} from '@/lib/auth/accountRoute'
+import { ACCOUNT_MESSAGES, accountBody, accountFail, accountOk } from '@/lib/auth/accountRoute'
 import { requestEmailChange } from '@/lib/auth/emailChange'
 import { passwordMatches } from '@/lib/auth/password'
 import { limitedResponse, spendLimit } from '@/lib/rateLimit'
@@ -17,6 +11,7 @@ import { limitRoute } from '@/lib/rateLimit/route'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { CURRENT_PASSWORD_WRONG } from '@/collections/Users/hooks/requireCurrentPassword'
 import { signedInUser } from '@/lib/auth/signedInUser'
+import { emailSchema } from '@/lib/emailRule'
 
 /**
  * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o

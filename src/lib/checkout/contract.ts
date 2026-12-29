@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { cepSchema, mobilePhoneSchema } from '@/lib/brFields'
 import { BR_STATES, type UfCode } from '@/lib/brStates'
 import type { RefusalKind } from '@/lib/checkout/cardMessages'
+import { fullNameSchema } from '@/lib/nameRule'
 import type { ShippingServiceKey } from '@/lib/shipping/services'
 
 /**
@@ -34,20 +35,8 @@ export const deliverySchema = z.object({
   reference: optionalText,
 })
 
-const NAME = 'Digite seu nome e sobrenome.'
-
-/**
- * A regra do e-mail do comprador, uma só: a tela da Entrega (com esta mensagem), a guarda
- * do checkout e o `initiatePayment` (que só olham se passa).
- */
-export const emailSchema = z.email('Digite um e-mail válido, como nome@exemplo.com.')
-
 export const contactSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .max(TEXT_MAX, tooLong(TEXT_MAX))
-    .refine((value) => value.length >= 3 && value.split(/\s+/).length >= 2, NAME),
+  name: fullNameSchema,
   phone: mobilePhoneSchema,
 })
 

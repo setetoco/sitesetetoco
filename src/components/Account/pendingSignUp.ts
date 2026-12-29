@@ -1,7 +1,8 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { z } from 'zod'
 
-import { ACCOUNT_NAME_MAX } from '@/lib/auth/accountName'
+import { emailSchema } from '@/lib/emailRule'
+import { fullNameSchema } from '@/lib/nameRule'
 
 /**
  * O cadastro que espera o código (D-0047), guardado nesta aba (`sessionStorage`, some ao fechar a
@@ -11,11 +12,9 @@ import { ACCOUNT_NAME_MAX } from '@/lib/auth/accountName'
  */
 export const PENDING_SIGN_UP_KEY = 'conta_cadastro'
 
-// Os tetos do formulário e da rota (`signUpSchema`): o guardado é lido como dado de fora.
-const pendingSchema = z.object({
-  name: z.string().min(1).max(ACCOUNT_NAME_MAX),
-  email: z.string().max(254).pipe(z.email()),
-})
+// As regras do formulário e da rota (`signUpSchema`): o guardado é lido como dado de fora. O que
+// não passa nelas não volta ao passo do código, que não tem os campos para corrigir.
+const pendingSchema = z.object({ name: fullNameSchema, email: emailSchema })
 export type PendingSignUp = z.infer<typeof pendingSchema>
 
 const listeners = new Set<() => void>()

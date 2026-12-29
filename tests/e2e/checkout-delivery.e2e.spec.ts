@@ -419,9 +419,9 @@ test.describe('Entrega sem conta: o bloco da conta', () => {
   const stepsBack = (page: Page, length: number) =>
     page.evaluate((then) => history.length - then, length)
 
-  /** Uma conta nova entra pelo bloco da conta. Devolve o e-mail dela. */
-  async function signInAtGate(page: Page): Promise<string> {
-    const { email, password } = await newCustomer()
+  /** Uma conta nova (com `name`, a que deu o nome no cadastro) entra pelo bloco da conta. Devolve o e-mail dela. */
+  async function signInAtGate(page: Page, name?: string): Promise<string> {
+    const { email, password } = await newCustomer(name)
     await gate(page).getByLabel('E-mail', { exact: true }).fill(email)
     await gate(page).getByLabel('Senha', { exact: true }).fill(password)
     await gate(page).getByRole('button', { name: 'Entrar', exact: true }).click()
@@ -433,6 +433,20 @@ test.describe('Entrega sem conta: o bloco da conta', () => {
   }) => {
     await guestAtDelivery(page)
     await expectDeliveryWithAccount(page, await signInAtGate(page))
+    // A conta sem nome (a criada no painel): o campo abre vazio.
+    await expect(field(page, 'Nome completo')).toHaveValue('')
+  })
+
+  test('entrar com a conta que deu o nome no cadastro: a Identificação abre com ele, aberto para trocar', async ({
+    page,
+  }) => {
+    await guestAtDelivery(page)
+    await expectDeliveryWithAccount(page, await signInAtGate(page, 'Cliente do Teste'))
+    const name = field(page, 'Nome completo')
+    await expect(name).toHaveValue('Cliente do Teste')
+    await expect(name).toBeEditable()
+    await name.fill(BUYER.name)
+    await expect(name).toHaveValue(BUYER.name)
   })
 
   test('a sessão vence sem o "Sair" e outra conta entra: a Entrega abre sem nada da anterior', async ({

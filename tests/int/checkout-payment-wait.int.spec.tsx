@@ -28,6 +28,8 @@ import { memoryStorage } from '../helpers/memoryStorage'
  */
 vi.mock('@payloadcms/plugin-ecommerce/client/react', async () => ({
   useCart: (await import('../helpers/fakeEcommerce')).useFakeCart,
+  // A guarda de verdade lê também o carrinho de antes do login (`useGuestCartResume`).
+  useEcommerce: (await import('../helpers/fakeEcommerce')).useFakeCart,
 }))
 // Só compra quem tem conta (D-0036): a conta já entrou.
 vi.mock('@/providers/Auth', () => ({

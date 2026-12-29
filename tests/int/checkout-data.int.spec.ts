@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import { hidePluginField } from '@/fields/hidePluginField'
 import { BR_STATES } from '@/lib/brStates'
-import { contactSchema, deliverySchema, emailSchema } from '@/lib/checkout/contract'
+import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
 import type { User } from '@/payload-types'
 import config from '@/payload.config'
 
@@ -136,6 +136,28 @@ describe('deliverySchema e contactSchema', () => {
       phone: 'Informe um celular com DDD (11 números).',
     })
   })
+
+  // O nome vai ao pedido e à nota fiscal: cada parte dele tem ao menos uma letra.
+  test.each(['. .', '1 2', '😀 😀', 'Ana 2', 'Ana .', '--- ---', 'Ana 😀'])(
+    'nome "%s": recusado (parte sem letra)',
+    (name) => {
+      const { contact } = checkoutData()
+      expect(issues(contactSchema.safeParse({ ...contact, name }))).toEqual({
+        name: 'Digite seu nome e sobrenome.',
+      })
+    },
+  )
+  test.each([
+    "Maria D'Ávila",
+    'José da Silva',
+    'Ana P.',
+    'Zoë Ødegård',
+    'João Paulo 2º',
+    ' Ana  Souza ',
+  ])('nome "%s": aceito', (name) => {
+    const { contact } = checkoutData()
+    expect(contactSchema.safeParse({ ...contact, name }).success).toBe(true)
+  })
 })
 
 describe('transação e pedido: endereço, frete e contato', () => {
@@ -194,23 +216,6 @@ describe('transação e pedido: endereço, frete e contato', () => {
       named(collections.find((c) => c.slug === 'orders')!.fields, 'checkoutFingerprint'),
     ).toBeUndefined()
   })
-})
-
-describe('regra do e-mail do checkout: uma só, para a tela, a guarda e o servidor', () => {
-  test.each(['cliente@exemplo.com.br', 'a.b+c@d.co'])('%s → válido', (email) => {
-    expect(emailSchema.safeParse(email).success).toBe(true)
-  })
-
-  test.each(['', 'cliente', 'cliente@', '@exemplo.com', 'cliente@exemplo', 'a b@exemplo.com'])(
-    '"%s" → inválido, com a mensagem da tela',
-    (email) => {
-      const result = emailSchema.safeParse(email)
-      expect(result.success).toBe(false)
-      expect(result.error?.issues[0]?.message).toBe(
-        'Digite um e-mail válido, como nome@exemplo.com.',
-      )
-    },
-  )
 })
 
 describe('endereço do plugin, que o checkout não usa (grava o grupo `delivery`)', () => {

@@ -3,17 +3,12 @@ import { getPayload } from 'payload'
 import { z } from 'zod'
 
 import { confirmCode } from '@/lib/auth/account'
-import {
-  ACCOUNT_MESSAGES,
-  accountBody,
-  accountFail,
-  accountOk,
-  emailSchema,
-} from '@/lib/auth/accountRoute'
+import { ACCOUNT_MESSAGES, accountBody, accountFail, accountOk } from '@/lib/auth/accountRoute'
 import { CODE_PATTERN } from '@/lib/auth/emailCode'
 import { CODE_REFUSAL_MS, settleAt } from '@/lib/auth/steadyTime'
 import { limitRoute } from '@/lib/rateLimit/route'
 import { safeErrorFields } from '@/lib/safeErrorFields'
+import { emailSchema } from '@/lib/emailRule'
 
 /**
  * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o

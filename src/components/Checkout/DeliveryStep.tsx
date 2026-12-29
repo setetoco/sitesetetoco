@@ -23,6 +23,7 @@ import { CheckoutSteps } from './CheckoutSteps'
 import { CheckoutSummary } from './CheckoutSummary'
 import { DELIVERY_COPY as COPY } from './deliveryCopy'
 import { DeliveryForm } from './DeliveryForm'
+import { SESSION_ENDED } from './endedSession'
 import { useCheckoutGuard } from './useCheckoutGuard'
 import { useStepHeadingFocus } from './useStepHeadingFocus'
 
@@ -135,6 +136,9 @@ function DeliverySkeleton() {
  *   ele esconderia os campos do endereço);
  * - `error`: o carrinho não chegou (`CartLoadError`);
  * - `joinFailed`: o carrinho escolhido antes de entrar não foi para a conta (`CartJoinError`);
+ * - `sessionEnded`: a sessão acabou e a página recarregou: só o bloco da conta, com o aviso no
+ *   lugar da introdução (dito também ao leitor de tela: ele entra sem ação da cliente). Sem o
+ *   resumo: os itens estão na conta, e o visitante não os lê;
  * - `ready` sem login (D-0036, passo 3.6.3): o resumo e o bloco da conta (`AccountGate`) no
  *   lugar do formulário, que não monta; com a sessão ainda conferida, o esqueleto;
  * - `ready` com login: o resumo e o `DeliveryForm`, com as linhas da guarda. O frete
@@ -178,6 +182,14 @@ export function DeliveryStep() {
           {status === 'error' ? <CartLoadError /> : null}
           {status === 'joinFailed' ? (
             <CartJoinError onRetry={retryJoin} retrying={joinRetrying} />
+          ) : null}
+          {status === 'sessionEnded' ? (
+            <div className={GRID}>
+              <div className={FORM_CELL}>
+                <LoadingAnnouncer label={SESSION_ENDED} />
+                <AccountGate redirect="/checkout/entrega" intro={SESSION_ENDED} />
+              </div>
+            </div>
           ) : null}
           {status === 'ready' ? (
             <div className={GRID}>

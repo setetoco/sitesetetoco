@@ -6,7 +6,9 @@ import { useForm } from 'react-hook-form'
 import { ErrorSummary } from '@/components/store/ErrorSummary'
 import { Field } from '@/components/store/Field'
 import { Button } from '@/components/ui/button'
-import { ACCOUNT_NAME_REQUIRED } from '@/lib/auth/accountName'
+import { ACCOUNT_NAME_MAX } from '@/lib/auth/accountName'
+import { EMAIL_INVALID, EMAIL_MAX, emailSchema } from '@/lib/emailRule'
+import { fullNameProblem } from '@/lib/nameRule'
 import type { User } from '@/payload-types'
 import { useAuth } from '@/providers/Auth'
 
@@ -18,7 +20,6 @@ export const SETTINGS_COPY = {
   title: 'Minha conta',
   nameTitle: 'Seu nome',
   name: 'Nome completo',
-  nameRequired: ACCOUNT_NAME_REQUIRED,
   saveName: 'Salvar nome',
   nameSaved: 'Nome salvo.',
   emailTitle: 'E-mail',
@@ -118,10 +119,10 @@ function NameForm({ user }: { user: Account }) {
           label={SETTINGS_COPY.name}
           type="text"
           autoComplete="name"
-          maxLength={100}
+          maxLength={ACCOUNT_NAME_MAX}
           error={errors.name?.message}
           {...register('name', {
-            validate: (value) => value.trim() !== '' || SETTINGS_COPY.nameRequired,
+            validate: fullNameProblem,
           })}
         />
         <AccountStatus message={message.text} tone={message.tone} />
@@ -242,14 +243,14 @@ function AskEmailChange({
         label={SETTINGS_COPY.newEmail}
         type="email"
         autoComplete="email"
-        maxLength={254}
+        maxLength={EMAIL_MAX}
         error={errors.email?.message}
         {...register('email', {
           validate: (value) => {
             if (value.trim() === '') return SETTINGS_COPY.newEmailRequired
             if (value.trim().toLowerCase() === user.email.toLowerCase())
               return SETTINGS_COPY.sameEmail
-            return true
+            return emailSchema.safeParse(value).success || EMAIL_INVALID
           },
         })}
       />
