@@ -835,12 +835,20 @@ describe('reenviar grava o nome e a senha da tela junto com o código novo', () 
     catchMail()
     await signup({ name: 'Dona Certa', email, password: PASSWORD })
     const code = codeIn(mails[0])!
+    const stored = () =>
+      payload.db.findOne<{ id: number; hash?: string; name?: string }>({
+        collection: 'users',
+        where: { email: { equals: email } },
+      })
+    const before = await stored()
+    expect(before?.hash).toBeTruthy()
     vi.spyOn(payload, 'sendEmail').mockRejectedValue(new Error('envio fora'))
     vi.spyOn(payload.logger, 'error').mockImplementation(() => {})
     later(1)
     await resend(email, HUMAN_TOKEN, { name: 'Outra Pessoa', password: 'outra-senha-longa-1' })
     vi.mocked(Date.now).mockRestore()
     expect((await account(email))?.name).toBe('Dona Certa')
+    expect((await stored())?.hash).toBe(before?.hash)
     // O código antigo já foi trocado pelo que não saiu: nenhum confirma, e a senha é a de antes.
     expect((await confirm(email, code, 'outra-senha-longa-1')).status).toBe(400)
   })

@@ -9,7 +9,8 @@ import { safeErrorFields } from './safeErrorFields'
  * e os avisos ao dono saem pelo mesmo Resend: por isso o aviso vem antes do teto, e a falha
  * aparece no painel, que não depende de e-mail.
  *
- * Nada daqui lança: a contagem e a marca nunca derrubam nem atrasam o envio.
+ * Nada daqui lança: a contagem e a marca nunca derrubam o envio (quem envia espera por elas: com
+ * o banco lento, a resposta a quem pediu o e-mail demora o mesmo tanto).
  */
 
 /** A partir de quantos e-mails no dia o dono é avisado (escolha dele; o plano grátis manda 100). */

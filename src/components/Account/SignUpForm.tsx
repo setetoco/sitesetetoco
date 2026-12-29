@@ -137,14 +137,14 @@ export function SignUpForm({
   // O cadastro enviado nesta carga da página, com a senha (só na memória).
   const [typed, setTyped] = useState<Sent | null>(null)
   const stored = usePendingSignUp()
-  // O passo que voltou pelo guardado na aba não some quando o guardado sai: a conta que entra o
-  // apaga antes de a página sair, e o passo segue na tela, ocupado, até lá.
-  const [resumed, setResumed] = useState(stored)
-  if (stored && stored !== resumed) setResumed(stored)
+  // A conta que entra apaga o guardado antes de a página sair: o passo que voltou por ele segue
+  // na tela, ocupado, até lá. O guardado que sai por outro caminho (o "Sair" de outra aba) leva
+  // o passo junto.
+  const [entering, setEntering] = useState<Sent | null>(null)
   // "Corrigir o e-mail": o formulário volta com o que a cliente digitou. A senha volta também: o
   // mesmo e-mail por confirmar, cadastrado de novo em 1 minuto, guarda a senha de antes (P-1166).
   const [previous, setPrevious] = useState<Sent | null>(null)
-  const sent = typed ?? (resumed ? { ...resumed, password: null } : null)
+  const sent = typed ?? (stored ? { ...stored, password: null } : entering)
   if (sent)
     return (
       <CodeStep
@@ -158,9 +158,10 @@ export function SignUpForm({
         onBack={() => {
           setPrevious(sent)
           setTyped(null)
-          setResumed(null)
+          setEntering(null)
           forgetPendingSignUp()
         }}
+        onEntering={() => setEntering(sent)}
         onResent={(password) => recordSend(sent.email, password)}
       />
     )
@@ -324,6 +325,7 @@ function CodeStep({
   links,
   idPrefix,
   onBack,
+  onEntering,
   onResent,
 }: {
   sent: Sent
@@ -334,6 +336,8 @@ function CodeStep({
   links: Props['links']
   idPrefix: string
   onBack: () => void
+  /** A conta entrou e a página vai sair: o passo fica na tela até lá. */
+  onEntering: () => void
   /** O "Reenviar código" pediu um e-mail com esta senha: o minuto entre envios recomeça. */
   onResent: (password: string) => void
 }) {
@@ -390,6 +394,7 @@ function CodeStep({
     const outcome = await login({ email: sent.email, password })
     if (!outcome.ok) return setFailure(outcome.message)
     leave()
+    onEntering()
     await finish(outcome.data, redirect)
   }
 

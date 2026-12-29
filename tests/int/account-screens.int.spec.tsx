@@ -9,7 +9,7 @@ import { FORGOT_COPY, ForgotPasswordForm } from '@/components/Account/ForgotPass
 import { RESET_COPY, ResetPasswordForm } from '@/components/Account/ResetPasswordForm'
 import { SIGN_IN_COPY, SignInForm } from '@/components/Account/SignInForm'
 import { LEAVING_TIMEOUT_MS } from '@/components/Account/useLeaving'
-import { PENDING_SIGN_UP_KEY } from '@/components/Account/pendingSignUp'
+import { forgetPendingSignUp, PENDING_SIGN_UP_KEY } from '@/components/Account/pendingSignUp'
 import { JOIN_STARTED_KEY, notedGuestCart } from '@/components/Cart/useJoinGuestCart'
 import {
   RESEND_INTERVAL_MS,
@@ -573,6 +573,18 @@ describe('Criar conta', () => {
       expect(screen.getByRole('heading', { name: SIGN_UP_COPY.codeTitle })).toBeTruthy()
       expect(screen.queryByRole('heading', { name: SIGN_UP_COPY.title })).toBeNull()
       expect(status()).toContain('Enviando…')
+    })
+
+    // O guardado que sai sem a conta entrar (o "Sair" de outra aba, outra conta que entrou): o
+    // passo do código, com o e-mail de quem digitou, sai da tela junto.
+    test('na volta, o cadastro guardado sai sem a conta entrar: o passo do código dá lugar ao formulário', async () => {
+      await toCode()
+      reload()
+      expect(screen.getByRole('heading', { name: SIGN_UP_COPY.codeTitle })).toBeTruthy()
+      act(() => forgetPendingSignUp())
+      expect(screen.queryByRole('heading', { name: SIGN_UP_COPY.codeTitle })).toBeNull()
+      expect(screen.getByRole('heading', { name: SIGN_UP_COPY.title })).toBeTruthy()
+      expect(document.body.textContent).not.toContain('ana@exemplo.com.br')
     })
 
     test('sem a senha: o erro no campo, e nem o código nem o "Reenviar" vão ao servidor', async () => {
