@@ -93,7 +93,7 @@ describe('paymentRefusal', () => {
     }
   })
 
-  test.each(['frete_indisponivel', 'endereco_cep'])(
+  test.each(['frete_indisponivel', 'frete_nao_confirmado', 'endereco_cep'])(
     '%s: volta à Entrega com o erro no CEP',
     (code) => {
       expect(paymentRefusal(fail(409, code))).toEqual({

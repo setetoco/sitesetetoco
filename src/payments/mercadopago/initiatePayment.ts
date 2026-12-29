@@ -370,7 +370,10 @@ export const initiatePayment =
       payload.logger.error({
         msg: paymentCreated
           ? 'Pagamento criado no Mercado Pago, mas não registrado na transação'
-          : 'Falha ao criar pagamento no Mercado Pago',
+          : paymentSent
+            ? 'Falha ao criar pagamento no Mercado Pago'
+            : // Banco, carrinho, frete ou conta do MP: o defeito não se procura na criação.
+              'Falha antes de enviar o pagamento ao Mercado Pago',
         transactionID,
         ...safeErrorFields(error),
       })

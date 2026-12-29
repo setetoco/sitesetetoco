@@ -8,13 +8,21 @@ import { addBusinessDays, deliveryWindow } from '@/lib/shipping/deliveryDate'
 import type { MelhorEnvioEnv } from '@/lib/shipping/env'
 import { getShippingSettings } from '@/lib/shipping/getShippingSettings'
 import { quoteMelhorEnvio, type ShippingPackageItem } from '@/lib/shipping/melhorEnvio'
-import { SHIPPING_SERVICES } from '@/lib/shipping/services'
+import { SHIPPING_SERVICES, type ShippingServiceKey } from '@/lib/shipping/services'
 import { lookupCep } from '@/lib/shipping/viaCep'
 
 export type { QuoteItem }
 
+/**
+ * `unconfirmed`: os serviços do painel que o Melhor Envio devolveu com aviso de erro ou fora do
+ * formato (`quoteMelhorEnvio`). Fica fora do `body`: a rota não o manda ao navegador; quem o lê
+ * é o pagamento (`shippingForCharge`).
+ */
 type QuoteResult =
-  { ok: true; body: QuoteBody } | { ok: false; erro: 'itens' | 'naoEncontrado' | 'indisponivel' }
+  | { ok: true; body: QuoteBody; unconfirmed: ShippingServiceKey[] }
+  | { ok: false; erro: 'naoEncontrado'; unconfirmed: ShippingServiceKey[] }
+  | { ok: false; erro: 'itens' }
+  | { ok: false; erro: 'indisponivel' }
 
 export type QuoteDeps = {
   fetch: typeof fetch
@@ -130,7 +138,7 @@ async function sellableItems(
  * do banco; cidade (e rua e bairro, se houver) pelo ViaCEP e preço/prazo pelo
  * Melhor Envio, em paralelo. ViaCEP fora ou sem o CEP (CEP novo) = segue sem a
  * cidade; sem o CEP e sem opção na resposta do Melhor Envio = `naoEncontrado`; o
- * Melhor Envio fora é sempre `indisponivel`. Opções por preço; lista
+ * Melhor Envio fora (também o token recusado e o limite da conta) é sempre `indisponivel`. Opções por preço; lista
  * vazia = "não entregamos neste CEP". O CEP (dado do cliente) nunca vai para
  * log. `input.cep` já validado (8 números).
  */
@@ -186,10 +194,13 @@ export async function quoteCart(
       }
     })
     .sort((a, b) => a.precoCentavos - b.precoCentavos)
-  if (notFound && opcoes.length === 0) return { ok: false, erro: 'naoEncontrado' }
+  if (notFound && opcoes.length === 0) {
+    return { ok: false, erro: 'naoEncontrado', unconfirmed: quote.unconfirmed }
+  }
 
   return {
     ok: true,
+    unconfirmed: quote.unconfirmed,
     body: {
       local: place.ok
         ? {

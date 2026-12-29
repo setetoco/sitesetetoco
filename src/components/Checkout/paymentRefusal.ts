@@ -67,7 +67,8 @@ export const CONFIRMING_WAIT_MS = 150_000
  *   a tela mostra o valor novo e pede "Confirmar" antes de cobrar. No frete, `days` é o
  *   prazo da cotação nova, quando o servidor o mandou inteiro (senão a tela segue com o
  *   prazo que tinha);
- * - `delivery`: o frete sumiu ou o CEP não serve: volta à Entrega com o erro no CEP;
+ * - `delivery`: o frete sumiu, não foi confirmado, ou o CEP não serve: volta à Entrega com o
+ *   erro no CEP;
  * - `cart`: os itens (estoque, preço) ou o carrinho já comprado (409 sem código); o
  *   painel lê o carrinho de novo, e o comprado sai do navegador (`PurchasedCartWatch`);
  * - `wait`: o pagamento anterior está sendo confirmado (`confirmando`);
@@ -146,7 +147,7 @@ export function paymentRefusal({
     if (code === 'total_mudou') return { action: 'confirm', changed: 'products', cents, message }
     return { action: 'confirm', changed: 'shipping', cents, ...daysOf(details), message }
   }
-  if (code === 'frete_indisponivel' || code === 'endereco_cep')
+  if (code === 'frete_indisponivel' || code === 'frete_nao_confirmado' || code === 'endereco_cep')
     return { action: 'delivery', message }
   if (code === 'itens' || (status === 409 && !code)) return { action: 'cart', message }
   if (code === 'login') return { action: 'login', message }

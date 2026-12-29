@@ -28,8 +28,14 @@ type QuoteInput = {
   services: ShippingServiceKey[]
 }
 
+/**
+ * `unconfirmed`: serviços pedidos que vieram com `error` ou fora do formato. Não é "não atende o
+ * CEP": a loja não sabe o motivo, e o pagamento não diz à cliente que a forma de envio acabou.
+ * `limited`: o limite de chamadas da conta no Melhor Envio (HTTP 429).
+ */
 type QuoteResult =
-  { ok: true; services: QuotedService[] } | { ok: false; reason: 'unavailable' | 'unauthorized' }
+  | { ok: true; services: QuotedService[]; unconfirmed: ShippingServiceKey[] }
+  | { ok: false; reason: 'unavailable' | 'unauthorized' | 'limited' }
 
 /** Tempo máximo de espera pela cotação; depois disso, "agora não" ao cliente. */
 export const TIMEOUT_MS = 8000
@@ -54,22 +60,37 @@ const isDays = (value: unknown): value is number =>
   Number.isInteger(value) && Number(value) >= 0 && Number(value) <= MAX_DELIVERY_DAYS
 
 /**
- * Uma linha da resposta → serviço cotado; com `error` (trecho não atendido) →
- * `'refused'`; qualquer outra coisa fora do formato esperado → `'malformed'`.
+ * Uma linha que não virou opção, e o serviço pedido a que ela se refere (se for um).
+ * `stray`: a loja não sabe de que serviço a linha é (o id não é de nenhum que ela cota).
  */
-function toQuoted(
-  entry: unknown,
-  wanted: ShippingServiceKey[],
-): QuotedService | 'refused' | 'malformed' {
-  if (typeof entry !== 'object' || entry === null) return 'malformed'
+type Dropped = {
+  dropped: 'refused' | 'malformed'
+  service: ShippingServiceKey | null
+  stray: boolean
+}
+
+/**
+ * Uma linha da resposta → serviço cotado; com `error` → `'refused'` (o texto do Melhor Envio
+ * não diz se é o trecho ou uma falha dele); qualquer outra coisa fora do formato esperado →
+ * `'malformed'`: serviço que a loja não pediu, preço que não é texto em reais, preço zero (a
+ * loja não tem frete grátis, D-0066) e prazo fora de 0 a 60 dias ou com o mínimo acima do máximo.
+ */
+function toQuoted(entry: unknown, wanted: ShippingServiceKey[]): QuotedService | Dropped {
+  if (typeof entry !== 'object' || entry === null) {
+    return { dropped: 'malformed', service: null, stray: true }
+  }
   const { id, price, error, delivery_range: range } = entry as Record<string, unknown>
-  if (error) return 'refused'
   const known = SHIPPING_SERVICES.find((s) => s.melhorEnvioId === id)
-  if (!known || !wanted.includes(known.key)) return 'malformed'
+  const service = known && wanted.includes(known.key) ? known.key : null
+  const stray = !known
+  if (error) return { dropped: 'refused', service, stray }
+  if (service === null) return { dropped: 'malformed', service, stray }
   const priceCents = typeof price === 'string' ? priceToCents(price) : null
   const { min, max } = (range ?? {}) as Record<string, unknown>
-  if (priceCents === null || !isDays(min) || !isDays(max)) return 'malformed'
-  return { service: known.key, priceCents, minDays: min, maxDays: max }
+  if (priceCents === null || priceCents === 0 || !isDays(min) || !isDays(max) || min > max) {
+    return { dropped: 'malformed', service, stray }
+  }
+  return { service, priceCents, minDays: min, maxDays: max }
 }
 
 /** Lista de linhas da resposta: com um serviço só, o Melhor Envio devolve o objeto, não a lista. */
@@ -81,25 +102,85 @@ function responseEntries(data: unknown): unknown[] | null {
 }
 
 /**
- * Log de um serviço recusado (com `error`). Todo dígito do texto vira `*`: ele
- * pode trazer o CEP do cliente.
+ * O id de uma linha, para o log: só um número inteiro curto (os ids de serviço do Melhor Envio).
+ * O id vem da resposta: outro valor poderia trazer dado do cliente, e vira `?`.
+ */
+function idForLog(entry: unknown): string {
+  const id = (entry as { id?: unknown } | null)?.id
+  return typeof id === 'number' && Number.isInteger(id) && id >= 0 && id < 1000 ? String(id) : '?'
+}
+
+/** O quanto do aviso de um serviço recusado vai ao log. */
+const MAX_REFUSAL_LOG = 200
+
+/**
+ * Log de um serviço recusado (com `error`). Todo dígito do texto vira `*` (ele pode trazer o
+ * CEP do cliente), e o texto é cortado: vem da resposta, sem tamanho garantido.
  */
 function logRefused(entry: unknown): void {
-  const { id, error } = entry as { id?: unknown; error?: unknown }
+  const { error } = entry as { error?: unknown }
   const text = (typeof error === 'string' ? error : (JSON.stringify(error) ?? '')).replace(
     /\d/g,
     '*',
   )
-  console.error(`Melhor Envio: serviço ${typeof id === 'number' ? id : '?'} recusado: ${text}`)
+  const shown = text.length > MAX_REFUSAL_LOG ? `${text.slice(0, MAX_REFUSAL_LOG)}…` : text
+  console.error(`Melhor Envio: serviço ${idForLog(entry)} recusado: ${shown}`)
+}
+
+/**
+ * Os campos do corpo da cotação que a loja manda. Do 422, só estes nomes vão ao log: o nome
+ * de um campo vem da resposta, e um desconhecido poderia trazer dado da cliente.
+ */
+const QUOTE_FIELDS = new Set([
+  'from.postal_code',
+  'to.postal_code',
+  'products',
+  'products.id',
+  'products.weight',
+  'products.height',
+  'products.width',
+  'products.length',
+  'products.insurance_value',
+  'products.quantity',
+  'services',
+])
+
+/**
+ * Log do 422 (dado recusado): os campos recusados, sem o índice do produto, e quantos nomes
+ * ficaram fora da lista. Nunca a mensagem nem o valor, que podem trazer o CEP. Corpo ilegível
+ * = só o status.
+ */
+async function logInvalid(response: Response): Promise<void> {
+  let errors: unknown
+  try {
+    errors = ((await response.json()) as { errors?: unknown } | null)?.errors
+  } catch {
+    // Corpo vazio ou que não é JSON: o log sai sem os campos.
+  }
+  const names =
+    typeof errors === 'object' && errors !== null && !Array.isArray(errors)
+      ? Object.keys(errors).map((name) => name.replace(/\.\d+(?=\.|$)/g, ''))
+      : []
+  const known = [...new Set(names.filter((name) => QUOTE_FIELDS.has(name)))]
+  const unknown = names.filter((name) => !QUOTE_FIELDS.has(name)).length
+  const parts = [
+    ...(known.length > 0 ? [known.join(', ')] : []),
+    ...(unknown > 0 ? [`${unknown} ${unknown === 1 ? 'campo' : 'campos'} fora da lista`] : []),
+  ]
+  console.error(
+    `Melhor Envio: cotação recusada (HTTP 422)${parts.length > 0 ? `: ${parts.join(' e ')}` : ''}`,
+  )
 }
 
 /**
  * Cota no Melhor Envio (`POST /api/v2/me/shipment/calculate`, cotação por
  * produtos: ele monta os volumes). Usa só `price` e `delivery_range`, nunca os
- * `custom_` do painel dele. Serviço com `error` (ex.: trecho não atendido) sai
- * da lista; se todos saírem assim ("não entregamos"), cada recusa vai ao log
- * sem dígitos. Linha fora do formato sai com log e, se nada válido sobrar, a
- * cotação fica indisponível. O token nunca vai para log nem erro.
+ * `custom_` do painel dele. Serviço com `error` sai da lista, e a recusa vai ao
+ * log sem dígitos; todos assim = lista vazia ("não entregamos"). Linha fora do
+ * formato sai com log e, se nada válido sobrar, a cotação fica indisponível. O
+ * serviço pedido que saiu de um jeito ou de outro fica em `unconfirmed`; com uma
+ * linha que a loja não sabe de que serviço é, também o pedido que não veio (pode
+ * ser ela). O token nunca vai para log nem erro.
  */
 export async function quoteMelhorEnvio(
   input: QuoteInput,
@@ -144,6 +225,14 @@ export async function quoteMelhorEnvio(
       console.error('Melhor Envio: token recusado')
       return { ok: false, reason: 'unauthorized' }
     }
+    if (response.status === 429) {
+      console.error('Melhor Envio: limite de cotações da conta atingido (HTTP 429)')
+      return { ok: false, reason: 'limited' }
+    }
+    if (response.status === 422) {
+      await logInvalid(response)
+      return { ok: false, reason: 'unavailable' }
+    }
     if (!response.ok) {
       console.error(`Melhor Envio: cotação falhou (HTTP ${response.status})`)
       return { ok: false, reason: 'unavailable' }
@@ -161,25 +250,31 @@ export async function quoteMelhorEnvio(
     return { ok: false, reason: 'unavailable' }
   }
   const services: QuotedService[] = []
-  const refused: unknown[] = []
+  const unconfirmed = new Set<ShippingServiceKey>()
   let malformed = false
+  let stray = false
   for (const entry of entries) {
     const quoted = toQuoted(entry, input.services)
-    if (quoted === 'refused') {
-      refused.push(entry)
+    if (!('dropped' in quoted)) {
+      services.push(quoted)
       continue
     }
-    if (quoted === 'malformed') {
-      malformed = true
-      const id = (entry as { id?: unknown } | null)?.id
-      console.error(`Melhor Envio: serviço ${String(id ?? '?')} com resposta fora do formato`)
+    if (quoted.service) unconfirmed.add(quoted.service)
+    stray ||= quoted.stray
+    // Toda recusa deixa rastro, também a de um serviço só: é o que explica um "não entregamos"
+    // ou uma forma de envio que o pagamento não confirmou.
+    if (quoted.dropped === 'refused') {
+      logRefused(entry)
       continue
     }
-    services.push(quoted)
+    malformed = true
+    console.error(`Melhor Envio: serviço ${idForLog(entry)} com resposta fora do formato`)
   }
   // Nada válido e algo fora do formato: "agora não", nunca um "sem entrega" falso.
   if (services.length === 0 && malformed) return { ok: false, reason: 'unavailable' }
-  // "Não entregamos neste CEP" deixa rastro: por que cada serviço recusou.
-  if (services.length === 0) refused.forEach(logRefused)
-  return { ok: true, services }
+  if (stray) {
+    const quoted = new Set(services.map(({ service }) => service))
+    for (const key of input.services) if (!quoted.has(key)) unconfirmed.add(key)
+  }
+  return { ok: true, services, unconfirmed: [...unconfirmed] }
 }

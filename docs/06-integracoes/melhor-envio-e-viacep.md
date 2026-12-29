@@ -18,10 +18,14 @@
 | Resposta | O que a loja faz |
 | --- | --- |
 | 401 ou 403 | Token recusado: frete indisponível e erro no log |
+| 429 | Limite de chamadas da conta: frete indisponível, com log próprio (`limited`) |
+| 422 | Dado recusado: frete indisponível; o log diz os campos recusados, só os da lista `QUOTE_FIELDS`, nunca a mensagem nem o valor |
 | Outro erro HTTP, rede fora ou tempo esgotado | Frete indisponível |
-| Serviço com `error` (trecho não atendido) | Sai da lista; todos assim = "Não entregamos neste CEP pelos Correios.", e só então cada recusa vai ao log, com os dígitos trocados por `*` |
-| Linha fora do formato | Sai com log; nada válido sobrando = indisponível |
-| Prazo acima de 60 dias úteis | Fora do formato (`MAX_DELIVERY_DAYS`) |
+| Serviço com `error` | Sai da lista, e a recusa vai ao log, com os dígitos trocados por `*` e o texto cortado em 200 caracteres; todos assim = "Não entregamos neste CEP pelos Correios." O texto do aviso não diz se é o trecho ou uma falha do serviço (P-1904) |
+| Linha fora do formato | Sai com log (o id só aparece se for um número curto); nada válido sobrando = indisponível |
+| Prazo acima de 60 dias úteis, ou mínimo maior que o máximo | Fora do formato (`MAX_DELIVERY_DAYS`, `toQuoted`) |
+| Preço zero | Fora do formato: a loja não tem frete grátis (D-0066) |
+| Serviço pedido que saiu com `error` ou fora do formato, ou que não veio numa resposta com linha de serviço desconhecido | Fica em `unconfirmed`: no pagamento, se era o escolhido, a cliente volta à Entrega (409 `frete_nao_confirmado`, [fluxo do frete](../03-arquitetura/fluxos/frete.md#no-pagamento)) |
 | Preço | Texto (`"9.94"`) convertido em centavos sem passar por número decimal (`priceToCents`) |
 
 ### Variáveis

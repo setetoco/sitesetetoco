@@ -808,7 +808,8 @@ function GeneratingNotice({ focusOnShow }: { focusOnShow: boolean }) {
  *     total dos produtos que vai ao servidor é sempre o do resumo: se o carrinho não pôde
  *     ser lido de novo, ou não soma o total do servidor, não há "Confirmar" (mensagem de
  *     erro com "Tentar de novo");
- *   - `frete_indisponivel`/`endereco_cep`: volta à Entrega com a mensagem no CEP;
+ *   - `frete_indisponivel`/`frete_nao_confirmado`/`endereco_cep`: volta à Entrega com a
+ *     mensagem no CEP;
  *   - `itens` ou 409 sem `code` (estoque, preço, carrinho já comprado): o carrinho é lido
  *     de novo (comprado, a guarda o tira do navegador e abre o `/carrinho` vazio, com o
  *     aviso) e fica "Voltar ao carrinho";

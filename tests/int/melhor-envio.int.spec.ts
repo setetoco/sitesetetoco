@@ -57,7 +57,8 @@ function quote(fetch: typeof globalThis.fetch, overrides: Partial<typeof input> 
 
 /** Nada que o cliente escreveu no console contém o token. */
 function expectNoTokenLogged(spy: { mock: { calls: unknown[][] } }) {
-  expect(JSON.stringify(spy.mock.calls.map((call) => call.map(String)))).not.toContain(TOKEN)
+  // O objeto inteiro, e não `String(objeto)`: um `{ env }` no log passaria como "[object Object]".
+  expect(JSON.stringify(spy.mock.calls)).not.toContain(TOKEN)
 }
 
 afterEach(() => {
@@ -131,11 +132,12 @@ describe('quoteMelhorEnvio', () => {
   test('corpo: medidas em cm arredondadas para cima; o peso em kg segue decimal', async () => {
     const fetch = fakeFetch(json([service(1), service(2)]))
     await quote(fetch, {
-      items: [{ ...item, weightGrams: 325, heightCm: 16.5, widthCm: 11.1, lengthCm: 11 }],
+      items: [{ ...item, weightGrams: 325, heightCm: 16.1, widthCm: 11.1, lengthCm: 21.1 }],
     })
 
+    // x,1 nas três: arredondar para o mais próximo ou para baixo daria 16, 11 e 21.
     const [product] = JSON.parse(String(fetch.mock.calls[0]![1]?.body)).products
-    expect(product).toMatchObject({ weight: 0.325, height: 17, width: 12, length: 11 })
+    expect(product).toMatchObject({ weight: 0.325, height: 17, width: 12, length: 22 })
   })
 
   test('só SEDEX pedido: corpo com "2" e PAC que vier na resposta fica de fora', async () => {
@@ -147,6 +149,7 @@ describe('quoteMelhorEnvio', () => {
     expect(result).toEqual({
       ok: true,
       services: [{ service: 'sedex', priceCents: 994, minDays: 1, maxDays: 2 }],
+      unconfirmed: [],
     })
   })
 
@@ -156,17 +159,22 @@ describe('quoteMelhorEnvio', () => {
       { service: 'sedex', priceCents: 994, minDays: 1, maxDays: 2 },
       { service: 'pac', priceCents: 1827, minDays: 5, maxDays: 7 },
     ]
-    expect(result).toEqual({ ok: true, services })
+    expect(result).toEqual({ ok: true, services, unconfirmed: [] })
   })
 
-  test('PAC com error some, SEDEX fica', async () => {
+  test('PAC com error some, SEDEX fica; a recusa parcial vai ao log, sem dígitos, e o PAC fica como não confirmado', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     // Com preço e prazo válidos: só o `error` tira o PAC da lista.
-    const pac = service(1, { error: 'Transportadora não atende este trecho.' })
+    const pac = service(1, { error: 'Transportadora não atende o CEP 01310-930.' })
     const result = await quote(fakeFetch(json([pac, service(2)])))
     expect(result).toEqual({
       ok: true,
       services: [{ service: 'sedex', priceCents: 994, minDays: 1, maxDays: 2 }],
+      unconfirmed: ['pac'],
     })
+    expect(log.mock.calls).toEqual([
+      ['Melhor Envio: serviço 1 recusado: Transportadora não atende o CEP *****-***.'],
+    ])
   })
 
   test('todos com error: ok com lista vazia (a rota diz "sem entrega para este CEP") e um log por serviço, sem nenhum dígito do texto', async () => {
@@ -174,7 +182,7 @@ describe('quoteMelhorEnvio', () => {
     const pac = service(1, { error: 'Transportadora não atende o CEP 01310-930.' })
     const sedex = service(2, { error: 'Trecho 09010000 → 01310930 indisponível (código 42).' })
     const result = await quote(fakeFetch(json([pac, sedex])))
-    expect(result).toEqual({ ok: true, services: [] })
+    expect(result).toEqual({ ok: true, services: [], unconfirmed: ['pac', 'sedex'] })
     expect(log.mock.calls).toEqual([
       ['Melhor Envio: serviço 1 recusado: Transportadora não atende o CEP *****-***.'],
       ['Melhor Envio: serviço 2 recusado: Trecho ******** → ******** indisponível (código **).'],
@@ -192,6 +200,7 @@ describe('quoteMelhorEnvio', () => {
     expect(result).toEqual({
       ok: true,
       services: [{ service: 'sedex', priceCents: 994, minDays: 1, maxDays: 2 }],
+      unconfirmed: [],
     })
   })
 
@@ -211,7 +220,7 @@ describe('quoteMelhorEnvio', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const pac = service(1, { error: 'Transportadora não atende este trecho.' })
     const result = await quote(fakeFetch(json(pac)), { services: ['pac'] })
-    expect(result).toEqual({ ok: true, services: [] })
+    expect(result).toEqual({ ok: true, services: [], unconfirmed: ['pac'] })
     expect(log).toHaveBeenCalledExactlyOnceWith(
       'Melhor Envio: serviço 1 recusado: Transportadora não atende este trecho.',
     )
@@ -226,6 +235,11 @@ describe('quoteMelhorEnvio', () => {
     // /code-review CR3: o prazo vira um laço dia a dia no "chega até"; acima do teto, não entra.
     ['prazo acima do teto (max 61)', service(1, { delivery_range: { min: 5, max: 61 } })],
     ['prazo absurdo', service(1, { delivery_range: { min: 100_000_000, max: 100_000_000 } })],
+    // P-2059 (a): a tela recusa o prazo invertido; aqui é onde a resposta é lida.
+    ['prazo mínimo maior que o máximo', service(1, { delivery_range: { min: 9, max: 2 } })],
+    // D-0066: a loja não tem frete grátis; zero é resposta torta, nunca um frete a cobrar.
+    ['preço zero ("0.00")', service(1, { price: '0.00' })],
+    ['preço zero ("0")', service(1, { price: '0' })],
   ])(
     'linha sem error fora do formato (%s): log com o id e unavailable se nada sobrar (nunca "sem entrega" falso)',
     async (_, pac) => {
@@ -246,9 +260,65 @@ describe('quoteMelhorEnvio', () => {
       },
     )
     expect(result).toEqual({ ok: false, reason: 'unavailable' })
-    expect(log).toHaveBeenCalledWith('Melhor Envio: serviço 3 com resposta fora do formato')
-    expect(log).toHaveBeenCalledWith('Melhor Envio: serviço 2 com resposta fora do formato')
-    expect(log).toHaveBeenCalledWith('Melhor Envio: serviço 1 com resposta fora do formato')
+    expect(log.mock.calls).toEqual([
+      ['Melhor Envio: serviço 3 com resposta fora do formato'],
+      // O id em texto não vai ao log: só um número curto vai.
+      ['Melhor Envio: serviço ? com resposta fora do formato'],
+      ['Melhor Envio: serviço 1 com resposta fora do formato'],
+    ])
+  })
+
+  // O id vem da resposta: fora de um número curto, poderia trazer dado da cliente.
+  test.each([
+    ['texto com cara de CEP', '01310-930'],
+    ['número longo', 1310930],
+    ['negativo', -1],
+    ['decimal', 1.5],
+    ['objeto que não vira texto', { toString: 1 }],
+    ['lista', [1]],
+    ['ausente', undefined],
+  ])('id fora de um número curto (%s): o log diz "?", com ou sem error', async (_, id) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const result = await quote(
+      fakeFetch(json([{ ...service(1), id }, { ...service(1), id, error: 'x' }, service(2)])),
+    )
+    expect(result).toMatchObject({ ok: true })
+    expect(log.mock.calls).toEqual([
+      ['Melhor Envio: serviço ? com resposta fora do formato'],
+      ['Melhor Envio: serviço ? recusado: x'],
+    ])
+  })
+
+  // A loja recebeu uma linha que não entendeu: o serviço pedido que faltou pode ser ela.
+  test.each([
+    ['com o id em texto', { ...service(2), id: '2' }],
+    ['que não é objeto', null],
+    ['de um serviço que a loja não conhece', service(3)],
+  ])('linha %s: o serviço pedido que não veio fica como não confirmado', async (_, line) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const result = await quote(fakeFetch(json([service(1), line])))
+    expect(result).toEqual({
+      ok: true,
+      services: [{ service: 'pac', priceCents: 1827, minDays: 5, maxDays: 7 }],
+      unconfirmed: ['sedex'],
+    })
+  })
+
+  test('serviço pedido que não veio, sem linha estranha na resposta: não é "não confirmado"', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await quote(fakeFetch(json([service(1)])))).toMatchObject({ ok: true, unconfirmed: [] })
+    // O serviço que a loja conhece e não pediu não esconde nenhum outro.
+    const result = await quote(fakeFetch(json([service(1), service(2)])), { services: ['sedex'] })
+    expect(result).toMatchObject({ ok: true, unconfirmed: [] })
+    expect(log).toHaveBeenCalledOnce()
+  })
+
+  test('aviso comprido do Melhor Envio: só os primeiros 200 caracteres vão ao log', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await quote(fakeFetch(json([service(1, { error: `1${'a'.repeat(300)}` }), service(2)])))
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      `Melhor Envio: serviço 1 recusado: *${'a'.repeat(199)}…`,
+    )
   })
 
   test('PAC fora do formato e SEDEX válido: SEDEX fica, PAC sai com log', async () => {
@@ -257,8 +327,35 @@ describe('quoteMelhorEnvio', () => {
     expect(result).toEqual({
       ok: true,
       services: [{ service: 'sedex', priceCents: 994, minDays: 1, maxDays: 2 }],
+      unconfirmed: ['pac'],
     })
     expect(log).toHaveBeenCalledWith('Melhor Envio: serviço 1 com resposta fora do formato')
+  })
+
+  test('PAC com preço zero e SEDEX válido: o PAC sai (nunca vira frete grátis), o SEDEX fica', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const result = await quote(fakeFetch(json([service(1, { price: '0.00' }), service(2)])))
+    expect(result).toEqual({
+      ok: true,
+      services: [{ service: 'sedex', priceCents: 994, minDays: 1, maxDays: 2 }],
+      unconfirmed: ['pac'],
+    })
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      'Melhor Envio: serviço 1 com resposta fora do formato',
+    )
+  })
+
+  test('prazo mínimo igual ao máximo, e mínimo zero: são opção', async () => {
+    const result = await quote(
+      fakeFetch(json([service(1, { delivery_range: { min: 0, max: 0 } }), service(2)])),
+    )
+    expect(result).toMatchObject({ ok: true, unconfirmed: [] })
+    expect(result.ok && result.services[0]).toEqual({
+      service: 'pac',
+      priceCents: 1827,
+      minDays: 0,
+      maxDays: 0,
+    })
   })
 
   test('prazo: 60 dias úteis ainda é opção; com 61, o serviço sai com log e o outro fica', async () => {
@@ -272,6 +369,7 @@ describe('quoteMelhorEnvio', () => {
         { service: 'pac', priceCents: 1827, minDays: 60, maxDays: 60 },
         { service: 'sedex', priceCents: 994, minDays: 1, maxDays: 2 },
       ],
+      unconfirmed: [],
     })
     expect(log).not.toHaveBeenCalled()
 
@@ -281,19 +379,71 @@ describe('quoteMelhorEnvio', () => {
     expect(over).toEqual({
       ok: true,
       services: [{ service: 'sedex', priceCents: 994, minDays: 1, maxDays: 2 }],
+      unconfirmed: ['pac'],
     })
     expect(log).toHaveBeenCalledExactlyOnceWith(
       'Melhor Envio: serviço 1 com resposta fora do formato',
     )
   })
 
-  test('PAC com error e SEDEX fora do formato: unavailable (o PAC some calado, o SEDEX com log)', async () => {
+  test('PAC com error e SEDEX fora do formato: unavailable, e os dois vão ao log', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const pac = service(1, { error: 'Transportadora não atende este trecho.' })
     const result = await quote(fakeFetch(json([pac, service(2, { price: null })])))
     expect(result).toEqual({ ok: false, reason: 'unavailable' })
-    expect(log).toHaveBeenCalledOnce()
-    expect(log).toHaveBeenCalledWith('Melhor Envio: serviço 2 com resposta fora do formato')
+    expect(log.mock.calls).toEqual([
+      ['Melhor Envio: serviço 1 recusado: Transportadora não atende este trecho.'],
+      ['Melhor Envio: serviço 2 com resposta fora do formato'],
+    ])
+  })
+
+  test('serviço recusado que a loja não pediu ou não conhece: vai ao log, mas não entra nos não confirmados', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const result = await quote(
+      fakeFetch(json([service(1, { error: 'x' }), service(3, { error: 'y' }), service(2)])),
+      { services: ['sedex'] },
+    )
+    expect(result).toMatchObject({ ok: true, unconfirmed: [] })
+    expect(log).toHaveBeenCalledTimes(2)
+  })
+
+  test('429 → limited (o limite de chamadas da conta), com log próprio', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const result = await quote(fakeFetch(json({ message: 'Too Many Attempts.' }, 429)))
+    expect(result).toEqual({ ok: false, reason: 'limited' })
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      'Melhor Envio: limite de cotações da conta atingido (HTTP 429)',
+    )
+  })
+
+  test('422 → unavailable, e o log diz só os campos recusados que a loja conhece, nunca o valor', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const body = {
+      message: 'O CEP 01310-930 é inválido.',
+      errors: {
+        'to.postal_code': ['O CEP 01310-930 é inválido.'],
+        'products.0.weight': ['O peso 0.00035 é menor que o mínimo.'],
+        'campo 01310930 inventado': ['x'],
+      },
+    }
+    const result = await quote(fakeFetch(json(body, 422)))
+    expect(result).toEqual({ ok: false, reason: 'unavailable' })
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      'Melhor Envio: cotação recusada (HTTP 422): to.postal_code, products.weight e 1 campo fora da lista',
+    )
+    expect(JSON.stringify(log.mock.calls)).not.toContain('01310')
+    expectNoTokenLogged(log)
+  })
+
+  test.each([
+    ['sem corpo', new Response('', { status: 422 })],
+    ['corpo que não é JSON', new Response('<html>', { status: 422 })],
+    ['sem a lista de campos', json({ message: 'x' }, 422)],
+  ])('422 %s → unavailable, log sem campos', async (_, response) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const result = await quote(fakeFetch(response))
+    expect(result).toEqual({ ok: false, reason: 'unavailable' })
+    expect(log).toHaveBeenCalledExactlyOnceWith('Melhor Envio: cotação recusada (HTTP 422)')
   })
 
   test.each([401, 403])(

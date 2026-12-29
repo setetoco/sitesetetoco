@@ -616,7 +616,8 @@ type CardPanelProps = {
  * - as recusas do servidor pela `paymentRefusal`, como no Pix: `frete_mudou`/`total_mudou`
  *   → o resumo com o valor novo e "Confirmar", sem o Brick (nada a pagar antes); se o
  *   carrinho relido não soma o total do servidor, o erro e o Brick para tentar de novo;
- *   `frete_indisponivel`/`endereco_cep` → a Entrega com o erro no CEP; `itens` ou 409 sem
+ *   `frete_indisponivel`/`frete_nao_confirmado`/`endereco_cep` → a Entrega com o erro no CEP;
+ *   `itens` ou 409 sem
  *   código → o carrinho lido de novo (comprado, a guarda o tira do navegador) e "Voltar ao
  *   carrinho"; `cartao_pausado` (o teto de recusas, D-0044) → a mensagem, sem o Brick; o
  *   resto → a mensagem com o foco e o Brick pronto;

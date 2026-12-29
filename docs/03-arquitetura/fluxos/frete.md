@@ -36,7 +36,7 @@ flowchart TD
 | `cep` | 400 | CEP fora do formato |
 | `itens` | 400 | Corpo inválido ou nenhum item cotável. A tela relê o carrinho e o estoque e recota sozinha (P-1118; [tela do carrinho](../../04-frontend/telas/carrinho.md)) |
 | `naoEncontrado` | 404 | ViaCEP não tem o CEP e o Melhor Envio não deu opção |
-| `indisponivel` | 503 | Melhor Envio fora, sem CEP de origem, item sem peso ou medidas, ou erro da própria loja (banco, variável faltando) |
+| `indisponivel` | 503 | Melhor Envio fora (rede, tempo, token recusado, limite de chamadas da conta, dado recusado, ou nenhuma linha válida na resposta), sem CEP de origem, item sem peso ou medidas, ou erro da própria loja (banco, variável faltando) |
 | A frase do limite | 429 | Passou do limite por IP (`shipping` em `src/lib/rateLimit/index.ts`), antes de ler o corpo |
 | A frase da instabilidade | 503 | Loja no ar sem o IP do cliente (`limitRoute` em `src/lib/rateLimit/route.ts`, P-1136) |
 
@@ -47,12 +47,13 @@ flowchart TD
 | Situação | Resposta |
 | --- | --- |
 | Linha que o servidor não vende, ou sem estoque | 409 `itens` |
-| Melhor Envio fora, sem CEP de origem, item sem peso ou medidas, ou valor cotado fora do formato | 503 `frete_fora` |
+| Melhor Envio fora (também quando nenhuma linha da resposta é válida e alguma veio fora do formato), sem CEP de origem, item sem peso ou medidas, ou valor cotado fora do formato | 503 `frete_fora` |
 | Cidade ou UF diferentes das do ViaCEP (sem acento, caixa nem pontuação; ViaCEP fora ou CEP que ele não conhece: vale o digitado, `addressMatchesCep` em `src/lib/checkout/address.ts`) | 400 `endereco_cep` |
-| Serviço escolhido sumiu, ou CEP sem atendimento | 409 `frete_indisponivel` |
+| Serviço escolhido que o Melhor Envio devolveu com aviso de erro ou fora do formato (preço zero e prazo invertido contam), ou que não veio numa resposta com linha que a loja não entendeu, quando sobrou ao menos uma opção válida ou todos vieram com aviso: "Não conseguimos confirmar esta forma de envio agora. Confira as opções e escolha de novo." A loja não sabe o motivo e não culpa o CEP; a Entrega cota de novo e mostra o que existe | 409 `frete_nao_confirmado` |
+| Serviço escolhido que não veio numa resposta sem linha estranha, ou que o dono desligou no painel (também quando o ViaCEP não conhece o CEP e nenhum serviço o atende): "Esta forma de envio não está mais disponível para o seu CEP. Escolha outra." | 409 `frete_indisponivel` |
 | Preço diferente do visto, ou prazo máximo maior que o visto | 409 `frete_mudou`, com o preço e o prazo novos para a tela confirmar |
 
-O cobrado e o gravado na tentativa são sempre os da cotação nova. Prazo menor que o visto não pede confirmação.
+O endereço é conferido antes do serviço. O cobrado e o gravado na tentativa são sempre os da cotação nova. Prazo menor que o visto não pede confirmação. Toda recusa deixa no log a linha "Pagamento: frete recusado", só com o código.
 
 ## Prazo e "chega até"
 
@@ -74,4 +75,4 @@ Detalhes das duas APIs em [Melhor Envio e ViaCEP](../../06-integracoes/melhor-en
 
 ## Privacidade
 
-O CEP do cliente nunca vai para log: as recusas do Melhor Envio vão ao log com todo dígito trocado por `*`. O teste `tests/int/shipping-secrets.int.spec.ts` trava o token fora dos logs e do navegador.
+O CEP do cliente nunca vai para log: as recusas do Melhor Envio vão ao log com todo dígito trocado por `*` e o texto cortado em 200 caracteres (o texto é do Melhor Envio: se ele citar a cidade por extenso, ela aparece), o id de uma linha só se for um número curto, e do dado recusado (422) só o nome do campo, de uma lista fixa (`QUOTE_FIELDS`). O teste `tests/int/shipping-secrets.int.spec.ts` trava o token fora dos logs e do navegador.

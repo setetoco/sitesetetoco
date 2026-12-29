@@ -243,26 +243,42 @@ describe('iniciar pagamento no Mercado Pago', () => {
     expect(txs).toHaveLength(0)
   })
 
-  test('frete de R$ 0,00: nenhum item de frete vai ao MP, e o valor cobrado é só o dos produtos', async () => {
+  test('frete de R$ 0,00 vindo do Melhor Envio: a loja não tem frete grátis (D-0066), nada é cobrado nem vai ao MP', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     melhorEnvio = () => Response.json([meService(1), meService(2, '0.00')])
-    const { result } = await initiate({
+    const { result, txs } = await initiate({
       ...PIX,
       shipping: { service: 'sedex', seenCents: 0 },
     })
-    expect(result).toMatchObject({ status: 'pending' })
-    const { body } = calls[0]!
-    expect(body.transaction_amount).toBe(95) // 2 × R$ 50,00 com 5%, sem frete
-    expect(body.additional_info?.items).toEqual([
+    expect(result).toMatchObject({ error: true, status: 409, code: 'frete_nao_confirmado' })
+    expect(calls).toHaveLength(0)
+    expect(txs).toHaveLength(0)
+  })
+
+  test('erro antes de enviar o pagamento (banco fora ao ler o frete): 502, nada vai ao MP, e o registro não diz que o Mercado Pago falhou', async () => {
+    const findGlobal = payload.findGlobal.bind(payload)
+    vi.spyOn(payload, 'findGlobal').mockImplementation(async (args) => {
+      if (args.slug === 'shipping') throw databaseError('57P01')
+      return findGlobal(args)
+    })
+    const log = vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
+    const { result, txs } = await initiate(PIX)
+    expect(result).toMatchObject({
+      error: true,
+      status: 502,
+      message: 'Não foi possível iniciar o pagamento. Tente de novo.',
+    })
+    expect(calls).toHaveLength(0)
+    expect(txs).toHaveLength(0)
+    expect(log.mock.calls.map(([entry]) => entry)).toEqual([
       {
-        id: String(productID),
-        title: 'Vela de sete dias',
-        quantity: 2,
-        unit_price: 50,
-        category_id: 'others',
+        msg: 'Falha antes de enviar o pagamento ao Mercado Pago',
+        transactionID: undefined,
+        errorName: 'Error',
+        code: '57P01',
       },
     ])
   })
-
   test('endereço de cobrança vindo do navegador não é gravado: o checkout só grava a entrega conferida', async () => {
     const cart = await payload.create({
       collection: 'carts',

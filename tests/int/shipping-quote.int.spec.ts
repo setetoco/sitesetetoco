@@ -416,6 +416,7 @@ describe('quoteCart: a resposta', () => {
     const result = await quote([{ produto: ids.published, quantidade: 1 }])
     expect(result).toEqual({
       ok: true,
+      unconfirmed: [],
       body: {
         local: { cidade: 'São Paulo', uf: 'SP' },
         diasPostagem: 2,
@@ -532,7 +533,7 @@ describe('quoteCart: a resposta', () => {
         me: () => json([service(1, { error: 'x' }), service(2, { error: 'x' })]),
       }),
     )
-    expect(result).toEqual({ ok: false, erro: 'naoEncontrado' })
+    expect(result).toEqual({ ok: false, erro: 'naoEncontrado', unconfirmed: ['pac', 'sedex'] })
     expect(logged(spy)).not.toContain(CEP)
   })
 
@@ -588,7 +589,7 @@ describe('quoteCart: a resposta', () => {
         me: () => json([service(1, { error: 'x' }), service(2, { error: 'x' })]),
       }),
     )
-    expect(result).toEqual({ ok: false, erro: 'naoEncontrado' })
+    expect(result).toEqual({ ok: false, erro: 'naoEncontrado', unconfirmed: ['pac', 'sedex'] })
   })
 
   test('nenhum serviço atende o trecho: opcoes vazia ("não entregamos"), sem o CEP no log', async () => {
@@ -599,8 +600,10 @@ describe('quoteCart: a resposta', () => {
         me: () => json([service(1, { error: 'Trecho não atendido' }), service(2, { error: 'x' })]),
       }),
     )
+    // `unconfirmed` fica fora do `body`: o pagamento o lê, a rota não o manda ao navegador.
     expect(result).toEqual({
       ok: true,
+      unconfirmed: ['pac', 'sedex'],
       body: { local: { cidade: 'São Paulo', uf: 'SP' }, diasPostagem: 2, opcoes: [] },
     })
     expect(logged(spy)).not.toContain(CEP)
@@ -609,6 +612,8 @@ describe('quoteCart: a resposta', () => {
   test.each([
     ['chave recusada', 401],
     ['fora do ar', 500],
+    ['com o limite de chamadas da conta atingido', 429],
+    ['recusando o dado', 422],
   ])('Melhor Envio %s: indisponivel', async (_, status) => {
     const spy = errorLog()
     const result = await quote(
@@ -646,5 +651,44 @@ describe('quoteCart: painel e cadastro incompletos', () => {
     expect(fetch).not.toHaveBeenCalled()
     expect(logged(spy)).toContain(`produto ${ids.noSize}`)
     expect(logged(spy)).not.toContain(CEP)
+  })
+
+  // Vazio e zero, nos 4 campos, no produto e na variação: qualquer um faltando para a cotação.
+  describe.each([
+    [
+      'produto',
+      'products',
+      () => ids.published,
+      () => ({ produto: ids.published }),
+      { weight: 350, height: 15, width: 6, length: 6 },
+    ],
+    [
+      'variação',
+      'variants',
+      () => ids.variant,
+      () => ({ produto: ids.withVariants, variacao: ids.variant }),
+      { weight: 200, height: 4, width: 12, length: 17 },
+    ],
+  ] as const)('%s sem peso ou medidas', (label, collection, id, line, sizes) => {
+    // A validação de publicar recusa: só o banco direto grava.
+    const write = (data: Partial<Record<keyof typeof sizes, number | null>>) =>
+      payload.db.updateOne({ collection, id: id(), data })
+    // As medidas de volta: os outros testes do arquivo cotam com elas.
+    afterEach(() => write(sizes))
+
+    test.each(
+      (['weight', 'height', 'width', 'length'] as const).flatMap((field) => [
+        [field, null] as const,
+        [field, 0] as const,
+      ]),
+    )('%s = %s → indisponivel, com o id no log, sem chamar ninguém', async (field, value) => {
+      await write({ [field]: value })
+      const spy = errorLog()
+      const fetch = fakeFetch()
+      const result = await quote([{ ...line(), quantidade: 1 }], fetch)
+      expect(result).toEqual({ ok: false, erro: 'indisponivel' })
+      expect(fetch).not.toHaveBeenCalled()
+      expect(spy).toHaveBeenCalledExactlyOnceWith(`Frete: ${label} ${id()} sem peso ou medidas`)
+    })
   })
 })

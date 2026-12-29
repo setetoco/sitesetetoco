@@ -113,7 +113,7 @@ Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code
 | Total dos produtos mudou | 409 | `total_mudou` |
 | Item fora de venda ou sem estoque | 409 | — |
 | Variação sem a opção de um tipo do produto, apagada ou na lixeira do painel (`hasEveryOption` em `src/lib/product/variantLabel.ts`, a mesma regra da página e do carrinho; o Pix já gerado segue valendo, se nada mais mudou): "A opção escolhida de "Guia" não está mais disponível. Volte ao carrinho e remova o item para continuar." (texto do dono, 24/12/2026), com o nome do produto; os ids do produto e da variação vão ao log | 409 | — |
-| Frete: item não cotável, serviço sumiu, preço ou prazo mudou, cidade não bate com o CEP, Melhor Envio fora | 409, 409, 409, 400, 503 | `itens`, `frete_indisponivel`, `frete_mudou`, `endereco_cep`, `frete_fora` |
+| Frete: item não cotável, serviço sumiu, serviço que o Melhor Envio não confirmou, preço ou prazo mudou, cidade não bate com o CEP, Melhor Envio fora | 409, 409, 409, 409, 400, 503 | `itens`, `frete_indisponivel`, `frete_nao_confirmado`, `frete_mudou`, `endereco_cep`, `frete_fora` |
 | Carrinho já comprado | 409 | — |
 | Carrinho comprado durante a criação do Pix pela própria tentativa (o aviso do MP liquidou antes de a criação voltar) | 200 | `status: 'approved'` (a tela vai à Confirmação; nada é cancelado) |
 | Pix criado sem código (a order `processing`/`in_process`, P-1106) | 200 | `status: 'in_process'`, `pixGerando: true`, a referência e o prazo, sem `pix`; a tela espera o código pelo estado da compra (`gerando` → `aguardando` com o QR) |

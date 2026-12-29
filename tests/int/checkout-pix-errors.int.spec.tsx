@@ -627,6 +627,11 @@ describe('PixPanel — respostas de erro', () => {
       'Esta forma de envio não está mais disponível para o seu CEP. Escolha outra.',
       409,
     ],
+    [
+      'frete_nao_confirmado',
+      'Não conseguimos confirmar esta forma de envio agora. Confira as opções e escolha de novo.',
+      409,
+    ],
     ['endereco_cep', 'A cidade e o estado não batem com o CEP. Confira.', 400],
   ])('%s → volta à Entrega com o erro no CEP', async (code, message, status) => {
     initiate.mockResolvedValue({ status: 200, body: refused(status, message, { code }) })

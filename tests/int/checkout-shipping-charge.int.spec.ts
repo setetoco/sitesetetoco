@@ -240,7 +240,75 @@ describe('shippingForCharge', () => {
     })
   })
 
-  test('CEP que o ViaCEP não acha e nenhum serviço atende → 409 frete_indisponivel', async () => {
+  const UNCONFIRMED = {
+    status: 409,
+    code: 'frete_nao_confirmado',
+    message:
+      'Não conseguimos confirmar esta forma de envio agora. Confira as opções e escolha de novo.',
+  }
+  const GONE = {
+    status: 409,
+    code: 'frete_indisponivel',
+    message: 'Esta forma de envio não está mais disponível para o seu CEP. Escolha outra.',
+  }
+
+  // O aviso do Melhor Envio não diz se é o trecho ou uma falha dele: a loja não culpa o CEP.
+  test.each([
+    ['veio com aviso do Melhor Envio', { ...service(2), error: 'Serviço indisponível 01310-100' }],
+    ['veio com o preço fora do formato', { ...service(2), price: 23.5 }],
+    ['veio com preço zero', service(2, '0.00')],
+    ['veio com o prazo invertido', { ...service(2), delivery_range: { min: 9, max: 2 } }],
+  ])(
+    'serviço escolhido %s e o outro cotou → 409 frete_nao_confirmado, e a causa no registro sem números',
+    async (_, sedex) => {
+      const log = quiet()
+      const error = await refusal(charge({}, fakeFetch({ me: () => json([service(1), sedex]) })))
+      expect(error).toMatchObject(UNCONFIRMED)
+      expect(log).toHaveBeenCalledOnce()
+      expect(String(log.mock.calls[0]![0])).toMatch(/^Melhor Envio: serviço 2 /)
+      expect(JSON.stringify(log.mock.calls)).not.toContain('01310')
+    },
+  )
+
+  test('escolhido que não veio e uma linha que a loja não entendeu → 409 frete_nao_confirmado', async () => {
+    quiet()
+    const me = () => json([service(1), { ...service(2), id: '2' }])
+    expect(await refusal(charge({}, fakeFetch({ me })))).toMatchObject(UNCONFIRMED)
+  })
+
+  // Nada válido na resposta e algo fora do formato: a loja não sabe nem o que existe.
+  test('escolhido com aviso e o outro fora do formato → 503 frete_fora ("tente de novo")', async () => {
+    quiet()
+    const me = () =>
+      json([
+        { ...service(1), price: 18.27 },
+        { ...service(2), error: 'x' },
+      ])
+    expect(await refusal(charge({}, fakeFetch({ me })))).toMatchObject({
+      status: 503,
+      code: 'frete_fora',
+    })
+  })
+
+  test.each([
+    ['limite de chamadas da conta', 429],
+    ['dado recusado', 422],
+  ])('Melhor Envio com %s (%d) → 503 frete_fora', async (_, status) => {
+    quiet()
+    const me = () => json({ message: 'x' }, status)
+    expect(await refusal(charge({}, fakeFetch({ me })))).toMatchObject({
+      status: 503,
+      code: 'frete_fora',
+    })
+  })
+
+  test('o outro serviço veio com aviso, o escolhido cotou → cobra o escolhido', async () => {
+    quiet()
+    const me = () => json([{ ...service(1), error: 'x' }, service(2)])
+    expect(await charge({}, fakeFetch({ me }))).toMatchObject({ service: 'sedex', cents: 2350 })
+  })
+
+  test('CEP que o ViaCEP não acha e os serviços vieram com aviso → 409 frete_nao_confirmado', async () => {
     quiet()
     const error = await refusal(
       charge(
@@ -255,7 +323,46 @@ describe('shippingForCharge', () => {
         }),
       ),
     )
-    expect(error).toMatchObject({ status: 409, code: 'frete_indisponivel' })
+    expect(error).toMatchObject(UNCONFIRMED)
+  })
+
+  describe('serviço que o dono desligou no painel depois da escolha', () => {
+    beforeEach(async () => {
+      await payload.updateGlobal({ slug: 'shipping', data: { services: ['pac'] } })
+    })
+
+    test('→ 409 frete_indisponivel, com a frase de "não está mais disponível"', async () => {
+      const fetch = fakeFetch({ me: () => json(service(1)) })
+      expect(await refusal(charge({}, fetch))).toMatchObject(GONE)
+      // Só o PAC foi pedido ao Melhor Envio.
+      const me = fetch.mock.calls.find(([url]) => String(url).startsWith(ME))!
+      expect(JSON.parse(String(me[1]?.body)).services).toBe('1')
+    })
+
+    test('mesmo se o Melhor Envio devolver o desligado com aviso → 409 frete_indisponivel', async () => {
+      quiet()
+      const me = () => json([service(1), { ...service(2), error: 'x' }])
+      expect(await refusal(charge({}, fakeFetch({ me })))).toMatchObject(GONE)
+    })
+
+    test('e o CEP que o ViaCEP não acha, sem serviço que atenda → 409 frete_indisponivel', async () => {
+      quiet()
+      const fetch = fakeFetch({
+        viaCep: () => json({ erro: 'true' }),
+        me: () => json({ ...service(1), error: 'x' }),
+      })
+      expect(await refusal(charge({}, fetch))).toMatchObject(GONE)
+    })
+  })
+
+  test('endereço conferido antes do serviço: UF diferente e serviço que sumiu → 400 endereco_cep', async () => {
+    const error = await refusal(
+      charge(
+        { address: { ...delivery, state: 'RJ' } },
+        fakeFetch({ me: () => json([service(1)]) }),
+      ),
+    )
+    expect(error).toMatchObject({ status: 400, code: 'endereco_cep' })
   })
 
   test('CEP que o ViaCEP não acha e o Melhor Envio fora → 503 frete_fora ("agora não")', async () => {
@@ -373,8 +480,8 @@ describe('shippingForCharge', () => {
     })
   })
 
-  test('frete cotado fora de um inteiro seguro de centavos → 503 frete_fora, nunca cobrado', async () => {
-    const log = quiet()
+  test('frete cotado fora de um inteiro seguro de centavos → 503 frete_fora, nunca cobrado, e o registro diz qual serviço', async () => {
+    const log = vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
     const huge = '99999999999999999999'
     const error = await refusal(
       charge(
@@ -383,6 +490,34 @@ describe('shippingForCharge', () => {
       ),
     )
     expect(error).toMatchObject({ status: 503, code: 'frete_fora' })
-    expect(JSON.stringify(log.mock.calls)).not.toContain(delivery.postalCode)
+    expect(log.mock.calls).toEqual([
+      [{ msg: 'Frete: valor cotado fora do formato', service: 'sedex' }],
+    ])
+  })
+
+  test.each([
+    ['itens', () => charge({ itens: [{ produto: draft, quantidade: 1 }] })],
+    ['frete_fora', () => charge({}, fakeFetch({ me: () => json({ message: 'x' }, 500) }))],
+    ['endereco_cep', () => charge({ address: { ...delivery, city: 'Santos' } })],
+    ['frete_indisponivel', () => charge({}, fakeFetch({ me: () => json([service(1)]) }))],
+    [
+      'frete_nao_confirmado',
+      () => charge({}, fakeFetch({ me: () => json([service(1), { ...service(2), error: 'x' }]) })),
+    ],
+    ['frete_mudou', () => charge({ seenCents: 1000 })],
+  ])(
+    'recusa %s: o código fica no registro, sem o CEP nem a cidade da cliente',
+    async (code, run) => {
+      quiet()
+      const log = vi.spyOn(payload.logger, 'info').mockImplementation(() => undefined)
+      expect(await refusal(run())).toMatchObject({ code })
+      expect(log.mock.calls).toEqual([[{ msg: 'Pagamento: frete recusado', code }]])
+    },
+  )
+
+  test('frete cobrado: nenhuma linha de recusa no registro', async () => {
+    const log = vi.spyOn(payload.logger, 'info').mockImplementation(() => undefined)
+    await charge()
+    expect(log).not.toHaveBeenCalled()
   })
 })
