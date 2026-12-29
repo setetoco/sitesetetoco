@@ -46,7 +46,7 @@ As regras da senha (tamanhos, lista, onde valem) e o login sem trava por conta e
 1. A cliente, ou o admin, pede o link na tela `/forgot-password`: limite por IP (`forgotPassword`) e anti-robô (sem ele, 403).
 2. A resposta é igual para e-mail com ou sem conta, e o trabalho roda depois dela.
 3. O e-mail sai em português, pelo Resend (sem domínio verificado, só chega ao e-mail da conta do Resend: [Resend](../06-integracoes/resend.md)). Quantos por endereço: a cota é própria, e o cadastro e o "reenviar" não a gastam ([cotas dos e-mails da conta](../05-backend/rotas-e-api.md#cotas-dos-e-mails-da-conta)).
-4. O link vale 1 hora e leva à tela de nova senha da loja, `/reset-password#token=<token>`, também para o admin (`src/lib/auth/passwordReset.ts`). Cada e-mail enviado troca o token: só o link mais novo vale. O pedido feito dentro da espera entre um e-mail e outro não gera token, e o link anterior segue valendo.
+4. O link vale 1 hora e leva à tela de nova senha da loja, `/reset-password#token=<token>`, também para o admin (`src/lib/auth/passwordReset.ts`). Cada pedido que chega ao envio troca o token, antes de o e-mail sair: só o link mais novo vale, e, se o e-mail não sai, o link anterior deixa de valer do mesmo jeito (P-1734). O pedido feito dentro da espera entre um e-mail e outro não gera token, e o link anterior segue valendo.
 5. A senha nova pelo link confirma também o e-mail da conta por confirmar: o link chegou a ele (`refuseUnconfirmedEmail`).
 
 ## Coleções

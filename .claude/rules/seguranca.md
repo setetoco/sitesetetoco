@@ -23,6 +23,8 @@ paths:
   - 'redirects.ts'
   - 'src/payload.config.ts'
   - 'src/lib/safeErrorFields.ts'
+  - 'src/lib/emailRule.ts'
+  - 'src/lib/nameRule.ts'
   - 'src/lib/safely.ts'
   - 'src/lib/preview/**'
   - 'src/providers/Auth/**'
@@ -49,4 +51,4 @@ Este arquivo é de rota pública, conta, limite ou proteção. Antes de mudar, l
 - Resposta, tempo e mensagem nunca dizem se um e-mail tem conta.
 - Achou falha: parar e levar ao dono antes de corrigir; enquanto ela está aberta, nada no repositório diz como provocá-la (D-0078).
 - Antes do commit: `/code-review`, `/security-review` e os 2 revisores do Pronto (`docs/07-qualidade/pronto.md`).
-- Testes no nível 2: em `tests/int/`, os de limite (`rate-limit`, `route-limits`, `auth-limits`, `cart-limits`, `client-ip`, `no-client-ip`), de API (`api-guard`, `api-reads`, `api-surface`, `clean-rest-errors`), de acesso (`access`, `order-read`, `preview-access`, `preview-route`, `form-block-public`, `addresses-limits`), de conta (os `account-*`, os `password-policy*`, `stored-page-guard`), de cabeçalho (`csp`, `proxy`, `security-headers`, `startup-guard`, `images-config`), do contato (`contact-guard`) e de segredo (`safe-error-fields` e os `*-secrets`).
+- Testes no nível 2: em `tests/int/`, os de limite (`rate-limit`, `route-limits`, `auth-limits`, `cart-limits`, `client-ip`, `no-client-ip`), de API (`api-guard`, `api-reads`, `api-surface`, `clean-rest-errors`), de acesso (`access`, `order-read`, `preview-access`, `preview-route`, `form-block-public`, `addresses-limits`), de conta (os `account-*`, os `password-policy*`, `stored-page-guard`, `email-rule`, `steady-time`), de cabeçalho (`csp`, `proxy`, `security-headers`, `startup-guard`, `images-config`), do contato (`contact-guard`) e de segredo (`safe-error-fields` e os `*-secrets`).

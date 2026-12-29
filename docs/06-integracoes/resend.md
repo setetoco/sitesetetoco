@@ -34,7 +34,7 @@ O nome do remetente é o da marca (`brand.name` em `src/lib/brand.ts`). O `test:
 - O adaptador que nunca envia loga só "E-mail não enviado: este ambiente não envia e-mail", sem destinatário, assunto nem corpo.
 - Falha do Resend sobe como `cleanError` (`src/lib/safeErrorFields.ts`): sem a mensagem dele (pode citar endereço) e sem `status`. O oficial sobe um `APIError` com o status do Resend, e um 4xx viraria erro público, com a mensagem na resposta de uma rota que esperasse o envio. O status do Resend fica no código (`http_403`); falha de rede, no código da causa (`ECONNRESET`).
 - O envio tem prazo de 10 s (`EMAIL_SEND_TIMEOUT_MS`): sem resposta, a falha sobe com o código `sem_resposta`. O adaptador oficial não tem prazo nem aceita cancelar: o pedido ao Resend segue sozinho e ainda pode entregar.
-- Hoje nenhuma tela espera o envio. Os e-mails da conta saem depois da resposta, sem nova tentativa e com cota por endereço ([cotas dos e-mails da conta](../05-backend/rotas-e-api.md#cotas-dos-e-mails-da-conta)); a falha deles e a do formulário de contato só vão ao log. A desistência e os avisos ao dono vão pela fila, que tenta de novo ([fila e avisos](../03-arquitetura/fluxos/fila-e-avisos.md)).
+- Hoje nenhuma tela espera o envio. Os e-mails da conta saem depois da resposta, sem nova tentativa e com cota por endereço ([cotas dos e-mails da conta](../05-backend/rotas-e-api.md#cotas-dos-e-mails-da-conta)); a falha deles e a do formulário de contato vão ao log e podem deixar a marca que o painel mostra (quando: [abaixo](#o-dono-fica-sabendo-cota-do-dia-e-envio-que-falhou)). A desistência e os avisos ao dono vão pela fila, que tenta de novo ([fila e avisos](../03-arquitetura/fluxos/fila-e-avisos.md)).
 - Testes: `tests/int/email-adapter.int.spec.ts`.
 
 ## O dono fica sabendo: cota do dia e envio que falhou
@@ -44,7 +44,7 @@ Sem e-mail, a conta nova não recebe o código e não compra, e os avisos ao don
 | O quê | Como |
 | --- | --- |
 | Contagem do dia | Cada envio que deu certo soma os destinatários dele (para, cópia e cópia oculta: o Resend conta cada um) no contador `emailsDay`, por dia do Resend. O dia é o do calendário em UTC: vira às 21h de Brasília (documentação do Resend, "Email Quotas") |
-| Aviso antes do teto | Aos 80 e-mails no dia (`EMAIL_ALERT_AT`, escolha do dono; o plano grátis manda 100), o aviso `emails-perto-do-limite` vai ao dono, 1 vez por dia do Resend ([fila e avisos](../03-arquitetura/fluxos/fila-e-avisos.md)). Mudou de plano: rever o número e o texto com ele |
+| Aviso antes do teto | Aos 80 e-mails no dia (`EMAIL_ALERT_AT`, escolha do dono em 29/12/2026, ainda sem número no registro: P-2444; o plano grátis manda 100), o aviso `emails-perto-do-limite` vai ao dono, 1 vez por dia do Resend ([fila e avisos](../03-arquitetura/fluxos/fila-e-avisos.md)). Mudou de plano: rever o número e o texto com ele |
 | Marca de envio que falhou | Endereço ou mensagem recusados (400, 422, 451) não marcam. A chave que não é uma chave válida também responde 400 no Resend, e hoje não marca: P-2469 em [pendências](../02-planejamento/pendencias.md#112--acertos). Todo o resto grava a marca `emailFailure`: falha de chave (401, 403), cota ou ritmo (429), Resend fora (5xx), sem resposta, sem rede e resposta que a loja não espera. A marca e a contagem do dia só valem no banco: com ele fora, nada é guardado e o log diz. O envio seguinte que dá certo apaga a marca; sem nenhum envio, ela dura 30 dias |
 | Aviso no painel | Com a marca, o topo do painel inicial mostra o aviso (`BeforeDashboard`), que não depende de e-mail |
 

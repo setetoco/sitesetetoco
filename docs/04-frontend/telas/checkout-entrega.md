@@ -13,7 +13,7 @@ Só compra quem tem conta (D-0036).
 
 #### Sem login: o bloco da conta
 
-- O resumo e, no lugar do formulário, o bloco da conta (`AccountGate`): "Para finalizar a compra, entre na sua conta ou crie uma. Seu carrinho continua o mesmo." e "Entrar", com "Criar conta" (com o código do e-mail) e "Esqueci minha senha" trocando no mesmo lugar, o foco no título (`h2`) da vista nova.
+- O resumo e, no lugar do formulário, o bloco da conta (`AccountGate`): "Para finalizar a compra, entre na sua conta ou crie uma. Seu carrinho continua o mesmo." e "Entrar", com "Criar conta" (com o código do e-mail) e "Esqueci minha senha" trocando no mesmo lugar, o foco no título (`h2`) da vista nova; o e-mail digitado numa vista segue para as outras.
 - Entrou: o carrinho do aparelho vai para a conta (`useFinishSignIn`; menos na conta com o papel de admin, P-1737) e a Entrega abre de novo, numa carga nova, com o e-mail da conta.
 - Enquanto a sessão é conferida, o esqueleto; o formulário nunca monta sem login.
 

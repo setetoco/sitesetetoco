@@ -18,6 +18,8 @@ paths:
   - 'src/lib/turnstileMessages.ts'
   - 'src/lib/auth/passwordPolicy.ts'
   - 'src/lib/auth/accountRoute.ts'
+  - 'src/lib/emailRule.ts'
+  - 'src/lib/nameRule.ts'
   - 'src/lib/cart/mergeGuestCart.ts'
 ---
 
