@@ -44,7 +44,7 @@ A ordem importa: os três últimos precisam do que o e-commerce cria. Lista em `
 | 2 | SEO | Título e URL do Google em produtos e páginas | `generateTitle` (nome + marca), `generateURL` |
 | 3 | Formulários | Formulário de contato | Sem campo de pagamento, país e estado; textos em pt-BR; só o admin lê os envios; no envio, o limite `contact` por IP e depois o anti-robô (`requireHumanSubmission`); nenhum e-mail a endereço digitado pelo visitante (`src/lib/forms/contactGuard.ts`) |
 | 4 | E-commerce | Produtos, variações, carrinho, pagamento, pedidos | Muitas: tabela abaixo |
-| 5 | `guardInitiate` (da loja) | Limite `payment` por IP, conta logada com o e-mail confirmado (401 `login`) e teto de 16 KB no corpo do `initiate`, nessa ordem | `src/payments/mercadopago/initiateGuard.ts` |
+| 5 | `guardInitiate` (da loja) | Conta logada com o e-mail confirmado (senão 401 `login`, gastando só o contador de fora do `paymentPix`, P-2078), o limite geral `api` da conta logada e teto de 16 KB no corpo do `initiate`, nessa ordem; o limite por IP de cada meio conta depois, no `initiatePayment` | `src/payments/mercadopago/initiateGuard.ts` |
 | 6 | Busca (`productSearchPlugin`) | Índice dos produtos publicados | `src/plugins/search.ts`; ver [busca](../03-arquitetura/fluxos/busca.md) |
 | 7 | `adminDatesPlugin` (da loja) | Datas de criação e mudança no padrão brasileiro em toda coleção à vista no painel (as ocultas e os globais, não). Em toda coleção, também nas ocultas, fecha as duas datas para pedidos de fora (`docs/03-arquitetura/controle-de-acesso.md`) | `src/plugins/adminDates.ts`, `src/components/admin/AdminDates.tsx` |
 

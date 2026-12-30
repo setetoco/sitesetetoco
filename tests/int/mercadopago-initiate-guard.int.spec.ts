@@ -12,7 +12,13 @@ import {
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import { MAX_JSON_BODY_BYTES } from '@/lib/http/readBody'
-import { LIMITS, NO_CLIENT_IP, resetRateLimiters, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
+import {
+  consumeLimit,
+  LIMITS,
+  NO_CLIENT_IP,
+  resetRateLimiters,
+  TOO_MANY_REQUESTS,
+} from '@/lib/rateLimit'
 import type { Cart } from '@/payload-types'
 import config from '@/payload.config'
 import { LOGIN } from '@/payments/mercadopago/initiate/attempt'
@@ -357,33 +363,111 @@ describe('POST /api/payments/mercadopago/initiate de verdade (config da loja)', 
     },
   )
 
-  test('limite por IP: passou dele → 429 no formato do pagamento, antes do corpo, do Turnstile e do MP', async () => {
+  /** Os limites ligados só neste teste, com a tabela limpa depois. */
+  async function withLimits(run: () => Promise<void>) {
     vi.stubEnv('RATE_LIMITS_OFF', '0')
     resetRateLimiters()
     try {
-      const { fetched, created } = watch()
-      const ip = { 'x-forwarded-for': '192.0.2.77' }
-      for (let i = 0; i < LIMITS.payment.points; i++) {
-        expect((await send(JSON.stringify({}), ip)).status).not.toBe(429)
-      }
-      const blocked = await send(JSON.stringify(valid()), ip)
-      expect(blocked.status).toBe(429)
-      expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0)
-      expect(await blocked.json()).toEqual({ error: true, status: 429, message: TOO_MANY_REQUESTS })
-      expect(fetched).not.toHaveBeenCalled()
-      expect(created).not.toHaveBeenCalled()
-      // Outro IP segue para o plugin.
-      expect((await send(JSON.stringify({}), { 'x-forwarded-for': '192.0.2.78' })).status).not.toBe(
-        429,
-      )
+      await run()
     } finally {
       vi.unstubAllEnvs()
       resetRateLimiters()
       await (payload.db as unknown as PostgresAdapter).drizzle.execute(sql`delete from rate_limits`)
     }
+  }
+
+  test('sem conta ou de outro site: só o contador de fora do IP; passou dele → 429 no formato do pagamento, e a cliente logada no mesmo IP segue (P-2078)', async () => {
+    await withLimits(async () => {
+      const { fetched, created } = watch()
+      const ip = { 'x-forwarded-for': '192.0.2.77' }
+      const foreign = {
+        ...ip,
+        'Sec-Fetch-Site': 'cross-site',
+        Origin: 'https://outro-site.example',
+      }
+      for (let i = 0; i < LIMITS.paymentPix.points; i++) {
+        const anon = await handleEndpoints({ config, request: post(JSON.stringify({}), foreign) })
+        expect(anon.status).toBe(401)
+      }
+      const blocked = await handleEndpoints({ config, request: post(JSON.stringify({}), ip) })
+      expect(blocked.status).toBe(429)
+      expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0)
+      expect(blocked.headers.get('cache-control')).toBe('no-store')
+      expect(await blocked.json()).toEqual({ error: true, status: 429, message: TOO_MANY_REQUESTS })
+      expect(created).not.toHaveBeenCalled()
+      // A cliente logada no mesmo IP não perdeu a vez: chega ao Turnstile (recusado aqui).
+      const mine = await send(JSON.stringify(valid()), ip)
+      expect(mine.status).not.toBe(429)
+      expect(await mine.json()).toMatchObject({ code: 'turnstile' })
+      expect(fetched).toHaveBeenCalledTimes(1)
+    })
   })
 
-  test('loja no ar sem o IP do cliente → 503 sem cache, antes do corpo, do Turnstile e do MP (P-1136)', async () => {
+  test('logada: o limite por IP de cada meio conta depois do login, antes do Turnstile e do MP; o Pix e o cartão contam à parte', async () => {
+    await withLimits(async () => {
+      const { fetched, created } = watch()
+      const ip = { 'x-forwarded-for': '192.0.2.80' }
+      // O Pix do IP gasto até o último: o pedido seguinte da cliente passa, o outro não.
+      for (let i = 0; i < LIMITS.paymentPix.points - 1; i++) {
+        await consumeLimit(payload, 'paymentPix', new Headers(ip))
+      }
+      expect(await (await send(JSON.stringify(valid()), ip)).json()).toMatchObject({
+        code: 'turnstile',
+      })
+      const blocked = await send(JSON.stringify(valid()), ip)
+      expect(await blocked.json()).toEqual({ error: true, status: 429, message: TOO_MANY_REQUESTS })
+      expect(blocked.headers.get('retry-after')).not.toBeNull()
+      expect(fetched).toHaveBeenCalledTimes(1)
+      // O cartão no mesmo IP tem o contador dele, de 20.
+      expect(LIMITS.paymentCard.points).toBe(20)
+      for (let i = 0; i < LIMITS.paymentCard.points; i++) {
+        await consumeLimit(payload, 'paymentCard', new Headers(ip))
+      }
+      const card = {
+        ...valid(),
+        payment: {
+          method: 'card',
+          token: 'tok',
+          paymentMethodID: 'visa',
+          installments: 1,
+          holderCpf: BUYER_CPF,
+        },
+      }
+      expect(await (await send(JSON.stringify(card), ip)).json()).toEqual({
+        error: true,
+        status: 429,
+        message: TOO_MANY_REQUESTS,
+      })
+      expect(fetched).toHaveBeenCalledTimes(1)
+      expect(created).not.toHaveBeenCalled()
+      // Outro IP segue para o plugin.
+      expect(
+        await (await send(JSON.stringify(valid()), { 'x-forwarded-for': '192.0.2.78' })).json(),
+      ).toMatchObject({ code: 'turnstile' })
+    })
+  })
+
+  // A cliente logada que o plugin recusa antes do adaptador (corpo grande, carrinho de outra
+  // conta, corpo torto) também conta: o limite geral da `/api`, antes de ler o corpo.
+  test('logada: o limite geral da `/api` conta antes de ler o corpo; cheio, 429 no formato do pagamento', async () => {
+    await withLimits(async () => {
+      const { fetched, created } = watch()
+      const ip = { 'x-forwarded-for': '192.0.2.81' }
+      for (let i = 0; i < LIMITS.api.points - 1; i++) {
+        await consumeLimit(payload, 'api', new Headers(ip))
+      }
+      const big = await send(streamed(padded(valid(), MAX_JSON_BODY_BYTES + 1)).body, ip)
+      expect(big.status).toBe(413)
+      const blocked = await send(JSON.stringify(valid()), ip)
+      expect(blocked.status).toBe(429)
+      expect(blocked.headers.get('retry-after')).not.toBeNull()
+      expect(await blocked.json()).toEqual({ error: true, status: 429, message: TOO_MANY_REQUESTS })
+      expect(fetched).not.toHaveBeenCalled()
+      expect(created).not.toHaveBeenCalled()
+    })
+  })
+
+  test('loja no ar sem o IP do cliente → 503 sem cache, antes do Turnstile e do MP (P-1136)', async () => {
     vi.stubEnv('NODE_ENV', 'production')
     vi.stubEnv('TRUSTED_IP_HEADER', 'cf-connecting-ip')
     vi.stubEnv('NEXT_PUBLIC_SERVER_URL', 'https://www.setetoco.com.br')
@@ -391,8 +475,14 @@ describe('POST /api/payments/mercadopago/initiate de verdade (config da loja)', 
     try {
       const { fetched, created } = watch()
       // O `x-forwarded-for` não vale quando a hospedagem diz qual é o cabeçalho confiável.
-      const blocked = await send(JSON.stringify(valid()), { 'x-forwarded-for': '192.0.2.79' })
-      expect(blocked.status).toBe(503)
+      const noIp = { 'x-forwarded-for': '192.0.2.79' }
+      // Sem conta: no envelope, antes do corpo.
+      const anon = await handleEndpoints({ config, request: post(JSON.stringify({}), noIp) })
+      expect(anon.status).toBe(503)
+      expect(anon.headers.get('cache-control')).toBe('no-store')
+      expect(await anon.json()).toEqual({ error: true, status: 503, message: NO_CLIENT_IP })
+      // Logada: no limite do meio, no formato do pagamento, antes do Turnstile e do MP.
+      const blocked = await send(JSON.stringify(valid()), noIp)
       expect(blocked.headers.get('cache-control')).toBe('no-store')
       expect(await blocked.json()).toEqual({ error: true, status: 503, message: NO_CLIENT_IP })
       expect(fetched).not.toHaveBeenCalled()

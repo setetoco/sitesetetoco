@@ -31,7 +31,7 @@ Mexer em qualquer um destes é mudança de pagamento, com as revisões do [Pront
 | `src/payments/mercadopago/client.ts`, `src/payments/mercadopago/orderMapping.ts` | Cliente da API de Orders e a tradução de/para ela |
 | `src/payments/mercadopago/account.ts`, `src/payments/mercadopago/unavailable.ts` | Na loja no ar, confere a conta dona do token antes de cobrar; o 503 do pagamento indisponível |
 | `src/payments/mercadopago/amount.ts` | Valor dos produtos e do total |
-| `src/payments/mercadopago/initiateGuard.ts` | Limite por IP, login e teto de 16 KB no corpo do `initiate` |
+| `src/payments/mercadopago/initiateGuard.ts` | Login, um limite antes do corpo (sem login, o contador de fora do `paymentPix`; com login, o geral `api`) e teto de 16 KB no corpo do `initiate` |
 | `src/lib/rateLimit/cardRefusals.ts` | Teto de recusas do cartão |
 | `src/lib/checkout/` | Contrato da tela, frete cobrado, estado da compra, impressão do checkout, prazos, a validade do pagamento pendente (`pendingValidity.ts`, P-1113: o frete de antes diante do mais novo, no `shippingForCharge` e no Pix aberto; a escolha da Entrega do clique, nas respostas do "Pagar") |
 | `src/lib/payment.ts` | Desconto do Pix, parcelas, validade do Pix |
@@ -63,7 +63,7 @@ A tela acompanha a tentativa pela referência (`GET /checkout/estado?ref=`) até
 
 ## Iniciar o pagamento
 
-`initiatePayment` em `src/payments/mercadopago/initiatePayment.ts`, em ordem. Antes dele, o guarda (`initiateGuard.ts`): limite por IP, login e teto do corpo.
+`initiatePayment` em `src/payments/mercadopago/initiatePayment.ts`, em ordem. Antes dele, o guarda (`initiateGuard.ts`): login, um limite e o teto do corpo. Os limites da cliente contam só depois do login (P-2078): o pedido sem conta gasta só o contador de fora do `paymentPix`; o com login, antes de ler o corpo, o limite geral `api`.
 
 ```mermaid
 sequenceDiagram
@@ -76,6 +76,7 @@ sequenceDiagram
   S->>DB: a cliente logada e o carrinho da conta dela (buyerOf), senão 401 login ou 403 conta
   S->>DB: limite do pagamento por conta (paymentAccount), senão 429
   S->>S: valida o corpo (Zod)
+  S->>DB: limite por IP do meio (paymentPix ou paymentCard), senão 429
   S->>DB: no cartão, a pausa por recusas (cardPaused), senão 429 cartao_pausado
   S->>S: confere o Turnstile
   S->>DB: produtos e preços do banco (cartCharge)
@@ -94,13 +95,14 @@ Quem paga é a cliente logada, com o carrinho da conta dela (compra só com cont
 
 ### O que o `initiate` devolve
 
-Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code }`, mensagem em pt-BR: o endpoint do plugin devolve como veio o que o adaptador retorna. A coluna "Status" abaixo é o `status` do corpo. HTTP de erro de verdade só no guarda do `initiate` (`initiateGuard.ts`: limite por IP, 429 com `Retry-After`; sem o IP do cliente na loja no ar, 503; sem login, 401 `login`; e teto de 16 KB, 413), nas conferências do próprio plugin antes do adaptador (400, 404) e em erro não esperado do adaptador (500). As telas do Pix e do Cartão chamam o endpoint por `fetch` próprio (`initiateCheckoutPayment` em `src/components/Checkout/api.ts`), que sempre lê o corpo. O `initiatePayment` do provider React do plugin não serve: com `error: true` ele lança `Error("true")` e perde a mensagem.
+Erro esperado volta com HTTP 200 e o corpo `{ error: true, status, message, code }`, mensagem em pt-BR: o endpoint do plugin devolve como veio o que o adaptador retorna. A coluna "Status" abaixo é o `status` do corpo. HTTP de erro de verdade só no guarda do `initiate` (`initiateGuard.ts`: sem login, 401 `login`, ou 429 com `Retry-After` se o contador de fora passou; com login, 429 com `Retry-After` se o limite geral `api` passou; sem o IP do cliente na loja no ar, 503; e teto de 16 KB, 413), nas conferências do próprio plugin antes do adaptador (400, 404) e em erro não esperado do adaptador (500). As telas do Pix e do Cartão chamam o endpoint por `fetch` próprio (`initiateCheckoutPayment` em `src/components/Checkout/api.ts`), que sempre lê o corpo. O `initiatePayment` do provider React do plugin não serve: com `error: true` ele lança `Error("true")` e perde a mensagem.
 
 | Situação | Status | `code` |
 | --- | --- | --- |
-| Passou do limite por IP (`payment`), antes de ler o corpo | 429 | — |
+| Sem login, passou do contador de fora do `paymentPix`; com login, do limite geral `api`; antes de ler o corpo | 429 | — |
 | Loja no ar sem o IP do cliente (configuração da hospedagem, P-1136), antes de ler o corpo: "Estamos com uma instabilidade. Tente de novo em alguns minutos.", com `Retry-After` e o aviso `sem-ip` ao dono | 503 | — |
-| Passou do limite do pagamento por conta (`paymentAccount`, 10 a cada 10 min), com `Retry-After` e sem cache, como o do IP (P-1195; no HTTP 200 do plugin) | 429 | — |
+| Passou do limite do pagamento por conta (`paymentAccount`, 10 a cada 10 min), com `Retry-After` e sem cache (P-1195; no HTTP 200 do plugin) | 429 | — |
+| Passou do limite por IP do meio, depois de validar o corpo (`paymentPix`, 60 a cada 10 min; `paymentCard`, 20, e o aprovado também gasta; D-0098), com `Retry-After` e sem cache, no HTTP 200 do plugin; sem o IP do cliente na loja no ar, 503 | 429 | — |
 | Corpo acima de 16 KB | 413 | — |
 | Sem login, ou conta com o e-mail por confirmar (compra só com conta confirmada, D-0036, D-0047): pela rede, o guarda recusa antes do plugin (que responderia 403 fora do formato, e a tela não pediria o login); pela Local API, o `buyerOf` | 401 | `login` |
 | Conta sem o papel de cliente, ou carrinho de outra conta ou de convidado (antes do anti-robô e de novo com a linha travada). Pela rede, o carrinho de outra conta nem chega aqui: o plugin não o acha e responde HTTP 404, sem `code` (`tests/int/checkout-account-email.int.spec.ts`) | 403 | `conta` |
@@ -154,7 +156,7 @@ Contra robô testando cartão roubado (D-0057, decisão 4). Os números ficam em
 
 - Na conta, contam os da conta; no IP, os da conta naquele IP (P-1196), somados às recusas do IP inteiro.
 - As recusas mais os em curso acima do teto barram o cartão novo antes do MP: 2 pagamentos ao mesmo tempo depois de 2 recusas não passam os dois. Sem pausa, a resposta é 409 `em_andamento`, nunca "cartão pausado".
-- As contas que dividem o IP da operadora no celular não se barram pelos cartões em curso umas das outras. Em troca, perto do teto do IP, cartões de contas diferentes ao mesmo tempo podem passar dele por alguns, e o limite de pagamentos por IP (`payment`) segura esse excesso; o teto da conta segue estrito.
+- As contas que dividem o IP da operadora no celular não se barram pelos cartões em curso umas das outras. Em troca, perto do teto do IP, cartões de contas diferentes ao mesmo tempo podem passar dele por alguns, e o limite de cartões por IP (`paymentCard`) segura esse excesso; o teto da conta segue estrito.
 
 **A recusa tardia.** Chega depois (aviso, estado ou conferência), sem o IP do pedido: conta só na conta da tentativa e na loja, uma vez. Quem conta é quem fecha a tentativa em `settlePayment`, achada pelo id do pagamento e com o detalhe pendente da resposta da criação gravado (`lateCardRefusal`). A recusa que veio na resposta da criação o pagamento já contou, e a lida por um aviso antes de a resposta ser gravada não tem esse detalhe.
 

@@ -1,6 +1,7 @@
 import { readKey, type Env } from './envKey'
-import { TURNSTILE_TEST_SITE_KEY } from './turnstilePublic'
+import { TURNSTILE_TEST_SITE_KEY, type TurnstileAction } from './turnstilePublic'
 import { safeErrorFields } from '@/lib/safeErrorFields'
+import { getServerSideURL } from '@/utilities/getURL'
 
 export { TURNSTILE_TEST_SITE_KEY }
 
@@ -69,6 +70,15 @@ const errorCodes = (raw: unknown): string[] =>
     ? raw.filter((code): code is string => typeof code === 'string' && ERROR_CODE.test(code))
     : []
 
+/** O endereço da loja sem o protocolo: o que a Cloudflare devolve como `hostname` do passe. */
+export function storeHostname(): string {
+  // Endereço fora do formato: nenhum passe bate com ele (fica "não"), e a rota não lança.
+  return URL.parse(getServerSideURL())?.hostname ?? ''
+}
+
+/** Onde o passe tem de ter sido resolvido: este formulário (`action`) neste endereço (`hostname`). */
+export type TurnstileExpected = { action: TurnstileAction; hostname: string }
+
 /**
  * Confere o token do Turnstile na Cloudflare. Só `success: true` passa: recusa,
  * resposta estranha, rede fora ou 5 s sem resposta dão `false` (segurança antes
@@ -76,11 +86,16 @@ const errorCodes = (raw: unknown): string[] =>
  * (segredo errado ou vencido não pode recusar todo cliente sem rastro): aviso
  * quando o único código é o do token vencido ou repetido, erro no resto; token e
  * segredo nunca vão para log.
+ *
+ * O passe também tem de ter sido resolvido na loja e neste formulário (`expected`, P-1721): o de
+ * outro site, ou o do contato mandado ao pagamento, é recusado, com o log. Com a chave de teste da
+ * Cloudflare, a resposta vem sempre com `example.com` e sem `action` (documentação de testes da
+ * Cloudflare), e a conferência não vale; na loja no ar, a subida recusa essa chave.
  */
 export async function verifyTurnstile(
   token: string,
   ip: string | null,
-  deps: { fetch: typeof fetch; secretKey: string },
+  deps: { fetch: typeof fetch; secretKey: string; expected: TurnstileExpected },
 ): Promise<boolean> {
   const body = new URLSearchParams({ secret: deps.secretKey, response: token })
   if (ip) body.set('remoteip', ip)
@@ -96,8 +111,21 @@ export async function verifyTurnstile(
       console.error(`Turnstile: siteverify respondeu HTTP ${res.status}`)
       return false
     }
-    const result = (await res.json()) as { success?: unknown; 'error-codes'?: unknown }
-    if (result.success === true) return true
+    const result = (await res.json()) as {
+      success?: unknown
+      'error-codes'?: unknown
+      hostname?: unknown
+      action?: unknown
+    }
+    if (result.success === true) {
+      if (isTurnstileTestKey(deps.secretKey)) return true
+      const site = result.hostname === deps.expected.hostname
+      const form = result.action === deps.expected.action
+      if (site && form) return true
+      // Só o que não bateu, nunca os valores que vieram.
+      console.error('Turnstile: passe de outro lugar', { outroSite: !site, outroFormulario: !form })
+      return false
+    }
     const raw: unknown = result['error-codes']
     const codes = errorCodes(raw)
     // Aviso só quando tudo o que veio é o código do visitante; código da loja, desconhecido,

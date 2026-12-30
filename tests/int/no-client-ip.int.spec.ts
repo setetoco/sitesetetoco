@@ -87,7 +87,7 @@ describe('loja no ar', () => {
   test('sem IP: recusa sem contar; 1 erro no log e 1 aviso ao dono, por mais pedidos que venham', async () => {
     live()
     const error = vi.spyOn(payload.logger, 'error')
-    for (const name of ['api', 'login', 'payment', 'cart'] as const) {
+    for (const name of ['api', 'login', 'paymentPix', 'cart'] as const) {
       expect(await consumeLimit(payload, name, noIp())).toEqual({
         ok: false,
         retryAfter: NO_IP_RETRY_SECONDS,

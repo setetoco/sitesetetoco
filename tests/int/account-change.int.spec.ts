@@ -677,8 +677,11 @@ describe('troca de e-mail (POST /conta/email e /conta/email/codigo)', () => {
           body: JSON.stringify({ email: freshEmail(), password: PASSWORD }),
         }),
       )
-    // Até o limite da própria troca (`emailChange`, por IP); o do login da conta fica inteiro.
-    for (let i = 0; i < LIMITS.emailChange.points - 1; i++) expect((await ask()).status).toBe(200)
+    // Até o limite da própria troca (por conta, o menor: `emailChangeAccount`); o do login da conta
+    // fica inteiro.
+    for (let i = 0; i < LIMITS.emailChangeAccount.points; i++) {
+      expect((await ask()).status).toBe(200)
+    }
     for (let i = 0; i < LIMITS.loginEmail.points; i++)
       expect((await login(email, PASSWORD, ip)).status).toBe(200)
   })

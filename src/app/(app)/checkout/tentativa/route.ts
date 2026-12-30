@@ -1,15 +1,13 @@
-import configPromise from '@payload-config'
-import { getPayload } from 'payload'
 import { z } from 'zod'
 
 import { MAX_DB_ID } from '@/lib/cart/rules'
 import { clickSchema, type CheckoutAttempt } from '@/lib/checkout/contract'
-import { ownedCart } from '@/lib/checkout/ownedCart'
+import { cartOfUser } from '@/lib/checkout/ownedCart'
 import { purchaseReference } from '@/lib/checkout/purchase'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { isMoneyIssue } from '@/lib/orderIssue'
 import { safeErrorFields } from '@/lib/safeErrorFields'
-import { limitRoute } from '@/lib/rateLimit/route'
+import { signedInGate } from '@/lib/rateLimit/route'
 
 /**
  * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
@@ -51,25 +49,28 @@ const noStore = { 'Cache-Control': 'no-store' }
 const fail = (status: number) => new Response(null, { status, headers: noStore })
 const reply = (attempt: CheckoutAttempt) => Response.json(attempt, { headers: noStore })
 
-export async function POST(request: Request): Promise<Response> {
-  const limited = await limitRoute('checkoutAttempt', request)
-  if (limited) return limited
-  let body: unknown
+/** O corpo conferido; `null` quando torto ou acima do teto. */
+async function readRequest(request: Request) {
   try {
     const text = await readBody(request, MAX_JSON_BODY_BYTES)
-    if (text === null) return fail(400)
-    body = JSON.parse(text)
+    if (text === null) return null
+    const parsed = requestSchema.safeParse(JSON.parse(text))
+    return parsed.success ? parsed.data : null
   } catch {
-    return fail(400)
+    return null
   }
-  const parsed = requestSchema.safeParse(body)
-  if (!parsed.success) return fail(400)
-  const { cartID, click } = parsed.data
+}
 
+export async function POST(request: Request): Promise<Response> {
   try {
-    const payload = await getPayload({ config: configPromise })
-    const cart = await ownedCart(payload, request.headers, cartID)
-    if (cart === 'signedOut') return fail(401)
+    // O limite conta depois do login (P-2078): o pedido sem conta não gasta a vez da cliente.
+    const gate = await signedInGate(request, { ip: 'checkoutAttempt' }, fail)
+    if (!gate.ok) return gate.response
+    const { payload, user } = gate
+    const data = await readRequest(request)
+    if (!data) return fail(400)
+    const { cartID, click } = data
+    const cart = await cartOfUser(payload, user.id, cartID)
     if (!cart) return fail(404)
 
     const { docs } = await payload.find({

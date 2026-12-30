@@ -15,6 +15,7 @@ import { ROBOT } from '@/lib/turnstileMessages'
 import { buildInitialFormState } from './buildInitialFormState'
 import { fields } from './fields'
 import { SEND_FAILED } from './messages'
+import { TURNSTILE_ACTIONS } from '@/lib/turnstilePublic'
 
 /** O que o formulário guarda: o nome do campo e o valor digitado ou marcado. */
 type Data = Record<string, unknown>
@@ -49,7 +50,7 @@ export function FormBlock({ enableIntro, form, introContent }: FormBlockType) {
   const [failed, setFailed] = useState<string | null>(null)
   const router = useRouter()
   const confirmation = useRef<HTMLDivElement>(null)
-  const { humanToken, container, interactive } = useHumanToken()
+  const { humanToken, container, interactive } = useHumanToken(TURNSTILE_ACTIONS.contact)
 
   // O formulário sai da tela: sem isto o foco cairia no `body` e o leitor de tela não lê nada.
   useEffect(() => {

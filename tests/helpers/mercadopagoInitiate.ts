@@ -14,6 +14,7 @@ import type { Cart, Shipping as ShippingDoc, User } from '@/payload-types'
 
 import { checkoutData } from './checkoutData'
 import { deleteDocsCreatedSince } from './cleanup'
+import { paymentPass } from './fakeSiteverify'
 import { FAKE_TURNSTILE_TOKEN } from './fakeTurnstile'
 import { fakeMedia } from './media'
 import { shippingData } from './shippingData'
@@ -354,7 +355,7 @@ export function setupInitiateTests(links: KnobLinks): void {
 
   beforeEach(() => {
     gatewayBuilt = 0
-    mp.siteverify = async () => Response.json({ success: true })
+    mp.siteverify = async () => Response.json(paymentPass())
     siteverified = []
     quoted = []
     mp.viaCep = () => Response.json({ cep: '01310-100', localidade: 'São Paulo', uf: 'SP' })

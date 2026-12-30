@@ -3365,6 +3365,7 @@ export interface TaskAvisoAoDono {
       | 'desistencia'
       | 'desistencia-sem-email'
       | 'sem-ip'
+      | 'limites-na-memoria'
       | 'mp-conta'
       | 'recusas-loja'
       | 'senhas-erradas'

@@ -23,8 +23,10 @@ import { LIMITS, type LimitName, resetRateLimiters, TOO_MANY_REQUESTS } from '@/
 import config from '@/payload.config'
 
 /**
- * Cada rota de fora tem o seu limite por IP, conferido antes de qualquer trabalho: o pedido
- * inválido também conta (é o robô que manda lixo). Passou do limite → 429 com a frase.
+ * Cada rota de fora tem o seu limite por IP: o pedido inválido também conta (é o robô que manda
+ * lixo). Nas rotas que só a cliente logada ou quem passou no anti-robô usa, o pedido daqui (sem
+ * conta, sem anti-robô) conta no contador de fora do limite (P-2078,
+ * tests/int/limits-after-login.int.spec.ts). Passou do limite → 429 com a frase.
  */
 let payload: Payload
 let n = 0
@@ -121,10 +123,18 @@ const routes: [string, LimitName, Send][] = [
     'accountCode',
     (ip) => accountCode.POST(json('http://localhost/conta/codigo', ip, {})),
   ],
+  // Sem o anti-robô, no contador de fora (P-2078): o corpo fora do formato volta antes, com 400.
   [
     'POST /conta/reenviar',
     'accountResend',
-    (ip) => accountResend.POST(json('http://localhost/conta/reenviar', ip, {})),
+    (ip) =>
+      accountResend.POST(
+        json('http://localhost/conta/reenviar', ip, {
+          name: 'Ana Souza',
+          email: 'robo@exemplo.com.br',
+          password: 'senha-da-cliente-123',
+        }),
+      ),
   ],
   [
     'POST /conta/email',

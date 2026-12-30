@@ -6,7 +6,13 @@ import { shippingDays, shippingForCharge } from '@/lib/checkout/shippingCharge'
 import { PAYMENT } from '@/lib/payment'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { QuoteDeps } from '@/lib/shipping/quote'
-import { consumeAccountLimit, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
+import {
+  consumeAccountLimit,
+  consumeLimit,
+  type LimitResult,
+  NO_CLIENT_IP,
+  TOO_MANY_REQUESTS,
+} from '@/lib/rateLimit'
 import {
   cardPaused,
   type CardReservation,
@@ -14,7 +20,8 @@ import {
   reserveCardAttempt,
 } from '@/lib/rateLimit/cardRefusals'
 import { clientAddress } from '@/lib/rateLimit/clientIp'
-import { verifyTurnstile } from '@/lib/turnstile'
+import { storeHostname, verifyTurnstile } from '@/lib/turnstile'
+import { TURNSTILE_ACTIONS } from '@/lib/turnstilePublic'
 import { kickPaymentQueue } from '@/payments/jobs/kick'
 import { queuedPaymentWork } from '@/payments/jobs/queued'
 
@@ -52,6 +59,19 @@ export type CheckoutDeps = {
 
 /** O cartão pausado pelo teto de recusas (cardRefusals.ts): só Pix até passar a pausa. */
 const cardPausedError = () => new PaymentError(CARD_PAUSED, 429, { code: 'cartao_pausado' })
+
+/**
+ * Passou de um limite do pagamento: o erro dele, com o `Retry-After` e nada de cache (P-1195). O
+ * endpoint do plugin responde 200 com o erro no corpo; o Payload junta estes cabeçalhos à
+ * resposta. Sem o IP do cliente na loja no ar, 503 (P-1136).
+ */
+function refuseOverLimit(req: Parameters<Initiate>[0]['req'], limit: LimitResult): void {
+  if (limit.ok) return
+  req.responseHeaders ??= new Headers()
+  req.responseHeaders.set('Retry-After', String(limit.retryAfter))
+  req.responseHeaders.set('Cache-Control', 'no-store')
+  throw limit.noIp ? new PaymentError(NO_CLIENT_IP, 503) : new PaymentError(TOO_MANY_REQUESTS, 429)
+}
 
 /**
  * Inicia o pagamento: valida o pedido do navegador, confere o Turnstile (recusa
@@ -99,21 +119,21 @@ export const initiatePayment =
     }
     try {
       const buyer = await buyerOf(req, data.cart.id)
-      // O limite do pagamento também pela conta (o do IP fica no envelope, initiateGuard.ts).
-      const accountLimit = await consumeAccountLimit(payload, 'paymentAccount', buyer.id)
-      if (!accountLimit.ok) {
-        // Como o do IP: o `Retry-After` e nada de cache (P-1195). O endpoint do plugin responde
-        // 200 com o erro no corpo; o Payload junta estes cabeçalhos à resposta.
-        req.responseHeaders ??= new Headers()
-        req.responseHeaders.set('Retry-After', String(accountLimit.retryAfter))
-        req.responseHeaders.set('Cache-Control', 'no-store')
-        throw new PaymentError(TOO_MANY_REQUESTS, 429)
-      }
+      // O limite do pagamento pela conta; o do IP, logo abaixo, quando o meio é conhecido. Os 2
+      // contam depois do login (P-2078): o pedido sem conta gasta só o contador de fora, no
+      // envelope (initiateGuard.ts).
+      refuseOverLimit(req, await consumeAccountLimit(payload, 'paymentAccount', buyer.id))
       // Mensagem padrão só desta validação (o locale global do zod fica como está).
       const parsed = inputSchema.safeParse(req.data, { error: () => INVALID_INPUT })
       if (!parsed.success) throw new PaymentError(parsed.error.issues[0]?.message ?? INVALID_INPUT)
       const { payment, payer, contact, delivery } = parsed.data
       method = payment.method
+      // Por IP, um contador para cada meio (D-0098): o cartão aprovado também gasta. A Local API
+      // (servidor e testes) não conta.
+      if (req.payloadAPI !== 'local' && req.headers) {
+        const ipLimit = method === 'pix' ? 'paymentPix' : 'paymentCard'
+        refuseOverLimit(req, await consumeLimit(payload, ipLimit, req.headers))
+      }
       // Teto de recusas do cartão: pausado, nem o Turnstile nem o MP. O Pix segue.
       if (method === 'card' && !(await cardPaused(payload, req.headers, buyer.id)).ok) {
         throw cardPausedError()
@@ -124,6 +144,7 @@ export const initiatePayment =
       const human = await verifyTurnstile(parsed.data.turnstileToken, clientAddress(req.headers), {
         fetch: deps.fetch,
         secretKey: deps.turnstileSecret,
+        expected: { action: TURNSTILE_ACTIONS.payment, hostname: storeHostname() },
       })
       if (!human) throw new PaymentError(ROBOT, 403, { code: 'turnstile' })
 

@@ -3,6 +3,7 @@
 // Carrega as variáveis de ambiente.
 import 'dotenv/config'
 
+import { TURNSTILE_TEST_SECRET_KEY } from './src/lib/turnstile'
 import { installFakeSiteverify } from './tests/helpers/fakeSiteverify'
 import { loadTestEnv } from './tests/helpers/testEnv'
 
@@ -15,8 +16,13 @@ process.env.RATE_LIMITS_OFF = '1'
 
 // No `test:int`, o anti-robô (Turnstile) conferido num `siteverify` falso: só o token de teste
 // passa (tests/helpers/fakeSiteverify.ts); nada sai para a Cloudflare. O `test:net` usa a
-// Cloudflare de verdade (`REAL_SITEVERIFY`, vitest.net.config.mts).
-if (process.env.REAL_SITEVERIFY !== '1') installFakeSiteverify()
+// Cloudflare de verdade (`REAL_SITEVERIFY`, vitest.net.config.mts). Com o falso, vale o segredo de
+// teste da Cloudflare, que o arquivo de ambiente de teste do PC pode trocar: com outro, o servidor
+// conferiria o lugar do passe (P-1721), que o falso não tem como saber.
+if (process.env.REAL_SITEVERIFY !== '1') {
+  process.env.TURNSTILE_SECRET_KEY = TURNSTILE_TEST_SECRET_KEY
+  installFakeSiteverify()
+}
 
 // O jsdom 31 passou a ter `animation` e `WebkitAnimation` no estilo, mas ainda não tem o
 // `AnimationEvent`. Sem ele o React escuta `webkitAnimationEnd` em vez de `animationend` (o

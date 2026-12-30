@@ -26,19 +26,31 @@ const MINUTE = 60
  * Pedidos por IP em cada janela (segundos). Os números são ponto de partida: mudam aqui, num
  * lugar só. Leitura que a tela repete sozinha (estado da compra a cada 5 s, "Conferir" a
  * cada 2 s) tem folga para várias abas e para muitos clientes atrás do mesmo IP da operadora.
+ *
+ * Cadastro, "esqueci a senha", reenvio, código, troca do e-mail, pagamento e as rotas do checkout
+ * (D-0098, P-2078): o limite da cliente conta só depois do login ou do anti-robô. O pedido que
+ * chega sem conta, de outro site ou sem passar no anti-robô gasta outro contador do mesmo limite
+ * (`OUTSIDE`, com o maior número da rota), e nunca a vez da cliente no mesmo IP.
  */
 export const LIMITS = {
   login: { points: 10, duration: 15 * MINUTE },
   loginEmail: { points: 5, duration: 15 * MINUTE },
-  signup: { points: 5, duration: 60 * MINUTE },
-  forgotPassword: { points: 5, duration: 60 * MINUTE },
+  signup: { points: 60, duration: 60 * MINUTE },
+  signupDay: { points: 120, duration: 24 * 60 * MINUTE },
+  forgotPassword: { points: 20, duration: 60 * MINUTE },
   // A conta: cada reenvio custa um envio (um e-mail por endereço por minuto, em
   // src/lib/auth/account.ts); o código tem 1 milhão de valores, e cada conta aceita 5 tentativas
-  // por código (src/lib/auth/emailCode.ts).
-  accountResend: { points: 10, duration: 60 * MINUTE },
+  // por código (src/lib/auth/emailCode.ts). O código certo do cadastro devolve o que gastou.
+  accountResend: { points: 30, duration: 60 * MINUTE },
   accountCode: { points: 20, duration: 15 * MINUTE },
-  // Troca do e-mail: cada pedido confere a senha atual e pode mandar um e-mail.
-  emailChange: { points: 5, duration: 60 * MINUTE },
+  // Troca do e-mail: cada pedido confere a senha atual e pode mandar um e-mail. Por IP, por conta
+  // e por endereço que recebe (a caixa de outra pessoa não enche de códigos).
+  emailChange: { points: 20, duration: 60 * MINUTE },
+  emailChangeAccount: { points: 5, duration: 60 * MINUTE },
+  emailChangeTarget: { points: 5, duration: 24 * 60 * MINUTE },
+  // O código da troca de e-mail, só com login: os números do `accountCode`, num contador próprio,
+  // para o código do cadastro (sem conta) no mesmo IP não gastar a vez da cliente (P-2078).
+  emailChangeCode: { points: 20, duration: 15 * MINUTE },
   contact: { points: 5, duration: 10 * MINUTE },
   shipping: { points: 30, duration: MINUTE },
   search: { points: 60, duration: MINUTE },
@@ -46,13 +58,23 @@ export const LIMITS = {
   // ordem e página de uma busca conta: a mesma folga das sugestões.
   catalogSearch: { points: 60, duration: MINUTE },
   stock: { points: 60, duration: MINUTE },
-  payment: { points: 10, duration: 10 * MINUTE },
-  pixOpen: { points: 20, duration: 10 * MINUTE },
-  checkoutStatus: { points: 120, duration: MINUTE },
-  checkoutAttempt: { points: 120, duration: MINUTE },
+  // O pagamento, por IP, separado pelo meio depois de ler o pedido: o cartão aprovado também gasta
+  // (um teste de cartão roubado não ganha a vez de volta). O pedido sem conta gasta o `OUTSIDE`
+  // do `paymentPix`, o maior dos dois: a rota ainda não sabe o meio.
+  paymentPix: { points: 60, duration: 10 * MINUTE },
+  paymentCard: { points: 20, duration: 10 * MINUTE },
+  pixOpen: { points: 120, duration: 10 * MINUTE },
+  pixOpenAccount: { points: 20, duration: 10 * MINUTE },
+  checkoutStatus: { points: 600, duration: MINUTE },
+  checkoutAttempt: { points: 600, duration: MINUTE },
   // O pagamento anterior (`POST /checkout/anterior`, P-1112): a tela consulta a cada 5 s por até
   // 2 min 30 s, depois só pelo "Conferir". A mesma folga das outras leituras que a tela repete.
-  checkoutPrevious: { points: 120, duration: MINUTE },
+  checkoutPrevious: { points: 600, duration: MINUTE },
+  // As 2 leituras que podem ir ao Mercado Pago, também por conta: a tela de uma aba pergunta 12
+  // vezes por minuto; 60 cabem em 5 abas. Muitos carrinhos de uma conta não multiplicam as
+  // leituras no MP.
+  checkoutStatusAccount: { points: 60, duration: MINUTE },
+  checkoutPreviousAccount: { points: 60, duration: MINUTE },
   cart: { points: 120, duration: MINUTE },
   // A junção do carrinho no login (`POST /conta/carrinho`): uma por entrada na conta. Separada
   // do `cart`: as edições de carrinho de outras pessoas no mesmo IP não a barram.
@@ -115,6 +137,12 @@ export const LIMITS = {
 } as const satisfies Record<string, { points: number; duration: number }>
 
 export type LimitName = keyof typeof LIMITS
+
+/**
+ * O `extra` do contador de fora de um limite (P-2078): o pedido sem conta, de outro site ou que
+ * não passou no anti-robô conta aqui, com os mesmos números, e não gasta a vez da cliente.
+ */
+export const OUTSIDE = 'fora'
 
 /**
  * O resumo de cada chave (decisão 5 da parte 6, LGPD): a tabela guarda o nome do limite e um
@@ -180,8 +208,19 @@ type PgPool = PostgresAdapter['pool']
  * outro pedido. Esses ficam gastos até a janela da memória virar.
  */
 const countedInMemory = new WeakSet<RateLimiterRes>()
+/**
+ * O contador em memória de um limite, que só conta quando o banco falhou ou demorou: a cada uso,
+ * `onUse` (o alarme ao dono, `memoryInUse`).
+ */
 class MemoryLimiter extends RateLimiterMemory {
+  constructor(
+    options: ConstructorParameters<typeof RateLimiterMemory>[0],
+    private readonly onUse: () => void,
+  ) {
+    super(options)
+  }
   override async consume(key: string | number, points?: number) {
+    this.onUse()
     try {
       const counted = await super.consume(key, points)
       countedInMemory.add(counted)
@@ -195,6 +234,30 @@ class MemoryLimiter extends RateLimiterMemory {
 
 const limiters = new Map<LimitName, Limiter>()
 let ownPool: PgPool | undefined
+
+const MEMORY_ALARM =
+  'Limite de pedidos: o banco não respondeu, e os limites passaram para a memória de cada servidor'
+/** De quanto em quanto tempo, no máximo, este servidor tenta o alarme da memória. */
+const MEMORY_ALARM_EVERY_MS = 60_000
+let memoryAlarmAt = 0
+
+/**
+ * Um limite contou na memória do servidor, porque o banco falhou ou demorou (P-2079): os limites
+ * valem por servidor, e não para a loja inteira, até o banco voltar. O alarme ao dono (`alarmOwner`,
+ * no máximo 1 vez por hora para todos os servidores), tentado no máximo 1 vez por minuto por
+ * servidor: com o banco fora, o e-mail não entra na fila, e fica só o log. O próprio alarme conta no
+ * `ownerAlarm`: avisar dele daria uma volta sem fim.
+ */
+function memoryInUse(payload: Payload, name: LimitName): void {
+  if (name === 'ownerAlarm') return
+  const now = Date.now()
+  if (now - memoryAlarmAt < MEMORY_ALARM_EVERY_MS) return
+  memoryAlarmAt = now
+  // O `alarmOwner` não lança; se lançar, o log diz, e o limite segue.
+  void alarmOwner(payload, 'limites-na-memoria', MEMORY_ALARM).catch((error: unknown) =>
+    console.error('Limite de pedidos: falha no alarme da memória', safeErrorFields(error)),
+  )
+}
 
 /**
  * Conexões só do limite, com o mesmo endereço do banco da loja. O limite conta dentro de
@@ -239,7 +302,11 @@ export function limiterFor(payload: Payload, name: LimitName): Limiter {
       duration,
       ...(STORE_ONLY.has(name)
         ? {}
-        : { insuranceLimiter: new MemoryLimiter({ keyPrefix: name, points, duration }) }),
+        : {
+            insuranceLimiter: new MemoryLimiter({ keyPrefix: name, points, duration }, () =>
+              memoryInUse(payload, name),
+            ),
+          }),
       // Os limites gerais da `/api`: quem passou fica barrado na memória do servidor até a janela
       // virar, sem uma ida ao banco por pedido de uma enxurrada.
       ...(MEMORY_BLOCK.has(name) ? { inMemoryBlockOnConsumed: points } : {}),
@@ -267,6 +334,7 @@ export async function clearExpiredLimits(payload: Payload): Promise<number> {
 export function resetRateLimiters(): void {
   limiters.clear()
   warnedNoIp.clear()
+  memoryAlarmAt = 0
   void ownPool?.end().catch(() => undefined)
   ownPool = undefined
 }
@@ -544,18 +612,30 @@ export async function consumeLimit(
 }
 
 /**
- * Gasta 1 pedido do limite `name` pela conta (não pelo IP): o limite do pagamento por conta
- * (`paymentAccount`). Passou: `{ ok: false, retryAfter }`. Falha ao contar: deixa passar e
- * registra (nunca a conta).
+ * Gasta 1 pedido do limite `name` pela conta (não pelo IP): o pagamento, o Pix aberto, o estado da
+ * compra, o pagamento anterior e a troca do e-mail por conta. Passou: `{ ok: false, retryAfter }`.
  */
-export async function consumeAccountLimit(
+export function consumeAccountLimit(
   payload: Payload,
   name: LimitName,
   accountId: number,
 ): Promise<LimitResult> {
+  return consumeKeyLimit(payload, name, `conta:${accountId}`)
+}
+
+/**
+ * Gasta 1 pedido do limite `name` por uma chave que não é o IP (a conta, o endereço que recebe o
+ * e-mail; no banco, só o resumo). Passou: `{ ok: false, retryAfter }`. Falha ao contar: deixa
+ * passar e registra (nunca a chave).
+ */
+export async function consumeKeyLimit(
+  payload: Payload,
+  name: LimitName,
+  key: string,
+): Promise<LimitResult> {
   if (rateLimitsOff()) return { ok: true }
   try {
-    await limiterFor(payload, name).consume(`conta:${accountId}`)
+    await limiterFor(payload, name).consume(key)
     return { ok: true }
   } catch (rejection) {
     if (rejection instanceof RateLimiterRes) {

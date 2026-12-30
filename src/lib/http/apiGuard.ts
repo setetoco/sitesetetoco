@@ -22,8 +22,9 @@ export const MAX_CART_BODY_BYTES = 16_384
 const READS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 /**
- * O `initiate` tem guarda próprio (src/payments/mercadopago/initiateGuard.ts): conta o limite
- * do pagamento antes de ler o corpo e corta em 16 KB. Aqui ele seguiria lendo até 1 MB antes.
+ * O `initiate` tem guarda próprio (src/payments/mercadopago/initiateGuard.ts): conta um limite
+ * antes de ler o corpo (sem login, o contador de fora do `paymentPix`; com login, este `api`) e
+ * corta em 16 KB. Aqui ele seguiria lendo até 1 MB antes.
  */
 const OWN_GUARD = '/api/payments/mercadopago/initiate'
 /**

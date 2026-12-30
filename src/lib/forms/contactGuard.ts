@@ -4,6 +4,7 @@ import { APIError, type CollectionBeforeOperationHook } from 'payload'
 import { isAdmin } from '@/access/isAdmin'
 import { isHuman } from '@/lib/humanCheck'
 import { ROBOT } from '@/lib/turnstileMessages'
+import { TURNSTILE_ACTIONS } from '@/lib/turnstilePublic'
 
 /**
  * O anti-robô no envio dos formulários do site (decisão 7 da parte 6): o envio pela `/api` só
@@ -21,7 +22,8 @@ export const requireHumanSubmission: CollectionBeforeOperationHook = async ({
   const token = data?.turnstileToken
   if (data) delete data.turnstileToken
   if (args.overrideAccess === true || isAdmin({ req })) return args
-  if (!(await isHuman(token, req.headers))) throw new APIError(ROBOT, 403, null, true)
+  if (!(await isHuman(token, req.headers, TURNSTILE_ACTIONS.contact)))
+    throw new APIError(ROBOT, 403, null, true)
   return args
 }
 

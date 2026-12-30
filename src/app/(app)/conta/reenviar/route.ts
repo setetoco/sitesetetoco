@@ -11,9 +11,10 @@ import {
 } from '@/lib/auth/accountRoute'
 import { passwordProblem } from '@/lib/auth/passwordPolicy'
 import { isHuman } from '@/lib/humanCheck'
-import { limitRoute } from '@/lib/rateLimit/route'
+import { limitRoute, refuseOutside } from '@/lib/rateLimit/route'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { ROBOT } from '@/lib/turnstileMessages'
+import { TURNSTILE_ACTIONS } from '@/lib/turnstilePublic'
 
 /**
  * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
@@ -31,13 +32,21 @@ export const maxDuration = 120
  * anti-robô (decisão 7 da parte 6, `isHuman`): sem o token aceito, 403 com o texto dele.
  */
 export async function POST(request: Request): Promise<Response> {
-  const limited = await limitRoute('accountResend', request)
-  if (limited) return limited
+  // Antes de tudo, o limite geral (`api`, o mesmo da `/api`): nenhum pedido chama a Cloudflare
+  // sem contar (P-2078). O da cliente conta depois do anti-robô.
+  const wide = await limitRoute('api', request)
+  if (wide) return wide
   const body = await accountBody(request, signUpSchema)
   if (!body) return accountFail(400, ACCOUNT_MESSAGES.invalid)
   const problem = passwordProblem(body.password, { admin: false, email: body.email })
   if (problem) return accountFail(400, problem, { field: 'password' })
-  if (!(await isHuman(body.turnstileToken, request.headers))) return accountFail(403, ROBOT)
+  // O limite da cliente conta depois do anti-robô (P-2078): o pedido que não passa gasta só o
+  // contador de fora.
+  if (!(await isHuman(body.turnstileToken, request.headers, TURNSTILE_ACTIONS.resend))) {
+    return refuseOutside('accountResend', request, accountFail(403, ROBOT))
+  }
+  const limited = await limitRoute('accountResend', request)
+  if (limited) return limited
   try {
     const payload = await getPayload({ config: configPromise })
     await afterResponse(() => resendCode(payload, body))

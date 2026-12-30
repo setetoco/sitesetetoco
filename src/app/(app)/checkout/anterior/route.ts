@@ -1,15 +1,13 @@
-import configPromise from '@payload-config'
-import { createLocalReq, getPayload } from 'payload'
+import { createLocalReq } from 'payload'
 import { z } from 'zod'
 
 import { MAX_DB_ID } from '@/lib/cart/rules'
 import type { CheckoutPrevious } from '@/lib/checkout/contract'
-import { ownedCart } from '@/lib/checkout/ownedCart'
+import { cartOfUser } from '@/lib/checkout/ownedCart'
 import { purchaseReference } from '@/lib/checkout/purchase'
-import { fromForeignSite } from '@/lib/http/foreignSite'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { firstInSeconds } from '@/lib/rateLimit'
-import { limitRoute } from '@/lib/rateLimit/route'
+import { signedInGate } from '@/lib/rateLimit/route'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { kickPaymentQueue } from '@/payments/jobs/kick'
 import { queuedPaymentWork } from '@/payments/jobs/queued'
@@ -60,26 +58,34 @@ const noStore = { 'Cache-Control': 'no-store' }
 const fail = (status: number) => new Response(null, { status, headers: noStore })
 const reply = (previous: CheckoutPrevious) => Response.json(previous, { headers: noStore })
 
-export async function POST(request: Request): Promise<Response> {
-  const limited = await limitRoute('checkoutPrevious', request)
-  if (limited) return limited
-  let body: unknown
+/** O `cartID` do corpo conferido; `null` quando torto ou acima do teto. */
+async function cartIDOf(request: Request): Promise<number | null> {
   try {
     const text = await readBody(request, MAX_JSON_BODY_BYTES)
-    if (text === null) return fail(400)
-    body = JSON.parse(text)
+    if (text === null) return null
+    const parsed = requestSchema.safeParse(JSON.parse(text))
+    return parsed.success ? parsed.data.cartID : null
   } catch {
-    return fail(400)
+    return null
   }
-  const parsed = requestSchema.safeParse(body)
-  if (!parsed.success) return fail(400)
-  const { cartID } = parsed.data
+}
 
+export async function POST(request: Request): Promise<Response> {
+  // Só para o log da falha: o id que o corpo trouxe.
+  let cartID: number | null = null
   try {
-    const payload = await getPayload({ config: configPromise })
-    if (fromForeignSite(payload, request)) return fail(403)
-    const cart = await ownedCart(payload, request.headers, cartID)
-    if (cart === 'signedOut') return fail(401)
+    // Os limites contam depois do login e da origem (P-2078); por conta também, porque cada
+    // carrinho da conta pode ler o MP (B17).
+    const gate = await signedInGate(
+      request,
+      { ip: 'checkoutPrevious', account: 'checkoutPreviousAccount', foreignSite: true },
+      fail,
+    )
+    if (!gate.ok) return gate.response
+    const { payload, user } = gate
+    cartID = await cartIDOf(request)
+    if (cartID === null) return fail(400)
+    const cart = await cartOfUser(payload, user.id, cartID)
     if (!cart) return fail(404)
 
     /** O carrinho comprado: a Confirmação da tentativa que o comprou. Sem ela, nada a esperar. */

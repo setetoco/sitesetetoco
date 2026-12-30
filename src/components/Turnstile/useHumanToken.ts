@@ -3,7 +3,7 @@
 import { useCallback } from 'react'
 
 import { useTurnstile } from '@/components/Checkout/useTurnstile'
-import { TURNSTILE_TEST_SITE_KEY } from '@/lib/turnstilePublic'
+import { TURNSTILE_TEST_SITE_KEY, type TurnstileAction } from '@/lib/turnstilePublic'
 import { BLOCKED, ROBOT } from '@/lib/turnstileMessages'
 
 /**
@@ -22,10 +22,11 @@ type HumanToken = { token: string } | { token: null; message: string | null }
  * Turnstile a cada envio (`useTurnstile`, o mesmo do pagamento), invisível salvo se a Cloudflare
  * pedir interação. Sem token, o texto do que houve: a verificação nem carregou (`BLOCKED`) ou
  * não passou (`ROBOT`). `container`: o lugar do widget, perto do botão de enviar, onde a
- * Cloudflare mostra o desafio quando precisa (`TurnstileSlot`, com `interactive`).
+ * Cloudflare mostra o desafio quando precisa (`TurnstileSlot`, com `interactive`). `action`: o
+ * formulário, que o servidor confere no passe (P-1721).
  */
-export function useHumanToken() {
-  const { getToken, container, interactive } = useTurnstile(SITE_KEY)
+export function useHumanToken(action: TurnstileAction) {
+  const { getToken, container, interactive } = useTurnstile(SITE_KEY, action)
   const humanToken = useCallback(async (): Promise<HumanToken> => {
     const result = await getToken()
     if (result.token !== null) return { token: result.token }

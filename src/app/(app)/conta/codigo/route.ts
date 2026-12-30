@@ -1,12 +1,12 @@
 import configPromise from '@payload-config'
-import { getPayload } from 'payload'
+import { getPayload, type Payload } from 'payload'
 import { z } from 'zod'
 
 import { confirmCode } from '@/lib/auth/account'
 import { ACCOUNT_MESSAGES, accountBody, accountFail, accountOk } from '@/lib/auth/accountRoute'
 import { CODE_PATTERN } from '@/lib/auth/emailCode'
 import { CODE_REFUSAL_MS, settleAt } from '@/lib/auth/steadyTime'
-import { limitRoute } from '@/lib/rateLimit/route'
+import { limitedResponse, spendLimit } from '@/lib/rateLimit'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { emailSchema } from '@/lib/emailRule'
 
@@ -30,13 +30,23 @@ const schema = z.object({
 
 export async function POST(request: Request): Promise<Response> {
   const startedAt = Date.now()
-  const limited = await limitRoute('accountCode', request)
-  if (limited) return limited
+  let payload: Payload
+  try {
+    payload = await getPayload({ config: configPromise })
+  } catch (error) {
+    console.error('Conta: confirmação do código indisponível', safeErrorFields(error))
+    return accountFail(503, ACCOUNT_MESSAGES.unavailable)
+  }
+  const { result, refund } = await spendLimit(payload, 'accountCode', request.headers)
+  if (!result.ok) return limitedResponse(result)
   const body = await accountBody(request, schema)
   if (!body) return accountFail(400, ACCOUNT_MESSAGES.wrongSignUpCode)
   try {
-    const payload = await getPayload({ config: configPromise })
-    if (await confirmCode(payload, body.email, body.code, body.password)) return accountOk()
+    if (await confirmCode(payload, body.email, body.code, body.password)) {
+      // O código certo devolve o que gastou (P-2078): só os errados enchem o limite do IP.
+      await refund()
+      return accountOk()
+    }
     await settleAt(startedAt, CODE_REFUSAL_MS)
     return accountFail(400, ACCOUNT_MESSAGES.wrongSignUpCode)
   } catch (error) {

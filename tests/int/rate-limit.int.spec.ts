@@ -199,10 +199,41 @@ describe('consumeLimit', () => {
     }
     const down = { db: { pool: new DownPool() }, secret: 'segredo-de-teste' }
     const headers = fromIp(freshIp())
-    for (let i = 0; i < LIMITS.payment.points; i++) {
-      expect((await consumeLimit(down as unknown as Payload, 'payment', headers)).ok).toBe(true)
+    for (let i = 0; i < LIMITS.paymentPix.points; i++) {
+      expect((await consumeLimit(down as unknown as Payload, 'paymentPix', headers)).ok).toBe(true)
     }
-    expect((await consumeLimit(down as unknown as Payload, 'payment', headers)).ok).toBe(false)
+    expect((await consumeLimit(down as unknown as Payload, 'paymentPix', headers)).ok).toBe(false)
+  })
+
+  test('banco fora do ar: o alarme ao dono sai no log, uma vez, e não segura o pedido (P-2079)', async () => {
+    class DownPool {
+      options = {}
+      query = () => Promise.reject(new Error('banco fora'))
+      on() {}
+      end = async () => undefined
+    }
+    const error = vi.fn()
+    const down = {
+      db: { pool: new DownPool() },
+      secret: 'segredo-de-teste',
+      logger: { error },
+    } as unknown as Payload
+    const headers = fromIp(freshIp())
+    for (let i = 0; i < 3; i++) expect((await consumeLimit(down, 'contact', headers)).ok).toBe(true)
+    await vi.waitFor(() =>
+      expect(error).toHaveBeenCalledWith({
+        msg: 'Limite de pedidos: o banco não respondeu, e os limites passaram para a memória de cada servidor',
+      }),
+    )
+    // Só o log: sem dado do pedido (o IP), e 1 vez, por mais pedidos que venham.
+    expect(JSON.stringify(error.mock.calls)).not.toContain(headers.get('x-forwarded-for'))
+    expect(error.mock.calls.filter(([o]) => 'msg' in o && !('alarme' in o))).toHaveLength(1)
+  })
+
+  test('banco no ar: nenhum alarme da memória', async () => {
+    const error = vi.spyOn(payload.logger, 'error')
+    await consumeLimit(payload, 'contact', fromIp(freshIp()))
+    expect(error).not.toHaveBeenCalled()
   })
 })
 
@@ -217,8 +248,8 @@ describe('rateLimitsOff', () => {
   test('desligado, nada conta', async () => {
     vi.stubEnv('RATE_LIMITS_OFF', '1')
     const headers = fromIp(freshIp())
-    for (let i = 0; i < LIMITS.payment.points + 3; i++) {
-      expect((await consumeLimit(payload, 'payment', headers)).ok).toBe(true)
+    for (let i = 0; i < LIMITS.paymentPix.points + 3; i++) {
+      expect((await consumeLimit(payload, 'paymentPix', headers)).ok).toBe(true)
     }
     vi.stubEnv('RATE_LIMITS_OFF', '0')
   })
@@ -227,10 +258,10 @@ describe('rateLimitsOff', () => {
 describe('respostas do limite', () => {
   test('rota da loja: 429 com a frase, Retry-After e sem cache', async () => {
     const request = new Request('http://localhost/x', { headers: fromIp(freshIp()) })
-    for (let i = 0; i < LIMITS.payment.points; i++) {
-      expect(await limitRoute('payment', request)).toBeNull()
+    for (let i = 0; i < LIMITS.paymentPix.points; i++) {
+      expect(await limitRoute('paymentPix', request)).toBeNull()
     }
-    const response = (await limitRoute('payment', request))!
+    const response = (await limitRoute('paymentPix', request))!
     expect(response.status).toBe(429)
     expect(await response.json()).toEqual({ error: TOO_MANY_REQUESTS })
     expect(Number(response.headers.get('retry-after'))).toBeGreaterThan(0)

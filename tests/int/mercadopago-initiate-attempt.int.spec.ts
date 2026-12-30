@@ -8,6 +8,7 @@ import { markArrival } from '@/payments/mercadopago/initiateGuard'
 import { settlePayment } from '@/payments/mercadopago/settle'
 import type { Cart } from '@/payload-types'
 
+import { paymentPass } from '../helpers/fakeSiteverify'
 import { clearPaymentJobs, queuedOtherPix, runOtherPixJobs } from '../helpers/paymentQueue'
 import {
   age,
@@ -199,7 +200,7 @@ describe('a tentativa pendente é a marca de "em andamento" (D-0049)', () => {
     const held = new Promise<void>((resolve) => (release = resolve))
     siteverify = async () => {
       await held
-      return Response.json({ success: true })
+      return Response.json(paymentPass())
     }
     return () => release()
   }

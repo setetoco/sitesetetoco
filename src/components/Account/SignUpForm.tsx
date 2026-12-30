@@ -25,6 +25,7 @@ import {
 } from './parts'
 import { useFinishSignIn } from './useFinishSignIn'
 import { useLeaving } from './useLeaving'
+import { TURNSTILE_ACTIONS } from '@/lib/turnstilePublic'
 
 /** Textos para a cliente (aprovados pelo dono: D-0052). */
 export const SIGN_UP_COPY = {
@@ -203,7 +204,7 @@ function DetailsStep({
   useEffect(() => {
     if (back) title.current?.focus()
   }, [back])
-  const { humanToken, container, interactive } = useHumanToken()
+  const { humanToken, container, interactive } = useHumanToken(TURNSTILE_ACTIONS.signup)
   const ids = {
     name: `${idPrefix}-nome`,
     email: `${idPrefix}-email`,
@@ -349,7 +350,7 @@ function CodeStep({
   const [resending, setResending] = useState(false)
   const resendBusy = useRef(false)
   const [leaving, leave] = useLeaving()
-  const { humanToken, container, interactive } = useHumanToken()
+  const { humanToken, container, interactive } = useHumanToken(TURNSTILE_ACTIONS.resend)
   // O código já confirmou o e-mail e só a entrada falhou (limite, rede): o próximo envio só entra
   // (o código usado não vale de novo).
   const [confirmed, setConfirmed] = useState(false)

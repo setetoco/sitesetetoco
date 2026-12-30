@@ -18,6 +18,7 @@ import {
   AccountTitle,
   type TitleLevel,
 } from './parts'
+import { TURNSTILE_ACTIONS } from '@/lib/turnstilePublic'
 
 /** Textos para a cliente (aprovados pelo dono: D-0052). */
 export const FORGOT_COPY = {
@@ -55,7 +56,7 @@ export function ForgotPasswordForm({
 }: Props) {
   const [sentTo, setSentTo] = useState<string | null>(null)
   const [failure, setFailure] = useState('')
-  const { humanToken, container, interactive } = useHumanToken()
+  const { humanToken, container, interactive } = useHumanToken(TURNSTILE_ACTIONS.forgot)
   const sentTitle = useRef<HTMLHeadingElement>(null)
   const emailID = `${idPrefix}-email`
 

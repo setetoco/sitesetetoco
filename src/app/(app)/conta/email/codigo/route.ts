@@ -1,14 +1,11 @@
-import configPromise from '@payload-config'
-import { getPayload } from 'payload'
 import { z } from 'zod'
 
 import { afterResponse } from '@/lib/auth/account'
 import { ACCOUNT_MESSAGES, accountBody, accountFail, accountOk } from '@/lib/auth/accountRoute'
 import { CODE_PATTERN } from '@/lib/auth/emailCode'
 import { confirmEmailChange, noticeEmailChanged } from '@/lib/auth/emailChange'
-import { limitRoute } from '@/lib/rateLimit/route'
+import { signedInGate } from '@/lib/rateLimit/route'
 import { safeErrorFields } from '@/lib/safeErrorFields'
-import { signedInUser } from '@/lib/auth/signedInUser'
 
 /**
  * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
@@ -24,15 +21,16 @@ export const maxDuration = 120
 const schema = z.object({ code: z.string().trim().regex(CODE_PATTERN) })
 
 export async function POST(request: Request): Promise<Response> {
-  const limited = await limitRoute('accountCode', request)
-  if (limited) return limited
-  const body = await accountBody(request, schema)
-  if (!body) return accountFail(400, ACCOUNT_MESSAGES.wrongCode)
   try {
-    const payload = await getPayload({ config: configPromise })
+    // O limite conta depois do login (P-2078): o pedido sem conta gasta só o contador de fora.
     // Lança com o banco fora (503 abaixo): o `auth` do Payload, sozinho, diria "sem login".
-    const user = await signedInUser(payload, request.headers)
-    if (!user) return accountFail(401, ACCOUNT_MESSAGES.login)
+    const gate = await signedInGate(request, { ip: 'emailChangeCode' }, () =>
+      accountFail(401, ACCOUNT_MESSAGES.login),
+    )
+    if (!gate.ok) return gate.response
+    const { payload, user } = gate
+    const body = await accountBody(request, schema)
+    if (!body) return accountFail(400, ACCOUNT_MESSAGES.wrongCode)
     // A sessão deste aparelho: a estratégia do JWT do Payload a põe em `_sid` (fora dos tipos).
     const sid = (user as { _sid?: unknown })._sid
     const keep = typeof sid === 'string' ? sid : undefined

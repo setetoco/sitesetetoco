@@ -1,19 +1,17 @@
-import configPromise from '@payload-config'
-import { createLocalReq, getPayload } from 'payload'
+import { createLocalReq } from 'payload'
 import { z } from 'zod'
 
 import { MAX_DB_ID } from '@/lib/cart/rules'
 import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
-import { ownedCart } from '@/lib/checkout/ownedCart'
+import { cartOfUser } from '@/lib/checkout/ownedCart'
 import { moneyOnHold } from '@/lib/checkout/purchase'
 import { shippingHolds } from '@/lib/checkout/pendingValidity'
 import { shippingDays } from '@/lib/checkout/shippingCharge'
-import { fromForeignSite } from '@/lib/http/foreignSite'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { SHIPPING_SERVICES } from '@/lib/shipping/services'
-import { limitRoute } from '@/lib/rateLimit/route'
+import { signedInGate } from '@/lib/rateLimit/route'
 import { keepPix, queueDiscardedPix } from '@/payments/jobs/otherPixTask'
 import { cartCharge, OptionGoneError, PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
@@ -72,27 +70,34 @@ const none = (status = 200) => Response.json({ reference: null }, { status, head
 const follow = (reference: string) =>
   Response.json({ reference, acompanhar: true }, { headers: noStore })
 
-export async function POST(request: Request): Promise<Response> {
-  const limited = await limitRoute('pixOpen', request)
-  if (limited) return limited
-  let body: unknown
+/** O corpo conferido; `null` quando torto ou acima do teto. */
+async function readRequest(request: Request) {
   try {
     // O maior pedido válido (endereço e contato no limite) cabe com folga no teto.
     const text = await readBody(request, MAX_JSON_BODY_BYTES)
-    if (text === null) return none(400)
-    body = JSON.parse(text)
+    if (text === null) return null
+    const parsed = requestSchema.safeParse(JSON.parse(text))
+    return parsed.success ? parsed.data : null
   } catch {
-    return none(400)
+    return null
   }
-  const parsed = requestSchema.safeParse(body)
-  if (!parsed.success) return none(400)
-  const { cartID, contact, delivery } = parsed.data
+}
 
+export async function POST(request: Request): Promise<Response> {
   try {
-    const payload = await getPayload({ config: configPromise })
-    if (fromForeignSite(payload, request)) return none(403)
-    const cart = await ownedCart(payload, request.headers, cartID)
-    if (cart === 'signedOut') return none(401)
+    // Os limites contam depois do login e da origem (P-2078): o pedido de fora não gasta a vez
+    // da cliente.
+    const gate = await signedInGate(
+      request,
+      { ip: 'pixOpen', account: 'pixOpenAccount', foreignSite: true },
+      none,
+    )
+    if (!gate.ok) return gate.response
+    const { payload, user } = gate
+    const data = await readRequest(request)
+    if (!data) return none(400)
+    const { cartID, contact, delivery } = data
+    const cart = await cartOfUser(payload, user.id, cartID)
     if (!cart) return none(404)
 
     // A tentativa mais nova com QR mostrado; as anteriores o pagamento novo cancela.
@@ -184,7 +189,7 @@ export async function POST(request: Request): Promise<Response> {
       }
       return none()
     }
-    const seen = parsed.data.shipping
+    const seen = data.shipping
     // A regra da validade do pagamento pendente (P-1113): o frete gravado no Pix diante do que a
     // tela mostra agora. O prazo da tela cresceu (o frete recotado chega depois): o Pix promete o
     // de antes.

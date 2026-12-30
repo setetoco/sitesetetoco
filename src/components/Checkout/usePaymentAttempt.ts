@@ -15,6 +15,7 @@ import { BLOCKED, GENERIC, paymentRefusal, productsChangedMessage, ROBOT } from 
 import { useAskLogin } from './useAskLogin'
 import { useDeviceId } from './useDeviceId'
 import { useTurnstile } from './useTurnstile'
+import { TURNSTILE_ACTIONS } from '@/lib/turnstilePublic'
 
 /**
  * O segredo do carrinho de convidado, que o provider do plugin grava no navegador (o
@@ -123,7 +124,10 @@ export function usePaymentAttempt({
   const cartID = (cart as Cart | undefined)?.id
   const router = useRouter()
   const askLogin = useAskLogin()
-  const { getToken, container, interactive } = useTurnstile(turnstileSiteKey)
+  const { getToken, container, interactive } = useTurnstile(
+    turnstileSiteKey,
+    TURNSTILE_ACTIONS.payment,
+  )
   const readDeviceId = useDeviceId()
   /** O total dos produtos que o resumo mostra: é ele que vai ao servidor. */
   const productsCents = cartSummary(lines).subtotalCents

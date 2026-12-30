@@ -4,7 +4,13 @@ import { getPayload, handleEndpoints, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 
 import { POST as signupRoute } from '@/app/(app)/conta/cadastro/route'
-import { LIMITS, resetRateLimiters, storedKey, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
+import {
+  consumeLimit,
+  LIMITS,
+  resetRateLimiters,
+  storedKey,
+  TOO_MANY_REQUESTS,
+} from '@/lib/rateLimit'
 import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
@@ -368,13 +374,15 @@ describe('cadastro e "esqueci a senha"', () => {
   test('cadastros demais do mesmo IP → 429', async () => {
     vi.spyOn(payload, 'sendEmail').mockResolvedValue(undefined)
     const ip = freshIp()
-    for (let i = 0; i < LIMITS.signup.points; i++) {
-      const res = await signup(
-        { name: 'Ana Souza', email: `novo-${i}-${Date.now()}@exemplo.com.br`, password: PASSWORD },
-        ip,
-      )
-      expect(res.status).toBe(200)
+    // O limite gasto até o último (60 cadastros de verdade passariam do tempo do teste).
+    for (let i = 0; i < LIMITS.signup.points - 1; i++) {
+      await consumeLimit(payload, 'signup', new Headers({ 'x-forwarded-for': ip }))
     }
+    const last = await signup(
+      { name: 'Ana Souza', email: `novo-${Date.now()}@exemplo.com.br`, password: PASSWORD },
+      ip,
+    )
+    expect(last.status).toBe(200)
     await expectTooMany(
       await signup(
         { name: 'Ana Souza', email: `novo-x-${Date.now()}@exemplo.com.br`, password: PASSWORD },

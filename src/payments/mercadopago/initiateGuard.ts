@@ -1,7 +1,13 @@
 import type { Config, Endpoint, PayloadRequest } from 'payload'
 
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
-import { consumeLimit, NO_CLIENT_IP, TOO_MANY_REQUESTS } from '@/lib/rateLimit'
+import {
+  consumeLimit,
+  type LimitResult,
+  NO_CLIENT_IP,
+  OUTSIDE,
+  TOO_MANY_REQUESTS,
+} from '@/lib/rateLimit'
 import type { User } from '@/payload-types'
 
 import { LOGIN } from './initiate/attempt'
@@ -28,18 +34,35 @@ export function markArrival(req: Pick<PayloadRequest, 'context'>, at = Date.now(
 }
 
 /**
+ * A recusa de um limite do pagamento, no formato de erro dele: 429, ou 503 sem o IP do cliente na
+ * loja no ar (P-1136, configuração da hospedagem), com `Retry-After` e sem cache.
+ */
+function limitedPayment(limit: Extract<LimitResult, { ok: false }>): Response {
+  const status = limit.noIp ? 503 : 429
+  return Response.json(
+    { error: true, status, message: limit.noIp ? NO_CLIENT_IP : TOO_MANY_REQUESTS },
+    {
+      status,
+      headers: { 'Cache-Control': 'no-store', 'Retry-After': String(limit.retryAfter) },
+    },
+  )
+}
+
+/**
  * Envelope do `POST /api/payments/mercadopago/initiate` do plugin, antes de ele ler o corpo:
  *
  * 0. Marca a chegada do pedido (`markArrival`): o corte da tentativa conta dela.
- * 1. Limite de pedidos por IP (`payment`, src/lib/rateLimit/): passou dele, 429 no formato de
- *    erro do pagamento, com `Retry-After` e sem cache, sem ler o corpo nem chamar o Turnstile ou
- *    o MP. Sem o IP do cliente na loja no ar, 503 (P-1136).
+ * 1. Sem conta (a sessão caiu: o cookie vencido, a saída noutra aba ou noutro aparelho; ou o pedido
+ *    de outro site, que o Payload lê sem o cookie), ou com o e-mail por confirmar: 401 `login` no
+ *    formato do pagamento, sem ler o corpo. Só compra quem tem conta (D-0036); sem isto, o plugin
+ *    nem acha o carrinho da conta (o `findByID` dele confere o acesso) e responde 403 fora do
+ *    formato, e a tela pedia "Tente de novo" em vez do login. É a mesma regra do `buyerOf`, que
+ *    segue valendo para a Local API. Esse pedido gasta só o contador de fora do limite por IP
+ *    (`paymentPix` com `OUTSIDE`, P-2078): passou dele, 429 no formato de erro do pagamento, com
+ *    `Retry-After` e sem cache; sem o IP do cliente na loja no ar, 503 (P-1136). O limite da
+ *    cliente, por IP e por conta, conta depois, no `initiatePayment`, quando o meio é conhecido.
+ *    Com login, o limite geral da `/api` (`api`) antes de ler o corpo, no mesmo formato.
  *    Pedido da Local API (servidor e testes) não conta.
- * 1b. Sem conta (a sessão caiu: o cookie vencido, a saída noutra aba ou noutro aparelho), ou com o
- *    e-mail por confirmar: 401 `login` no formato do pagamento, sem ler o corpo. Só compra quem tem
- *    conta (D-0036); sem isto, o plugin nem acha o carrinho da conta (o `findByID` dele confere o
- *    acesso) e responde 403 fora do formato, e a tela pedia "Tente de novo" em vez do login. É a
- *    mesma regra do `buyerOf`, que segue valendo para a Local API.
  * 2. Teto de bytes: o handler do plugin lê o corpo inteiro (`addDataAndFileToRequest`) antes do
  *    nosso Zod. Lê uma cópia do corpo só até o teto (`readBody`: recusa pelo `Content-Length` e
  *    conta os bytes, porque ele pode faltar ou mentir); acima dele, 413, sem chamar o plugin.
@@ -50,28 +73,27 @@ const withGuard = (endpoint: Endpoint): Endpoint => ({
   ...endpoint,
   handler: async (req) => {
     markArrival(req)
-    if (req.payloadAPI !== 'local' && req.headers) {
-      const limit = await consumeLimit(req.payload, 'payment', req.headers)
-      if (!limit.ok) {
-        void req.body?.cancel().catch(() => undefined)
-        // Sem o IP do cliente na loja no ar (P-1136): 503, configuração da hospedagem.
-        const status = limit.noIp ? 503 : 429
-        return Response.json(
-          { error: true, status, message: limit.noIp ? NO_CLIENT_IP : TOO_MANY_REQUESTS },
-          {
-            status,
-            headers: { 'Cache-Control': 'no-store', 'Retry-After': String(limit.retryAfter) },
-          },
-        )
-      }
-    }
     const user = req.user as User | null | undefined
     if (req.payloadAPI !== 'local' && (!user || user.emailUnconfirmed)) {
       void req.body?.cancel().catch(() => undefined)
+      const limit = req.headers
+        ? await consumeLimit(req.payload, 'paymentPix', req.headers, OUTSIDE)
+        : ({ ok: true } as const)
+      if (!limit.ok) return limitedPayment(limit)
       return Response.json(
         { error: true, status: 401, message: LOGIN, code: 'login' },
         { status: 401, headers: { 'Cache-Control': 'no-store' } },
       )
+    }
+    // Logada, o limite geral da `/api` (`api`, que o `withApiGuard` deixa para este envelope)
+    // antes de ler o corpo: o pedido que o plugin recusa antes do adaptador (corpo grande, carrinho
+    // de outra conta, corpo torto) também conta. Os da cliente vêm depois, no `initiatePayment`.
+    if (req.payloadAPI !== 'local' && req.headers) {
+      const limit = await consumeLimit(req.payload, 'api', req.headers)
+      if (!limit.ok) {
+        void req.body?.cancel().catch(() => undefined)
+        return limitedPayment(limit)
+      }
     }
     const copy = req.clone?.()
     if (copy && (await readBody(copy, MAX_JSON_BODY_BYTES)) === null) {

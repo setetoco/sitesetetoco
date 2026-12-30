@@ -52,6 +52,7 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
   const SCRIPT = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
   type Options = {
     sitekey: string
+    action: string
     execution?: string
     size?: string
     callback: (token: string) => void
@@ -92,7 +93,10 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
     type Seen = Pick<ReturnType<typeof useTurnstile>, 'getToken' | 'interactive'>
     const hook = {} as { current: Seen }
     function Host({ onRender }: { onRender: (seen: Seen) => void }) {
-      const { getToken, container, interactive } = useTurnstile(TURNSTILE_TEST_SITE_KEY)
+      const { getToken, container, interactive } = useTurnstile(
+        TURNSTILE_TEST_SITE_KEY,
+        'pagamento',
+      )
       useEffect(() => onRender({ getToken, interactive }))
       return (
         <div style={{ paddingLeft: sidePadding, paddingRight: sidePadding }}>
@@ -149,7 +153,12 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
     expect([first, second]).toEqual([{ token: 'cf-token-1' }, { token: 'cf-token-2' }])
     expect(api.render).toHaveBeenCalledTimes(2)
     for (const [, options] of api.render.mock.calls) {
-      expect(options).toMatchObject({ sitekey: TURNSTILE_TEST_SITE_KEY, execution: 'execute' })
+      // A `action` do formulário: o servidor confere que o passe é deste (P-1721).
+      expect(options).toMatchObject({
+        sitekey: TURNSTILE_TEST_SITE_KEY,
+        action: 'pagamento',
+        execution: 'execute',
+      })
     }
     // cada widget sai depois de dar o token (o da Cloudflare vale uma vez só)
     expect(api.remove).toHaveBeenCalledTimes(2)
@@ -358,7 +367,7 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
       >('@/components/Checkout/useTurnstile')
       const seen: { token?: TurnstileResult } = {}
       function Host() {
-        const { getToken, container } = useTurnstile(TURNSTILE_TEST_SITE_KEY)
+        const { getToken, container } = useTurnstile(TURNSTILE_TEST_SITE_KEY, 'pagamento')
         return (
           <>
             <input aria-label="outro campo" />

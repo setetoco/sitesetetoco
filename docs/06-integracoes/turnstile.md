@@ -5,11 +5,11 @@
 
 ## Onde entra
 
-No pagamento e nos 4 formulários abertos a quem não entrou na conta, que fazem a loja mandar e-mail (D-0057, decisão 7); a troca de e-mail e a desistência também mandam e-mail, mas pedem login e ficam sem o anti-robô (na troca de e-mail, risco aceito: P-1722). A tela pede um token novo a cada envio (o da Cloudflare vale uma vez só, por 5 min) e o manda junto; o servidor confere antes de qualquer trabalho caro. No pagamento, depois de conferir o login e a dona do carrinho, e antes de calcular o valor, cotar o frete e falar com o Mercado Pago (a ordem inteira: [iniciar o pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md#iniciar-o-pagamento)). Nos formulários, depois do limite por IP e antes de gravar ou mandar qualquer e-mail: sem o token aceito, 403 com o texto do anti-robô (`ROBOT`, `src/lib/turnstileMessages.ts`).
+No pagamento e nos 4 formulários abertos a quem não entrou na conta, que fazem a loja mandar e-mail (D-0057, decisão 7); a troca de e-mail e a desistência também mandam e-mail, mas pedem login e ficam sem o anti-robô (na troca de e-mail, risco aceito: P-1722). A tela pede um token novo a cada envio (o da Cloudflare vale uma vez só, por 5 min) e o manda junto; o servidor confere antes de qualquer trabalho caro. No pagamento, depois de conferir o login e a dona do carrinho, e antes de calcular o valor, cotar o frete e falar com o Mercado Pago (a ordem inteira: [iniciar o pagamento](../03-arquitetura/fluxos/pedido-e-pagamento.md#iniciar-o-pagamento)). Nos formulários, depois do limite geral por IP (`api`, que conta antes de chamar a Cloudflare), antes do limite da cliente e antes de gravar ou mandar qualquer e-mail: sem o token aceito, 403 com o texto do anti-robô (`ROBOT`, `src/lib/turnstileMessages.ts`), e o pedido gasta só o contador de fora do limite (P-2078, [rotas e API](../05-backend/rotas-e-api.md#regras-de-toda-rota-própria)). O contato segue com o limite antes, como antes.
 
 | Formulário | Tela | Servidor |
 | --- | --- | --- |
-| Criar conta | `SignUpForm` (página e checkout) | `POST /conta/cadastro` (depois da regra da senha e do limite) |
+| Criar conta | `SignUpForm` (página e checkout) | `POST /conta/cadastro` (depois da regra da senha, antes do limite) |
 | Reenviar código | `SignUpForm` (o passo do código) | `POST /conta/reenviar` |
 | Esqueci a senha | `ForgotPasswordForm` (página e checkout) | `POST /api/users/forgot-password` (`src/lib/auth/passwordReset.ts`). O do painel (`/admin/forgot`) leva à tela da loja (`src/components/admin/ForgotPasswordView.tsx`): o formulário do Payload não manda o token |
 | Contato | `FormBlock` (`src/blocks/Form/Component.tsx`) | `POST /api/form-submissions` (`requireHumanSubmission`, `src/lib/forms/contactGuard.ts`); a Local API e o admin não passam por ele |
@@ -27,7 +27,7 @@ Sem token na tela: a verificação não carregou (`BLOCKED`: bloqueador, firewal
 
 ## Regra da conferência
 
-Só `success: true` passa. Recusa, resposta estranha, rede fora ou 5 s sem resposta dão "não" (segurança antes de disponibilidade); o cliente recebe 403: no pagamento, dentro do corpo (HTTP 200 com `status: 403` e `code: 'turnstile'`; o token ausente ou grande demais dá `status: 400`, sem código); no cadastro, no reenviar e no "esqueci a senha", `{ error }` com o texto `ROBOT`; no contato, `{ errors: [{ message }] }` com o mesmo texto (`src/lib/turnstileMessages.ts`). Na tela, o widget desiste em 30 s, ou em 5 min se a Cloudflare pedir interação (`src/components/Checkout/useTurnstile.ts`).
+Só `success: true` passa, e com o lugar certo (P-1721): o `hostname` da resposta é o da loja (`storeHostname`, do endereço do site) e a `action` é a do formulário que pediu o token (`TURNSTILE_ACTIONS` em `src/lib/turnstilePublic.ts`: `pagamento`, `cadastro`, `reenviar`, `esqueci`, `contato`; a tela a passa ao widget). Um token de outro site ou de outro formulário dá "não", com erro no log (sem o token nem o lugar). Por isso a loja no ar responde num endereço só, e os outros (com ou sem `www`, o da hospedagem) redirecionam para ele (P-2321); o passe resolvido em outro endereço dá "não". Com o segredo de teste, a Cloudflare responde `example.com` sem `action`, e as 2 conferências não valem; a loja no ar não sobe com ele. Recusa, resposta estranha, rede fora ou 5 s sem resposta dão "não" (segurança antes de disponibilidade); o cliente recebe 403: no pagamento, dentro do corpo (HTTP 200 com `status: 403` e `code: 'turnstile'`; o token ausente ou grande demais dá `status: 400`, sem código); no cadastro, no reenviar e no "esqueci a senha", `{ error }` com o texto `ROBOT`; no contato, `{ errors: [{ message }] }` com o mesmo texto (`src/lib/turnstileMessages.ts`). Na tela, o widget desiste em 30 s, ou em 5 min se a Cloudflare pedir interação (`src/components/Checkout/useTurnstile.ts`).
 
 | Recusa | Log |
 | --- | --- |
@@ -49,7 +49,7 @@ As chaves de teste da Cloudflare (`TURNSTILE_TEST_SITE_KEY`, `TURNSTILE_TEST_SEC
 
 | Teste | O que cobre |
 | --- | --- |
-| `tests/int/turnstile.int.spec.ts` | Conferência, tempos, logs, chaves |
+| `tests/int/turnstile.int.spec.ts` | Conferência, lugar (`hostname` e `action`), tempos, logs, chaves |
 | `tests/int/account-signup.int.spec.ts`, `account-reset`, `contact-guard` | Os formulários: sem token, recusado ou fora do formato, 403 e nada gravado nem mandado; com ele, segue, com o IP |
 | `tests/int/account-screens.int.spec.tsx`, `contact-form` | As telas: o token em cada envio; sem ele, o texto e nada enviado |
 | `tests/int/checkout-secrets.int.spec.ts` | Segredo fora do navegador e dos logs |
@@ -62,4 +62,4 @@ O `test:int` confere num `siteverify` falso (`tests/helpers/fakeSiteverify.ts`, 
 | Ponto | Pendência |
 | --- | --- |
 | CSP da vitrine (onde fica o contato) com o script real da Cloudflare: só `script-src` e `frame-src` liberados, como a documentação dela pede; conferir no navegador, e se o widget pula o botão no modo `interaction-only` | P-2427 |
-| Defesa extra na conferência; o alerta contar também os avisos de token vencido ou repetido; as chaves reais, só para o domínio da loja | P-1721, P-1906, P-2417 |
+| O alerta contar também os avisos de token vencido ou repetido; as chaves reais, só para o domínio da loja | P-1906, P-2417 |

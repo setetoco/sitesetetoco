@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { loadScript, SCRIPT_TIMEOUT_MS } from './loadScript'
+import type { TurnstileAction } from '@/lib/turnstilePublic'
 
 /** O script oficial da Cloudflare, com o widget desenhado só quando pedido (`render`). */
 const SCRIPT_URL = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
@@ -36,6 +37,7 @@ type TurnstileApi = {
     container: HTMLElement,
     options: {
       sitekey: string
+      action: TurnstileAction
       size: 'normal' | 'compact'
       execution: 'execute'
       appearance: 'interaction-only'
@@ -89,7 +91,7 @@ const loadTurnstile = () => loadScript(SCRIPT_URL, () => window.turnstile)
  * `interactive`: a Cloudflare está pedindo a interação agora (a tela avisa a cliente,
  * `TurnstileSlot`).
  */
-export function useTurnstile(siteKey: string) {
+export function useTurnstile(siteKey: string, action: TurnstileAction) {
   const container = useRef<HTMLDivElement>(null)
   /** O que cada tentativa em curso faz quando o painel sai da tela. */
   const leaving = useRef(new Set<() => void>())
@@ -165,6 +167,8 @@ export function useTurnstile(siteKey: string) {
             try {
               widget = api.render(element, {
                 sitekey: siteKey,
+                // O servidor confere que o passe é deste formulário (P-1721).
+                action,
                 size: widgetSize(element),
                 execution: 'execute',
                 appearance: 'interaction-only',
@@ -193,7 +197,7 @@ export function useTurnstile(siteKey: string) {
           () => finish(null),
         )
       }),
-    [siteKey],
+    [siteKey, action],
   )
 
   return { getToken, container, interactive }
