@@ -54,7 +54,7 @@ Cartão recusado: o Mercado Pago cria a order e responde HTTP 402. O SDK descart
 | Item | Valor |
 | --- | --- |
 | Endereço | `POST /api/payments/mercadopago/webhooks` |
-| Evento a marcar no painel do Mercado Pago | "Order (Mercado Pago)" (`type=order`) |
+| Evento a marcar no painel do Mercado Pago | "Order (Mercado Pago)" (`type=order`). Outro evento: 200 e ignorado, com o tipo no log (nível aviso) só se é um que o Mercado Pago documenta (`KNOWN_TYPES` em `src/payments/mercadopago/webhook.ts`); senão, "desconhecido": o tipo vem fora da assinatura |
 | Assinatura | HMAC do `x-signature`, conferido pelo `WebhookSignatureValidator` do SDK, com o id em minúsculas (o Mercado Pago assina assim) |
 | Anti-replay | Um só `ts` no cabeçalho, dentro de 5 min (aceita segundos ou milissegundos) |
 | Resposta | 200 para tudo que não deve ser reenviado (evento ignorado, order inexistente); 400 aviso de order sem o id (com erro no log, nunca 200 calado); 401 assinatura ruim ou vencida (no log, 1 linha a cada 10 min por servidor, com quantas chegaram: `BAD_SIGNATURE_LOG_MS`); 500 só quando vale o Mercado Pago tentar de novo; 503 sem a chave |

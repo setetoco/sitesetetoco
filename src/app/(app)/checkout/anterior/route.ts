@@ -42,8 +42,9 @@ export const maxDuration = 120
  *   tentativas → `comprado`. A liquidação daqui pôs trabalho na fila → ela é adiantada depois da
  *   resposta (`kickPaymentQueue`).
  * No Mercado Pago, no máximo 1 leitura a cada 10 s por carrinho (`previousRead`, a tabela dos
- * limites: vale para todos os servidores e abas). Na vez de outra leitura, responde só pelo banco:
- * sem tentativa a conferir nem à espera, `livre`; com ela, `conferindo` (a tela pergunta de novo em 5 s).
+ * limites: vale para todos os servidores e abas). Na vez de outra leitura, `conferindo`, sem ler
+ * nem as tentativas no banco (a tela pergunta de novo em 5 s); na sua vez, sem tentativa a conferir
+ * nem à espera, `livre`.
  * Mesmo acesso das rotas irmãs: só a conta dona do carrinho, logada (P-1152); carrinho de
  * convidado (mesmo com o segredo) ou de outra conta → 404; sem login → 401. De outro site
  * (`fromForeignSite`: a rota grava só com o cookie) → 403. Corpo inválido → 400. Banco fora → 503.
@@ -75,7 +76,7 @@ export async function POST(request: Request): Promise<Response> {
   let cartID: number | null = null
   try {
     // Os limites contam depois do login e da origem (P-2078); por conta também, porque cada
-    // carrinho da conta pode ler o MP (B17).
+    // carrinho da conta pode ler o MP.
     const gate = await signedInGate(
       request,
       { ip: 'checkoutPrevious', account: 'checkoutPreviousAccount', foreignSite: true },
@@ -107,15 +108,16 @@ export async function POST(request: Request): Promise<Response> {
       return now?.purchasedAt ? await purchased() : reply({ estado })
     }
 
+    // Outra leitura deste carrinho há menos de 10 s: a tentativa segue a conferir. Antes da lista
+    // das tentativas: na vez de outra, nem o banco é lido (a tela pergunta de novo em instantes).
+    if (!(await firstInSeconds(payload, 'previousRead', `carrinho:${cart.id}`))) {
+      return reply({ estado: 'conferindo' })
+    }
     const req = await createLocalReq({ context: sourceContext('estado') }, payload)
     const attempts = await previousAttemptsOf(req, cart.id)
     const { open, closed, held, waiting } = attempts
     if (open.length + closed.length + held.length === 0) {
       return await unlessPurchased(waiting ? 'conferindo' : 'livre')
-    }
-    // Outra leitura deste carrinho há menos de 10 s: a tentativa segue a conferir.
-    if (!(await firstInSeconds(payload, 'previousRead', `carrinho:${cart.id}`))) {
-      return reply({ estado: 'conferindo' })
     }
 
     let checked: PreviousCheck

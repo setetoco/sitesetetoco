@@ -1158,7 +1158,13 @@ describe('tentativa vencida ou cancelada há pouco, ainda sem marca (o aviso do 
     const req = await createLocalReq({}, payload)
     return checkPreviousAttempts(req, fakeGateway(), await previousAttemptsOf(req, cartID))
   }
-  const BOUGHT = { error: true, status: 409, message: PURCHASED }
+  // Com a referência da compra da conta: a tela abre a Confirmação dela.
+  const BOUGHT = {
+    error: true,
+    status: 409,
+    message: PURCHASED,
+    details: { reference: expect.any(String) },
+  }
 
   // O limite de leituras por vez (D-0090).
   test('30 encerradas → todas lidas, e cobra; 31 → só a aberta é lida: 503 "conferindo", ou o pedido dela', async () => {

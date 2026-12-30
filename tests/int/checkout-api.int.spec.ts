@@ -271,8 +271,6 @@ describe('initiateCheckoutPayment', () => {
     }
     json({
       message: 'Pagamento iniciado.',
-      transactionID: 7,
-      paymentID: '123',
       reference: REF,
       status: 'pending',
       statusDetail: 'pending_waiting_transfer',

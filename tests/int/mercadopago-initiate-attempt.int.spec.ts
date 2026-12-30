@@ -373,8 +373,33 @@ describe('carrinho comprado com sobra: a tentativa nova vai no carrinho novo e c
       const bought = await payload.findByID({ collection: 'carts', id: cart.id, depth: 0 })
       expect(bought.purchasedAt).toBeTruthy()
       const again = await initiateOn(bought, PIX)
-      expect(again.result).toMatchObject({ error: true, status: 409, message: PURCHASED })
+      // A5: o "já comprado" leva a referência da compra da própria conta, e a tela abre a
+      // Confirmação dela.
+      expect(again.result).toEqual({
+        error: true,
+        status: 409,
+        message: PURCHASED,
+        details: { reference: old.mercadopago!.reference! },
+      })
       expect(calls).toHaveLength(1)
+      // A compra de outra conta no mesmo carrinho não leva a referência dela (D-0093): o mesmo
+      // "já comprado", sem nada da compra.
+      const stranger = await newCustomer()
+      await payload.db.updateOne({
+        collection: 'transactions',
+        where: { id: { equals: old.id } },
+        data: { customer: stranger.id },
+      })
+      expect((await initiateOn(bought, PIX)).result).toEqual({
+        error: true,
+        status: 409,
+        message: PURCHASED,
+      })
+      await payload.db.updateOne({
+        collection: 'transactions',
+        where: { id: { equals: old.id } },
+        data: { customer: owner.id },
+      })
 
       const found = await payload.find({
         collection: 'carts',
@@ -430,6 +455,16 @@ describe('carrinho comprado com sobra: a tentativa nova vai no carrinho novo e c
         external_reference: old.mercadopago!.reference!,
       }
     }
+    // A transação de cada leitura do carrinho, no instante dela (o `req` a perde no commit).
+    const cartReads: string[] = []
+    const realFindOne = payload.db.findOne.bind(payload.db)
+    vi.spyOn(payload.db, 'findOne').mockImplementation(((args: {
+      collection: string
+      req?: { transactionID?: unknown }
+    }) => {
+      if (args.collection === 'carts') cartReads.push(String(args.req?.transactionID ?? ''))
+      return realFindOne(args as never)
+    }) as never)
     const { result, txs } = await initiateOn(cart, PIX)
     expect(result).toMatchObject({
       error: true,
@@ -439,6 +474,13 @@ describe('carrinho comprado com sobra: a tentativa nova vai no carrinho novo e c
     })
     expect(calls).toHaveLength(1)
     expect(txs.map((t) => t.id)).toEqual([old.id])
+    // Com a linha travada, as releituras do carrinho (a da trava e a do "mudou") vão pela conexão
+    // dela (o `req`): por outra, cada pagamento nessa hora prenderia 2 conexões do banco.
+    const locked = cartReads.findIndex(Boolean)
+    expect(locked).toBeGreaterThanOrEqual(0)
+    const afterLock = cartReads.slice(locked)
+    expect(afterLock.length).toBeGreaterThanOrEqual(2)
+    expect(afterLock.every((id) => id === cartReads[locked])).toBe(true)
   })
 })
 
@@ -627,7 +669,7 @@ describe('carrinho comprado durante a criação do Pix (P-1155)', () => {
     ])
   })
 
-  test('a releitura do carrinho falha: o QR vai para a tela, como antes, e o erro vai ao log', async () => {
+  test('a releitura do carrinho falha: na dúvida, nenhum QR na tela, "tente de novo", e o erro vai ao log', async () => {
     const findOne = payload.db.findOne.bind(payload.db)
     vi.spyOn(payload.db, 'findOne').mockImplementation(async (args) => {
       if (args.collection === 'carts' && events.some((e) => e.startsWith('create:'))) {
@@ -637,7 +679,14 @@ describe('carrinho comprado durante a criação do Pix (P-1155)', () => {
     })
     const error = vi.spyOn(payload.logger, 'error')
     const { result, txs } = await initiate({ payment: { method: 'pix' }, payer: { cpf: CPF } })
-    expect(result).toMatchObject({ pix: { qrCode: 'copia-e-cola' } })
+    // Talvez comprado por outra tentativa: o código não vai à tela (seriam 2 pagamentos do mesmo
+    // carrinho). O Pix segue aberto e sem ninguém que o veja; o próximo "Gerar" o cancela antes.
+    expect(result).toEqual({
+      error: true,
+      status: 502,
+      message: 'Não foi possível iniciar o pagamento. Tente de novo.',
+    })
+    expect(txs.map((t) => [t.status, !!t.mercadopago?.paymentId])).toEqual([['pending', true]])
     expect(error).toHaveBeenCalledWith(
       expect.objectContaining({
         msg: 'Falha ao reler o carrinho depois de criar o Pix',

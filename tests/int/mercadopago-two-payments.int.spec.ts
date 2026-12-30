@@ -133,7 +133,13 @@ async function expectNoCharge(cart: Parameters<typeof initiateOn>[0], result: un
   }
   expect(calls).toHaveLength(charged)
 }
-const ALREADY_BOUGHT = { error: true, status: 409, message: PURCHASED }
+// Com a referência da compra da conta: a tela abre a Confirmação dela.
+const ALREADY_BOUGHT = {
+  error: true,
+  status: 409,
+  message: PURCHASED,
+  details: { reference: expect.any(String) },
+}
 
 /** O que a tela da compra mostra à cliente. */
 const screen = async (tx: Transaction) =>

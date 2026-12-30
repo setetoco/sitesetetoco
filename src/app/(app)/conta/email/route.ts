@@ -4,7 +4,7 @@ import { afterResponse, normalizeEmail } from '@/lib/auth/account'
 import { ACCOUNT_MESSAGES, accountBody, accountFail, accountOk } from '@/lib/auth/accountRoute'
 import { requestEmailChange } from '@/lib/auth/emailChange'
 import { passwordMatches } from '@/lib/auth/password'
-import { consumeAccountLimit, consumeKeyLimit, limitedResponse, spendLimit } from '@/lib/rateLimit'
+import { consumeAccountLimit, limitedResponse, spendLimit } from '@/lib/rateLimit'
 import { signedInGate } from '@/lib/rateLimit/route'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { CURRENT_PASSWORD_WRONG } from '@/collections/Users/hooks/requireCurrentPassword'
@@ -49,17 +49,11 @@ export async function POST(request: Request): Promise<Response> {
     if (!self || !(await passwordMatches(self, body.password)))
       return accountFail(400, CURRENT_PASSWORD_WRONG, { field: 'password' })
     await refund()
-    // Cada pedido certo pode mandar um código: no máximo 5 por hora por conta e 5 por dia para o
-    // mesmo endereço, de todas as contas (D-0098). Contados com a resposta igual, tenha o
-    // endereço conta ou não.
+    // Cada pedido certo pode mandar um código: no máximo 5 por hora por conta (D-0098). O teto do
+    // endereço novo (5 por dia, de todas as contas) conta só o código que sai, depois da resposta
+    // (`requestEmailChange`).
     const byAccount = await consumeAccountLimit(payload, 'emailChangeAccount', user.id)
     if (!byAccount.ok) return limitedResponse(byAccount)
-    const target = await consumeKeyLimit(
-      payload,
-      'emailChangeTarget',
-      `email:${normalizeEmail(body.email)}`,
-    )
-    if (!target.ok) return limitedResponse(target)
     await afterResponse(() => requestEmailChange(payload, user.id, body.email))
     return accountOk()
   } catch (error) {

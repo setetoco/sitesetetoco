@@ -786,6 +786,67 @@ describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
     await post({ cartID: cart.id })
     expect(mpReads).toEqual([paymentId, second.paymentId, paymentId])
   })
+
+  test('na vez de outra leitura, nem as tentativas são lidas no banco: a janela vem antes', async () => {
+    const { cart } = await newCart()
+    await attempt(cart, { method: 'master', minutesAgo: 5 })
+    mpOrder = () => ({ method: 'master', status: 'in_review', status_detail: 'in_review' })
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+    const find = vi.spyOn(payload, 'find')
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+    expect(find.mock.calls.filter(([args]) => args.collection === 'transactions')).toEqual([])
+  })
+})
+
+describe('a leitura das encerradas, reaproveitada por 5 min (P-1733)', () => {
+  /** Uma encerrada há pouco, com o que o MP diz dela agora. */
+  async function closedAttempt(cart: Cart, mp: MpOrder) {
+    const a = await attempt(cart, { minutesAgo: 5 })
+    await payload.update({ collection: 'transactions', id: a.tx.id, data: { status: 'cancelled' } })
+    const others = mpOrder
+    mpOrder = (id) =>
+      id === a.paymentId
+        ? { total_amount: '118.50', external_reference: a.reference, ...mp }
+        : others(id)
+    return a
+  }
+  const CANCELLED = { status: 'canceled', status_detail: 'canceled' }
+
+  test('a que não cobra (cancelada no MP): lida uma vez e reaproveitada; passados 5 min, lida de novo', async () => {
+    const { cart } = await newCart()
+    const { paymentId } = await closedAttempt(cart, CANCELLED)
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'livre' })
+    await forgetPreviousRead(cart.id)
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'livre' })
+    expect(mpReads).toEqual([paymentId])
+    const realNow = Date.now.bind(Date)
+    vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 5 * 60_000 + 1_000)
+    await forgetPreviousRead(cart.id)
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'livre' })
+    expect(mpReads).toEqual([paymentId, paymentId])
+  })
+
+  test('a que ainda pode cobrar (em análise no MP): lida de novo a cada vez', async () => {
+    const { cart } = await newCart()
+    const { paymentId } = await closedAttempt(cart, {
+      status: 'in_review',
+      status_detail: 'in_review',
+    })
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+    await forgetPreviousRead(cart.id)
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+    expect(mpReads).toEqual([paymentId, paymentId])
+  })
+
+  test('a leitura que falhou não é guardada: na vez seguinte, lida de novo', async () => {
+    const { cart } = await newCart()
+    const { paymentId } = await closedAttempt(cart, CANCELLED)
+    vi.mocked(Order.prototype.get).mockRejectedValueOnce(new Error('fetch failed'))
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'conferindo' })
+    await forgetPreviousRead(cart.id)
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'livre' })
+    expect(mpReads).toEqual([paymentId])
+  })
 })
 
 describe('POST /checkout/anterior: acesso', () => {

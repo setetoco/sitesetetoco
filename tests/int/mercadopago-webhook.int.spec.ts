@@ -330,6 +330,18 @@ describe('webhook do Mercado Pago: assinatura', () => {
     )
   })
 
+  test('tipo que a loja não conhece → 200 e ignorada; o log diz "desconhecido", nunca o texto que veio (o tipo não é assinado)', async () => {
+    const id = nextId()
+    await pending(id)
+    const warn = vi.spyOn(payload.logger, 'warn')
+    const res = await notify(id, { type: 'lixo<script>' })
+    expect(res.status).toBe(200)
+    expect(getCalls).toBe(0)
+    expect(warn.mock.calls.map(([entry]) => entry)).toEqual([
+      { msg: 'Webhook do Mercado Pago: evento ignorado', type: 'desconhecido' },
+    ])
+  })
+
   test('aviso de order sem `data.id` (assinado): 400 e erro no log, nunca 200 calado; nada lido no MP', async () => {
     const error = vi.spyOn(payload.logger, 'error')
     const res = await notify('')

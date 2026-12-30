@@ -79,6 +79,8 @@ export async function POST(request: Request): Promise<Response> {
       limit: 1,
       pagination: false,
       select: { mercadopago: true, paymentIssue: true, status: true },
+      // A dona do carrinho já conferida (`cartOfUser`), e a consulta é só dele.
+      overrideAccess: true,
       where: { and: [{ cart: { equals: cart.id } }, { checkoutClick: { equals: click } }] },
     })
     const mine = docs[0]

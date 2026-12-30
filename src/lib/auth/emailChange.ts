@@ -1,6 +1,7 @@
 import { type Payload, ValidationError } from 'payload'
 
 import { brand, whatsappUrl } from '@/lib/brand'
+import { consumeKeyLimit } from '@/lib/rateLimit'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 
 import {
@@ -59,6 +60,9 @@ export const EMAIL_CHANGE_EMAILS = {
   }),
 } as const
 
+/** O endereço novo já recebeu os códigos do dia: a reserva da conta volta, sem erro no log. */
+class TargetFull extends Error {}
+
 const byID = (payload: Payload, id: Account['id']) =>
   payload.db.findOne<Account>({ collection: 'users', where: { id: { equals: id } } })
 
@@ -85,28 +89,43 @@ export async function requestEmailChange(
     // a troca confirmada a apaga (`confirmEmailChange`).
     const holder = await accountByEmail(payload, email)
     const taken = !!holder && !holder.emailUnconfirmed
-    await withReservedEmail(
-      payload,
-      account,
-      now,
-      async () => {
-        const code = newCode()
-        await payload.db.updateOne({
-          collection: 'users',
-          where: { id: { equals: account.id } },
-          data: {
-            emailChange: {
-              email,
-              hash: codeHash(payload.secret, changeKey(account.id, email), code),
-              expiresAt: new Date(now + CODE_TTL_MS).toISOString(),
-              attempts: 0,
+    try {
+      await withReservedEmail(
+        payload,
+        account,
+        now,
+        async () => {
+          // No máximo 5 códigos por dia para o mesmo endereço, de todas as contas (D-0098): conta
+          // só o que vai sair, antes de gravar. Passou: nada gravado (o código que ela já tem segue
+          // valendo) e a cota da conta volta; a resposta, já dada, é a mesma.
+          if (!taken) {
+            const target = await consumeKeyLimit(payload, 'emailChangeTarget', `email:${email}`)
+            if (!target.ok) throw new TargetFull()
+          }
+          const code = newCode()
+          await payload.db.updateOne({
+            collection: 'users',
+            where: { id: { equals: account.id } },
+            data: {
+              emailChange: {
+                email,
+                hash: codeHash(payload.secret, changeKey(account.id, email), code),
+                expiresAt: new Date(now + CODE_TTL_MS).toISOString(),
+                attempts: 0,
+              },
             },
-          },
-        })
-        if (!taken) await payload.sendEmail({ to: email, ...EMAIL_CHANGE_EMAILS.code(code) })
-      },
-      'emailChange',
-    )
+          })
+          if (!taken) await payload.sendEmail({ to: email, ...EMAIL_CHANGE_EMAILS.code(code) })
+        },
+        'emailChange',
+      )
+    } catch (error) {
+      if (!(error instanceof TargetFull)) throw error
+      payload.logger.warn({
+        msg: 'Conta: o endereço novo já recebeu os códigos do dia; este não saiu',
+        userID,
+      })
+    }
   } catch (error) {
     payload.logger.error({
       msg: 'Conta: falha ao pedir a troca do e-mail',

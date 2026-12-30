@@ -226,6 +226,65 @@ describe('tentativa aberta com o id do MP', () => {
     expect(JSON.stringify(error.mock.calls)).not.toContain('cliente@exemplo.com.br')
   })
 
+  test('numa situação que a loja não conhece: segue aberta, e o log diz só os ids e a situação (P-2082)', async () => {
+    const { tx, paymentId, payment } = await attempt()
+    payments.set(paymentId!, payment({ status: 'situacao_nova', status_detail: 'x' }))
+    const error = vi.spyOn(payload.logger, 'error')
+    await check(tx, 11)
+    expect((await reload(tx.id)).status).toBe('pending')
+    expect(error.mock.calls).toEqual([
+      [
+        {
+          msg: 'Conferência periódica: tentativa aberta numa situação que a loja não conhece',
+          transactionID: tx.id,
+          paymentId,
+          status: 'situacao_nova',
+        },
+      ],
+    ])
+  })
+
+  test.each(['pending', 'in_process', 'approved', 'rejected', 'cancelled'])(
+    'situação conhecida (%s): nenhum log de situação desconhecida',
+    async (status) => {
+      const { tx, paymentId, payment } = await attempt()
+      payments.set(paymentId!, payment({ status }))
+      const error = vi.spyOn(payload.logger, 'error')
+      await check(tx, 30)
+      expect(error.mock.calls.map(([entry]) => (entry as { msg?: string }).msg)).not.toContain(
+        'Conferência periódica: tentativa aberta numa situação que a loja não conhece',
+      )
+    },
+  )
+
+  test('a rodada passa do tempo: as que faltam ficam para a próxima, e o log diz o grupo em que parou (P-2083)', async () => {
+    const a = await attempt()
+    const b = await attempt()
+    payments.set(a.paymentId!, a.payment())
+    payments.set(b.paymentId!, b.payment())
+    const realNow = Date.now.bind(Date)
+    const read = gateway().getPayment
+    const slow = gateway()
+    // A 1ª leitura leva mais que o tempo da rodada (2 min).
+    slow.getPayment = async (id) => {
+      vi.spyOn(Date, 'now').mockImplementation(() => realNow() + 3 * MIN)
+      return read(id)
+    }
+    const warn = vi.spyOn(payload.logger, 'warn')
+    const result = await runPaymentCheck(await createLocalReq({}, payload), slow, {
+      now: Date.parse(b.tx.createdAt) + 30 * MIN,
+      scope: { id: { in: [a.tx.id, b.tx.id] } },
+    })
+    expect(reads).toEqual([a.paymentId])
+    expect(result).toEqual({ checked: 1, failed: 0 })
+    expect(warn).toHaveBeenCalledWith({
+      msg: 'Conferência periódica: a rodada parou pelo tempo; o resto fica para a próxima',
+      group: 'open',
+      checked: 1,
+      failed: 0,
+    })
+  })
+
   test('tentativa em liquidação (`processing`): nada é lido', async () => {
     const processing = await attempt({ status: 'processing' })
     await check(processing.tx, 30)

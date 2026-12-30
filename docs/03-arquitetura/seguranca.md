@@ -182,7 +182,7 @@ O texto de cada uma, a etapa e o que bloqueia o lançamento estão em [pendênci
 | Painel: 2 etapas e o prazo da sessão; o destino do login; o 1º acesso na produção | P-1705, P-1726, P-2407 |
 | Origem atrás do proxy, o cabeçalho do IP e os números dos limites com tráfego real | P-2306, P-1701 |
 | Conta: o link de senha nova pendente depois de uma troca de senha; a conta do admin; o aviso de senhas erradas; a conta do dono com os dois papéis; reforços pequenos; testes e comentários que prometem mais do que cobram | P-1734, P-1735, P-1736, P-1737, P-1738, P-1739 |
-| Conferência do pagamento anterior que bloqueia a abertura; limite próprio da troca de senha; o log que o Payload e os plugins escrevem por conta própria | P-1733, P-2077, P-1732 |
+| Limite próprio da troca de senha; o log que o Payload e os plugins escrevem por conta própria | P-2077, P-1732 |
 | Hospedagem: loja fechada até abrir, um endereço só, limites na borda, logs de acesso | P-2320, P-2321, P-2307, P-2301 |
 | Alarme de erro e de subida recusada, com volta à versão anterior | P-2310 |
 | Backup do banco e recuperação testada | P-1706 |

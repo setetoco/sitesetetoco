@@ -1,5 +1,6 @@
 import type { PayloadRequest, TaskConfig, Where } from 'payload'
 
+import { KNOWN_STATUSES } from '@/lib/checkout/notCharging'
 import { cartPurchased } from '@/lib/checkout/purchase'
 import { ATTEMPT_ISSUES, REFUNDED_DETAIL } from '@/lib/orderIssue'
 import { PAYMENT } from '@/lib/payment'
@@ -85,6 +86,10 @@ const PIX_LONG_REVIEW_MS = 24 * 60 * MIN
 const RUN_BUDGET_MS = 2 * MIN
 
 const CHECK_FAILED = 'Conferência periódica: falha ao conferir a tentativa'
+const OUT_OF_TIME = 'Conferência periódica: a rodada parou pelo tempo; o resto fica para a próxima'
+/** Só os ids e a situação (P-2082): a tentativa segue aberta, contando como cobrando. */
+const UNKNOWN_STATUS =
+  'Conferência periódica: tentativa aberta numa situação que a loja não conhece'
 /** O Pix sendo gerado que passou da validade (decisão C do dono, 17/12/2026, P-1106). */
 const GENERATING_EXPIRED =
   'ALERTA: Pix sem código passou da validade: tentativa fechada como vencida'
@@ -123,7 +128,11 @@ export async function runPaymentCheck(
     const where = scope ? { and: [group.where(now), scope] } : group.where(now)
     const attempts = await rotatingPage(req, where, PER_RUN[group.name], now)
     for (const tx of attempts) {
-      if (Date.now() - started > RUN_BUDGET_MS) return { checked, failed }
+      if (Date.now() - started > RUN_BUDGET_MS) {
+        // Sem este registro, ninguém sabe que a rodada parou no meio (P-2083).
+        req.payload.logger.warn({ msg: OUT_OF_TIME, group: group.name, checked, failed })
+        return { checked, failed }
+      }
       checked++
       try {
         await checkAttempt(req, client, tx, now)
@@ -267,6 +276,15 @@ async function checkAttempt(
   }
   const payment = await client.getPayment(paymentId)
   const open = tx.status === 'pending' && sameReference(tx, payment)
+  if (open && !KNOWN_STATUSES.has(payment.status ?? '')) {
+    req.payload.logger.error({
+      msg: UNKNOWN_STATUS,
+      transactionID: tx.id,
+      paymentId,
+      // A situação lida na API do MP, nunca a de um aviso; cortada, para o log não crescer.
+      status: payment.status?.slice(0, 40),
+    })
+  }
   // O meio: o da leitura, ou o gravado na tentativa (a order do Pix sendo gerado pode vir sem
   // ele, P-1106); sem nenhum dos dois, cartão (só o Pix fica de fora).
   const pix = (payment.payment_method_id ?? tx.mercadopago?.paymentMethodId) === 'pix'

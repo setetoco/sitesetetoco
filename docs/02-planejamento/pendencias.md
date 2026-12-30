@@ -13,17 +13,17 @@
 
 ## Resumo
 
-Contado em 29/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois da 1ª venda e 16 riscos aceitos. As etapas 11 e 11.1 (checkout) não têm nenhuma aberta: o que sobrou delas está na etapa que resolve.
+Contado em 30/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois da 1ª venda e 16 riscos aceitos. As etapas 11 e 11.1 (checkout) não têm nenhuma aberta: o que sobrou delas está na etapa que resolve.
 
 | Etapa | Abertas | Bloqueiam o lançamento |
 | --- | --- | --- |
-| 11.2 — Acertos | 71 | P-1740, P-2441 |
+| 11.2 — Acertos | 69 | P-1740, P-2441 |
 | 12 — E-mails de pedido | 6 | P-1204, P-1220 |
 | 13 — Conta do cliente | 15 | P-1302, P-1182 |
 | 14 — Admin: pedidos, estoque, clientes | 20 | P-1418, P-1419 |
 | 15 — Estorno e reembolso | 11 | P-1510, P-1914, P-2445 |
 | 16 — Migrações do banco | 6 | P-1601 |
-| 17 — Segurança | 12 | P-1183, P-1733 |
+| 17 — Segurança | 11 | P-1183 |
 | 18 — SEO técnico | 3 | — |
 | 19 — Sentry e PostHog | 13 | — |
 | 20 — Testes E2E, CI e performance | 26 | — |
@@ -34,7 +34,7 @@ Contado em 29/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 4 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **281** | **58 itens** |
+| **Total em aberto** | **278** | **57 itens** |
 
 ## 11.2 — Acertos
 
@@ -62,8 +62,6 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 | P-2079 | **em parte** (29/12/2026: o aviso `limites-na-memoria` ao dono, no máximo 1 por hora, sem dado de cliente). Falta: o OK do dono no texto do aviso. **Antes da etapa 12** (dono, 26/12/2026) | `MemoryLimiter` e `alarmOwner` em `src/lib/rateLimit/index.ts`; o texto em `OWNER_ALERTS` (`src/payments/jobs/ownerAlert.ts`) | `silent-failure-hunter`; dono (26/12/2026) |
 | P-2080 | O alerta de um pagamento contestado deve seguir o fim da disputa. A favor da loja: o alerta sai, e a decisão fica registrada. A favor da cliente: sai só com a devolução do dinheiro confirmada no Mercado Pago. Aberta, ou sem resultado claro: continua. Junto, receber o aviso "Contestações" do Mercado Pago, avisar o dono da contestação de um 2º pagamento também quando a compra já está paga e, com o valor certo, quando ainda não está (hoje só vai ao log), e dar ao alerta dessa compra um texto próprio (a frase é do dono). **Antes da etapa 12** (dono, 26/12/2026). O resultado, pela [documentação oficial](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/payment-management/chargebacks/management) (lida em 26/12/2026): depois da resolução, `coverage_applied` da API de contestações, `true` para a loja e `false` contra ela. Ela não define o vazio, e a referência da API descreve o campo de outro jeito: conferir com a P-2434. O `status_detail` da order, sozinho, não decide | `clearExtraMoney` em `src/payments/mercadopago/initiate/previousAttempts.ts`, `src/payments/mercadopago/webhook.ts`, `src/components/admin/PaymentIssueAlert.tsx` | dono (26/12/2026) |
 | P-2081 | Conferência periódica dos pagamentos: rever quais tentativas com dinheiro sem pedido ela relê, e acertar o texto de [fila e avisos](../03-arquitetura/fluxos/fila-e-avisos.md) junto. **Antes da etapa 12** (dono, 26/12/2026) | `GROUPS` em `src/payments/jobs/paymentCheck.ts` | revisões do `/pronto` (26/12/2026) |
-| P-2082 | Log quando o pagamento de uma tentativa aberta vem numa situação que a loja não conhece, só com ids e a situação. **Antes da etapa 12** (dono, 26/12/2026) | `src/payments/jobs/paymentCheck.ts` | revisões do `/pronto` (26/12/2026) |
-| P-2083 | Log quando a conferência periódica termina a rodada pelo tempo, com o grupo em que parou. **Antes da etapa 12** (dono, 26/12/2026) | `runPaymentCheck` em `src/payments/jobs/paymentCheck.ts` | revisões do `/pronto` (26/12/2026) |
 | P-2084 | **em parte** (29/12/2026: o servidor já separa, `failUnsureMe`, e o provider da conta marca a dúvida, `unsure`, que a tela da sessão que acabou no checkout confere). Falta a leitura da conta no navegador separar "não sei" de "sem conta" no resto da loja: o caso e a tela a decidir estão na P-2463. **Antes da etapa 12** (dono, 26/12/2026) | `src/providers/Auth/`, `src/collections/Users/hooks/failUnsureMe.ts` | revisões do `/pronto` (26/12/2026) |
 | P-2085 | A trava do pedido (D-0100) deve parar na subida também se o plugin mudar o tipo do campo do andamento. **Antes da etapa 12** (dono, 26/12/2026) | `src/lib/order/ownerEdits.ts` | revisões do `/pronto` (26/12/2026) |
 | P-2086 | O teste de apagar a conta, na trava do painel, deve usar uma tentativa da própria conta apagada. **Antes da etapa 12** (dono, 26/12/2026) | `tests/int/admin-payment-lock.int.spec.ts` | revisões do `/pronto` (26/12/2026) |
@@ -210,7 +208,6 @@ A 1ª migração nasce do schema inteiro (`migrate:create`, D-0029): não há co
 | P-1726 | O destino do login do painel precisa da mesma conferência que o da loja já tem (`redirectOf`). Fazer no proxy, ou trocar a tela de saída do Payload por uma que pergunta | `src/proxy.ts` ou `admin.components.views` | revisão da correção do proxy, parte 7 (17/12/2026) |
 | P-1727 | **em parte** (17/12/2026: a trava da conta de teste não repete mais a chave no erro). Falta, na loja: a subida confere só espaço nas pontas das chaves; uma com espaço ou quebra de linha no meio passa, e o serviço dela falha com a loja aberta (no Mercado Pago, o pagamento para e o dono é avisado). Recusar na subida | `isMissing` em `src/lib/startup/readyToServe.ts`, `requiredEnv` em `src/lib/envKey.ts` | revisão do `/pronto` da parte 7 (17/12/2026) |
 | P-1732 | O registro de erros que o Payload e os plugins fazem por conta própria deve sair limpo, como já sai o das rotas da `/api` (`cleanRestErrors`): só o nome, o código e o lugar da falha, sem dado de cliente. Fazer num lugar só, no registrador de log da loja, com teste | `src/payload.config.ts`, `src/lib/safeErrorFields.ts` | revisão da etapa 11.2 (23/12/2026) |
-| P-1733 **L** | **Bloqueia a abertura** (dono, 24/12/2026). Na conferência do pagamento anterior, reaproveitar por alguns minutos a última leitura da tentativa encerrada. O "Pagar" lê sempre de novo antes de cobrar | `src/payments/mercadopago/initiate/previousAttempts.ts` | `/code-review`; dono (24/12/2026) |
 | P-1734 | A troca de senha feita pela conta deve anular o link de senha nova que ainda não foi usado, como a troca de e-mail já faz. E o token desse link fica guardado em claro no banco (padrão do Payload): avaliar guardar só o resumo. E o pedido de link cujo e-mail não sai (serviço de e-mail fora ou lento) deixa sem valer o link que ela já tinha recebido: ela pede outro. Ver junto com a P-1183 | `src/collections/Users/hooks/`, `src/lib/auth/passwordReset.ts` | revisão dos docs de segurança (26/12/2026) |
 | P-1735 | Conta do admin: ela troca a senha e o e-mail sem a senha atual, e a troca de e-mail pelo painel não avisa o endereço antigo, não encerra as outras sessões nem anula o link de senha nova pendente. Decidir a regra junto com as 2 etapas do painel (P-1705) | `requireCurrentPassword` e `keepEmail` em `src/collections/Users/hooks/` | revisão dos docs de segurança (26/12/2026) |
 | P-1736 | Aviso de senhas erradas: a senha atual errada, na troca de senha e na de e-mail, não entra na contagem que avisa o dono; e o aviso não cobre cada conta em separado. Decidir se as duas coisas mudam | `src/lib/rateLimit/wrongPasswords.ts`, `src/collections/Users/hooks/requireCurrentPassword.ts` | revisão dos docs de segurança (26/12/2026) |
@@ -331,7 +328,7 @@ A ordem dentro da etapa está no critério dela, no [roadmap](roadmap.md#etapas-
 | P-2316 **L** | Guia do dono, curto: rotina do dia, com a lista de estoque; extravio, avaria, atraso, pacote devolvido e defeito; contestação (juntar as provas no mesmo dia e acompanhar **toda** contestação no painel do Mercado Pago até o fim, mesmo sem aviso novo da loja, P-1122 e P-2434); saldo e conferência do dinheiro; vazamento de dado; loja fora do ar; férias (P-2318). Decidir se paga aviso de recebimento em pedido caro | doc novo | revisão geral (23/12/2026) |
 | P-2317 **L** | Todas as contas (Mercado Pago, Melhor Envio, domínio, hospedagem, e-mail, banco, fotos e GitHub) no nome da empresa, com 2 etapas, códigos de recuperação guardados e renovação automática | painéis das contas | revisão geral (23/12/2026) |
 | P-2318 | **Começa já**: pode criar campo no banco, e a 1ª migração é da etapa 16. Decidir com o dono, antes dela: botão "pausar vendas" no painel (campo novo no banco), ou basta aumentar os dias para postar (até 30)? | `src/globals/Shipping.ts` | revisão geral (23/12/2026) |
-| P-1162 | Os e-mails da conta (código, "você já tem conta") e o trabalho do cadastro e do reenvio rodam no `after` do Next, para a resposta não dizer pelo tempo se o e-mail tem conta. O `after` é melhor esforço (o guia do Next pede fila para e-mail): se o processo cair no meio, a cliente pede de novo ("reenviar" ou o cadastro). Levar para a fila quando ela tiver quem a rode (P-1156), sem a senha na entrada da tarefa | `src/lib/auth/account.ts` (`afterResponse`) | revisão do passo 3.1 do checkout (15/12/2026) |
+| P-1162 | Os e-mails da conta (código, "você já tem conta") e o trabalho do cadastro e do reenvio rodam no `after` do Next, para a resposta não dizer pelo tempo se o e-mail tem conta. O `after` é melhor esforço (o guia do Next pede fila para e-mail): se o processo cair no meio, a cliente pede de novo ("reenviar" ou o cadastro). Levar para a fila quando ela tiver quem a rode (P-1156), sem a senha na entrada da tarefa. O mesmo `after` segura a leitura do Pix aberto que passa do teto de 15 s: se ele parar, o Pix que a loja já sabia velho está na fila de descarte, e o próximo "Gerar" confere o antigo antes de criar outro | `src/lib/auth/account.ts` (`afterResponse`), `src/app/(app)/checkout/pix-aberto/route.ts` (`keepAlive`) | revisão do passo 3.1 do checkout (15/12/2026) |
 | P-1704 | **em parte**: os cabeçalhos de segurança, o HSTS e a CSP bloqueando (D-0053) já saem. Falta, depois de decidir o domínio, `includeSubDomains` e `preload` no HSTS; o `frame-src` do 3DS é a P-1192 | `securityHeaders.ts` | 24/11/2026 e etapa 11 |
 | P-1804 | Tirar do `getURL.ts` a `VERCEL_PROJECT_PRODUCTION_URL` (variável automática da Vercel) se a hospedagem não for ela. Na loja no ar esse caminho nem é usado: a `NEXT_PUBLIC_SERVER_URL` é obrigatória | `src/utilities/getURL.ts` | conferência dos docs (08/12/2026) |
 | P-2301 | Logs de acesso da hospedagem sem a query string das URLs (o segredo do carrinho já vai no cabeçalho, e o link do pedido não leva mais token). A referência da tentativa fica no log de acesso: vai no caminho da Confirmação (`/checkout/confirmacao/<ref>`) e no `?ref=` do `/checkout/estado`, e, com o login da dona, abre primeiro nome, cidade/UF e itens (D-0093); guardar o log pelo prazo curto do [mapa dos dados pessoais](../03-arquitetura/dados-pessoais.md) (P-2309) | hospedagem | decisão do dono (07/12/2026) |

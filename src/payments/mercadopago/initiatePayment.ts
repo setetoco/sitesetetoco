@@ -1,9 +1,12 @@
 import type { PaymentAdapter } from '@payloadcms/plugin-ecommerce/types'
+import type { Payload } from 'payload'
 
 import { CARD_PAUSED, refusalKindOf } from '@/lib/checkout/cardMessages'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
+import { purchaseReference } from '@/lib/checkout/purchase'
 import { shippingDays, shippingForCharge } from '@/lib/checkout/shippingCharge'
 import { PAYMENT } from '@/lib/payment'
+import { idOf } from '@/lib/product/stock'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { QuoteDeps } from '@/lib/shipping/quote'
 import {
@@ -57,8 +60,36 @@ export type CheckoutDeps = {
   quote: QuoteDeps
 }
 
+const START_FAILED = 'Não foi possível iniciar o pagamento. Tente de novo.'
+
 /** O cartão pausado pelo teto de recusas (cardRefusals.ts): só Pix até passar a pausa. */
 const cardPausedError = () => new PaymentError(CARD_PAUSED, 429, { code: 'cartao_pausado' })
+
+/**
+ * O "já comprado" com a referência da compra que pagou o carrinho, só a da conta dona dele: a
+ * tela abre a Confirmação dela. Sem ela à vista (o carrinho marcado sem a tentativa paga, de outra
+ * conta, ou a leitura que falha, que vai ao log), o "já comprado" de sempre.
+ */
+async function withPurchase(
+  payload: Payload,
+  error: PaymentError,
+  cart: unknown,
+  buyerID: number | undefined,
+): Promise<PaymentError> {
+  const cartID = idOf(cart)
+  if (error.message !== PURCHASED || error.status !== 409 || error.details) return error
+  if (cartID === undefined || buyerID === undefined) return error
+  try {
+    const reference = await purchaseReference(payload, cartID, buyerID)
+    return reference ? new PaymentError(PURCHASED, 409, { details: { reference } }) : error
+  } catch (readError) {
+    payload.logger.error({
+      msg: 'Pagamento: falha ao ler a compra do carrinho já comprado',
+      ...safeErrorFields(readError),
+    })
+    return error
+  }
+}
 
 /**
  * Passou de um limite do pagamento: o erro dele, com o `Retry-After` e nada de cache (P-1195). O
@@ -105,6 +136,8 @@ export const initiatePayment =
     let method: 'pix' | 'card' | undefined
     // A recusa reservada no teto do cartão: fecha uma vez só, como recusa ou devolvida.
     let reservation: CardReservation | undefined
+    // A conta dona do carrinho (`buyerOf`): o "já comprado" leva a.
+    let buyerID: number | undefined
     // O desafio do 3DS (D-0039) sem uma URL do Mercado Pago que a tela possa abrir: a cliente
     // não o vê. Vai ao log, só com o id da tentativa.
     const alertNoChallengePage = (id: number | undefined) =>
@@ -119,6 +152,7 @@ export const initiatePayment =
     }
     try {
       const buyer = await buyerOf(req, data.cart.id)
+      buyerID = buyer.id
       // O limite do pagamento pela conta; o do IP, logo abaixo, quando o meio é conhecido. Os 2
       // contam depois do login (P-2078): o pedido sem conta gasta só o contador de fora, no
       // envelope (initiateGuard.ts).
@@ -185,7 +219,7 @@ export const initiatePayment =
         reservation = reserved.reservation
       }
       // Depois do frete (recusado não cancela o Pix que o cliente ainda pode pagar).
-      const previous = await settlePreviousAttempts(req, data.cart.id, client)
+      const previous = await settlePreviousAttempts(req, data.cart.id, client, payment.method)
 
       const transaction = await orUnconfirmed(req, previous.earlier, () =>
         createAttempt(req, data.cart.id, previous, receivedAt, {
@@ -290,19 +324,16 @@ export const initiatePayment =
       // fila daquela compra só cancela Pix com id gravado, e este ainda não tinha. O QR não vai
       // para a tela: cancelado aqui, "se der". Comprado por ESTA tentativa (o Pix pago e liquidado
       // pelo aviso antes de a criação voltar, item 1.9): aprovado, e a tela vai à Confirmação.
-      if (
+      const purchased =
         payment.method === 'pix' &&
         !closedAs &&
         (await purchasedMeanwhile(req, data.cart.id as number, transaction.id))
-      ) {
+      // Sem saber se o carrinho foi comprado agora: o código não vai à tela. O Pix fica sem quem o
+      // veja, e o próximo "Gerar" o cancela antes de criar outro (`settlePreviousAttempts`).
+      if (purchased === 'unknown') return { error: true, status: 502, message: START_FAILED }
+      if (purchased) {
         if (await paidHere(req, transaction.id)) {
-          return {
-            message: STARTED,
-            transactionID: transaction.id,
-            paymentID,
-            reference,
-            status: 'approved',
-          }
+          return { message: STARTED, reference, status: 'approved' }
         }
         await cancelPurchasedPix(req, client, transaction.id, data.cart.id as number, created)
         throw new PaymentError(PURCHASED, 409)
@@ -323,10 +354,10 @@ export const initiatePayment =
       const challenge = challengeOf(created, () => alertNoChallengePage(transaction.id))
 
       const pix = created.point_of_interaction?.transaction_data
+      // Ao navegador, só a referência: o id da tentativa (que conta as vendas tentadas) e o do
+      // pagamento no MP ficam no servidor e no log.
       return {
         message: STARTED,
-        transactionID: transaction.id,
-        paymentID,
         // A tela consulta o estado da compra por ela (`GET /checkout/estado?ref=`).
         reference,
         status: created.status,
@@ -384,7 +415,9 @@ export const initiatePayment =
         (await finishCard(true))
           ? cardPausedError()
           : error
-      if (known instanceof PaymentError) return paymentErrorResponse(known)
+      if (known instanceof PaymentError) {
+        return paymentErrorResponse(await withPurchase(payload, known, data.cart.id, buyerID))
+      }
       // Enviado ao MP sem resposta definitiva: o pagamento pode existir.
       const unanswered = paymentSent && !paymentCreated && !rejected
       // Sem dados do pagador nem detalhe do MP no log: só a transação, o nome e o código do erro.
@@ -411,14 +444,7 @@ export const initiatePayment =
             ? challengeOf(created, () => alertNoChallengePage(transactionID))
             : undefined
         if (created && challenge && 'url' in challenge) {
-          return {
-            message: STARTED,
-            transactionID,
-            paymentID: String(created.id),
-            reference,
-            status: created.status,
-            desafio: challenge,
-          }
+          return { message: STARTED, reference, status: created.status, desafio: challenge }
         }
         // A tela espera por esta tentativa (`confirmando` + referência), como na recusa 409.
         // Recusado ou cancelado na resposta, nada foi cobrado: "sendo confirmado" (a tela mostra
@@ -428,7 +454,6 @@ export const initiatePayment =
           status: 502,
           code: 'confirmando',
           details: { reference },
-          transactionID,
           message:
             created && (closedStatus(created) || challenge)
               ? CONFIRMING
@@ -455,7 +480,7 @@ export const initiatePayment =
         status: 502,
         message: unanswered
           ? 'Não foi possível confirmar o pagamento. Aguarde um instante e tente de novo.'
-          : 'Não foi possível iniciar o pagamento. Tente de novo.',
+          : START_FAILED,
       }
     } finally {
       // A reserva que não virou recusa (erro antes do MP, sem resposta definitiva, aprovado) volta.

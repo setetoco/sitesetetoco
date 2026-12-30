@@ -137,7 +137,29 @@ async function pay(
     req,
     transactionsSlug: 'transactions',
   })
-  return { result: result as Record<string, unknown>, cart }
+  // A resposta só leva a referência (o id da tentativa e o do MP ficam no servidor): os 2 vêm da
+  // tentativa achada por ela, para os testes abaixo lerem o banco e o MP.
+  const reference = (result as { reference?: unknown }).reference
+  const found =
+    typeof reference === 'string'
+      ? (
+          await payload.find({
+            collection: 'transactions',
+            depth: 0,
+            limit: 1,
+            overrideAccess: true,
+            where: { 'mercadopago.reference': { equals: reference } },
+          })
+        ).docs[0]
+      : undefined
+  return {
+    result: {
+      ...(result as Record<string, unknown>),
+      transactionID: found?.id,
+      paymentID: found?.mercadopago?.paymentId ?? undefined,
+    } as Record<string, unknown>,
+    cart,
+  }
 }
 
 async function deliver(paymentId: string) {

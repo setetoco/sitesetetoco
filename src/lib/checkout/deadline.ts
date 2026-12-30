@@ -25,3 +25,11 @@ export const CHECK_WINDOW_MS = 10_000
  * o pedido que chega tarde à criação não cobra.
  */
 export const ATTEMPT_CUTOFF_MS = PAYMENT_DEADLINE_MS - CHECK_WINDOW_MS
+
+/**
+ * O teto da pergunta do Pix aberto (`POST /checkout/pix-aberto`): passou, a rota responde "não sei"
+ * (503), e a tela oferece "Tentar de novo". Sem ele, a leitura, o cancelamento e a nova leitura no
+ * Mercado Pago somam mais de 50 s (21 + 10 + 21), e a tela, que desiste antes, seguiria como se
+ * não houvesse Pix. A tela espera um pouco mais que este teto.
+ */
+export const OPEN_PIX_CEILING_MS = 15_000

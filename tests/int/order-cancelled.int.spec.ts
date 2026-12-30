@@ -104,10 +104,12 @@ const confirmation = async (tx: Transaction) =>
 async function expectNoCharge(cart: Parameters<typeof initiateOn>[0]) {
   const charged = calls.length
   for (const way of [CARD, PIX]) {
+    // Com a referência da compra da conta: a Confirmação dela diz "Cancelado".
     expect((await initiateOn(cart, way)).result).toEqual({
       error: true,
       status: 409,
       message: PURCHASED,
+      details: { reference: expect.any(String) },
     })
   }
   expect(calls).toHaveLength(charged)

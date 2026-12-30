@@ -29,6 +29,7 @@ import {
   refusedInProgress,
   setupInitiateTests,
 } from '../helpers/mercadopagoInitiate'
+import { clearPaymentJobs, queuedOtherPix } from '../helpers/paymentQueue'
 
 /** O "adiantar a fila" depois da resposta (o `after` do Next), espiado. */
 const kick = vi.hoisted(() => vi.fn())
@@ -71,6 +72,7 @@ async function generatingPix() {
 
 const SWITCH_FAILED =
   'Não foi possível trocar a forma de pagamento agora. Tente de novo em instantes.'
+const NEW_CODE_FAILED = 'Não foi possível gerar um novo código agora. Tente de novo em instantes.'
 
 /** Pix pendente no MP com a validade vencida há `ms` (o MP ainda não o fechou). */
 const pixExpiredFor = (ms: number) => ({
@@ -288,7 +290,12 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
     }
     try {
       const { result, txs } = await initiateOn(cart, CARD)
-      expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+      expect(result).toEqual({
+        error: true,
+        status: 409,
+        message: PURCHASED,
+        details: { reference: expect.any(String) },
+      })
       expect(calls).toHaveLength(1) // só o Pix chegou ao MP: o cartão não foi cobrado
       expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'succeeded']])
       const orders = await payload.find({
@@ -389,8 +396,9 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
     },
   )
 
-  test('MP respondeu ao cancelamento sem cancelar (continua pendente) → 503 pix_cancelamento, nada criado, e o alerta no log', async () => {
+  test('MP respondeu ao cancelamento sem cancelar (continua pendente) → 503 pix_cancelamento, nada criado, o alerta no log e o cancelamento na fila', async () => {
     const { cart, old } = await recentPix(PIX_PENDING)
+    await clearPaymentJobs(payload)
     const readPending = getPaid
     cancelPaid = (id) => readPending(id)
     const logError = vi.spyOn(payload.logger, 'error')
@@ -402,9 +410,20 @@ describe('Pix antigo cancelado antes de qualquer pagamento novo do mesmo carrinh
         transactionID: old.id,
       },
     ])
-    expect(result).toMatchObject({ error: true, status: 503, code: 'pix_cancelamento' })
+    // De Pix para Pix, a frase diz o que ela fez (texto do dono); no cartão, a de trocar a forma.
+    expect(result).toEqual({
+      error: true,
+      status: 503,
+      code: 'pix_cancelamento',
+      message: NEW_CODE_FAILED,
+    })
     expect(calls).toHaveLength(1)
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+    // A fila tenta de novo cancelar só ele, mesmo que a cliente desista.
+    expect(await queuedOtherPix(payload)).toEqual([
+      { cart: cart.id, paid: old.id, only: old.id, mark: expect.any(Number) },
+    ])
+    await clearPaymentJobs(payload)
   })
 
   // silent-failure-hunter (07/12/2026): o banco que falha ao aplicar a leitura não cala o alerta.
@@ -757,7 +776,12 @@ describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancel
     afterReads: string[],
   ) {
     const { result, txs } = await initiateOn(cart, CARD)
-    expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+    expect(result).toEqual({
+      error: true,
+      status: 409,
+      message: PURCHASED,
+      details: { reference: expect.any(String) },
+    })
     expect(events.slice(0, 2).sort()).toEqual([`get:${openId}`, `get:${paidId}`].sort())
     expect(events.slice(2)).toEqual(afterReads) // nenhum `create:`: o cartão não foi cobrado
     expect(txs.map((t) => [t.id, t.status]).sort()).toEqual(
@@ -840,7 +864,12 @@ describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancel
     const { cart, open, openId, paid } = setup
     const logError = vi.spyOn(payload.logger, 'error')
     const { result, txs } = await initiateOn(cart, CARD)
-    expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+    expect(result).toEqual({
+      error: true,
+      status: 409,
+      message: PURCHASED,
+      details: { reference: expect.any(String) },
+    })
     expect(events.slice(2)).toEqual([`cancel:${openId}`, `get:${openId}`])
     // No log de erro: a recusa do MP e o alerta de cobrança dupla (pedido do dono, 07/12/2026);
     // o "já comprado" do 2º pedido não é falha.
@@ -970,7 +999,12 @@ describe('carrinho comprado por um Pix: os outros Pix pendentes dele são cancel
       }
       const logError = vi.spyOn(payload.logger, 'error')
       const { result, txs } = await initiateOn(cart, CARD)
-      expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+      expect(result).toEqual({
+        error: true,
+        status: 409,
+        message: PURCHASED,
+        details: { reference: expect.any(String) },
+      })
       const otherId = paidNow === paidId ? openId : paidId
       // Depois das 2 leituras: o pago (cancelamento recusado, lido de novo) e então o outro.
       expect(events.slice(2)).toEqual([

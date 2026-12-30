@@ -8,8 +8,14 @@ import type { Cart, Transaction } from '@/payload-types'
  * dobro (no empate, o menor id); sem ela, `null`. O `purchasedAt` e a tentativa paga são gravados
  * juntos (`settlePayment`, uma transação de banco), e só uma tentativa compra o carrinho (D-0049).
  * A Confirmação que vale para a tela do carrinho já comprado (o "Conferir" e o pagamento anterior).
+ * Com `customerID`, só a compra dessa conta: a de outra fica de fora (`null`), como a que não
+ * existe (D-0093). Quem chama já conferiu a dona do carrinho ou da tentativa.
  */
-export async function purchaseReference(payload: Payload, cartID: number): Promise<string | null> {
+export async function purchaseReference(
+  payload: Payload,
+  cartID: number,
+  customerID?: number,
+): Promise<string | null> {
   const { docs } = await payload.find({
     collection: 'transactions',
     depth: 0,
@@ -17,10 +23,12 @@ export async function purchaseReference(payload: Payload, cartID: number): Promi
     pagination: false,
     select: { mercadopago: true },
     sort: ['createdAt', 'id'],
+    overrideAccess: true,
     where: {
       and: [
         { cart: { equals: cartID } },
         { status: { equals: 'succeeded' } },
+        ...(customerID === undefined ? [] : [{ customer: { equals: customerID } }]),
         // No adaptador do Postgres, o `not_equals` inclui o vazio (o pedido sem problema).
         { 'order.stockIssue': { not_equals: DOUBLE_PAYMENT } },
       ],

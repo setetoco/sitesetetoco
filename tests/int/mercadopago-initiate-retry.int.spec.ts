@@ -187,7 +187,12 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
       const logError = vi.spyOn(payload.logger, 'error')
       try {
         const { result, txs } = await initiateOn(cart, PIX)
-        expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+        expect(result).toEqual({
+          error: true,
+          status: 409,
+          message: PURCHASED,
+          details: { reference: expect.any(String) },
+        })
         expect(gotten).toEqual([found.first, found.second])
         expect(calls).toHaveLength(1) // só a 1ª tentativa chegou ao MP
         expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'succeeded']])
@@ -220,7 +225,12 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     const logError = vi.spyOn(payload.logger, 'error')
     try {
       const { result } = await initiateOn(cart, PIX)
-      expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+      expect(result).toEqual({
+        error: true,
+        status: 409,
+        message: PURCHASED,
+        details: { reference: expect.any(String) },
+      })
       expect(gotten).toEqual([first, second])
       expect(calls).toHaveLength(1)
       expect(await ordersOf()).toBe(1)
@@ -702,8 +712,17 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
   // A troca pending → failed não acontece; quem decide é o createAttempt, pelo estado atual.
   test.each([
     ['liquidando (processing)', 'processing', refusedConfirming],
-    // "já comprado" segue sem `code` nem referência: a tela manda ao carrinho
-    ['aprovou (succeeded)', 'succeeded', () => ({ error: true, status: 409, message: PURCHASED })],
+    // "já comprado" segue sem `code`, com a referência da compra
+    [
+      'aprovou (succeeded)',
+      'succeeded',
+      (reference: string) => ({
+        error: true,
+        status: 409,
+        message: PURCHASED,
+        details: { reference },
+      }),
+    ],
   ] as const)(
     'webhook pegou a tentativa antiga durante a busca e a %s → 409 com a mensagem certa, nada criado',
     async (_, status, refusal) => {
@@ -966,7 +985,12 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     }
     try {
       const { result, txs } = await initiateOn(cart, CARD)
-      expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+      expect(result).toEqual({
+        error: true,
+        status: 409,
+        message: PURCHASED,
+        details: { reference: expect.any(String) },
+      })
       expect(calls).toHaveLength(1) // só o Pix chegou ao MP: o cartão não foi cobrado
       expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'succeeded']])
       const orders = await payload.find({

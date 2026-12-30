@@ -4,9 +4,11 @@ import { formatBRL } from '@/lib/locale'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { isUnsettledMoney } from '@/lib/checkout/purchase'
 import { ATTEMPT_ISSUES, DISPUTE_DETAILS, REFUNDED_DETAIL } from '@/lib/orderIssue'
+import { idOf } from '@/lib/product/stock'
 import { firstInWindow } from '@/lib/rateLimit'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { Cart, Transaction } from '@/payload-types'
+import { queueDiscardedPix } from '@/payments/jobs/otherPixTask'
 import { queueOwnerAlert } from '@/payments/jobs/ownerAlert'
 import { logFailure } from '@/payments/jobs/tries'
 
@@ -70,6 +72,8 @@ export const unconfirmedPrevious = () =>
   new PaymentError(UNCONFIRMED, 503, { code: PREVIOUS_UNCONFIRMED })
 const SWITCH_FAILED =
   'Não foi possível trocar a forma de pagamento agora. Tente de novo em instantes.'
+/** O Pix anterior que não cancelou, quando o pagamento novo também é Pix (texto do dono). */
+const NEW_CODE_FAILED = 'Não foi possível gerar um novo código agora. Tente de novo em instantes.'
 
 /** Pode cobrar: fora de `NOT_CHARGING`. Pix pendente só cobra se o cliente pagar o QR. */
 const charging = (p: PaymentSearchResult) =>
@@ -148,6 +152,8 @@ export async function attemptsOf(
     pagination: false,
     // Sem o histórico de cada uma, que ninguém usa aqui (no `createAttempt`, com o carrinho travado).
     joins: false,
+    // Só o servidor chama, com a dona do carrinho já conferida, e a consulta é só dele.
+    overrideAccess: true,
     where: { and: [{ cart: { equals: cartID } }, { status: { in: statuses } }] },
     req,
   })
@@ -255,6 +261,25 @@ export async function cancelPix(
   logOpenPix(req, tx, payment ?? known)
   if (payment?.status === 'in_process') return 'reviewing'
   return payment && undecided(payment) ? 'unknown' : 'open'
+}
+
+/**
+ * O Pix válido que o pagamento novo não conseguiu cancelar vai à fila: só ele (`only`), que a
+ * tarefa relê antes de cancelar e tenta de novo, com o aviso ao dono se desistir. Uma tarefa por
+ * Pix (`queueDiscardedPix`). A falha ao enfileirar vai ao log, e o 503 segue.
+ */
+async function discardLater(req: PayloadRequest, cartID: number | string, tx: Transaction) {
+  const cart = idOf(cartID)
+  try {
+    if (cart === undefined) throw new Error('carrinho sem id')
+    await queueDiscardedPix(req.payload, cart, tx.id)
+  } catch (error) {
+    req.payload.logger.error({
+      msg: 'Pix anterior não cancelado: o cancelamento não entrou na fila',
+      transactionID: tx.id,
+      ...safeErrorFields(error),
+    })
+  }
 }
 
 /** O Pix sendo gerado que não se cancela agora: aviso, só com o id da tentativa (P-1106). */
@@ -369,9 +394,11 @@ export async function purchasedOrChanged(
   req: PayloadRequest,
   cartID: number | string,
 ): Promise<PaymentError> {
+  // Com o `req`: dentro da trava da criação, a mesma conexão (sem ela, uma 2ª por pagamento).
   const cart = await req.payload.db.findOne<Cart>({
     collection: 'carts',
     where: { id: { equals: cartID } },
+    req,
   })
   if (!cart || cart.purchasedAt) return new PaymentError(PURCHASED, 409)
   return totalChanged((await cartCharge(req, cart)).totalCents)
@@ -468,6 +495,40 @@ function readOnce(client: MercadoPagoGateway): ReadPayment {
     const read = reads.get(paymentId) ?? client.getPayment(paymentId)
     reads.set(paymentId, read)
     return read
+  }
+}
+
+/**
+ * Por quanto tempo a pergunta do pagamento anterior (`checkPreviousAttempts`) reaproveita a leitura
+ * de uma encerrada que não cobra (P-1733): sem isso, até 30 leituras no MP a cada 10 s por carrinho.
+ * A aprovação tardia dela aparece com até este atraso nessa pergunta; o "Gerar" e o "Pagar"
+ * (`settlePreviousAttempts`) leem sempre de novo antes de cobrar. Por servidor, na memória.
+ */
+const CLOSED_READ_REUSE_MS = 5 * 60_000
+/** O teto da memória: passado, sai a leitura mais antiga. */
+const CLOSED_READS_KEPT = 1_000
+const closedReads = new Map<string, { at: number; payment: PaymentResponse }>()
+
+/**
+ * A leitura de `readPayment`, com a das encerradas (`closedIDs`) reaproveitada: só a que respondeu
+ * e não cobra (`NOT_CHARGING`) é guardada. A que falhou, a aprovada, a em análise e a desconhecida
+ * são lidas de novo a cada vez: podem mudar o que a tela mostra.
+ */
+function reusingClosedReads(readPayment: ReadPayment, closedIDs: ReadonlySet<string>): ReadPayment {
+  return async (paymentId) => {
+    if (!closedIDs.has(paymentId)) return readPayment(paymentId)
+    const kept = closedReads.get(paymentId)
+    if (kept && Date.now() - kept.at < CLOSED_READ_REUSE_MS) return kept.payment
+    const payment = await readPayment(paymentId)
+    if (NOT_CHARGING.has(payment.status ?? '')) {
+      closedReads.delete(paymentId)
+      closedReads.set(paymentId, { at: Date.now(), payment })
+      if (closedReads.size > CLOSED_READS_KEPT) {
+        const oldest = closedReads.keys().next()
+        if (!oldest.done) closedReads.delete(oldest.value)
+      }
+    }
+    return payment
   }
 }
 
@@ -879,8 +940,14 @@ export async function checkPreviousAttempts(
 ): Promise<PreviousCheck> {
   let purchased = false
   const readPayment = readOnce(client)
+  // Só as encerradas: as abertas e as com dinheiro sem pedido (`held`) são lidas a cada vez.
+  const closedIDs = new Set(closed.flatMap((tx) => tx.mercadopago?.paymentId ?? []))
+  for (const tx of held) closedIDs.delete(tx.mercadopago?.paymentId ?? '')
   const [{ read, results }, heldResults] = await Promise.all([
-    readAnswered(readPayment, tooManyClosed(closed) ? attempts : [...attempts, ...closed]),
+    readAnswered(
+      reusingClosedReads(readPayment, closedIDs),
+      tooManyClosed(closed) ? attempts : [...attempts, ...closed],
+    ),
     readHeld(client, readPayment, held),
   ])
   let waiting =
@@ -1018,6 +1085,7 @@ export async function settlePreviousAttempts(
   req: PayloadRequest,
   cartID: number | string,
   client: MercadoPagoGateway,
+  method: 'pix' | 'card',
 ): Promise<SettledAttempts> {
   const listed = await previousAttemptsOf(req, cartID).catch((error: unknown) => {
     // Sem a lista não se sabe se há pagamento a conferir: na dúvida, "estamos conferindo". Se não
@@ -1200,7 +1268,11 @@ export async function settlePreviousAttempts(
     // Voltou a ser gerado no meio (o MP refez o código): espera, como na leitura.
     if (result === 'generating') throw pixGenerating(tx.mercadopago?.reference)
     if (result === 'open' && !pixExpired(payment)) {
-      throw new PaymentError(SWITCH_FAILED, 503, { code: 'pix_cancelamento' })
+      // A fila tenta de novo cancelar só ele, mesmo que a cliente desista.
+      await discardLater(req, cartID, tx)
+      throw new PaymentError(method === 'pix' ? NEW_CODE_FAILED : SWITCH_FAILED, 503, {
+        code: 'pix_cancelamento',
+      })
     }
   }
 

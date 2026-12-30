@@ -143,6 +143,11 @@ export type CheckoutStatus = {
     | 'cancelado'
     | 'devolvido'
     | 'sem_cobranca'
+  /**
+   * Só no `cancelado` e no `expirado` de um Pix cujo carrinho foi comprado por outra tentativa da
+   * mesma conta: a referência dela, e a tela abre a Confirmação da compra que pagou.
+   */
+  compra?: string
   /** Como a cliente chama o pedido: o código curto (`orderRefOf`); o id em texto só no pedido sem código (dev). */
   pedido?: string
   /**

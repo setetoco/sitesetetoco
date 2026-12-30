@@ -40,6 +40,25 @@ function fresh(xSignature: string): boolean {
 
 const json = (body: unknown, status = 200) => Response.json(body, { status })
 
+/**
+ * Os tipos de aviso que o Mercado Pago documenta (Webhooks e notificações opcionais). A loja só
+ * trata o `order`; os outros vão ao log pelo nome, e o que não está aqui, como "desconhecido".
+ */
+const KNOWN_TYPES: ReadonlySet<string> = new Set([
+  'order',
+  'payment',
+  'merchant_order',
+  'topic_merchant_order_wh',
+  'topic_chargebacks_wh',
+  'topic_claims_integration_wh',
+  'stop_delivery_op_wh',
+  'mp-connect',
+  'point_integration_wh',
+  'plan',
+  'subscription',
+  'invoice',
+])
+
 /** De quanto em quanto tempo, no máximo, o log registra avisos com assinatura errada. */
 export const BAD_SIGNATURE_LOG_MS = 10 * 60_000
 const badSignatures = { loggedAt: -Infinity, count: 0 }
@@ -125,7 +144,8 @@ export const webhookEndpoint = (gateway: () => MercadoPagoGateway): Endpoint => 
       // log, um painel do Mercado Pago com o evento errado marcado.
       payload.logger.warn({
         msg: 'Webhook do Mercado Pago: evento ignorado',
-        type: String(type ?? '').slice(0, 40),
+        // O tipo vem do endereço ou do corpo, fora da assinatura: no log, só um da lista.
+        type: type && KNOWN_TYPES.has(type) ? type : 'desconhecido',
       })
       return json({ received: true, result: 'ignored' })
     }

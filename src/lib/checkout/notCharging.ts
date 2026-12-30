@@ -15,3 +15,14 @@ export const NOT_CHARGING: ReadonlySet<string> = new Set([
   'refunded',
   'charged_back',
 ])
+
+/**
+ * As situações que a loja conhece, depois da tradução da order (`fromOrder`): as que não cobram
+ * e as 3 que cobram ou podem cobrar. Outra é anomalia: conta como cobrando (acima) e vai ao log.
+ */
+export const KNOWN_STATUSES: ReadonlySet<string> = new Set([
+  ...NOT_CHARGING,
+  'pending',
+  'in_process',
+  'approved',
+])

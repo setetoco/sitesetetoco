@@ -28,7 +28,7 @@ const readStatus = checkoutStatusReader({ gateway: mercadoPagoGateway, now: Date
 export async function GET(request: Request): Promise<Response> {
   try {
     // Os limites contam depois do login (P-2078), também por conta: cada tentativa da conta pode
-    // ler o MP (B17). Com o banco fora, lança (503): a tela segue conferindo, em vez de mandar
+    // ler o MP. Com o banco fora, lança (503): a tela segue conferindo, em vez de mandar
     // entrar quem está logada. Sem login → 401, com a referência no formato ou não.
     const gate = await signedInGate(
       request,

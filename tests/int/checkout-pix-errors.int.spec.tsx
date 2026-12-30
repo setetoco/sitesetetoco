@@ -800,7 +800,8 @@ describe('PixPanel — respostas de erro', () => {
       200,
       refused(
         503,
-        'Não foi possível trocar a forma de pagamento agora. Tente de novo em instantes.',
+        // A frase do Pix para Pix (previousAttempts.ts); a tela mostra a do servidor.
+        'Não foi possível gerar um novo código agora. Tente de novo em instantes.',
         { code: 'pix_cancelamento' },
       ),
     ],

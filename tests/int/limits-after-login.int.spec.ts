@@ -23,6 +23,7 @@ import {
   resetRateLimiters,
   TOO_MANY_REQUESTS,
 } from '@/lib/rateLimit'
+import type { User } from '@/payload-types'
 import config from '@/payload.config'
 
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
@@ -364,22 +365,112 @@ describe('conta logada: o limite conta depois do login', () => {
     expect(mine.status).toBe(200)
   })
 
-  test('troca do e-mail: 5 por hora por conta e 5 por dia para o mesmo endereço', async () => {
+  test('troca do e-mail: 5 por hora por conta', async () => {
     vi.spyOn(payload, 'sendEmail').mockResolvedValue(undefined)
     for (let i = 0; i < LIMITS.emailChangeAccount.points; i++) {
       await consumeAccountLimit(payload, 'emailChangeAccount', userID)
     }
-    const ask = (email: string) =>
-      emailRoute.POST(post('/conta/email', freshIp(), 'cliente', { email, password: PASSWORD }))
-    expect((await ask(freshEmail())).status).toBe(429)
-    resetRateLimiters()
-    await (payload.db as unknown as PostgresAdapter).drizzle.execute(sql`delete from rate_limits`)
-    const target = freshEmail()
+    const res = await emailRoute.POST(
+      post('/conta/email', freshIp(), 'cliente', { email: freshEmail(), password: PASSWORD }),
+    )
+    expect(res.status).toBe(429)
+  })
+
+  // Conta só o código que sai de fato (escolha do coordenador, 30/12/2026): a resposta é a mesma, e
+  // o endereço que já recebeu 5 hoje não recebe o 6º.
+  /**
+   * Uma conta nova, logada, e o pedido de troca do e-mail dela: a da cliente já pediu trocas neste
+   * arquivo, e a cota dela espera 1 minuto entre dois e-mails.
+   */
+  async function freshAccount() {
+    const email = freshEmail()
+    const user = await payload.create({
+      collection: 'users',
+      data: { email, password: PASSWORD, roles: ['customer'] },
+      context: { publicSignup: true },
+    })
+    const token = await sessionToken(payload, { email, password: PASSWORD })
+    const ask = (target: string) =>
+      emailRoute.POST(
+        new Request('http://localhost:3000/conta/email', {
+          method: 'POST',
+          headers: { ...headersOf(freshIp(), 'cliente'), Authorization: `JWT ${token}` },
+          body: JSON.stringify({ email: target, password: PASSWORD }),
+        }),
+      )
+    return { user, ask }
+  }
+
+  test('troca do e-mail: 5 códigos por dia para o mesmo endereço, contados só quando saem; passou, nada gravado e a cota da conta volta', async () => {
+    const sent: string[] = []
+    vi.spyOn(payload, 'sendEmail').mockImplementation(async (message) => {
+      sent.push(String((message as { to: string }).to))
+    })
+    const warn = vi.spyOn(payload.logger, 'warn')
+    const { user, ask } = await freshAccount()
+    const full = freshEmail()
     for (let i = 0; i < LIMITS.emailChangeTarget.points; i++) {
-      await consumeKeyLimit(payload, 'emailChangeTarget', `email:${target}`)
+      await consumeKeyLimit(payload, 'emailChangeTarget', `email:${full}`)
     }
-    expect((await ask(target.toUpperCase())).status).toBe(429)
-    expect((await ask(freshEmail())).status).toBe(200)
+    expect((await ask(full.toUpperCase())).status).toBe(200)
+    await vi.waitFor(() =>
+      expect(warn).toHaveBeenCalledWith({
+        msg: 'Conta: o endereço novo já recebeu os códigos do dia; este não saiu',
+        userID: user.id,
+      }),
+    )
+    expect(sent).toEqual([])
+    // Nada gravado: o código que ela já tivesse seguiria valendo.
+    const stored = await payload.db.findOne<User>({
+      collection: 'users',
+      where: { id: { equals: user.id } },
+    })
+    expect(stored?.emailChange?.hash ?? null).toBeNull()
+    // A cota da conta voltou: outro endereço, logo em seguida, recebe o código.
+    const other = freshEmail()
+    expect((await ask(other)).status).toBe(200)
+    await vi.waitFor(() => expect(sent).toEqual([other]))
+  })
+
+  test('troca do e-mail: o código que sai gasta uma vez do endereço novo', async () => {
+    const sent: string[] = []
+    vi.spyOn(payload, 'sendEmail').mockImplementation(async (message) => {
+      sent.push(String((message as { to: string }).to))
+    })
+    const { ask } = await freshAccount()
+    const target = freshEmail()
+    const res = await ask(target)
+    expect(res.status).toBe(200)
+    expect(sent).toEqual([target])
+    for (let i = 0; i < LIMITS.emailChangeTarget.points - 1; i++) {
+      expect(await consumeKeyLimit(payload, 'emailChangeTarget', `email:${target}`)).toEqual({
+        ok: true,
+      })
+    }
+    const over = await consumeKeyLimit(payload, 'emailChangeTarget', `email:${target}`)
+    expect(over.ok).toBe(false)
+  })
+
+  test('troca do e-mail: o pedido para um endereço com dona (o código não sai) não gasta a vez dele', async () => {
+    vi.spyOn(payload, 'sendEmail').mockResolvedValue(undefined)
+    const owned = freshEmail()
+    await payload.create({
+      collection: 'users',
+      data: { email: owned, password: PASSWORD, roles: ['customer'] },
+      context: { publicSignup: true },
+    })
+    expect(
+      (
+        await emailRoute.POST(
+          post('/conta/email', freshIp(), 'cliente', { email: owned, password: PASSWORD }),
+        )
+      ).status,
+    ).toBe(200)
+    for (let i = 0; i < LIMITS.emailChangeTarget.points; i++) {
+      expect(await consumeKeyLimit(payload, 'emailChangeTarget', `email:${owned}`)).toEqual({
+        ok: true,
+      })
+    }
   })
 
   test('código da troca do e-mail: sem conta, só o contador de fora', async () => {

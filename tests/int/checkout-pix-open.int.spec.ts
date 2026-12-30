@@ -667,8 +667,9 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     expect(mpCancels).toEqual([])
   })
 
-  test('o cancelamento falha e a nova leitura diz pendente → { reference: null }, a tentativa segue aberta e vai ao log', async () => {
-    const { body, tx } = await pendingPix()
+  test('o cancelamento falha e a nova leitura diz pendente → { reference: null }, a tentativa segue aberta, vai ao log e o cancelamento só deste Pix entra na fila', async () => {
+    const { body, tx, cart } = await pendingPix()
+    await clearPaymentJobs(payload)
     vi.mocked(Order.prototype.cancel).mockRejectedValueOnce(new Error('fetch failed'))
     const error = vi.spyOn(payload.logger, 'error')
     expect(
@@ -683,6 +684,154 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
       msg: 'ALERTA: Pix continua pagável no Mercado Pago (cancelamento falhou)',
       transactionID: tx.id,
     })
+    // A fila tenta de novo mesmo que a cliente feche a aba (só ele, nunca o Pix novo do carrinho).
+    expect(await queuedOtherPix(payload)).toEqual([
+      { cart: cart.id, paid: tx.id, only: tx.id, mark: expect.any(Number) },
+    ])
+    await clearPaymentJobs(payload)
+  })
+
+  test('o cancelamento falha 3 vezes seguidas (a tela pergunta de novo) → o cancelamento entra na fila uma vez só', async () => {
+    const { body, tx, cart } = await pendingPix()
+    await clearPaymentJobs(payload)
+    vi.mocked(Order.prototype.cancel).mockRejectedValue(new Error('fetch failed'))
+    const changed = { ...body, contact: { ...body.contact, phone: '11912345678' } }
+    for (let i = 0; i < 3; i++) {
+      expect(await (await post(changed)).json()).toEqual({ reference: null })
+    }
+    expect(await queuedOtherPix(payload)).toEqual([
+      { cart: cart.id, paid: tx.id, only: tx.id, mark: expect.any(Number) },
+    ])
+    await clearPaymentJobs(payload)
+  })
+
+  test('o checkout mudou e a leitura do MP falha antes de cancelar → 503, nada cancelado agora, e o cancelamento só deste Pix entra na fila', async () => {
+    const { body, tx, cart } = await pendingPix()
+    await clearPaymentJobs(payload)
+    vi.mocked(Order.prototype.get).mockRejectedValueOnce(new Error('fetch failed'))
+    const res = await post({ ...body, contact: { ...body.contact, phone: '11912345678' } })
+    expect(res.status).toBe(503)
+    expect(await res.json()).toEqual({ reference: null })
+    expect(mpCancels).toEqual([])
+    const stored = await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })
+    expect(stored.status).toBe('pending')
+    expect(await queuedOtherPix(payload)).toEqual([
+      { cart: cart.id, paid: tx.id, only: tx.id, mark: expect.any(Number) },
+    ])
+    await clearPaymentJobs(payload)
+  })
+
+  describe('o teto de tempo da rota (15 s)', () => {
+    /** Uma chamada ao MP que só responde quando o teste solta; avisa quando começou. */
+    function hang() {
+      let release!: () => void
+      let started!: () => void
+      const released = new Promise<void>((resolve) => (release = resolve))
+      const began = new Promise<void>((resolve) => (started = resolve))
+      return { release, began, wait: () => (started(), released) }
+    }
+    afterEach(() => vi.useRealTimers())
+
+    test('mesmo checkout e o MP sem responder → 503 "não sei" aos 15 s, nada entra na fila', async () => {
+      const { body } = await pendingPix()
+      await clearPaymentJobs(payload)
+      const read = hang()
+      const answer = vi.mocked(Order.prototype.get).getMockImplementation()!
+      vi.mocked(Order.prototype.get).mockImplementationOnce((async (args: { id: string }) => {
+        await read.wait()
+        return answer(args as never)
+      }) as never)
+      const warn = vi.spyOn(payload.logger, 'warn')
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+      const pending = post(body)
+      await read.began
+      await vi.advanceTimersByTimeAsync(14_900)
+      let done = false
+      void pending.then(() => (done = true))
+      await Promise.resolve()
+      expect(done).toBe(false)
+      await vi.advanceTimersByTimeAsync(100)
+      const res = await pending
+      expect(res.status).toBe(503)
+      expect(res.headers.get('Cache-Control')).toBe('no-store')
+      expect(await res.json()).toEqual({ reference: null })
+      expect(warn).toHaveBeenCalledWith({
+        msg: 'Pix aberto: passou do teto de tempo; respondeu "não sei"',
+      })
+      // A leitura que chega depois não responde a ninguém nem cancela nada.
+      read.release()
+      await vi.waitFor(() => expect(mpReads).toHaveLength(1))
+      expect(mpCancels).toEqual([])
+      expect(await queuedOtherPix(payload)).toEqual([])
+    })
+
+    test('o checkout mudou e a leitura no MP sem responder → 503 "não sei" aos 15 s, e o cancelamento só deste Pix vai à fila', async () => {
+      const { body, tx, cart } = await pendingPix()
+      await clearPaymentJobs(payload)
+      const read = hang()
+      const answer = vi.mocked(Order.prototype.get).getMockImplementation()!
+      vi.mocked(Order.prototype.get).mockImplementationOnce((async (args: { id: string }) => {
+        await read.wait()
+        return answer(args as never)
+      }) as never)
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+      const pending = post({ ...body, contact: { ...body.contact, phone: '11912345678' } })
+      await read.began
+      await vi.advanceTimersByTimeAsync(15_000)
+      const res = await pending
+      expect(res.status).toBe(503)
+      expect(await res.json()).toEqual({ reference: null })
+      expect(await queuedOtherPix(payload)).toEqual([
+        { cart: cart.id, paid: tx.id, only: tx.id, mark: expect.any(Number) },
+      ])
+      // A leitura que responde depois não cancela direto: só a fila, pela marca dela.
+      read.release()
+      await vi.waitFor(() => expect(mpReads).toHaveLength(1))
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(mpCancels).toEqual([])
+      expect(
+        (await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })).status,
+      ).toBe('pending')
+      await runOtherPixJobs(payload, mercadoPagoGateway)
+      expect(mpCancels).toEqual([tx.mercadopago!.paymentId])
+      await clearPaymentJobs(payload)
+    })
+
+    test.each([
+      ['responde', false],
+      ['falha', true],
+    ])(
+      'passou do teto e a cliente volta ao checkout deste Pix: a leitura que chega depois (%s) não cancela o QR que a tela mostra',
+      async (_, fails) => {
+        const { body, tx } = await pendingPix()
+        await clearPaymentJobs(payload)
+        const read = hang()
+        const answer = vi.mocked(Order.prototype.get).getMockImplementation()!
+        vi.mocked(Order.prototype.get).mockImplementationOnce((async (args: { id: string }) => {
+          await read.wait()
+          if (fails) throw new Error('fetch failed')
+          return answer(args as never)
+        }) as never)
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+        const changed = post({ ...body, contact: { ...body.contact, phone: '11912345678' } })
+        await read.began
+        await vi.advanceTimersByTimeAsync(15_000)
+        expect((await changed).status).toBe(503)
+        vi.useRealTimers()
+        // De volta ao checkout deste Pix: o mesmo código (e a marca de descartado sai).
+        expect(await (await post(body)).json()).toMatchObject({ pix: { qrCode: 'copia-e-cola' } })
+        read.release()
+        // A do checkout de volta e, agora, a que estava presa (a que falha não chega ao MP falso).
+        await vi.waitFor(() => expect(mpReads).toHaveLength(fails ? 1 : 2))
+        await new Promise((resolve) => setImmediate(resolve))
+        await runOtherPixJobs(payload, mercadoPagoGateway)
+        expect(mpCancels).toEqual([])
+        expect(
+          (await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })).status,
+        ).toBe('pending')
+        await clearPaymentJobs(payload)
+      },
+    )
   })
 
   test('o cancelamento responde `in_review` (no sandbox, pago no instante do cancelamento) → acompanhar, a tentativa segue aberta e o alerta de que pode ser aprovado', async () => {
@@ -1035,14 +1184,16 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     expect(await res.json()).toMatchObject({ reference })
   })
 
-  test('MP fora do ar → 503 { reference: null } (a tela segue para um pagamento novo)', async () => {
+  test('MP fora do ar → 503 { reference: null } (a tela segue para um pagamento novo); com o mesmo checkout, nada entra na fila', async () => {
     const { body } = await pendingPix()
+    await clearPaymentJobs(payload)
     mpPayment = () => {
       throw new Error('fetch failed')
     }
     const res = await post(body)
     expect(res.status).toBe(503)
     expect(await res.json()).toEqual({ reference: null })
+    expect(await queuedOtherPix(payload)).toEqual([])
   })
 
   test('MP fora do ar: o log leva só o nome e o código do erro, sem a mensagem', async () => {

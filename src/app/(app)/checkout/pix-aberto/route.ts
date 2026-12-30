@@ -1,8 +1,10 @@
+import { after } from 'next/server'
 import { createLocalReq } from 'payload'
 import { z } from 'zod'
 
 import { MAX_DB_ID } from '@/lib/cart/rules'
 import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
+import { OPEN_PIX_CEILING_MS } from '@/lib/checkout/deadline'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
 import { cartOfUser } from '@/lib/checkout/ownedCart'
 import { moneyOnHold } from '@/lib/checkout/purchase'
@@ -48,7 +50,8 @@ export const maxDuration = 120
  * Só a conta dona do carrinho, logada (P-1152): carrinho de convidado (mesmo com o segredo) ou de
  * outra conta → 404; sem login → 401. De outro site (`fromForeignSite`: a rota cancela só com o
  * cookie) → 403. A impressão não leva o e-mail (P-1171): a conta que trocou
- * de e-mail reabre o mesmo Pix; o corpo não o traz. Só POST, sempre sem cache.
+ * de e-mail reabre o mesmo Pix; o corpo não o traz. Só POST, sempre sem cache. Falha ou passou do
+ * teto de tempo (`OPEN_PIX_CEILING_MS`): 503 `{ reference: null }`, que a tela lê como "não sei".
  */
 
 const SHIPPING_KEYS = SHIPPING_SERVICES.map((s) => s.key)
@@ -83,6 +86,34 @@ async function readRequest(request: Request) {
   }
 }
 
+/**
+ * A resposta da rota, ou `null` passado o teto (`OPEN_PIX_CEILING_MS`). `reopen` nunca rejeita: a
+ * falha já vira 503 lá dentro, também a que chega depois do teto.
+ */
+async function withinCeiling(work: Promise<Response>): Promise<Response | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), OPEN_PIX_CEILING_MS)
+  })
+  return Promise.race([work, late]).finally(() => clearTimeout(timer))
+}
+
+/**
+ * O trabalho que segue depois do teto pode abrir transação (o Pix pago no instante do
+ * cancelamento vira pedido): o `after` do Next mantém o processo vivo até ele acabar, na
+ * hospedagem que congela depois da resposta (P-1162). Fora de um pedido do Next (testes), segue
+ * sozinho.
+ */
+function keepAlive(work: Promise<Response>): void {
+  try {
+    after(() => work.then(() => undefined))
+  } catch {
+    if (process.env.NODE_ENV === 'production') {
+      console.error('Pix aberto: sem o `after` do Next; o trabalho depois do teto pode parar')
+    }
+  }
+}
+
 export async function POST(request: Request): Promise<Response> {
   try {
     // Os limites contam depois do login e da origem (P-2078): o pedido de fora não gasta a vez
@@ -94,210 +125,269 @@ export async function POST(request: Request): Promise<Response> {
     )
     if (!gate.ok) return gate.response
     const { payload, user } = gate
-    const data = await readRequest(request)
-    if (!data) return none(400)
-    const { cartID, contact, delivery } = data
-    const cart = await cartOfUser(payload, user.id, cartID)
-    if (!cart) return none(404)
-
-    // A tentativa mais nova com QR mostrado; as anteriores o pagamento novo cancela.
-    const { docs } = await payload.find({
-      collection: 'transactions',
-      depth: 0,
-      limit: 1,
-      pagination: false,
-      sort: '-createdAt',
-      where: {
-        and: [
-          { cart: { equals: cart.id } },
-          { status: { equals: 'pending' } },
-          { 'mercadopago.paymentMethodId': { equals: 'pix' } },
-          { 'mercadopago.paymentId': { exists: true } },
-        ],
-      },
-    })
-    const tx = docs[0]
-    const shipping = tx?.shipping
-    const { reference, paymentId } = tx?.mercadopago ?? {}
-    if (
-      !tx?.checkoutFingerprint ||
-      !reference ||
-      !paymentId ||
-      !shipping ||
-      shipping.minDays == null ||
-      shipping.maxDays == null
-    ) {
-      return none()
+    // O Pix de um checkout que mudou, quando o teto passa no meio do cancelamento: vai à fila.
+    let discardOnLate: (() => Promise<void>) | undefined
+    // Passou do teto: o que segue por trás não cancela mais direto, só pela fila posta na hora do
+    // teto, cuja marca a volta ao mesmo checkout apaga (`keepPix`). Sem isso, a tela que já mostrou
+    // o QR de novo ficaria com um código cancelado por trás. O cancelamento já em curso no MP
+    // nessa hora não se desfaz (até 10 s). O teto antes de começar o descarte: o próximo "Gerar"
+    // cancela o Pix antigo antes de criar outro.
+    let late = false
+    const reopen = async (): Promise<Response> => {
+      try {
+        return await reopenPix()
+      } catch (error) {
+        // Banco, Access Token ausente ou MP fora: só o nome e o código do erro, nada do cliente
+        // nem do MP.
+        console.error('Pix aberto: falhou', safeErrorFields(error))
+        return none(503)
+      }
     }
-    // Outra tentativa do carrinho com dinheiro recebido sem pedido: o QR não volta (pago, seria a 2ª
-    // cobrança) nem é cancelado aqui. O pagamento novo responde "estamos conferindo".
-    if (await moneyOnHold(payload, cart.id, tx.id)) return none()
-    /**
-     * O Pix que não bate mais com o checkout da tela (carrinho, preço, endereço, contato ou
-     * frete mudaram): cancelado no MP agora, não só deixado de lado, porque o QR
-     * antigo pode estar aberto no app do banco e cobraria o checkout de antes (decisão A do
-     * dono, 07/12/2026). Pago no instante do cancelamento, vira pedido (`cancelPix`); o
-     * cancelamento que falha vai ao log (o alerta, se o Pix segue pagável), e o pagamento novo
-     * tenta de novo.
-     */
-    const stale = async () => {
-      const client = mercadoPagoGateway()
-      // Como a reconciliação do `initiate`: o pagamento que aponta para outra tentativa nunca é
-      // cancelado por esta (`sameReference`).
-      const read = await client.getPayment(paymentId)
-      if (!sameReference(tx, read)) {
-        payload.logger.warn({
-          msg: 'Pix aberto: o pagamento do MP aponta para outra tentativa, não cancelado',
-          transactionID: tx.id,
-        })
+    const reopenPix = async (): Promise<Response> => {
+      const data = await readRequest(request)
+      if (!data) return none(400)
+      const { cartID, contact, delivery } = data
+      const cart = await cartOfUser(payload, user.id, cartID)
+      if (!cart) return none(404)
+
+      // A tentativa mais nova com QR mostrado; as anteriores o pagamento novo cancela.
+      const { docs } = await payload.find({
+        collection: 'transactions',
+        depth: 0,
+        limit: 1,
+        pagination: false,
+        sort: '-createdAt',
+        // A dona do carrinho já conferida (`cartOfUser`), e a consulta é só dele.
+        overrideAccess: true,
+        where: {
+          and: [
+            { cart: { equals: cart.id } },
+            { status: { equals: 'pending' } },
+            { 'mercadopago.paymentMethodId': { equals: 'pix' } },
+            { 'mercadopago.paymentId': { exists: true } },
+          ],
+        },
+      })
+      const tx = docs[0]
+      const shipping = tx?.shipping
+      const { reference, paymentId } = tx?.mercadopago ?? {}
+      if (
+        !tx?.checkoutFingerprint ||
+        !reference ||
+        !paymentId ||
+        !shipping ||
+        shipping.minDays == null ||
+        shipping.maxDays == null
+      ) {
         return none()
       }
-      // O que ficar aberto vai ao log no `cancelPix` (o alerta, se ainda pagável).
-      const result = await cancelPix(
-        await createLocalReq({ context: sourceContext('pix-aberto') }, payload),
-        client,
-        tx,
-        read,
-      )
-      // Pago no instante do cancelamento (virou pedido, ou aprovado sem pedido aqui), em análise ou
-      // numa situação que a loja não conhece: nada a pagar de novo; a Confirmação diz o que houve.
-      if (
-        result === 'paid' ||
-        result === 'unsettled' ||
-        result === 'reviewing' ||
-        result === 'unknown'
-      ) {
-        return follow(reference)
-      }
-      // Ainda sendo gerado (P-1106): a API não o cancela agora, e a Confirmação mostraria o
-      // código deste checkout antigo (decisão A). A tela segue para um pagamento novo (que espera
-      // com `pix_gerando` até o código chegar e então cancela este), e a fila o cancela mesmo que
-      // a cliente desista: só ele (`only`), nunca o Pix novo do carrinho.
-      // Uma vez por descarte, com uma só tarefa viva por Pix: a tarefa se repete sozinha enquanto
-      // ele é gerado, e cada recarga do Pagamento pergunta de novo (sem isso, uma fila e um aviso
-      // ao dono por recarga).
-      if (result === 'generating') {
+      // Outra tentativa do carrinho com dinheiro recebido sem pedido: o QR não volta (pago, seria a 2ª
+      // cobrança) nem é cancelado aqui. O pagamento novo responde "estamos conferindo".
+      if (await moneyOnHold(payload, cart.id, tx.id)) return none()
+      /**
+       * O Pix que não bate mais com o checkout da tela (carrinho, preço, endereço, contato ou
+       * frete mudaram): cancelado no MP agora, não só deixado de lado, porque o QR
+       * antigo pode estar aberto no app do banco e cobraria o checkout de antes (decisão A do
+       * dono, 07/12/2026). Pago no instante do cancelamento, vira pedido (`cancelPix`); o
+       * cancelamento que falha, ou a leitura antes dele, vai ao log (o alerta, se o Pix segue
+       * pagável) e à fila, que tenta de novo mesmo que a cliente feche a aba.
+       */
+      /**
+       * O Pix de um checkout que mudou e que a loja não cancelou agora vai à fila: só ele (`only`),
+       * nunca o Pix novo do carrinho. Uma vez por descarte, com uma só tarefa viva por Pix: a tarefa
+       * se repete sozinha, e cada recarga do Pagamento pergunta de novo (sem isso, uma fila e um
+       * aviso ao dono por recarga). A falha ao enfileirar vai ao log.
+       */
+      const queueDiscard = async () => {
         try {
           await queueDiscardedPix(payload, cart.id, tx.id)
         } catch (error) {
           payload.logger.error({
-            msg: 'Pix aberto: o Pix sendo gerado de um checkout que mudou não entrou na fila',
+            msg: 'Pix aberto: o Pix de um checkout que mudou não entrou na fila',
             transactionID: tx.id,
             ...safeErrorFields(error),
           })
         }
       }
-      return none()
-    }
-    const seen = data.shipping
-    // A regra da validade do pagamento pendente (P-1113): o frete gravado no Pix diante do que a
-    // tela mostra agora. O prazo da tela cresceu (o frete recotado chega depois): o Pix promete o
-    // de antes.
-    if (
-      !shippingHolds(
-        { service: shipping.service, cents: shipping.cents, maxDays: shipping.maxDays },
-        { service: seen.service, cents: seen.seenCents, maxDays: seen.seenMaxDays },
-      )
-    ) {
-      return await stale()
-    }
+      // Depois do teto, só a fila da hora do teto vale: uma marca nova aqui passaria por cima da
+      // volta ao mesmo checkout (`keepPix`), e a fila cancelaria o QR que a tela mostra de novo.
+      const discardLater = async () => {
+        if (!late) await queueDiscard()
+      }
+      const stale = async () => {
+        discardOnLate = queueDiscard
+        const client = mercadoPagoGateway()
+        // Como a reconciliação do `initiate`: o pagamento que aponta para outra tentativa nunca é
+        // cancelado por esta (`sameReference`). A leitura que falha: 503, e a fila lê antes de
+        // cancelar.
+        let read
+        try {
+          read = await client.getPayment(paymentId)
+        } catch (error) {
+          await discardLater()
+          throw error
+        }
+        if (!sameReference(tx, read)) {
+          payload.logger.warn({
+            msg: 'Pix aberto: o pagamento do MP aponta para outra tentativa, não cancelado',
+            transactionID: tx.id,
+          })
+          return none()
+        }
+        // Passou do teto: o Pix já foi à fila na hora dele.
+        if (late) return none()
+        // O que ficar aberto vai ao log no `cancelPix` (o alerta, se ainda pagável). O banco que
+        // falha ao aplicar a resposta (o erro sobe): não se sabe se o Pix fechou, e a fila confere.
+        let result
+        try {
+          result = await cancelPix(
+            await createLocalReq({ context: sourceContext('pix-aberto') }, payload),
+            client,
+            tx,
+            read,
+          )
+        } catch (error) {
+          await discardLater()
+          throw error
+        }
+        // Pago no instante do cancelamento (virou pedido, ou aprovado sem pedido aqui), em análise ou
+        // numa situação que a loja não conhece: nada a pagar de novo; a Confirmação diz o que houve.
+        if (
+          result === 'paid' ||
+          result === 'unsettled' ||
+          result === 'reviewing' ||
+          result === 'unknown'
+        ) {
+          return follow(reference)
+        }
+        // Ainda sendo gerado (P-1106): a API não o cancela agora, e a Confirmação mostraria o
+        // código deste checkout antigo (decisão A). A tela segue para um pagamento novo (que espera
+        // com `pix_gerando` até o código chegar e então cancela este), e a fila o cancela mesmo que
+        // a cliente desista (`discardLater`). O cancelamento que falhou (`open`): o mesmo caminho, e
+        // a fila relê antes de cancelar.
+        if (result === 'generating' || result === 'open') await discardLater()
+        return none()
+      }
+      const seen = data.shipping
+      // A regra da validade do pagamento pendente (P-1113): o frete gravado no Pix diante do que a
+      // tela mostra agora. O prazo da tela cresceu (o frete recotado chega depois): o Pix promete o
+      // de antes.
+      if (
+        !shippingHolds(
+          { service: shipping.service, cents: shipping.cents, maxDays: shipping.maxDays },
+          { service: seen.service, cents: seen.seenCents, maxDays: seen.seenMaxDays },
+        )
+      ) {
+        return await stale()
+      }
 
-    let items
-    try {
-      items = (await cartCharge(await createLocalReq({}, payload), cart)).items
-    } catch (error) {
-      // A variação só perdeu uma opção no painel: o Pix já gerado não muda por isso (decisão do dono,
-      // 24/12/2026). A conferência segue com os mesmos itens, e o que a cliente mudou ainda o cancela.
-      if (error instanceof OptionGoneError) items = error.items
-      // Carrinho comprado, item fora de venda ou sem estoque: não há o que reabrir, e o
-      // QR antigo não fica pagável.
-      else if (error instanceof PaymentError && error.status < 500) return await stale()
-      else throw error
-    }
-    // Sem o e-mail (P-1171): o carrinho já é o da conta logada.
-    const fingerprint = checkoutFingerprint({
-      contact,
-      delivery,
-      // O serviço e o valor gravados são os da tela (`shippingHolds` acima).
-      shipping: {
-        service: seen.service,
-        cents: seen.seenCents,
-        minDays: shipping.minDays,
-        maxDays: shipping.maxDays,
-      },
-      items,
-    })
-    if (fingerprint !== tx.checkoutFingerprint) return await stale()
-    // O checkout é o deste Pix de novo (a cliente desfez a mudança): o cancelamento dele que ainda
-    // estiver na fila não vale mais. A falha só vai ao log: na pior hipótese, a fila o cancela, e a
-    // tela gera outro. Resta uma corrida entre pedidos: o da mudança ainda no meio (lendo e
-    // tentando cancelar no MP, ~1 s) quando o da volta chega; a marca dele entra depois desta
-    // limpeza e a fila cancela o Pix (o defeito de antes, só nessa janela; sem perda de dinheiro).
-    try {
-      await keepPix(payload, tx.id)
-    } catch (error) {
-      payload.logger.error({
-        msg: 'Pix aberto: a marca de descartado não saiu',
-        transactionID: tx.id,
-        ...safeErrorFields(error),
-      })
-    }
-
-    // O estado e o QR de verdade estão no MP (pago, cancelado, vencido ou sem o código e a
-    // imagem do QR não reabre: a tela segue para um pagamento novo).
-    const payment = await mercadoPagoGateway().getPayment(paymentId)
-    // O QR diz o valor da tentativa: o MP cobrando outro (ou sem dizer qual), o Pix pendente desta
-    // tentativa não bate mais, e é cancelado como os outros (lote de Minors do fechamento).
-    if (
-      payment.status === 'pending' &&
-      payment.external_reference === reference &&
-      !amountMatches(tx, payment)
-    ) {
-      return await stale()
-    }
-    // Pago (o aviso ainda não chegou) ou em análise: a Confirmação concilia e diz o que houve.
-    if (
-      payment.external_reference === reference &&
-      (payment.status === 'approved' || payment.status === 'in_process')
-    ) {
-      return follow(reference)
-    }
-    const qr = payment.point_of_interaction?.transaction_data
-    // Um relógio só para a validade e a marca `vencido`.
-    const now = Date.now()
-    const expiresAt = payment.date_of_expiration
-    if (
-      payment.status !== 'pending' ||
-      payment.external_reference !== reference ||
-      !qr?.qr_code ||
-      !qr.qr_code_base64 ||
-      !expiresAt ||
-      // Vencido há pouco, ainda na folga (P-1213): pode ter sido pago no último instante. A tela,
-      // vendo-o vencido, não mostra o código e segue conferindo pela folga (item 2.1).
-      !(Date.parse(expiresAt) + PIX_EXPIRY_MARGIN_MS > now)
-    ) {
-      return none()
-    }
-    // O prazo deste Pix (o gravado na tentativa): o resumo mostra o que ele cobra, não o da
-    // Entrega (decisão do dono, 07/12/2026); o "chega até" contado de hoje, como na cotação.
-    const days = shippingDays({ minDays: shipping.minDays, maxDays: shipping.maxDays })
-    return Response.json(
-      {
-        reference,
-        pix: {
-          qrCode: qr.qr_code,
-          qrCodeBase64: qr.qr_code_base64,
-          expiresAt,
-          // O valor que este Pix cobra (o da tentativa): o nome do QR diz este, não o do resumo.
-          ...(tx.amount ? { totalCents: tx.amount } : {}),
-          // Vencido pelo relógio do servidor (na folga, P-1213): a tela não mostra o código, mesmo
-          // com o relógio do aparelho atrasado.
-          ...(Date.parse(expiresAt) <= now ? { vencido: true } : {}),
+      let items
+      try {
+        items = (await cartCharge(await createLocalReq({}, payload), cart)).items
+      } catch (error) {
+        // A variação só perdeu uma opção no painel: o Pix já gerado não muda por isso (decisão do dono,
+        // 24/12/2026). A conferência segue com os mesmos itens, e o que a cliente mudou ainda o cancela.
+        if (error instanceof OptionGoneError) items = error.items
+        // Carrinho comprado, item fora de venda ou sem estoque: não há o que reabrir, e o
+        // QR antigo não fica pagável.
+        else if (error instanceof PaymentError && error.status < 500) return await stale()
+        else throw error
+      }
+      // Sem o e-mail (P-1171): o carrinho já é o da conta logada.
+      const fingerprint = checkoutFingerprint({
+        contact,
+        delivery,
+        // O serviço e o valor gravados são os da tela (`shippingHolds` acima).
+        shipping: {
+          service: seen.service,
+          cents: seen.seenCents,
+          minDays: shipping.minDays,
+          maxDays: shipping.maxDays,
         },
-        days,
-      },
-      { headers: noStore },
-    )
+        items,
+      })
+      if (fingerprint !== tx.checkoutFingerprint) return await stale()
+      // O checkout é o deste Pix de novo (a cliente desfez a mudança): o cancelamento dele que ainda
+      // estiver na fila não vale mais. A falha só vai ao log: na pior hipótese, a fila o cancela, e a
+      // tela gera outro. Resta uma corrida entre pedidos: o da mudança ainda no meio (lendo e
+      // tentando cancelar no MP, ~1 s) quando o da volta chega; a marca dele entra depois desta
+      // limpeza e a fila cancela o Pix (o defeito de antes, só nessa janela; sem perda de dinheiro).
+      try {
+        await keepPix(payload, tx.id)
+      } catch (error) {
+        payload.logger.error({
+          msg: 'Pix aberto: a marca de descartado não saiu',
+          transactionID: tx.id,
+          ...safeErrorFields(error),
+        })
+      }
+
+      // O estado e o QR de verdade estão no MP (pago, cancelado, vencido ou sem o código e a
+      // imagem do QR não reabre: a tela segue para um pagamento novo).
+      const payment = await mercadoPagoGateway().getPayment(paymentId)
+      // O QR diz o valor da tentativa: o MP cobrando outro (ou sem dizer qual), o Pix pendente desta
+      // tentativa não bate mais, e é cancelado como os outros (lote de Minors do fechamento).
+      if (
+        payment.status === 'pending' &&
+        payment.external_reference === reference &&
+        !amountMatches(tx, payment)
+      ) {
+        return await stale()
+      }
+      // Pago (o aviso ainda não chegou) ou em análise: a Confirmação concilia e diz o que houve.
+      if (
+        payment.external_reference === reference &&
+        (payment.status === 'approved' || payment.status === 'in_process')
+      ) {
+        return follow(reference)
+      }
+      const qr = payment.point_of_interaction?.transaction_data
+      // Um relógio só para a validade e a marca `vencido`.
+      const now = Date.now()
+      const expiresAt = payment.date_of_expiration
+      if (
+        payment.status !== 'pending' ||
+        payment.external_reference !== reference ||
+        !qr?.qr_code ||
+        !qr.qr_code_base64 ||
+        !expiresAt ||
+        // Vencido há pouco, ainda na folga (P-1213): pode ter sido pago no último instante. A tela,
+        // vendo-o vencido, não mostra o código e segue conferindo pela folga (item 2.1).
+        !(Date.parse(expiresAt) + PIX_EXPIRY_MARGIN_MS > now)
+      ) {
+        return none()
+      }
+      // O prazo deste Pix (o gravado na tentativa): o resumo mostra o que ele cobra, não o da
+      // Entrega (decisão do dono, 07/12/2026); o "chega até" contado de hoje, como na cotação.
+      const days = shippingDays({ minDays: shipping.minDays, maxDays: shipping.maxDays })
+      return Response.json(
+        {
+          reference,
+          pix: {
+            qrCode: qr.qr_code,
+            qrCodeBase64: qr.qr_code_base64,
+            expiresAt,
+            // O valor que este Pix cobra (o da tentativa): o nome do QR diz este, não o do resumo.
+            ...(tx.amount ? { totalCents: tx.amount } : {}),
+            // Vencido pelo relógio do servidor (na folga, P-1213): a tela não mostra o código, mesmo
+            // com o relógio do aparelho atrasado.
+            ...(Date.parse(expiresAt) <= now ? { vencido: true } : {}),
+          },
+          days,
+        },
+        { headers: noStore },
+      )
+    }
+    const work = reopen()
+    const answer = await withinCeiling(work)
+    if (answer) return answer
+    // Passou do teto: "não sei" (503), e a tela oferece "Tentar de novo" sem gerar outro Pix. A
+    // leitura segue por trás e responde a ninguém; o cancelamento que estava no meio vai à fila.
+    late = true
+    keepAlive(work)
+    payload.logger.warn({ msg: 'Pix aberto: passou do teto de tempo; respondeu "não sei"' })
+    await discardOnLate?.()
+    return none(503)
   } catch (error) {
     // Banco, Access Token ausente ou MP fora: só o nome e o código do erro, nada do cliente
     // nem do MP.

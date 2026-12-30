@@ -130,9 +130,12 @@ describe('iniciar pagamento no Mercado Pago', () => {
         unitPrice: i.unitPrice,
       })),
     ).toEqual([{ product: productID, quantity: 2, title: 'Vela de sete dias', unitPrice: 5000 }])
+    // Ao navegador, só a referência: o id da tentativa (que conta as vendas tentadas) e o do
+    // pagamento no MP ficam no servidor.
+    expect(result).not.toHaveProperty('transactionID')
+    expect(result).not.toHaveProperty('paymentID')
     expect(result).toMatchObject({
-      transactionID: tx.id,
-      paymentID: paymentIdOf(calls[0]!.key),
+      reference: tx.mercadopago!.reference,
       status: 'pending',
       pix: {
         qrCode: 'copia-e-cola',
@@ -750,7 +753,6 @@ describe('iniciar pagamento no Mercado Pago', () => {
       status: 502,
       code: 'confirmando',
       details: { reference: txs[0]!.mercadopago!.reference },
-      transactionID: txs[0]!.id,
       message:
         'Seu pagamento foi recebido pelo Mercado Pago, mas houve uma falha ao registrá-lo aqui. Não pague de novo: o pedido será confirmado em instantes.',
     })
@@ -772,7 +774,6 @@ describe('iniciar pagamento no Mercado Pago', () => {
         status: 502,
         code: 'confirmando',
         details: { reference: txs[0]!.mercadopago!.reference },
-        transactionID: txs[0]!.id,
         message: CONFIRMING,
       })
     },
@@ -791,8 +792,6 @@ describe('iniciar pagamento no Mercado Pago', () => {
     expect(txs[0]?.mercadopago?.paymentId).toBeFalsy()
     expect(result).toEqual({
       message: 'Pagamento iniciado.',
-      transactionID: txs[0]!.id,
-      paymentID: paymentIdOf(calls[0]!.key),
       reference: txs[0]!.mercadopago!.reference,
       status: 'pending',
       desafio: { url: CHALLENGE_URL },
@@ -821,7 +820,6 @@ describe('iniciar pagamento no Mercado Pago', () => {
       status: 502,
       code: 'confirmando',
       details: { reference: txs[0]!.mercadopago!.reference },
-      transactionID: txs[0]!.id,
       message: CONFIRMING,
     })
     expect(logError).toHaveBeenCalledWith({
@@ -850,7 +848,10 @@ describe('iniciar pagamento no Mercado Pago', () => {
     const { result, txs } = await initiate(CARD)
     expect(raced).toBe(true)
     const paymentID = paymentIdOf(calls[0]!.key)
-    expect(result).toMatchObject({ message: 'Pagamento iniciado.', paymentID })
+    expect(result).toMatchObject({
+      message: 'Pagamento iniciado.',
+      reference: txs[0]!.mercadopago!.reference,
+    })
     expect(txs[0]).toMatchObject({ status: 'processing', mercadopago: { paymentId: paymentID } })
   })
 

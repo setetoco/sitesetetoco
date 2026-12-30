@@ -26,7 +26,7 @@ Os arquivos ficam em `src/payments/jobs/`.
 
 | Tarefa | Faz | Quando | Se falhar |
 | --- | --- | --- | --- |
-| `outrosPix` (`otherPixTask.ts`) | Cancela no MP os outros Pix do carrinho pago ([abaixo](#outros-pix-do-carrinho-pago)) | Ao liquidar um aprovado; ao descartar um Pix que ainda não dá para cancelar | Tenta mais 5 vezes, com espera crescente a partir de 30 s (cobre uns 15 min). Na última, o aviso `pix-aberto` ou `pix-antigo-aberto` |
+| `outrosPix` (`otherPixTask.ts`) | Cancela no MP os outros Pix do carrinho pago ([abaixo](#outros-pix-do-carrinho-pago)) | Ao liquidar um aprovado; ao descartar um Pix que não foi cancelado na hora (ainda sendo gerado, o cancelamento ou a leitura antes dele que falhou, ou o teto de tempo da rota passado no meio) | Tenta mais 5 vezes, com espera crescente a partir de 30 s (cobre uns 15 min). Na última, o aviso `pix-aberto` ou `pix-antigo-aberto` |
 | `avisoAoDono` (`ownerAlert.ts`) | O e-mail de alerta às contas de admin ([abaixo](#aviso-ao-dono-por-e-mail)) | Junto do que causou o aviso | Tenta mais 5 vezes, a partir de 1 min (uma meia hora). Na última, alerta no log |
 | `confirmarDesistencia` (`customerWithdrawal.ts`) | O e-mail que confirma à cliente a desistência da compra | Junto da desistência | Tenta mais 5 vezes, a partir de 1 min. Na última, o aviso `desistencia-sem-email` |
 | `conferirPagamentos` (`paymentCheck.ts`) | A [conferência periódica](#conferência-periódica) | A cada 10 min | Não tenta de novo: a rodada seguinte vem em 10 min |
@@ -63,7 +63,7 @@ Pago um pagamento do carrinho, a tarefa `outrosPix` cuida dos outros Pix dele co
 
 - **Falha** (busca, cancelamento ou gravação; Pix que segue aberto no MP): vai ao log e a tarefa tenta de novo; nunca desfaz o pedido. Nas tentativas do meio, no nível aviso; o alerta (nível erro) só na última, quando também sai o aviso `pix-aberto` ao dono (P-1157; `logFailure` em `src/payments/jobs/tries.ts`, a tentativa contada pelo registro do job, como o Payload conta).
 - **Pix novo de um carrinho comprado durante a criação** (`cancelPurchasedPix`): se veio sem código, vai direto para esta tarefa; com código, é cancelado na hora e só vem para a fila se não fechar.
-- **Pix antigo de um checkout mudado:** a rota `/checkout/pix-aberto` o cancela na hora (o cancelamento que falha vai ao log, e o pagamento novo tenta de novo). Só se o código ainda está sendo gerado ela põe na fila a tarefa com `only`, que cancela só aquele Pix, uma vez por Pix (`queueDiscardedPix`): as recargas do Pagamento não repetem a tarefa nem o aviso. A cliente que volta ao checkout desse Pix apaga a marca de descartado (`keepPix`), e a tarefa, que leva a senha da marca, não o cancela; mudar de novo põe outra tarefa, e a de antes para.
+- **Pix antigo de um checkout mudado:** a rota `/checkout/pix-aberto` o cancela na hora. Se não cancelou (o código ainda sendo gerado, o cancelamento que falhou, a leitura do MP antes dele, o banco ao aplicar a resposta ou o teto de 15 s da rota passado no meio), ela põe na fila a tarefa com `only`, que relê e cancela só aquele Pix, uma vez por Pix (`queueDiscardedPix`); o mesmo no pagamento novo que não cancelou o Pix válido de antes (503 `pix_cancelamento`). A leitura que falha com o mesmo checkout não põe nada na fila: as recargas do Pagamento não repetem a tarefa nem o aviso. A cliente que volta ao checkout desse Pix apaga a marca de descartado (`keepPix`), e a tarefa, que leva a senha da marca, não o cancela; mudar de novo põe outra tarefa, e a de antes para.
 
 ## Conferência periódica
 
@@ -86,6 +86,7 @@ A tarefa `conferirPagamentos` roda a cada 10 min (D-0037, P-1121; `runPaymentChe
 | Abertas com id | Pix criado sem código (P-1106) | Espera; passada a validade com a folga (`generatingPixExpired`), fecha como `expired` com o alerta no log, sem e-mail (D-0063), também quando a leitura vem sem a referência (a order sendo processada; só uma referência diferente impede) |
 | Abertas com id | Cartão em análise há mais de 48 h | Cancelado no MP; se o MP não deixa, marcado `análise longa` e avisado ao dono uma vez (`cartao-em-analise`, D-0043) |
 | Abertas com id | Pix em análise (não o que está sendo gerado) criado há mais de 24 h | Marcado `análise longa` e avisado ao dono uma vez (`pix-em-analise`, D-0063), sem pedir o cancelamento nem fechar a tentativa: ele pode virar pago |
+| Abertas com id | Numa situação que a loja não conhece (fora de `KNOWN_STATUSES`, `src/lib/checkout/notCharging.ts`) | Segue aberta, contando como cobrando; a cada rodada, o log (nível erro) só com os ids e a situação (P-2082) |
 | Abertas sem id | Achada pela referência | Aplica o que achar |
 | Abertas sem id | Nada no MP | Fecha como não encontrada (P-1402) |
 | Encerradas | Aprovada depois, com valor ou moeda que não batem | A marca `valor diferente` e o aviso, sem pedido, qualquer que seja o status |
@@ -97,7 +98,7 @@ A tarefa `conferirPagamentos` roda a cada 10 min (D-0037, P-1121; `runPaymentChe
 
 - O meio (cartão ou Pix) é o da leitura ou, sem ele, o gravado na tentativa: a order do Pix sendo gerado pode vir sem o meio.
 - A API de Orders só cancela a order `created` ou `action_required` (documentação, 11/12/2026): o pedido de cancelar o cartão em análise costuma ser recusado, e aí só fica o aviso ao dono.
-- Por rodada, no máximo 25 abertas (com e sem id), 10 encerradas, 5 estornadas e 15 pagas (`PER_RUN`), nessa ordem, e 2 min de leituras. Com mais, cada rodada lê uma página, em rodízio.
+- Por rodada, no máximo 25 abertas (com e sem id), 10 encerradas, 5 estornadas e 15 pagas (`PER_RUN`), nessa ordem, e 2 min de leituras. Com mais, cada rodada lê uma página, em rodízio. A rodada que para pelo tempo vai ao log (nível aviso), com o grupo em que parou e quantas leu (P-2083).
 - A falha de uma tentativa vai ao log, só com o id, e não para as outras.
 
 ## Aviso ao dono por e-mail

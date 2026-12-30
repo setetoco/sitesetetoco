@@ -17,14 +17,14 @@ import { cancelPix } from './previousAttempts'
 
 /**
  * O carrinho já foi comprado (`purchasedAt`, gravado com a tentativa paga). Lido do banco agora.
- * A leitura falhou: segue como antes (o QR vai para a tela; se os 2 forem pagos, a liquidação
- * marca o pedido em dobro), com o erro no log.
+ * A leitura falhou: `'unknown'`, com o erro no log; quem chama não mostra o código (talvez
+ * comprado: seriam 2 pagamentos do mesmo carrinho).
  */
 export async function purchasedMeanwhile(
   req: PayloadRequest,
   cartID: number,
   transactionID: number,
-): Promise<boolean> {
+): Promise<boolean | 'unknown'> {
   try {
     return await cartPurchased(req.payload, cartID, req)
   } catch (error) {
@@ -33,7 +33,7 @@ export async function purchasedMeanwhile(
       transactionID,
       ...safeErrorFields(error),
     })
-    return false
+    return 'unknown'
   }
 }
 
@@ -47,6 +47,8 @@ export async function paidHere(req: PayloadRequest, transactionID: number): Prom
       collection: 'transactions',
       id: transactionID,
       depth: 0,
+      // A tentativa que este pagamento acabou de criar, para a conta já conferida (`buyerOf`).
+      overrideAccess: true,
       req,
     })
     return tx.status === 'succeeded'
@@ -80,6 +82,8 @@ export async function cancelPurchasedPix(
       collection: 'transactions',
       id: transactionID,
       depth: 0,
+      // A tentativa que este pagamento acabou de criar, para a conta já conferida (`buyerOf`).
+      overrideAccess: true,
       req,
     })
     const result = await cancelPix(req, client, tx, created)

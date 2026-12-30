@@ -853,11 +853,26 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     expect(tx.mercadopago?.statusDetail).toBe('pending_waiting_transfer')
   })
 
-  test('Pix gravado "in_process" que o MP lê em análise (não sendo gerado) → aguardando, nunca gerando', async () => {
+  // A4: situação incerta conta como ainda cobrando; a tela vai à Confirmação, que tem os textos.
+  test('Pix gravado "in_process" que o MP lê em análise (não sendo gerado) → em análise, nunca gerando nem aguardando', async () => {
     const a = await attempt({ statusDetail: 'in_process' })
     mp = () => a.payment({ status: 'in_process', status_detail: 'in_review' })
     clock = a.created + 11_000
-    expect(await status(a.reference)).toEqual({ estado: 'aguardando' })
+    expect(await status(a.reference)).toEqual({ estado: 'em_analise' })
+  })
+
+  test('Pix com o código que o MP lê em análise → em análise, sem o código', async () => {
+    const a = await attempt()
+    mp = () => a.payment({ status: 'in_process', status_detail: 'in_review' })
+    clock = a.created + 11_000
+    expect(await status(a.reference)).toEqual({ estado: 'em_analise' })
+  })
+
+  test('Pix numa situação do MP que a loja não conhece → conferindo, sem o código', async () => {
+    const a = await attempt()
+    mp = () => a.payment({ status: 'novo_status', status_detail: 'novo' })
+    clock = a.created + 11_000
+    expect(await status(a.reference)).toEqual({ estado: 'conferindo' })
   })
 
   test('o código chega com o carrinho já comprado por outra tentativa → nenhum QR (ninguém paga duas vezes)', async () => {
@@ -1480,6 +1495,47 @@ describe('pago um pagamento do carrinho pela conferência, os outros Pix dele s�
     expect(
       (await payload.findByID({ collection: 'transactions', id: other.tx.id, depth: 0 })).status,
     ).toBe('cancelled')
+    // A5: o Pix cancelado porque o carrinho foi comprado diz qual compra pagou (a mesma conta), e
+    // a tela abre a Confirmação dela, nunca "gere um novo".
+    expect(await status(other.reference)).toEqual({
+      estado: 'cancelado',
+      compra: paidOne.reference,
+    })
+  })
+
+  test('Pix cancelado num carrinho comprado sem uma compra da conta à vista → cancelado, sem compra', async () => {
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: productID, quantity: 2 }], currency: 'BRL' },
+    })
+    const a = await attempt({ status: 'cancelled', cart: cart.id })
+    await payload.db.updateOne({
+      collection: 'carts',
+      where: { id: { equals: cart.id } },
+      data: { purchasedAt: new Date().toISOString() },
+    })
+    expect(await status(a.reference)).toEqual({ estado: 'cancelado' })
+  })
+
+  test('Pix cancelado num carrinho comprado por uma tentativa de outra conta → cancelado, sem a referência dela (D-0093)', async () => {
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: productID, quantity: 2 }], currency: 'BRL' },
+    })
+    const a = await attempt({ status: 'cancelled', cart: cart.id })
+    // A compra que pagou o carrinho é de outra conta: a referência dela nunca vai a esta.
+    const theirs = await attempt({ status: 'succeeded', cart: cart.id })
+    await payload.db.updateOne({
+      collection: 'transactions',
+      where: { id: { equals: theirs.tx.id } },
+      data: { customer: stranger },
+    })
+    await payload.db.updateOne({
+      collection: 'carts',
+      where: { id: { equals: cart.id } },
+      data: { purchasedAt: new Date().toISOString() },
+    })
+    expect(await status(a.reference)).toEqual({ estado: 'cancelado' })
   })
 
   test('sem o id (achado pela busca): o aprovado vira pedido e o outro Pix do carrinho fecha cancelado', async () => {

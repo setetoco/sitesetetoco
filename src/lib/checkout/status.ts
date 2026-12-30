@@ -1,7 +1,13 @@
 import { createLocalReq, type Payload } from 'payload'
 
-import { cartPurchased, isUnsettledMoney, moneyOnHold } from '@/lib/checkout/purchase'
+import {
+  cartPurchased,
+  isUnsettledMoney,
+  moneyOnHold,
+  purchaseReference,
+} from '@/lib/checkout/purchase'
 import { refusalKindOf } from '@/lib/checkout/cardMessages'
+import { KNOWN_STATUSES } from '@/lib/checkout/notCharging'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 import { REFUNDED_DETAIL } from '@/lib/orderIssue'
 import { orderAmountsOf, orderDeliveryOf, paidTotalOf } from '@/lib/order/amounts'
@@ -43,9 +49,17 @@ type PixRead = Pick<NonNullable<CheckoutStatus['pix']>, 'qrCode' | 'qrCodeBase64
 
 /**
  * `generating`: o que a última leitura do MP disse do Pix sendo gerado (P-1106); sem leitura, ou
- * com ela falhando, `undefined` (vale o que a tentativa tem gravado).
+ * com ela falhando, `undefined` (vale o que a tentativa tem gravado). `uncertain`: o Pix que o MP
+ * leu em análise (`em_analise`) ou numa situação que a loja não conhece (`conferindo`): pode ser
+ * pago, e nunca vira "venceu" nem um código para pagar (`src/lib/checkout/notCharging.ts`).
  */
-type LastRead = { at: number; pix?: PixRead; expired?: boolean; generating?: boolean }
+type LastRead = {
+  at: number
+  pix?: PixRead
+  expired?: boolean
+  generating?: boolean
+  uncertain?: 'em_analise' | 'conferindo'
+}
 
 export type StatusDeps = { gateway: () => MercadoPagoGateway; now: () => number }
 
@@ -139,6 +153,12 @@ async function findAttempt(
 /** Pix ainda pendente no MP: o QR e a validade, ou só "vencido"; ou ainda sendo gerado. */
 function pixOf(tx: Transaction, payment: PaymentResponse, at: number): Omit<LastRead, 'at'> {
   if (pixAwaitingCode(payment, tx.mercadopago)) return { generating: true }
+  if (payment.payment_method_id === 'pix' && payment.status === 'in_process') {
+    return { generating: false, uncertain: 'em_analise' }
+  }
+  if (payment.payment_method_id === 'pix' && !KNOWN_STATUSES.has(payment.status ?? '')) {
+    return { generating: false, uncertain: 'conferindo' }
+  }
   if (payment.status !== 'pending' || payment.payment_method_id !== 'pix') {
     return { generating: false }
   }
@@ -237,6 +257,7 @@ async function statusOf(
       ) {
         return status('gerando')
       }
+      if (last?.uncertain) return status(last.uncertain)
       // Sem o valor gravado, nenhum QR: a tela nunca mostra um Pix sem dizer quanto ele cobra.
       if (!last?.pix || !tx.amount) return status('aguardando')
       // O carrinho já comprado por outra tentativa: nenhum QR (ninguém paga duas vezes); a fila
@@ -266,11 +287,32 @@ async function statusOf(
       }
     }
     case 'expired':
-      return status('expirado')
+      return closedPix(payload, tx, status('expirado'))
     case 'cancelled':
+      return closedPix(payload, tx, status('cancelado'))
     case 'refunded':
       return status('cancelado')
   }
+}
+
+/**
+ * O Pix fechado (cancelado ou vencido) num carrinho que outra tentativa da mesma conta comprou: a
+ * referência da compra vai junto (`compra`), e a tela abre a Confirmação dela em vez de "Gere um
+ * novo para pagar". A compra de outra conta não aparece (D-0093).
+ */
+async function closedPix(
+  payload: Payload,
+  tx: Transaction,
+  closed: CheckoutStatus,
+): Promise<CheckoutStatus> {
+  const cartID = idOf(tx.cart)
+  const customerID = idOf(tx.customer)
+  if (tx.mercadopago?.paymentMethodId !== 'pix' || cartID === undefined || !customerID) {
+    return closed
+  }
+  if (!(await cartPurchased(payload, cartID))) return closed
+  const compra = await purchaseReference(payload, cartID, customerID)
+  return compra && compra !== tx.mercadopago.reference ? { ...closed, compra } : closed
 }
 
 /**

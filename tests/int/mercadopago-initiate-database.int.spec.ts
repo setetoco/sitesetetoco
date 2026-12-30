@@ -82,12 +82,22 @@ function writeFails(status: Transaction['status']) {
   })
 }
 /** A releitura do carrinho, fora da transação, depois da compra: falha. */
+/**
+ * A releitura do carrinho depois de uma tentativa anterior virar pedido (`purchasedOrChanged`): só o
+ * id, fora da trava da criação (sem transação). A da conta (`cartOfUser`) e a do valor
+ * (`cartCharge`) filtram de outro jeito; a da trava vai na transação dela.
+ */
+const isCartReread = (args: { collection: string; where?: unknown; req?: unknown }) =>
+  args.collection === 'carts' &&
+  !(args.req as { transactionID?: unknown } | undefined)?.transactionID &&
+  JSON.stringify(args.where) ===
+    JSON.stringify({ id: { equals: (args.where as { id?: { equals?: unknown } })?.id?.equals } })
 function cartRereadFails() {
   const findOne = payload.db.findOne.bind(payload.db)
   vi.spyOn(payload.db, 'findOne').mockImplementation((async (
     args: Parameters<typeof findOne>[0],
   ) => {
-    if (args.collection === 'carts' && !args.req) throw databaseError(DOWN)
+    if (isCartReread(args)) throw databaseError(DOWN)
     return findOne(args)
   }) as typeof payload.db.findOne)
 }
@@ -239,7 +249,12 @@ describe('ao abrir a transação de uma leitura → a outra, paga, ainda vira pe
     vi.restoreAllMocks()
     // A que falhou foi lida antes da paga: é a ordem que prende o `req`.
     expect(logged).toContainEqual(expect.objectContaining({ transactionID: closed.id }))
-    expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+    expect(result).toEqual({
+      error: true,
+      status: 409,
+      message: PURCHASED,
+      details: { reference: expect.any(String) },
+    })
     expect((await reload(paid.id)).status).toBe('succeeded')
   })
 
@@ -257,7 +272,12 @@ describe('ao abrir a transação de uma leitura → a outra, paga, ainda vira pe
     const logged = logError.mock.calls.map(([entry]) => entry)
     vi.restoreAllMocks()
     expect(logged).toContainEqual(expect.objectContaining({ transactionID: broken.id }))
-    expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+    expect(result).toEqual({
+      error: true,
+      status: 409,
+      message: PURCHASED,
+      details: { reference: expect.any(String) },
+    })
     expect((await reload(paid.id)).status).toBe('succeeded')
   })
 
@@ -276,7 +296,12 @@ describe('ao abrir a transação de uma leitura → a outra, paga, ainda vira pe
     beginFailsOnce()
     const { result } = await initiateOn(cart, CARD)
     vi.restoreAllMocks()
-    expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+    expect(result).toEqual({
+      error: true,
+      status: 409,
+      message: PURCHASED,
+      details: { reference: expect.any(String) },
+    })
     expect((await reload(old.id)).mercadopago?.paymentId).toBe(ids[1])
   })
 
@@ -293,7 +318,12 @@ describe('ao abrir a transação de uma leitura → a outra, paga, ainda vira pe
     beginFailsOnce()
     const { result } = await initiateOn(cart, CARD)
     vi.restoreAllMocks()
-    expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+    expect(result).toEqual({
+      error: true,
+      status: 409,
+      message: PURCHASED,
+      details: { reference: expect.any(String) },
+    })
     expect((await reload(paid.id)).status).toBe('succeeded')
   })
 })
@@ -321,7 +351,12 @@ describe('ao aplicar a leitura do Mercado Pago', () => {
     const { result } = await initiateOn(cart, CARD)
     const logged = logError.mock.calls.map(([entry]) => entry)
     vi.restoreAllMocks()
-    expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+    expect(result).toEqual({
+      error: true,
+      status: 409,
+      message: PURCHASED,
+      details: { reference: expect.any(String) },
+    })
     expect((await reload(paid.id)).status).toBe('succeeded')
     expect(logged).toContainEqual(expect.objectContaining({ transactionID: old.id, code: DOWN }))
   })
@@ -449,12 +484,17 @@ test('a recusa já decidida passa: a 1ª releitura ainda vê o carrinho aberto �
     args: Parameters<typeof findOne>[0],
   ) => {
     const found = await findOne(args)
-    if (args.collection !== 'carts' || args.req || stale) return found
+    if (!isCartReread(args) || stale) return found
     stale = true
     return { ...found, purchasedAt: null }
   }) as typeof payload.db.findOne)
   const { result } = await initiateOn(cart, CARD)
   vi.restoreAllMocks()
   expect(stale).toBe(true)
-  expect(result).toEqual({ error: true, status: 409, message: PURCHASED })
+  expect(result).toEqual({
+    error: true,
+    status: 409,
+    message: PURCHASED,
+    details: { reference: expect.any(String) },
+  })
 })
