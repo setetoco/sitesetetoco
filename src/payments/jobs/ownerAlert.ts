@@ -93,9 +93,9 @@ export const OWNER_ALERTS = {
     subject: 'loja recusando acessos: falta o IP do cliente',
     body: `A loja recebeu acessos sem o IP do cliente e os recusou, porque sem ele a proteção contra robôs não funciona. Enquanto isso, as clientes não conseguem entrar na conta, mexer no carrinho nem comprar, e o login do painel pode falhar. É configuração da hospedagem: o proxy tem de mandar o IP, e o TRUSTED_IP_HEADER tem de ter o nome desse cabeçalho. Se o proxy está certo, alguém está chegando direto ao servidor, e a hospedagem deve fechar esse caminho. ${HOURLY}`,
   },
-  // Texto a aprovar pelo dono (P-2079): o banco dos limites falhou e cada servidor conta sozinho.
+  // P-2079: o banco dos limites falhou e cada servidor conta sozinho.
   'limites-na-memoria': {
-    subject: 'proteção contra robôs valendo pela metade',
+    subject: 'proteção contra robôs enfraquecida: o banco não respondeu',
     body: `O banco da loja não respondeu a tempo para contar os acessos, e cada servidor passou a contar sozinho. Enquanto isso, os limites contra robôs (login, cadastro, pagamento) valem para cada servidor, e não para a loja inteira: com vários servidores, um robô consegue mais tentativas. As clientes não são barradas por isso. Confira se o banco está no ar e se não está sobrecarregado. ${HOURLY}`,
   },
   'mp-conta': {
