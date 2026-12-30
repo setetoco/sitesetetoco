@@ -260,7 +260,7 @@ No Mercado Pago, no máximo 1 leitura a cada 10 s por carrinho, para todos os se
 
 ### Dinheiro sem pedido barra a cobrança nova
 
-Enquanto o carrinho tem uma tentativa com marca de dinheiro (`isUnsettledMoney` em `src/lib/checkout/purchase.ts`), nada novo é cobrado nele. Na prática a conta fica sem comprar: a loja reabre sempre o carrinho aberto dela.
+Enquanto o carrinho tem uma tentativa com marca de dinheiro (`isUnsettledMoney` em `src/lib/checkout/purchase.ts`), nada novo é cobrado nele. A trava é do carrinho (`moneyOnHold` lê pelo carrinho), não da conta; como a loja reabre sempre o carrinho aberto da conta, na prática ela fica sem comprar enquanto a marca vale.
 
 | Onde | O que acontece |
 | --- | --- |

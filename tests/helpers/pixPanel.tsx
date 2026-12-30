@@ -69,7 +69,8 @@ export const refused = (status: number, message: string, extra: object = {}) => 
   ...extra,
 })
 
-export type Reply = { status: number; body: unknown }
+/** `date`: a hora da resposta (`Date`), no relógio do servidor. */
+export type Reply = { status: number; body: unknown; date?: string }
 /** O `initiate` falso: recebe o corpo enviado; cada teste diz o que ele responde. */
 export const initiate = vi.fn<(body: Record<string, unknown>) => Promise<Reply> | Reply>()
 /** A rota do Pix aberto (`POST /checkout/pix-aberto`); por padrão, nenhum. */
@@ -78,6 +79,8 @@ export const openPix = vi.fn<(body: Record<string, unknown>) => Reply>()
 export const estado = vi.fn<(ref: string) => Reply | Promise<Reply>>()
 /** O pagamento anterior (`POST /checkout/anterior`, P-1112); por padrão, conferindo. */
 export const anterior = vi.fn<(body: Record<string, unknown>) => Reply>()
+/** Quem está logado neste navegador (`GET /api/users/me`); por padrão, a conta da tela (9). */
+export const me = vi.fn<() => Reply | Promise<Reply>>()
 export async function fakeFetch(url: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const path = String(url)
   let reply: Reply
@@ -89,12 +92,14 @@ export async function fakeFetch(url: RequestInfo | URL, init?: RequestInit): Pro
     reply = await estado(decodeURIComponent(path.slice('/checkout/estado?ref='.length)))
   } else if (path === '/checkout/anterior' && init?.method === 'POST') {
     reply = anterior(JSON.parse(String(init.body)))
+  } else if (path === '/api/users/me') {
+    reply = await me()
   } else {
     throw new Error(`pedido inesperado: ${path}`)
   }
   return new Response(JSON.stringify(reply.body), {
     status: reply.status,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(reply.date ? { Date: reply.date } : {}) },
   })
 }
 export const bodies = () => initiate.mock.calls.map(([body]) => body)
@@ -131,7 +136,12 @@ export const choosePix = () =>
     ),
   )
 export const button = (name: string) => screen.getByRole('button', { name })
-export const click = (element: HTMLElement) => act(async () => void fireEvent.click(element))
+/** Um clique como o de verdade: o botão recebe o foco antes (o `fireEvent` sozinho não o move). */
+export const click = (element: HTMLElement) =>
+  act(async () => {
+    element.focus()
+    fireEvent.click(element)
+  })
 export const generate = () => click(button('Gerar código Pix'))
 export const panel = () => document.querySelector<HTMLElement>('[data-slot="payment-panel"]')!
 /** A mensagem do painel: o elemento em foco tem de ser ela. */
@@ -164,6 +174,7 @@ export function setupPixPanel() {
     openPix.mockReturnValue({ status: 200, body: { reference: null } })
     estado.mockReturnValue({ status: 200, body: { estado: 'aguardando' } })
     anterior.mockReturnValue({ status: 200, body: { estado: 'conferindo' } })
+    me.mockReturnValue({ status: 200, body: { user: { id: 9 } } })
     let issued = 0
     turnstile.getToken.mockImplementation(async () => ({ token: `token-${++issued}` }))
     turnstile.siteKeys = []
@@ -189,6 +200,7 @@ export function setupPixPanel() {
     openPix.mockReset()
     estado.mockReset()
     anterior.mockReset()
+    me.mockReset()
     turnstile.getToken.mockReset()
     device.id = undefined
     plugin.refreshCart.mockClear()

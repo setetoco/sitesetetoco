@@ -2,6 +2,7 @@ import {
   contactSchema,
   deliverySchema,
   knownFields,
+  NOT_YOURS_CART,
   type CheckoutAttempt,
   type CheckoutContact,
   type CheckoutDelivery,
@@ -10,7 +11,11 @@ import {
 } from '@/lib/checkout/contract'
 import { isRefusalKind, type RefusalKind } from '@/lib/checkout/cardMessages'
 import { challengeUrl } from '@/lib/checkout/challenge'
-import { PAYMENT_DEADLINE_MS } from '@/lib/checkout/deadline'
+import {
+  CHECKOUT_READ_WAIT_MS,
+  OPEN_PIX_WAIT_MS,
+  PAYMENT_DEADLINE_MS,
+} from '@/lib/checkout/deadline'
 import { NO_CLIENT_IP, TOO_MANY_REQUESTS } from '@/lib/rateLimit/messages'
 import type { ShippingServiceKey } from '@/lib/shipping/services'
 
@@ -152,24 +157,51 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== ''
 
+/** Abaixo disto, a diferença entre os relógios não muda nada (a folga do servidor é de 2 min). */
+const CLOCK_SKEW_MIN_MS = 60_000
+/** Uma diferença nova a menos disto da última medida é a mesma (o corte no segundo e a rede). */
+const CLOCK_SKEW_STABLE_MS = 45_000
+/** A última diferença medida, em minutos inteiros (`clockSkewOf`). */
+let measuredSkew = 0
+
+/**
+ * Quanto o relógio do aparelho está à frente do servidor (ms; negativo, atrás), pela hora da
+ * resposta (`Date`, que o servidor põe em toda resposta), em minutos inteiros; 0 sem ela, com ela
+ * torta ou com menos de 1 min de diferença. A validade do Pix vem no relógio do servidor, e a
+ * tela conta pelo do aparelho: adiantado 1 h, o código nasceria vencido (B1).
+ */
+const clockSkewOf = (response: Response): number => {
+  const server = Date.parse(response.headers.get('Date') ?? '')
+  if (Number.isNaN(server)) return 0
+  const skew = Date.now() - server
+  // A hora vem cortada no segundo e soma a demora da rede: perto da metade de um minuto, uma
+  // consulta arredondaria para cima e a outra para baixo, e a validade trocaria na tela.
+  if (Math.abs(skew - measuredSkew) < CLOCK_SKEW_STABLE_MS) return measuredSkew
+  measuredSkew = Math.abs(skew) < CLOCK_SKEW_MIN_MS ? 0 : Math.round(skew / 60_000) * 60_000
+  return measuredSkew
+}
+
 /**
  * O Pix da resposta, sempre com o valor que ele cobra: sem ele, nenhum Pix (nunca um QR sem
- * dizer quanto cobra; decisão B do dono, 07/12/2026).
+ * dizer quanto cobra; decisão B do dono, 07/12/2026). A validade passa ao relógio do aparelho
+ * (`skew`, `clockSkewOf`).
  */
-function readPix(value: unknown): Pix | undefined {
+function readPix(value: unknown, skew: number): Pix | undefined {
   if (!isObject(value)) return undefined
   const { qrCode, qrCodeBase64, expiresAt, totalCents } = value
   if (!isText(qrCode) || !isText(qrCodeBase64) || !isText(expiresAt)) return undefined
   if (!isCount(totalCents, 1)) return undefined
-  return { qrCode, qrCodeBase64, expiresAt, totalCents }
+  const at = Date.parse(expiresAt)
+  const local = skew === 0 || Number.isNaN(at) ? expiresAt : new Date(at + skew).toISOString()
+  return { qrCode, qrCodeBase64, expiresAt: local, totalCents }
 }
 
 /**
  * O Pix pendente do estado (Confirmação): o QR com o valor (`readPix`); o primeiro nome e a
  * cidade/UF só os três juntos.
  */
-function readStatusPix(value: unknown): CheckoutStatus['pix'] {
-  const pix = readPix(value)
+function readStatusPix(value: unknown, skew: number): CheckoutStatus['pix'] {
+  const pix = readPix(value, skew)
   if (!pix || !isObject(value)) return undefined
   const { primeiroNome, cidade, uf } = value
   return {
@@ -192,6 +224,31 @@ const paymentOf = (payment: PaymentChoice): PaymentChoice =>
 
 /** Corpo em JSON, ou `undefined` se não for JSON. */
 const readJson = (response: Response): Promise<unknown> => response.json().catch(() => undefined)
+
+/**
+ * O prazo de uma consulta (B11): o `signal` que o `fetch` usa aborta no prazo ou quando quem
+ * chama aborta. Só o de quem chama lança o `AbortError` (`signal?.aborted`); o prazo vira o
+ * "não se sabe" de cada consulta. `AbortController` com `setTimeout`, não `AbortSignal.any` nem
+ * `AbortSignal.timeout`: aparelho velho (`.claude/rules/codigo.md`).
+ */
+function readDeadline(ms: number, signal?: AbortSignal): { signal: AbortSignal; done: () => void } {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), ms)
+  // Abortada por quem chama, o prazo não fica rodando (nem se o `fetch` demora a desistir).
+  const follow = () => {
+    clearTimeout(timer)
+    controller.abort(signal?.reason)
+  }
+  if (signal?.aborted) follow()
+  else signal?.addEventListener('abort', follow, { once: true })
+  return {
+    signal: controller.signal,
+    done: () => {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', follow)
+    },
+  }
+}
 
 /**
  * Inicia o pagamento. Nunca lança: rede, plugin, servidor e o prazo da resposta
@@ -259,12 +316,14 @@ export async function initiateCheckoutPayment(input: InitiateInput): Promise<Ini
       ...(isObject(details) ? { details } : {}),
     }
   }
-  // 4xx sem `error`: o plugin recusou antes do adaptador (nada cobrado); 5xx: não se sabe.
+  // 4xx sem `error`: o plugin recusou antes do adaptador (nada cobrado); 5xx: não se sabe. O 404
+  // é o carrinho que o plugin não acha para a conta (o de outra conta, que a tela ainda mostra).
+  if (response.status === 404) return { ...failed, message: NOT_YOURS_CART, code: 'conta' }
   if (!response.ok) return response.status >= 500 ? lost : failed
   // Sem referência não há como seguir para a Confirmação: é erro, nunca sucesso.
   const { reference, status, recusa } = data
   if (!isText(reference) || !isText(status)) return lost
-  const pix = readPix(data.pix)
+  const pix = readPix(data.pix, clockSkewOf(response))
   const ticketUrl =
     isObject(data.pix) && isText(data.pix.ticketUrl) ? data.pix.ticketUrl : undefined
   const challenge = isObject(data.desafio) ? challengeUrl(data.desafio.url) : undefined
@@ -362,28 +421,39 @@ export async function fetchCheckoutStatus(
   ref: string,
   signal?: AbortSignal,
 ): Promise<CheckoutStatusResult> {
+  const deadline = readDeadline(CHECKOUT_READ_WAIT_MS, signal)
   let response: Response
+  let data: unknown
   try {
     // Só a conta dona da compra a lê (D-0093): o cookie vai junto, e só à própria loja.
     response = await fetch(`/checkout/estado?ref=${encodeURIComponent(ref)}`, {
       credentials: 'same-origin',
       cache: 'no-store',
-      signal,
+      signal: deadline.signal,
     })
+    if (!response.ok) return { ok: false, httpStatus: response.status }
+    data = await readJson(response)
   } catch (error) {
     if (signal?.aborted) throw error
     return { ok: false, httpStatus: 0 }
+  } finally {
+    deadline.done()
   }
-  if (!response.ok) return { ok: false, httpStatus: response.status }
-  const data = await readJson(response)
   if (signal?.aborted) throw signal.reason
-  if (!isObject(data) || !ESTADOS.includes(data.estado as CheckoutStatus['estado'])) {
-    return { ok: false, httpStatus: response.status }
+  // O corpo que o prazo cortou: sem resposta, como sem conexão.
+  if (deadline.signal.aborted) return { ok: false, httpStatus: 0 }
+  if (!isObject(data) || !isText(data.estado)) return { ok: false, httpStatus: response.status }
+  // Um estado que esta tela não conhece (o servidor mais novo que ela) cai no caso mais seguro, o
+  // "a loja ainda confere": a Confirmação, que segue conferindo; nunca "venceu" (B15).
+  if (!ESTADOS.includes(data.estado as CheckoutStatus['estado'])) {
+    return { ok: true, status: { estado: 'conferindo' } }
   }
   // Só o que passa no contrato: um campo torto sai sozinho (um `pix` vazio viraria QR vazio).
-  const { pedido, recusa, forma } = data
-  const pix = readStatusPix(data.pix)
+  const { pedido, recusa, forma, compra } = data
+  const pix = readStatusPix(data.pix, clockSkewOf(response))
   const resumo = readSummary(data.resumo)
+  // A compra da conta que pagou o carrinho: só no Pix encerrado, como o contrato diz.
+  const closed = data.estado === 'cancelado' || data.estado === 'expirado'
   return {
     ok: true,
     status: {
@@ -393,7 +463,38 @@ export async function fetchCheckoutStatus(
       ...(forma === 'pix' || forma === 'card' ? { forma } : {}),
       ...(pix ? { pix } : {}),
       ...(resumo ? { resumo } : {}),
+      ...(closed && isText(compra) ? { compra } : {}),
     },
+  }
+}
+
+/** Quanto a tela espera a leitura da conta deste navegador. */
+const SIGNED_IN_TIMEOUT_MS = 10_000
+
+/**
+ * Quem está logado neste navegador agora (`GET /api/users/me`): o id, `null` sem login, ou
+ * `'unknown'` (erro, sem conexão, sem resposta no prazo, resposta torta). Outra aba pode ter
+ * trocado a conta: a desta tela é a do `useAuth`, lida ao abrir.
+ */
+export async function fetchSignedInID(): Promise<number | null | 'unknown'> {
+  const controller = new AbortController()
+  const deadline = setTimeout(() => controller.abort(), SIGNED_IN_TIMEOUT_MS)
+  try {
+    const response = await fetch('/api/users/me', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+    if (!response.ok) return 'unknown'
+    const data = await readJson(response)
+    if (!isObject(data) || !('user' in data)) return 'unknown'
+    if (data.user === null) return null
+    const id = isObject(data.user) ? data.user.id : undefined
+    return typeof id === 'number' && Number.isSafeInteger(id) ? id : 'unknown'
+  } catch {
+    return 'unknown'
+  } finally {
+    clearTimeout(deadline)
   }
 }
 
@@ -411,6 +512,7 @@ export async function fetchCheckoutAttempt(
     cartID: input.cartID,
     click: input.click,
   }
+  const deadline = readDeadline(CHECKOUT_READ_WAIT_MS)
   try {
     // Para o carrinho de conta a rota lê o login: o cookie, só da própria loja.
     const response = await fetch('/checkout/tentativa', {
@@ -419,6 +521,7 @@ export async function fetchCheckoutAttempt(
       body: JSON.stringify(body),
       credentials: 'same-origin',
       cache: 'no-store',
+      signal: deadline.signal,
     })
     if (response.status === 401) return 'signedOut'
     if (!response.ok) return null
@@ -432,6 +535,8 @@ export async function fetchCheckoutAttempt(
     return { estado: 'nenhuma' }
   } catch {
     return null
+  } finally {
+    deadline.done()
   }
 }
 
@@ -446,6 +551,7 @@ export async function fetchPreviousAttempt(
   cartID: number,
   signal?: AbortSignal,
 ): Promise<CheckoutPrevious | 'signedOut' | null> {
+  const deadline = readDeadline(CHECKOUT_READ_WAIT_MS, signal)
   try {
     // A rota lê o login (só a conta dona do carrinho): o cookie, só da própria loja.
     const response = await fetch('/checkout/anterior', {
@@ -454,7 +560,7 @@ export async function fetchPreviousAttempt(
       body: JSON.stringify({ cartID }),
       credentials: 'same-origin',
       cache: 'no-store',
-      signal,
+      signal: deadline.signal,
     })
     if (response.status === 401) return 'signedOut'
     if (!response.ok) return null
@@ -470,6 +576,8 @@ export async function fetchPreviousAttempt(
   } catch (error) {
     if (signal?.aborted) throw error
     return null
+  } finally {
+    deadline.done()
   }
 }
 
@@ -490,16 +598,22 @@ export type OpenPixResult =
    * recusado, e o carrinho comprado sairia do navegador: a cliente veria um carrinho vazio.
    */
   | { kind: 'follow'; reference: string }
-  /** Nenhum, erro ou sem conexão: a tela segue para um pagamento novo. */
+  /** Nenhum (ou uma recusa da rota, 4xx): a tela segue para um pagamento novo. */
   | { kind: 'none' }
   /**
-   * 429, o limite por IP (P-1716), ou 503 do pedido sem o IP do cliente na loja no ar (P-1136):
-   * não se sabe se há Pix aberto. Nunca vira "nenhum": a tela mostra `message` (a frase de cada
-   * recusa) e não gera um Pix novo, que cancelaria o QR que a cliente pode ter aberto no banco.
+   * Não se sabe se há Pix aberto: o limite por IP (429, P-1716), o pedido sem o IP do cliente na
+   * loja no ar (503, P-1136), o "não sei" da rota ou outro erro do servidor (5xx) e a falta de
+   * conexão. Nunca vira "nenhum": a tela mostra `message` (a frase de cada caso) e não gera um Pix
+   * novo, que cancelaria o QR que a cliente pode ter aberto no banco.
    */
   | { kind: 'limited'; message: string }
 
 const NO_OPEN_PIX = { kind: 'none' } as const
+
+/** A pergunta pelo Pix aberto sem resposta: erro do servidor, sem conexão ou sem resposta no prazo. */
+export const OPEN_PIX_UNKNOWN =
+  'Não conseguimos conferir se há um código Pix aberto. Tente de novo em instantes.'
+const UNKNOWN_OPEN_PIX = { kind: 'limited', message: OPEN_PIX_UNKNOWN } as const
 
 /**
  * Pix pendente que pode ser reaberto (`POST /checkout/pix-aberto`): `OpenPixResult`.
@@ -521,13 +635,14 @@ export async function fetchOpenPix(
       seenMaxDays: input.shipping.seenMaxDays,
     },
   }
+  const deadline = readDeadline(OPEN_PIX_WAIT_MS, signal)
   try {
     const response = await fetch('/checkout/pix-aberto', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       cache: 'no-store',
-      signal,
+      signal: deadline.signal,
     })
     if (response.status === 429) return { kind: 'limited', message: TOO_MANY_REQUESTS }
     const data = await readJson(response)
@@ -535,9 +650,12 @@ export async function fetchOpenPix(
     if (response.status === 503 && isObject(data) && data.error === NO_CLIENT_IP) {
       return { kind: 'limited', message: NO_CLIENT_IP }
     }
+    if (response.status >= 500) return UNKNOWN_OPEN_PIX
+    // O corpo que não se leu (prazo, conexão caída, proxy com HTML) não diz que não há Pix aberto.
+    if (response.ok && (deadline.signal.aborted || !isObject(data))) return UNKNOWN_OPEN_PIX
     if (!response.ok || !isObject(data) || !isText(data.reference)) return NO_OPEN_PIX
     if (data.acompanhar === true) return { kind: 'follow', reference: data.reference }
-    const pix = readPix(data.pix)
+    const pix = readPix(data.pix, clockSkewOf(response))
     if (!pix) return NO_OPEN_PIX
     return {
       kind: 'open',
@@ -548,6 +666,8 @@ export async function fetchOpenPix(
     }
   } catch (error) {
     if (signal?.aborted) throw error
-    return NO_OPEN_PIX
+    return UNKNOWN_OPEN_PIX
+  } finally {
+    deadline.done()
   }
 }

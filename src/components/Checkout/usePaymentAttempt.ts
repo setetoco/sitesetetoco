@@ -35,15 +35,16 @@ function cartSecret(): string | null {
  * - `left`: a tela saiu para a Entrega (sem o CPF em memória, ou o servidor recusou a forma
  *   de envio, a Cidade ou a UF), ou o painel saiu da tela no meio da verificação anti-robô, ou a
  *   cliente trocou o frete enquanto o pedido ia (a recotação do frete antigo não vale mais).
- *   Nada foi cobrado e não há o que mostrar;
+ *   Nada foi cobrado e não há o que mostrar. Também o carrinho já comprado por uma compra da
+ *   própria conta: a tela sai para a Confirmação dela;
  * - `answered`: o servidor criou o pagamento (o painel lê o `outcome`: o código do Pix, ou
  *   o status do cartão);
  * - `refused`: o que mostrar, e o passo (`step`) que o painel traduz no botão dele. Em
  *   `confirm`, o valor novo já está no resumo (o frete gravado, ou o carrinho lido de
  *   novo; `productsCents` é o total dos produtos que o servidor vai cobrar); em `cart`, o
- *   carrinho já foi lido de novo; em `wait`, a tela já espera pela tentativa em curso
- *   (`watch.confirm`); em `ongoing`, também, se o servidor a indicou (`watch.follow`;
- *   `watched` diz se há essa espera); em `lost`, a resposta se perdeu; em `paused`, o cartão
+ *   carrinho já foi lido de novo; em `wait`, a tela já espera pela tentativa em curso, se há
+ *   uma (`watch.confirm`; `watched` diz se há essa espera); em `ongoing`, também, se o servidor a
+ *   indicou (`watch.follow`; `watched` diz se há essa espera); em `lost`, a resposta se perdeu; em `paused`, o cartão
  *   está pausado pelo teto de recusas (D-0044); em `generating`, um Pix desta compra ainda sendo
  *   gerado (`pix_gerando`, P-1106): a tela confere a tentativa dele, se o servidor a indicou
  *   (paga → a Confirmação), sem que o fim dessa espera mude a mensagem; em `previous`, a tentativa
@@ -112,10 +113,13 @@ export function usePaymentAttempt({
   turnstileSiteKey: string
   /** A espera pela tentativa em curso e pelo pagamento anterior (`usePixWatch`). */
   watch: {
-    confirm: (message: string, reference?: string) => void
+    /** `true` se há uma tentativa a esperar (a indicada, ou o código que saiu desta tela). */
+    confirm: (message: string, reference?: string) => boolean
     follow: (reference: string) => void
     awaitPrevious: (cartID: number, message: string) => void
     forgetPrevious: () => void
+    /** A Confirmação de uma compra (a tela sai para ela). */
+    leave: (reference: string) => void
   }
 }) {
   const { email, cpf, contact, delivery, shipping, save, readLatest, requestFocus } =
@@ -272,21 +276,28 @@ export function usePaymentAttempt({
       case 'login':
         askLogin()
         return { kind: 'left' }
+      case 'bought':
+        // Comprado por uma compra da própria conta (o cartão noutra aba, o Pix pago com o aviso
+        // atrasado): a Confirmação dela, que concilia; nunca o carrinho vazio sem o pedido.
+        watch.leave(refused.reference)
+        return { kind: 'left' }
       case 'cart':
         // O carrinho de agora: se já foi comprado, o vigia da loja o tira do navegador
         // (`PurchasedCartWatch`); se não chegar, a mensagem e o "Voltar ao carrinho".
         await refreshWithin(refreshCart)
         return { kind: 'refused', step: 'cart', message }
-      case 'wait':
-        watch.confirm(message, refused.reference)
+      case 'wait': {
+        const watched = watch.confirm(message, refused.reference)
         return {
           kind: 'refused',
           step: 'wait',
           message,
+          watched,
           click,
           reference: refused.reference,
           earlier: outcome.status === 409,
         }
+      }
       case 'ongoing':
         // A tentativa anterior, se o servidor a indicou, também é conferida (paga → a
         // Confirmação).

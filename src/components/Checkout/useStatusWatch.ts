@@ -23,7 +23,9 @@ const MAX_TIMEOUT_MS = 2 ** 31 - 1
  * - 401 (a conta saiu) → `signedOut`, e a espera para; sem ele, segue como sem conexão;
  * - sem conexão ou 503: segue no próximo ciclo, sem aviso.
  * No `until` a espera para e o estado é conferido uma última vez, com prazo de 10 s:
- * `expired` recebe o estado lido, ou `null` (nenhuma resposta com estado no prazo).
+ * `expired` recebe o estado lido, ou `null` (nenhuma resposta com estado no prazo), e se ficou
+ * sem resposta (`unanswered`: sem conexão, prazo, erro, limite, resposta torta; o 400/404 da
+ * referência desconhecida é uma resposta).
  * Um `round` novo recomeça a espera já com uma consulta.
  */
 export function useStatusWatch(
@@ -31,7 +33,7 @@ export function useStatusWatch(
   round: number,
   on: {
     status: (status: CheckoutStatus, reference: string) => boolean
-    expired: (status: CheckoutStatus | null, reference: string) => void
+    expired: (status: CheckoutStatus | null, reference: string, unanswered: boolean) => void
     lost: () => void
     signedOut?: (reference: string) => void
   },
@@ -39,8 +41,9 @@ export function useStatusWatch(
   const status = useEffectEvent((read: CheckoutStatus, reference: string) =>
     on.status(read, reference),
   )
-  const expired = useEffectEvent((read: CheckoutStatus | null, reference: string) =>
-    on.expired(read, reference),
+  const expired = useEffectEvent(
+    (read: CheckoutStatus | null, reference: string, unanswered: boolean) =>
+      on.expired(read, reference, unanswered),
   )
   const lost = useEffectEvent(() => on.lost())
   /** O 401 com quem o trate: `true` se a espera acabou. */
@@ -116,7 +119,9 @@ export function useStatusWatch(
       // Atribuída no `then`: o TypeScript não a vê mudar.
       const result = last as CheckoutStatusResult | null
       if (result && leftOn401(result, reference)) return
-      expired(result?.ok ? result.status : null, reference)
+      const unanswered =
+        !result || (!result.ok && result.httpStatus !== 400 && result.httpStatus !== 404)
+      expired(result?.ok ? result.status : null, reference, unanswered)
     }
     const left = Date.parse(until) - Date.now()
     if (left <= MAX_TIMEOUT_MS) clock = setTimeout(() => void expire(), Math.max(0, left))

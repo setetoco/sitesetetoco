@@ -9,6 +9,7 @@ import {
   type InitiateInput,
   type InitiateOutcome,
   type OpenPixInput,
+  OPEN_PIX_UNKNOWN,
 } from '@/components/Checkout/api'
 import {
   contactSchema,
@@ -16,7 +17,12 @@ import {
   type CheckoutContact,
   type CheckoutStatus,
 } from '@/lib/checkout/contract'
-import { PAYMENT_DEADLINE_MS } from '@/lib/checkout/deadline'
+import { NOT_YOURS_CART } from '@/lib/checkout/contract'
+import {
+  CHECKOUT_READ_WAIT_MS,
+  OPEN_PIX_WAIT_MS,
+  PAYMENT_DEADLINE_MS,
+} from '@/lib/checkout/deadline'
 import { NO_CLIENT_IP, TOO_MANY_REQUESTS } from '@/lib/rateLimit/messages'
 import { TIMEOUT_MS as MELHOR_ENVIO_TIMEOUT_MS } from '@/lib/shipping/melhorEnvio'
 import { TIMEOUT_MS as VIACEP_TIMEOUT_MS } from '@/lib/shipping/viaCep'
@@ -387,9 +393,20 @@ describe('initiateCheckoutPayment', () => {
     })
   })
 
+  // B3 (P-2095; texto 8 do dono): o plugin não acha o carrinho da conta (o de outra conta, que a
+  // tela ainda mostra) e recusa antes do adaptador: a frase que já existe para isso.
+  test('404 do plugin, sem error (o carrinho não é o da conta) → "Este carrinho não é o da sua conta…"', async () => {
+    json({ message: 'Cart with ID 12 not found.' }, 404)
+    expect(await initiateCheckoutPayment(pixInput)).toEqual({
+      ok: false,
+      status: 404,
+      message: NOT_YOURS_CART,
+      code: 'conta',
+    })
+  })
+
   test.each([
     [400, 'Cart ID is required.'],
-    [404, 'Cart with ID 12 not found.'],
     [500, 'Error initiating payment.'],
   ])('%i do plugin, em inglês e sem error → o texto genérico em pt-BR', async (status, english) => {
     json({ message: english }, status)
@@ -476,6 +493,66 @@ describe('initiateCheckoutPayment', () => {
   })
 })
 
+// B1: a validade do código vem no relógio do servidor; a tela conta pelo do aparelho. Com o
+// aparelho adiantado ou atrasado, a validade passa para o relógio dele, pela hora da resposta
+// (`Date`). Menos de 1 min de diferença não muda nada (a folga do servidor é de 2 min).
+describe('relógio do aparelho fora da hora (B1)', () => {
+  const EXPIRES = '2026-12-30T15:00:00.000Z'
+  const SERVER_NOW = Date.parse('2026-12-30T14:00:00.000Z')
+  const pixOf = (expiresAt = EXPIRES) => ({
+    qrCode: '000201...',
+    qrCodeBase64: 'iVBORw0KGgo=',
+    expiresAt,
+    totalCents: 8190,
+  })
+  const at = (body: unknown, date?: string) =>
+    fetchMock.mockResolvedValueOnce(
+      Response.json(body, date ? { headers: { Date: date } } : undefined),
+    )
+  const serverDate = new Date(SERVER_NOW).toUTCString()
+
+  afterEach(() => vi.useRealTimers())
+
+  test.each([
+    ['adiantado 1 h', 60, '2026-12-30T16:00:00.000Z'],
+    ['atrasado 30 min', -30, '2026-12-30T14:30:00.000Z'],
+    ['adiantado 40 s (menos de 1 min)', 40 / 60, EXPIRES],
+  ])('aparelho %s → a validade no relógio dele', async (_case, minutes, local) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: SERVER_NOW + minutes * 60_000 })
+    at({ reference: REF, status: 'pending', pix: pixOf() }, serverDate)
+    const created = await initiateCheckoutPayment(pixInput)
+    expect(created).toMatchObject({ ok: true, pix: { expiresAt: local } })
+
+    at({ reference: REF, pix: pixOf() }, serverDate)
+    expect(await fetchOpenPix(openPixInput)).toMatchObject({ pix: { expiresAt: local } })
+
+    at({ estado: 'aguardando', pix: pixOf() }, serverDate)
+    expect(await fetchCheckoutStatus(REF)).toMatchObject({ status: { pix: { expiresAt: local } } })
+  })
+
+  // A hora da resposta vem cortada no segundo e soma a demora da rede: perto da metade de um
+  // minuto, o arredondamento não troca a validade de uma consulta para outra.
+  test('aparelho adiantado 1 min e meio: a validade fica a mesma entre consultas', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: SERVER_NOW + 89_000 })
+    at({ estado: 'aguardando', pix: pixOf() }, serverDate)
+    const first = await fetchCheckoutStatus(REF)
+    vi.setSystemTime(SERVER_NOW + 91_000)
+    at({ estado: 'aguardando', pix: pixOf() }, serverDate)
+    const second = await fetchCheckoutStatus(REF)
+    expect(first).toMatchObject({ status: { pix: { expiresAt: '2026-12-30T15:01:00.000Z' } } })
+    expect(second).toEqual(first)
+  })
+
+  test.each([
+    ['sem a hora da resposta', undefined],
+    ['com a hora torta', 'ontem'],
+  ])('%s → a validade como veio', async (_case, date) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: SERVER_NOW + 60 * 60_000 })
+    at({ reference: REF, pix: pixOf() }, date)
+    expect(await fetchOpenPix(openPixInput)).toMatchObject({ pix: { expiresAt: EXPIRES } })
+  })
+})
+
 // Provisório até o G10a-2 (o "Conferir" do cartão, decisão do dono de 06/12/2026): o
 // prazo estourado vira o mesmo erro da rede caída, com o texto genérico.
 describe('initiateCheckoutPayment — prazo da resposta', () => {
@@ -540,6 +617,77 @@ describe('initiateCheckoutPayment — prazo da resposta', () => {
     const outcome = await initiateCheckoutPayment(pixInput)
     expect(outcome).toMatchObject({ ok: true, reference: REF })
     expect(sent().init.signal).toBeInstanceOf(AbortSignal)
+  })
+})
+
+// B11 (fecha a parte do checkout da P-2439): toda consulta da tela tem prazo. Sem ele, uma
+// resposta que nunca chega para a espera do pagamento até o fim da validade.
+describe('as consultas da tela têm prazo (B11)', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  /** O `fetch` que nunca responde: só termina quando alguém o aborta. */
+  const hung = () =>
+    fetchMock.mockImplementationOnce(
+      (_url, init) =>
+        new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener('abort', () => reject(init.signal!.reason)),
+        ),
+    )
+
+  test.each([
+    [
+      'o estado da compra',
+      CHECKOUT_READ_WAIT_MS,
+      () => fetchCheckoutStatus(REF),
+      { ok: false, httpStatus: 0 },
+    ],
+    ['o pagamento anterior', CHECKOUT_READ_WAIT_MS, () => fetchPreviousAttempt(12), null],
+    [
+      'a tentativa do clique (o "Conferir")',
+      CHECKOUT_READ_WAIT_MS,
+      () => fetchCheckoutAttempt({ cartID: 12, click: pixInput.click }),
+      null,
+    ],
+    [
+      'o Pix aberto',
+      OPEN_PIX_WAIT_MS,
+      () => fetchOpenPix(openPixInput),
+      { kind: 'limited', message: OPEN_PIX_UNKNOWN },
+    ],
+  ])('%s sem resposta: no prazo, "não se sabe"', async (_name, wait, call, unknown) => {
+    vi.useFakeTimers()
+    hung()
+    let result: unknown = 'nada ainda'
+    void (call as () => Promise<unknown>)().then((answer) => (result = answer))
+    await vi.advanceTimersByTimeAsync(wait - 1)
+    expect(result).toBe('nada ainda')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(result).toEqual(unknown)
+  })
+
+  test('quem chama abortou antes do prazo: lança o AbortError, como sempre', async () => {
+    vi.useFakeTimers()
+    hung()
+    const controller = new AbortController()
+    const status = fetchCheckoutStatus(REF, controller.signal)
+    controller.abort()
+    await expect(status).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  test('a resposta antes do prazo vale, e o prazo não fica rodando', async () => {
+    vi.useFakeTimers()
+    json({ estado: 'aguardando' })
+    expect(await fetchCheckoutStatus(REF)).toMatchObject({ ok: true })
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  // O caminho mais longo das rotas de leitura: o pagamento anterior lido, cancelado e lido de novo.
+  test('o prazo passa do pior caso das rotas de leitura', () => {
+    expect(CHECKOUT_READ_WAIT_MS).toBeGreaterThan(
+      READ_BUDGET_MS + CANCEL_BUDGET_MS + READ_BUDGET_MS,
+    )
   })
 })
 
@@ -665,7 +813,8 @@ describe('fetchPreviousAttempt', () => {
     await expect(fetchPreviousAttempt(12, controller.signal)).rejects.toMatchObject({
       name: 'AbortError',
     })
-    expect(sent().init.signal).toBe(controller.signal)
+    // o `fetch` leva o prazo da consulta (B11), que segue o abortar de quem chama
+    expect(sent().init.signal?.aborted).toBe(true)
   })
 })
 
@@ -696,6 +845,27 @@ describe('fetchCheckoutStatus', () => {
     expect(await fetchCheckoutStatus(REF)).toEqual({ ok: false, httpStatus: code })
   })
 
+  // A5: a compra da própria conta que pagou o carrinho do Pix encerrado.
+  test.each(['cancelado', 'expirado'])(
+    '`%s` com a compra → ok, com a referência dela',
+    async (estado) => {
+      json({ estado, compra: 'ref-compra' })
+      expect(await fetchCheckoutStatus(REF)).toEqual({
+        ok: true,
+        status: { estado, compra: 'ref-compra' },
+      })
+    },
+  )
+
+  test.each([
+    ['em outro estado', { estado: 'recusado', compra: 'ref-compra' }],
+    ['vazia', { estado: 'cancelado', compra: '' }],
+    ['torta', { estado: 'cancelado', compra: 12 }],
+  ])('a compra %s sai do resultado', async (_case, body) => {
+    json(body)
+    expect(await fetchCheckoutStatus(REF)).toEqual({ ok: true, status: { estado: body.estado } })
+  })
+
   test.each(['sem_cobranca', 'devolvido'])('200 com `%s` → ok, com o estado', async (estado) => {
     json({ estado })
     expect(await fetchCheckoutStatus(REF)).toEqual({
@@ -713,10 +883,20 @@ describe('fetchCheckoutStatus', () => {
     },
   )
 
-  test('200 com estado desconhecido → não é ok', async () => {
-    json({ estado: 'qualquer' })
-    expect(await fetchCheckoutStatus(REF)).toEqual({ ok: false, httpStatus: 200 })
+  // B15: o estado que a tela não conhece cai no caso mais seguro, nunca em "venceu" nem em sucesso;
+  // nada do resto do corpo passa com ele.
+  test('200 com estado desconhecido → `conferindo`, só ele', async () => {
+    json({ estado: 'qualquer', pedido: 'P-1', compra: 'ref-outra', pix: { qrCode: 'x' } })
+    expect(await fetchCheckoutStatus(REF)).toEqual({ ok: true, status: { estado: 'conferindo' } })
   })
+
+  test.each([[{ estado: 7 }], [{ estado: '' }], [{}]])(
+    '200 com o estado fora do formato (%j) → não é ok',
+    async (body) => {
+      json(body)
+      expect(await fetchCheckoutStatus(REF)).toEqual({ ok: false, httpStatus: 200 })
+    },
+  )
 
   test('rede caiu → httpStatus 0', async () => {
     offline()
@@ -869,7 +1049,8 @@ describe('fetchCheckoutStatus', () => {
     await expect(fetchCheckoutStatus(REF, controller.signal)).rejects.toMatchObject({
       name: 'AbortError',
     })
-    expect(sent().init.signal).toBe(controller.signal)
+    // o `fetch` leva o prazo da consulta (B11), que segue o abortar de quem chama
+    expect(sent().init.signal?.aborted).toBe(true)
   })
 })
 
@@ -985,9 +1166,19 @@ describe('fetchOpenPix', () => {
     expect(await fetchOpenPix(openPixInput)).toEqual(NONE)
   })
 
-  test.each([400, 404, 503])('%i → nenhum', async (code) => {
+  test.each([400, 401, 403, 404])('%i → nenhum', async (code) => {
     json({ reference: null }, code)
     expect(await fetchOpenPix(openPixInput)).toEqual(NONE)
+  })
+
+  // A2: o 503 "não sei" (banco ou MP que falhou, o teto da rota) e o erro do servidor não dizem se
+  // há Pix aberto. "Nenhum" deixaria gerar um Pix novo, que cancela o QR aberto no banco.
+  test.each([500, 502, 503, 504])('%i → não se sabe, com a frase do Pix aberto', async (code) => {
+    json({ reference: null }, code)
+    expect(await fetchOpenPix(openPixInput)).toEqual({
+      kind: 'limited',
+      message: OPEN_PIX_UNKNOWN,
+    })
   })
 
   // P-1128: o Pix desta tentativa pago ou em análise: a tela acompanha na Confirmação.
@@ -1004,9 +1195,12 @@ describe('fetchOpenPix', () => {
     expect(await fetchOpenPix(openPixInput)).toEqual(NONE)
   })
 
-  test('acompanhar com erro HTTP → nenhum', async () => {
+  test('acompanhar com erro HTTP → não se sabe', async () => {
     json({ reference: REF, acompanhar: true }, 503)
-    expect(await fetchOpenPix(openPixInput)).toEqual(NONE)
+    expect(await fetchOpenPix(openPixInput)).toEqual({
+      kind: 'limited',
+      message: OPEN_PIX_UNKNOWN,
+    })
   })
 
   // P-1716: o 429 não diz se há Pix aberto; "nenhum" deixaria a tela gerar um Pix novo, que
@@ -1030,9 +1224,15 @@ describe('fetchOpenPix', () => {
     expect(await fetchOpenPix(openPixInput)).toEqual({ kind: 'limited', message: NO_CLIENT_IP })
   })
 
-  test('outro 503 → nenhum, como antes', async () => {
-    json({ error: 'Outra coisa.' }, 503)
-    expect(await fetchOpenPix(openPixInput)).toEqual(NONE)
+  test.each([
+    ['outro corpo', Response.json({ error: 'Outra coisa.' }, { status: 503 })],
+    ['sem corpo JSON', new Response('Service Unavailable', { status: 503 })],
+  ])('outro 503 (%s) → não se sabe', async (_case, response) => {
+    fetchMock.mockResolvedValueOnce(response)
+    expect(await fetchOpenPix(openPixInput)).toEqual({
+      kind: 'limited',
+      message: OPEN_PIX_UNKNOWN,
+    })
   })
 
   test('pix incompleto → nenhum', async () => {
@@ -1040,9 +1240,41 @@ describe('fetchOpenPix', () => {
     expect(await fetchOpenPix(openPixInput)).toEqual(NONE)
   })
 
-  test('rede caiu → nenhum', async () => {
+  // A2: corpo que não se leu (conexão caída depois dos cabeçalhos, proxy com HTML) não diz que
+  // não há Pix aberto.
+  test.each([
+    ['HTML', '<html>ok</html>'],
+    ['cortado', '{"reference":"ref-'],
+    ['vazio', ''],
+    ['lista', '[]'],
+  ])('200 com corpo %s → não se sabe', async (_name, text) => {
+    fetchMock.mockResolvedValueOnce(new Response(text, { status: 200 }))
+    expect(await fetchOpenPix(openPixInput)).toEqual({
+      kind: 'limited',
+      message: OPEN_PIX_UNKNOWN,
+    })
+  })
+
+  test('cabeçalhos antes do prazo e o corpo depois → não se sabe, no prazo', async () => {
+    vi.useFakeTimers()
+    fetchMock.mockImplementationOnce(async (_url, init) => {
+      const body = new Promise<never>((_resolve, reject) =>
+        init?.signal?.addEventListener('abort', () => reject(init.signal!.reason)),
+      )
+      return Object.assign(new Response(null, { status: 200 }), { json: () => body })
+    })
+    let result: unknown
+    void fetchOpenPix(openPixInput).then((outcome) => (result = outcome))
+    await vi.advanceTimersByTimeAsync(OPEN_PIX_WAIT_MS)
+    expect(result).toEqual({ kind: 'limited', message: OPEN_PIX_UNKNOWN })
+  })
+
+  test('rede caiu → não se sabe', async () => {
     offline()
-    expect(await fetchOpenPix(openPixInput)).toEqual(NONE)
+    expect(await fetchOpenPix(openPixInput)).toEqual({
+      kind: 'limited',
+      message: OPEN_PIX_UNKNOWN,
+    })
   })
 
   test('abortar a busca do Pix aberto não vira resultado: propaga o AbortError, que a tela ignora', async () => {
@@ -1052,7 +1284,8 @@ describe('fetchOpenPix', () => {
     await expect(fetchOpenPix(openPixInput, controller.signal)).rejects.toMatchObject({
       name: 'AbortError',
     })
-    expect(sent().init.signal).toBe(controller.signal)
+    // o `fetch` leva o prazo da consulta (B11), que segue o abortar de quem chama
+    expect(sent().init.signal?.aborted).toBe(true)
   })
 })
 

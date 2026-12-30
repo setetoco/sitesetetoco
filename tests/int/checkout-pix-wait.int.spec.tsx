@@ -2,10 +2,12 @@ import { act, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import type { CardPaymentSettings } from '@/components/Checkout/useMercadoPago'
+import { UNANSWERED_RECHECK_MS } from '@/lib/checkout/deadline'
 
 import { axeViolations } from '../helpers/axe'
 import { checkout, CPF, ROBOT } from '../helpers/paymentStep'
 import {
+  anterior,
   bodies,
   button,
   choosePix,
@@ -16,6 +18,7 @@ import {
   focusedText,
   generate,
   initiate,
+  me,
   openPix,
   panel,
   PIX,
@@ -78,6 +81,9 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     recusado: 'O pagamento deste código Pix não foi aprovado. Gere um novo para pagar.',
   }
   const UNCHECKED = 'Não foi possível conferir o pagamento. Tente de novo.'
+  /** B10 (texto 4 do dono): a conferência que parou ao lado de um código que ainda vale. */
+  const NOT_CHECKED_NOW =
+    'Não conseguimos conferir o pagamento agora. Se você já pagou, não pague de novo.'
   /** O código que venceu na tela, nos 2 min da folga (item 2.1; texto do dono, 17/12/2026). */
   const OVERDUE =
     'Este código Pix venceu. Se você já pagou, a confirmação aparece aqui em instantes.'
@@ -149,9 +155,26 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     expect(message()).not.toContain('venceu')
   })
 
-  // P-2073: a rota não conhece a compra para quem entrou no lugar da dona. O servidor recusa outro
+  // B2 (P-2076): a troca de página que não acontece (a cliente a cancela) não deixa a tela parada,
+  // sem botão: o "Atualizar", como na Confirmação, abre a Confirmação de novo.
+  test('sem login (401) e a Confirmação não abriu → "Atualizar", que a abre de novo', async () => {
+    const replace = vi.fn<(url: string) => void>()
+    vi.stubGlobal('location', { ...window.location, replace })
+    await generated()
+    estado.mockReturnValue({ status: 401, body: null })
+    await advance(5_000)
+    expect(replace).toHaveBeenCalledTimes(1)
+    const refresh = button('Atualizar')
+    await click(refresh)
+    expect(replace).toHaveBeenCalledTimes(2)
+    expect(replace).toHaveBeenLastCalledWith(PAID_URL)
+  })
+
+  // P-2073: a rota não conhece a compra para quem entrou no lugar da dona. Sem a conta deste
+  // navegador à vista (a leitura dela falhou), a tela não sabe da troca; o servidor recusa outro
   // código (tests/int/checkout-paid-pix-other-account.int.spec.ts), e a tela não mostra nenhum.
-  test('outra conta entrou em outra aba (404) → pedir outro código é recusado, e nenhum aparece', async () => {
+  test('outra conta entrou em outra aba (404) e a conta do navegador não foi lida → pedir outro código é recusado, e nenhum aparece', async () => {
+    me.mockReturnValue({ status: 503, body: null })
     await generated()
     estado.mockReturnValue({ status: 404, body: null })
     await advance(ENDS_MS)
@@ -262,9 +285,33 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       expect(bodies()[1]!.turnstileToken).toBe('token-2')
       const code = within(panel()).getByRole('textbox', { name: 'Código Pix copia e cola' })
       expect((code as HTMLInputElement).value).toBe('codigo-novo')
-      expect(notice().textContent).toBe('')
+      // o código novo, gerado agora: só o "Código Pix pronto." (B9), nunca o motivo do antigo
+      expect(notice().textContent).toBe('Código Pix pronto.')
     },
   )
+
+  // A5: o Pix cancelado ou vencido num carrinho que outra compra da conta pagou (o cartão noutra
+  // aba): a Confirmação dela, nunca "gere um novo".
+  test.each(['cancelado', 'expirado'] as const)(
+    '%s com a compra da conta → a Confirmação dela, sem o motivo nem "Gerar novo código"',
+    async (state) => {
+      estado.mockReturnValue({ status: 200, body: { estado: state, compra: 'ref-compra' } })
+      await generated()
+      await advance(5_000)
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-compra')
+      expect(panel().textContent).not.toContain(ENDED[state])
+      expect(within(panel()).queryByRole('button', { name: 'Gerar novo código' })).toBeNull()
+    },
+  )
+
+  test('no fim da folga, cancelado com a compra da conta → a Confirmação dela', async () => {
+    await generated()
+    await setVisibility('hidden')
+    estado.mockReturnValue({ status: 200, body: { estado: 'cancelado', compra: 'ref-compra' } })
+    await advance(ENDS_MS)
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-compra')
+    expect(panel().textContent).not.toContain(ENDED.cancelado)
+  })
 
   test.each(['pago', 'em_analise', 'conferindo', 'devolvido'])(
     'no fim da folga depois da validade confere o estado uma última vez: %s → a Confirmação, sem "venceu"',
@@ -288,7 +335,6 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     ['expirado', { status: 200, body: { estado: 'expirado' } }, ENDED.expirado],
     ['cancelado', { status: 200, body: { estado: 'cancelado' } }, ENDED.cancelado],
     ['recusado', { status: 200, body: { estado: 'recusado' } }, ENDED.recusado],
-    ['503', { status: 503, body: null }, ENDED.expirado],
     ['404', { status: 404, body: null }, ENDED.expirado],
   ])(
     'no fim da folga depois da validade, a última consulta em %s → o código sai com o motivo e "Gerar novo código"',
@@ -308,33 +354,85 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     },
   )
 
-  test('no fim da folga sem conexão → "Este código Pix venceu" e "Gerar novo código"', async () => {
+  // B15: no fim da folga, "não sei" não é "venceu". Sem resposta (erro, limite, internet), a tela
+  // segue conferindo, com o "venceu, se já pagou aparece aqui"; o Pix pago no último segundo
+  // ainda chega à Confirmação.
+  test.each([
+    ['503', () => estado.mockReturnValue({ status: 503, body: null })],
+    ['429', () => estado.mockReturnValue({ status: 429, body: null })],
+    [
+      'sem conexão',
+      () =>
+        vi.stubGlobal('fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
+          if (!String(url).startsWith('/checkout/estado')) return fakeFetch(url, init)
+          throw new TypeError('Failed to fetch')
+        }),
+    ],
+  ])(
+    'no fim da folga, a última consulta em %s → segue conferindo, nunca "venceu"; pago depois → a Confirmação',
+    async (_name, failing) => {
+      await generated()
+      await setVisibility('hidden')
+      failing()
+      await advance(ENDS_MS)
+      expect(qr()).toBeNull()
+      expect(message()).toBe(OVERDUE)
+      expect(panel().textContent).not.toContain(ENDED.expirado)
+      // a próxima conferência responde: pago no último segundo
+      vi.stubGlobal('fetch', fakeFetch)
+      estado.mockReturnValue({ status: 200, body: { estado: 'pago' } })
+      await advance(UNANSWERED_RECHECK_MS)
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith(PAID_URL)
+    },
+  )
+
+  test('no fim da folga sem resposta e, na conferência seguinte, ainda "aguardando" → venceu', async () => {
     await generated()
-    vi.stubGlobal('fetch', async (url: RequestInfo | URL, init?: RequestInit) => {
-      if (!String(url).startsWith('/checkout/estado')) return fakeFetch(url, init)
-      throw new TypeError('Failed to fetch')
-    })
+    await setVisibility('hidden')
+    estado.mockReturnValue({ status: 503, body: null })
     await advance(ENDS_MS)
-    expect(qr()).toBeNull()
+    expect(message()).toBe(OVERDUE)
+    estado.mockReturnValue({ status: 200, body: { estado: 'aguardando' } })
+    await advance(UNANSWERED_RECHECK_MS)
     expect(notice().textContent).toBe(ENDED.expirado)
     expect(button('Gerar novo código')).toBeTruthy()
+    // nada mais a conferir
+    const before = checks()
+    await advance(10 * 60_000)
+    expect(checks()).toBe(before)
   })
 
-  test('no fim da folga, a última consulta sem resposta: em 10 s o código vence (e a resposta atrasada não muda nada)', async () => {
+  test('no fim da folga, a última consulta sem resposta em 10 s: segue conferindo (e a resposta atrasada não muda nada)', async () => {
     await generated()
     await setVisibility('hidden')
     let answer!: (reply: Reply) => void
-    estado.mockReturnValue(new Promise<Reply>((resolve) => (answer = resolve)))
-    await advance(ENDS_MS + 9_999)
+    estado.mockReturnValueOnce(new Promise<Reply>((resolve) => (answer = resolve)))
+    await advance(ENDS_MS + 10_000)
     expect(checks()).toBe(1)
+    expect(message()).toBe(OVERDUE)
     expect(panel().textContent).not.toContain(ENDED.expirado)
-    await advance(1)
-    expect(qr()).toBeNull()
-    expect(notice().textContent).toBe(ENDED.expirado)
     await act(async () => answer({ status: 200, body: { estado: 'pago' } }))
     await settle()
     expect(router.replace).not.toHaveBeenCalled()
+    estado.mockReturnValue({ status: 200, body: { estado: 'expirado' } })
+    await advance(UNANSWERED_RECHECK_MS)
+    expect(checks()).toBe(2)
+    expect(notice().textContent).toBe(ENDED.expirado)
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  // B15: um estado que a tela não conhece (versão nova do servidor) conta como "conferindo": a
+  // Confirmação, que segue conferindo; nunca "venceu".
+  test.each([
+    ['no fim da folga', ENDS_MS],
+    ['na espera', 5_000],
+  ])('estado desconhecido %s → a Confirmação, sem "venceu"', async (_name, wait) => {
+    await generated()
+    if (wait === ENDS_MS) await setVisibility('hidden')
+    estado.mockReturnValue({ status: 200, body: { estado: 'estado_novo' } })
+    await advance(wait)
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith(PAID_URL)
+    expect(panel().textContent).not.toContain(ENDED.expirado)
   })
 
   test('sair da tela durante a última consulta: nenhum temporizador fica e a resposta atrasada não navega', async () => {
@@ -354,6 +452,9 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
 
   test('venceu pelo relógio, com o servidor ainda em "aguardando" e o foco fora do painel → "venceu, se já pagou aparece aqui" e, depois da folga, "venceu, gere um novo", cada um anunciado uma vez', async () => {
     await generated()
+    // o "Código Pix pronto." do código gerado agora já foi lido (B9)
+    await advance(5_000)
+    expect(notice().textContent).toBe('')
     // com o foco no painel, o "venceu" chega pelo foco (teste da folga, abaixo)
     act(() => (document.activeElement as HTMLElement).blur())
     const said: string[] = []
@@ -362,7 +463,7 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       characterData: true,
       subtree: true,
     })
-    await advance(60_000)
+    await advance(55_000)
     expect(said).toEqual([])
     expect(qr()).toBeTruthy()
 
@@ -560,7 +661,7 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       await generated()
       expect(guard.paying).toBe(true)
       await advance(5_000)
-      expect(panel().textContent).toContain(UNCHECKED)
+      expect(panel().textContent).toContain(NOT_CHECKED_NOW)
       expect(guard.paying).toBe(false)
       await click(button('Tentar de novo'))
       await settle()
@@ -586,16 +687,150 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     })
   })
 
+  // T6 (B1): o aparelho 1 h adiantado. A validade vem no relógio do servidor; sem passar para o do
+  // aparelho, o código nasceria vencido, e cada "Gerar novo código" cancelaria o anterior.
+  test.each([
+    ['adiantado 1 h', 60],
+    ['atrasado 1 h', -60],
+  ])(
+    'relógio do aparelho %s: o código fica à vista a validade inteira, e só ela',
+    async (_case, minutes) => {
+      const server = Date.now() - minutes * 60_000
+      const validFor = 30 * 60_000
+      initiate.mockResolvedValueOnce({
+        status: 200,
+        date: new Date(server).toUTCString(),
+        body: { ...CREATED, pix: { ...PIX, expiresAt: new Date(server + validFor).toISOString() } },
+      })
+      await renderStep()
+      await choosePix()
+      await generate()
+      await settle()
+      expect(qr()).toBeTruthy()
+      expect(panel().textContent).not.toContain(OVERDUE)
+      await advance(validFor - 5_000)
+      expect(qr()).toBeTruthy()
+      await advance(10_000)
+      expect(qr()).toBeNull()
+      expect(panel().textContent).toContain(OVERDUE)
+    },
+  )
+
+  // P-2073 (A5): outra conta entrou noutra aba. O servidor responde a ela como ao que não existe
+  // (D-0093); quem sabe da troca é o navegador. Nunca "gere um novo" a quem pode ter pago.
+  describe('a conta mudou neste navegador (P-2073)', () => {
+    const ACCOUNT_CHANGED =
+      'A conta mudou neste navegador. Se você já pagou, não pague de novo: entre na sua conta para ver o pedido.'
+
+    test('404 e outra conta no navegador → a frase, "Atualizar" (carga nova), sem o código nem "Gerar novo código"', async () => {
+      estado.mockReturnValue({ status: 404, body: null })
+      me.mockReturnValue({ status: 200, body: { user: { id: 77 } } })
+      await generated()
+      await advance(5_000)
+      await settle()
+      expect(qr()).toBeNull()
+      expect(panel().textContent).toContain(ACCOUNT_CHANGED)
+      expect(panel().textContent).not.toContain(NOT_CHECKED_NOW)
+      expect(notice().textContent).toBe(ACCOUNT_CHANGED)
+      expect(within(panel()).queryByRole('button', { name: /Gerar|Tentar de novo/ })).toBeNull()
+      // o foco estava no código que saiu: vai ao botão
+      const refresh = button('Atualizar')
+      expect(document.activeElement).toBe(refresh)
+      const reload = vi.fn()
+      vi.stubGlobal('location', { ...window.location, reload })
+      await click(refresh)
+      expect(reload).toHaveBeenCalledTimes(1)
+      await advance(ENDS_MS)
+      expect(panel().textContent).not.toContain(ENDED.expirado)
+      vi.useRealTimers()
+      expect(await axeViolations(panel())).toEqual([])
+    })
+
+    test('no fim da folga, a última consulta diz 404 e outra conta está no navegador → a frase, nunca "venceu"', async () => {
+      await generated()
+      await setVisibility('hidden')
+      estado.mockReturnValue({ status: 404, body: null })
+      me.mockReturnValue({ status: 200, body: { user: { id: 77 } } })
+      await advance(ENDS_MS)
+      await settle()
+      expect(panel().textContent).toContain(ACCOUNT_CHANGED)
+      expect(panel().textContent).not.toContain(ENDED.expirado)
+      expect(within(panel()).queryByRole('button', { name: 'Gerar novo código' })).toBeNull()
+    })
+
+    // A conta lida responde depois da validade: a decisão é a de agora (venceu), nunca a do
+    // instante do 404 (a espera parada, com "Tentar de novo" sob um código que já saiu).
+    test('404 pouco antes da validade e a conta lida depois dela → venceu, com "Gerar novo código"', async () => {
+      let answer!: (reply: Reply) => void
+      me.mockReturnValueOnce(new Promise<Reply>((resolve) => (answer = resolve)))
+      await generated(undefined, 10_000)
+      estado.mockReturnValue({ status: 404, body: null })
+      await advance(5_000)
+      await advance(5_000)
+      expect(qr()).toBeNull()
+      await act(async () => answer({ status: 200, body: { user: { id: 9 } } }))
+      await settle()
+      expect(notice().textContent).toBe(ENDED.expirado)
+      expect(button('Gerar novo código')).toBeTruthy()
+      expect(panel().textContent).not.toContain(NOT_CHECKED_NOW)
+    })
+
+    test.each([
+      ['a mesma conta', { status: 200, body: { user: { id: 9 } } }],
+      ['sem resposta da conta', { status: 503, body: null }],
+    ])(
+      '404 com %s → como sempre: "Não conseguimos conferir" e "Tentar de novo"',
+      async (_case, reply) => {
+        estado.mockReturnValueOnce({ status: 404, body: null })
+        me.mockReturnValue(reply)
+        await generated()
+        await advance(5_000)
+        await settle()
+        expect(qr()).toBeTruthy()
+        expect(panel().textContent).toContain(NOT_CHECKED_NOW)
+        expect(panel().textContent).not.toContain(ACCOUNT_CHANGED)
+        expect(button('Tentar de novo')).toBeTruthy()
+      },
+    )
+  })
+
+  // B5 e T3: o "Tentar de novo" sai da tela com o foco nele: o foco vai ao "Copiar código", nunca ao
+  // topo da página; a falha de novo é dita de novo, uma vez.
+  test('"Tentar de novo" da conferência que parou: o foco vai ao "Copiar código"; falhou de novo, a frase de novo', async () => {
+    estado.mockReturnValue({ status: 404, body: null })
+    await generated()
+    await advance(5_000)
+    await settle()
+    expect(notice().textContent).toBe(NOT_CHECKED_NOW)
+    const retry = button('Tentar de novo')
+    retry.focus()
+    await click(retry)
+    await settle()
+    expect(document.activeElement).toBe(button('Copiar código'))
+    expect(checks()).toBe(2)
+    expect(notice().textContent).toBe(NOT_CHECKED_NOW)
+    expect(panel().querySelectorAll('p').length).toBeGreaterThan(0)
+    expect(
+      [...panel().querySelectorAll('p')].filter((p) => p.textContent === NOT_CHECKED_NOW),
+    ).toHaveLength(2) // a mensagem à vista e o aviso (só para o leitor)
+  })
+
   test('404 (referência desconhecida): a espera para, com "Tentar de novo", que confere na hora', async () => {
     estado.mockReturnValueOnce({ status: 404, body: null })
     await generated()
     await advance(5_000)
     await advance(30_000)
     expect(checks()).toBe(1)
-    // o código segue na tela (o Pix ainda pode ser pago)
+    // o código segue na tela (o Pix ainda pode ser pago): B10, nunca cara de falha do pagamento
     expect(qr()).toBeTruthy()
-    expect(panel().textContent).toContain(UNCHECKED)
-    expect(notice().textContent).toBe(UNCHECKED)
+    expect(panel().textContent).toContain(NOT_CHECKED_NOW)
+    expect(panel().textContent).not.toContain(UNCHECKED)
+    expect(notice().textContent).toBe(NOT_CHECKED_NOW)
+    const alert = [...panel().querySelectorAll('p')].find(
+      (p) => p.textContent === NOT_CHECKED_NOW && p !== notice(),
+    )!
+    expect(alert.className).toContain('text-feedback-aviso-texto')
+    expect(alert.className).not.toContain('text-feedback-erro-texto')
 
     await click(button('Tentar de novo'))
     await settle()
@@ -668,10 +903,12 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     await click(button('Gerar novo código'))
     await settle()
     expect(qr()).toBeTruthy()
-    expect(notice().textContent).toBe('')
+    expect(notice().textContent).toBe('Código Pix pronto.')
   })
 
   const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo.'
+  /** A resposta perdida (como no Cartão): o pagamento pode ter passado. */
+  const LOST = 'Não conseguimos confirmar se o pagamento passou. Não pague de novo.'
 
   describe('409 `confirmando` (o pagamento anterior está sendo confirmado)', () => {
     const confirming = () =>
@@ -798,16 +1035,29 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       expect(router.replace).toHaveBeenCalledWith(PAID_URL)
     })
 
-    test('sem código nesta tela (nada a conferir): a mensagem e "Tentar de novo", sem ir ao carrinho', async () => {
+    // B3 (P-2095; texto 7 do dono): sem a tentativa indicada nem código nesta tela, nada a
+    // esperar, e o pagamento pode ter passado: como no Cartão, a resposta perdida, em cor de
+    // aviso, com "Conferir", que pergunta pelo pagamento anterior do carrinho.
+    test('sem código nesta tela (nada a conferir): "Não conseguimos confirmar…", cor de aviso, e "Conferir", que pergunta pelo pagamento anterior', async () => {
       confirming()
       await renderStep()
       await choosePix()
       await generate()
       await settle()
-      expect(focusedText()).toBe(CONFIRMING)
-      expect(actions()).toEqual(['Tentar de novo'])
+      expect(focusedText()).toBe(LOST)
+      expect(panel().querySelector('p[tabindex="-1"]')!.className).toContain(
+        'text-feedback-aviso-texto',
+      )
+      expect(actions()).toEqual(['Conferir'])
       await advance(30_000)
       expect(checks()).toBe(0)
+      expect(anterior).not.toHaveBeenCalled()
+
+      anterior.mockReturnValue({ status: 200, body: { estado: 'comprado', reference: 'ref-paga' } })
+      await click(button('Conferir'))
+      await settle()
+      expect(anterior).toHaveBeenCalledTimes(1)
+      expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-paga')
     })
 
     describe('com a referência da tentativa em curso (`details.reference`)', () => {
@@ -952,12 +1202,52 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
         },
       )
 
+      // B3 (P-2095; texto 6 do dono): a mensagem do servidor em cor de aviso, como no Cartão; o
+      // "Tentar de novo" fica (no Pix ele é seguro: o servidor confere antes).
+      test('`em_andamento`: a mensagem do servidor em cor de aviso, com "Tentar de novo"', async () => {
+        await refusedFirst('em_andamento', IN_PROGRESS)
+        expect(focusedText()).toBe(IN_PROGRESS)
+        expect(panel().querySelector('p[tabindex="-1"]')!.className).toContain(
+          'text-feedback-aviso-texto',
+        )
+        expect(actions()).toEqual(['Tentar de novo'])
+      })
+
+      // O que houve entra no lugar da mensagem com a cor dele: o "não conferido" é erro.
+      test('`em_andamento` e a espera acaba sem conferir: o "não conferido" em cor de erro', async () => {
+        await refusedFirst('em_andamento', IN_PROGRESS)
+        await advance(150_000)
+        expect(message()).toBe(UNCHECKED)
+        expect(panel().querySelector('p[tabindex="-1"]')!.className).toContain(
+          'text-feedback-erro-texto',
+        )
+      })
+
+      // O "Tentar de novo" some com a conta que saiu: o foco que estava nele vai ao "Atualizar",
+      // nunca ao <body>.
+      test('`em_andamento`, o foco no "Tentar de novo" e a conta sai (401) → o foco no "Atualizar"', async () => {
+        vi.stubGlobal('location', { ...window.location, replace: vi.fn<(url: string) => void>() })
+        await refusedFirst('em_andamento', IN_PROGRESS)
+        act(() => button('Tentar de novo').focus())
+        estado.mockReturnValue({ status: 401, body: null })
+        await advance(5_000)
+        expect(within(panel()).queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+        expect(document.activeElement).toBe(button('Atualizar'))
+      })
+
+      // Sem nada a esperar, o `confirmando` é a resposta perdida, com "Conferir" (texto 7 do dono).
       test.each([
-        ['`confirmando` sem referência', 'confirmando', CONFIRMING],
-        ['`em_andamento` sem referência', 'em_andamento', IN_PROGRESS],
+        ['`confirmando` sem referência', 'confirmando', CONFIRMING, LOST, 'Conferir'],
+        [
+          '`em_andamento` sem referência',
+          'em_andamento',
+          IN_PROGRESS,
+          IN_PROGRESS,
+          'Tentar de novo',
+        ],
       ])(
         'depois de uma espera que acabou em recusa, outra tentativa recusada (%s) mostra a mensagem dela, não o fim da espera anterior',
-        async (_name, code, refusal) => {
+        async (_name, code, refusal, shown, action) => {
           await refusedFirst()
           estado.mockReturnValue({ status: 200, body: { estado: 'recusado' } })
           await advance(5_000)
@@ -966,10 +1256,10 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
           initiate.mockResolvedValueOnce({ status: 200, body: refused(409, refusal, { code }) })
           await click(button('Tentar de novo'))
           await settle()
-          expect(focusedText()).toBe(refusal)
+          expect(focusedText()).toBe(shown)
           expect(panel().textContent).not.toContain(EARLIER)
           expect(notice().textContent).toBe('')
-          expect(actions()).toEqual(['Tentar de novo'])
+          expect(actions()).toEqual([action])
           expect(checks()).toBe(2)
         },
       )
@@ -1356,19 +1646,19 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
       serverSays({ [REF]: UNKNOWN })
       await generated(CARD)
       await advance(5_000)
-      expect(panel().textContent).toContain(UNCHECKED)
+      expect(panel().textContent).toContain(NOT_CHECKED_NOW)
 
       serverSays({ [ONGOING]: saying('recusado') })
       await cardRefused('em_andamento', IN_PROGRESS, ONGOING, CARD_EARLIER)
       await choosePix()
       await advance(30_000)
       expect(estado.mock.calls).toEqual([[REF], [ONGOING]])
-      expect(panel().textContent).toContain(UNCHECKED)
+      expect(panel().textContent).toContain(NOT_CHECKED_NOW)
 
       await click(button('Tentar de novo'))
       await settle()
       expect(checksOf(REF)).toBe(2)
-      expect(panel().textContent).not.toContain(UNCHECKED)
+      expect(panel().textContent).not.toContain(NOT_CHECKED_NOW)
     })
 
     describe('a tentativa em curso é a do código na tela (a mesma referência)', () => {

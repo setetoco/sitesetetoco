@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { refusalKindOf, refusalMessage } from '@/lib/checkout/cardMessages'
 import { CHECK_WINDOW_MS, PAYMENT_DEADLINE_MS } from '@/lib/checkout/deadline'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
+import { UNFOCUSED_SAY_MS } from '@/components/Checkout/paymentRefusal'
 import { pageBusy } from '@/providers/Auth/pageBusy'
 
 import { axeViolations } from '../helpers/axe'
@@ -751,7 +752,9 @@ describe('CardPanel — envio', () => {
     // A recusa do Pix que chega com o cartão em envio (o anti-robô dele ainda sem resposta)
     // fica para depois dele: o foco não pula para o aviso do envio. O cartão que para antes
     // do servidor deixa a recusa do Pix à vista, e ela leva o foco aí.
-    test('Pix recusado com o cartão em envio e o Pix na tela: a recusa leva o foco só quando aparece, depois do cartão', async () => {
+    // Pergunta 3 do dono: o foco só vai à recusa se estava no painel do Pix ou em lugar nenhum;
+    // na escolha da forma, ele fica, e a mensagem é lida uma vez.
+    test('Pix recusado com o cartão em envio e o Pix na tela: a recusa só aparece depois do cartão, lida sem tirar o foco da escolha', async () => {
       const UNAVAILABLE =
         'Pagamento indisponível no momento. Nada foi cobrado. Tente de novo em alguns minutos.'
       let answerPix!: (outcome: unknown) => void
@@ -774,6 +777,8 @@ describe('CardPanel — envio', () => {
       })
       await settle()
       await choose('Pix')
+      // a cliente está na escolha da forma (o clique leva o foco ao rádio)
+      act(() => radio('Pix').focus())
 
       const before = document.activeElement
       await act(async () => answerPix(refused(503, UNAVAILABLE)))
@@ -787,8 +792,11 @@ describe('CardPanel — envio', () => {
         await done
       })
       await settle()
+      await act(async () => new Promise((resolve) => setTimeout(resolve, UNFOCUSED_SAY_MS)))
       expect(api.initiate).toHaveBeenCalledTimes(1)
-      expect(focusedText()).toBe(UNAVAILABLE)
+      expect(document.activeElement).toBe(before)
+      expect(within(pixPanel()).getAllByText(UNAVAILABLE)).toHaveLength(2)
+      expect(pixPanel().querySelector('[data-slot="pix-notice"]')!.textContent).toBe(UNAVAILABLE)
     })
 
     // G10a-2 (decisões do dono de 03, 06 e 07/12/2026): sem a resposta do "Pagar" não se

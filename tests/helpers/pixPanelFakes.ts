@@ -41,10 +41,16 @@ export type TurnstileResult =
 export const turnstile = {
   siteKeys: [] as string[],
   getToken: vi.fn<() => Promise<TurnstileResult>>(),
+  /** O desafio à vista (a Cloudflare pediu o clique): lido a cada desenho. */
+  interactive: false,
 }
 export const useFakeTurnstile = (siteKey: string) => {
   turnstile.siteKeys.push(siteKey)
-  return { getToken: turnstile.getToken, container: { current: null } }
+  return {
+    getToken: turnstile.getToken,
+    container: { current: null },
+    interactive: turnstile.interactive,
+  }
 }
 /**
  * A identificação do aparelho falsa (o hook de verdade é provado em

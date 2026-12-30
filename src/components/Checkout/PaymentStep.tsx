@@ -11,13 +11,14 @@ import { LoadingAnnouncer, SkeletonText } from '@/components/store/Skeleton'
 import { PixMark } from '@/components/ui/pixMark'
 import { Button } from '@/components/ui/button'
 import { cartSummary } from '@/lib/cart/lines'
+import { OPEN_PIX_WAIT_MS } from '@/lib/checkout/deadline'
 import { orderTotals, PAYMENT } from '@/lib/payment'
 import { TOO_MANY_REQUESTS } from '@/lib/rateLimit/messages'
 import { shippingName } from '@/lib/shipping/services'
 import type { Cart } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 
-import { fetchOpenPix } from './api'
+import { fetchOpenPix, OPEN_PIX_UNKNOWN } from './api'
 import { CardAlert } from './CardAlert'
 import { CardPanel, useCardSend } from './CardPanel'
 import { CheckoutNoScript } from './CheckoutNoScript'
@@ -51,8 +52,6 @@ const PIX = {
   tag: `${PAYMENT.pixDiscountPercent}% de desconto nos produtos`,
 } as const
 const CARD_NAME = 'Cartão de crédito'
-/** O prazo da rota do Pix aberto: sem resposta, a tela segue sem Pix a reabrir. */
-const OPEN_PIX_TIMEOUT_MS = 10_000
 /** Uma linha de parcelas do tamanho da real, para o esqueleto (o Total ainda não chegou). */
 const INSTALLMENTS_PLACEHOLDER = 'ou 3x de R$ 00,00 sem juros no cartão (total R$ 000,00)'
 
@@ -242,8 +241,10 @@ function PaymentSkeleton() {
  * mostra → `'available'` (abre sem pedir o CPF) com o Pix marcado e o código à vista (vencido
  * há pouco, ainda na folga, sem o código: "venceu, se já pagou aparece aqui", P-1213);
  * nenhum (ou o frete foi recotado com outro preço: o QR cobraria outro total) →
- * `'none'` (sem o CPF, a Entrega); sem resposta em 10 s, o pedido é abortado e vale
- * `'none'` (a tela nunca fica no esqueleto para sempre). A tela espera a resposta no
+ * `'none'` (sem o CPF, a Entrega); o limite, o erro do servidor, a falta de conexão e a
+ * falta de resposta no prazo (`OPEN_PIX_WAIT_MS`, acima do teto da rota; o pedido é abortado)
+ * → `'limited'`: não se sabe, e a tela mostra a frase com "Tentar de novo", sem as formas (a tela
+ * nunca fica no esqueleto para sempre). A tela espera a resposta no
  * esqueleto também com o CPF em memória: nada muda de lugar nem desmarca a escolha do
  * cliente quando ela chega. O Pix na tela (gerado ou reaberto) e a espera pelo pagamento dele ficam aqui
  * (`usePixWatch`): trocar de forma e voltar mostra o mesmo, e com o Cartão marcado o
@@ -281,7 +282,7 @@ export function PaymentStep({
   const pix = usePixWatch()
   const { show: showPix } = pix
   const [reopen, setReopen] = useState<'checking' | 'available' | 'none' | 'limited'>('checking')
-  /** A frase da recusa em `limited`: a do limite (429) ou a do pedido sem IP (503). */
+  /** A frase em `limited`: a do limite (429), a do pedido sem IP (503) ou a do "não se sabe". */
   const [limitMessage, setLimitMessage] = useState(TOO_MANY_REQUESTS)
   /** O Pix desta tentativa pago ou em análise (P-1128): a Confirmação dele. */
   const [following, setFollowing] = useState<string | null>(null)
@@ -320,10 +321,14 @@ export function PaymentStep({
     if (reopen !== 'checking' || !hydrated || cartID === undefined) return
     if (!email || !contact || !delivery || !service) return
     if (seenCents === undefined || seenMaxDays === undefined) return
-    // Sem resposta no prazo, vale "nenhum", e a limpeza do efeito aborta o pedido pelo
-    // controle daqui (sem `AbortSignal.any`, que falta antes do iOS 17.4).
+    // Sem resposta no prazo, não se sabe (nunca "nenhum": um Pix novo cancelaria o QR aberto no
+    // banco), e a limpeza do efeito aborta o pedido pelo controle daqui (sem `AbortSignal.any`,
+    // que falta antes do iOS 17.4).
     const controller = new AbortController()
-    const deadline = setTimeout(() => setReopen('none'), OPEN_PIX_TIMEOUT_MS)
+    const deadline = setTimeout(() => {
+      setLimitMessage(OPEN_PIX_UNKNOWN)
+      setReopen('limited')
+    }, OPEN_PIX_WAIT_MS)
     fetchOpenPix(
       {
         cartID,
@@ -446,8 +451,9 @@ export function PaymentStep({
                     {TITLE}
                   </h2>
                   {reopen === 'limited' ? (
-                    // O limite por IP (429) ou o pedido sem IP (503): não se sabe se há um Pix aberto, então nenhuma forma
-                    // (um Pix novo cancelaria o QR que a cliente pode ter aberto no banco; P-1716).
+                    // Não se sabe se há um Pix aberto (o limite, o pedido sem IP, o erro do servidor ou a
+                    // falta de resposta), então nenhuma forma (um Pix novo cancelaria o QR que a
+                    // cliente pode ter aberto no banco; P-1716).
                     // A frase entra no lugar do esqueleto sem ação do cliente: a região viva a diz.
                     <div data-slot="payment-limited" className="flex flex-col items-start gap-3">
                       <LoadingAnnouncer label={limitMessage} />

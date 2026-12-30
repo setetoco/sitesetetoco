@@ -135,8 +135,15 @@ describe('PixPanel — gerar', () => {
     expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-pix-1')
     expect(panel().textContent).not.toContain('Não foi possível iniciar o pagamento')
     expect(within(panel()).queryByRole('img')).toBeNull()
-    // a caminho da Confirmação: nada a gerar, e a guarda segura o carrinho (já comprado)
-    expect(within(panel()).queryByRole('button')).toBeNull()
+    // B8: a caminho da Confirmação, o botão fica, ocupado ("Enviando…"), com o foco nele (sem
+    // ele, o foco caía no topo e o leitor ficava mudo); a guarda segura o carrinho (já comprado)
+    const busy = within(panel()).getByRole('button')
+    expect(busy.getAttribute('aria-busy')).toBe('true')
+    expect(busy.getAttribute('aria-disabled')).toBe('true')
+    expect(busy.textContent).toContain('Enviando…')
+    expect(document.activeElement).toBe(busy)
+    await click(busy)
+    expect(initiate).toHaveBeenCalledTimes(1)
     expect(guard.paying).toBe(true)
   })
 
@@ -160,7 +167,8 @@ describe('PixPanel — gerar', () => {
     expect(replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref%2Fpix-1')
   })
 
-  test('Pix sem o valor → nenhum QR (nunca um QR sem dizer quanto cobra): o erro e "Tentar de novo"', async () => {
+  // B13: o Pix foi criado; sem o valor, o código fica fora da tela e é buscado no estado da compra.
+  test('Pix sem o valor → nenhum QR (nunca um QR sem dizer quanto cobra): "Gerando seu código Pix…", nunca "Tentar de novo"', async () => {
     const { totalCents: _, ...withoutAmount } = PIX
     initiate.mockResolvedValue({ status: 200, body: { ...CREATED, pix: withoutAmount } })
     await renderStep()
@@ -169,7 +177,8 @@ describe('PixPanel — gerar', () => {
     await settle()
 
     expect(within(panel()).queryByRole('img')).toBeNull()
-    expect(within(panel()).getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
+    expect(panel().querySelector('[data-slot="pix-generating"]')).not.toBeNull()
+    expect(within(panel()).queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
   })
 
   test('gerar → QR com alt, copiar com anúncio, validade 60 min e "vale até"', async () => {
@@ -198,6 +207,22 @@ describe('PixPanel — gerar', () => {
     await click(button('Copiar código'))
     expect(clipboardWrite).toHaveBeenCalledWith(PIX.qrCode)
     expect(announcer.textContent).toBe('Código copiado.')
+  })
+
+  // B9: o foco no "Copiar código" só lê a validade; o leitor ouve também que o código saiu.
+  test('código gerado agora → "Código Pix pronto." no aviso, dito uma vez', async () => {
+    initiate.mockResolvedValue({ status: 200, body: CREATED })
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+    const notice = panel().querySelector('[data-slot="pix-notice"]')!
+    expect(document.activeElement).toBe(button('Copiar código'))
+    expect(notice.textContent).toBe('Código Pix pronto.')
+    await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)))
+    expect(notice.textContent).toBe('')
+    // a validade segue no "Copiar código" (a duração cheia, do código gerado agora)
+    expect(panel().textContent).toContain('Este código vale por 60 minutos.')
   })
 
   // G10a-2 (texto do dono, 07/12/2026): o envio que passa de 10 s.
@@ -249,6 +274,37 @@ describe('PixPanel — gerar', () => {
     expect(watchedPurchase()).toBe(CREATED.reference)
   })
 
+  // B4: com o desafio do anti-robô à vista, nada foi ao servidor: o "Ainda processando" não compete
+  // com "confirme que você não é um robô", e o botão fica bloqueado sem "Enviando…".
+  test('desafio do anti-robô à vista: o botão bloqueado sem "Enviando…" e nenhum "Ainda processando"; os 10 s contam do envio', async () => {
+    const STILL = 'Ainda processando. Não feche esta página.'
+    let pass!: (result: { token: string }) => void
+    turnstile.getToken.mockReturnValueOnce(new Promise((resolve) => (pass = resolve)))
+    initiate.mockReturnValue(new Promise<Reply>(() => undefined))
+    turnstile.interactive = true
+    try {
+      await renderStep()
+      await choosePix()
+      await generate()
+      const action = button('Gerar código Pix')
+      expect(action.getAttribute('aria-disabled')).toBe('true')
+      expect(action.getAttribute('aria-busy')).toBeNull()
+      expect(action.textContent).not.toContain('Enviando…')
+      await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)))
+      expect(panel().textContent).not.toContain(STILL)
+
+      // resolvido o desafio, o pedido sai: daí, 10 s
+      turnstile.interactive = false
+      await act(async () => pass({ token: 'token-desafio' }))
+      await act(async () => void (await vi.advanceTimersByTimeAsync(9_999)))
+      expect(panel().textContent).not.toContain(STILL)
+      await act(async () => void (await vi.advanceTimersByTimeAsync(1)))
+      expect(panel().textContent).toContain(STILL)
+    } finally {
+      turnstile.interactive = false
+    }
+  })
+
   test('no celular o "Copiar código" vem antes do QR no DOM', async () => {
     initiate.mockResolvedValue({ status: 200, body: CREATED })
     await renderStep()
@@ -260,7 +316,9 @@ describe('PixPanel — gerar', () => {
     expect(copy.compareDocumentPosition(qr) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  test('área de transferência bloqueada → o campo do código, só leitura, em foco e selecionado', async () => {
+  const COPY_FAILED =
+    'Não foi possível copiar. O código está selecionado: copie pelo teclado ou toque e segure.'
+  test('área de transferência bloqueada → o campo do código, só leitura, em foco e selecionado, e a falha dita', async () => {
     initiate.mockResolvedValue({ status: 200, body: CREATED })
     clipboardWrite.mockRejectedValue(new Error('NotAllowedError'))
     await renderStep()
@@ -273,7 +331,28 @@ describe('PixPanel — gerar', () => {
     }) as HTMLInputElement
     expect(document.activeElement).toBe(code)
     expect([code.selectionStart, code.selectionEnd]).toEqual([0, PIX.qrCode.length])
-    expect(panel().querySelector('[aria-live="polite"]')!.textContent).toBe('')
+    // B7 (texto 3 do dono): dito na mesma região do "Código copiado.", em cor de aviso
+    const region = panel().querySelector('[aria-live="polite"]')!
+    expect(region.textContent).toBe(COPY_FAILED)
+    expect(region.className).toContain('text-feedback-aviso-texto')
+    expect(region.className).not.toContain('text-feedback-sucesso-texto')
+  })
+
+  test('copiou e depois falhou → a falha no lugar do "Código copiado."; copiou de novo → "Código copiado."', async () => {
+    initiate.mockResolvedValue({ status: 200, body: CREATED })
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+    const region = panel().querySelector('[aria-live="polite"]')!
+    await click(button('Copiar código'))
+    expect(region.textContent).toBe('Código copiado.')
+    clipboardWrite.mockRejectedValueOnce(new Error('NotAllowedError'))
+    await click(button('Copiar código'))
+    expect(region.textContent).toBe(COPY_FAILED)
+    await click(button('Copiar código'))
+    expect(region.textContent).toBe('Código copiado.')
+    expect(region.className).toContain('text-feedback-sucesso-texto')
   })
 
   test('o campo do código tem a borda de campo (`borda-enfase`, Tokens 12); o quadro do QR fica na `borda-padrao`', async () => {
@@ -440,6 +519,29 @@ describe('PixPanel — o código Pix sendo gerado (P-1106)', () => {
     vi.useRealTimers()
   })
 
+  // B13: o servidor criou o Pix, e o código veio fora do formato. Nunca "Tente de novo" com um Pix
+  // pendente no Mercado Pago: a tela busca o código, como no Pix que nasce sem ele.
+  test.each([
+    ['sem o `pix`', { reference: REF, status: 'pending' }],
+    [
+      'com o `pix` torto',
+      { reference: REF, status: 'pending', pix: { qrCode: '', qrCodeBase64: 7 } },
+    ],
+  ])('Pix criado %s → "Gerando seu código Pix…" e a busca do código', async (_case, body) => {
+    initiate.mockResolvedValueOnce({ status: 200, body })
+    estado.mockReturnValue(ARRIVED)
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+    expect(generatingBlock()?.textContent).toContain(GENERATING)
+    expect(panel().textContent).not.toContain(GENERIC)
+    expect(guard.paying).toBe(true)
+    await advance(10_000)
+    expect(estado).toHaveBeenCalledWith(REF)
+    expect(qr()).not.toBeNull()
+  })
+
   test('pixGerando → "Gerando seu código Pix…" com o indicador (região viva, com o foco), nunca "Não foi possível iniciar"; o prazo gravado; a guarda segura', async () => {
     estado.mockReturnValue(GERANDO)
     await generating()
@@ -600,6 +702,15 @@ describe('PixPanel — o código Pix sendo gerado (P-1106)', () => {
       expect(checks()).toBe(1)
     },
   )
+
+  // A5: encerrado num carrinho que outra compra da conta pagou: a Confirmação dela.
+  test('cancelado com a compra da conta durante a espera → a Confirmação dela', async () => {
+    estado.mockReturnValue({ status: 200, body: { estado: 'cancelado', compra: 'ref-compra' } })
+    await generating()
+    await advance(5_000)
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-compra')
+    expect(within(panel()).queryByRole('button', { name: 'Gerar novo código' })).toBeNull()
+  })
 
   test.each([
     ['expirado', 'Este código Pix venceu. Gere um novo para pagar.', 'Gerar novo código'],

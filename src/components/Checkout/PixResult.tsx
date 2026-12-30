@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 import { formatBRL, LOCALE, TIME_ZONE } from '@/lib/locale'
 import { PAYMENT } from '@/lib/payment'
+import { cn } from '@/utilities/cn'
 
 /** O código Pix gerado: copia e cola, o QR em base64 e a validade. */
 type PixCode = Pick<NonNullable<CheckoutStatus['pix']>, 'qrCode' | 'qrCodeBase64' | 'expiresAt'>
@@ -23,6 +24,11 @@ const STEPS = [
   'Confirme. A confirmação aqui é automática, sem enviar comprovante.',
 ] as const
 
+const COPIED = 'Código copiado.'
+/** A área de transferência recusou (B7; texto 3 do dono): a cliente não pode achar que copiou. */
+const COPY_FAILED =
+  'Não foi possível copiar. O código está selecionado: copie pelo teclado ou toque e segure.'
+
 /** "15:30" no fuso da loja (Brasília); data fora do formato → `null` (a linha não aparece). */
 function validUntil(expiresAt: string): string | null {
   const date = new Date(expiresAt)
@@ -35,7 +41,7 @@ function validUntil(expiresAt: string): string | null {
  * (a pessoa paga no mesmo aparelho; é a ordem do DOM); a partir de `lg`, o QR antes.
  * Abaixo, como pagar, em 3 passos (lista ordenada; D-0063).
  * Copiou: "Código copiado." à vista e anunciado. Sem área de transferência: o campo
- * recebe o foco com o código selecionado. Ao aparecer gerado agora, o foco vai ao
+ * recebe o foco com o código selecionado, e a falha é dita na mesma região, em cor de aviso. Ao aparecer gerado agora, o foco vai ao
  * "Copiar código", que traz a validade como descrição. Usado no Pagamento (`PixPanel`) e na
  * Confirmação do Pix pendente.
  */
@@ -66,7 +72,7 @@ export function PixResult({
   const id = useId()
   const copyRef = useRef<HTMLButtonElement>(null)
   const codeRef = useRef<HTMLInputElement>(null)
-  const [copied, setCopied] = useState('')
+  const [copied, setCopied] = useState<'' | 'ok' | 'failed'>('')
   const until = validUntil(pix.expiresAt)
 
   // Antes da pintura (`useLayoutEffect`): o botão que tinha o foco já saiu do DOM, e com o
@@ -89,10 +95,11 @@ export function PixResult({
     setCopied('')
     try {
       await navigator.clipboard.writeText(pix.qrCode)
-      setCopied('Código copiado.')
+      setCopied('ok')
     } catch {
       codeRef.current?.focus()
       codeRef.current?.select()
+      setCopied('failed')
     }
   }
 
@@ -119,8 +126,14 @@ export function PixResult({
             Copiar código
           </Button>
         </div>
-        <p aria-live="polite" className="mt-1 min-h-[1lh] text-xs text-feedback-sucesso-texto">
-          {copied}
+        <p
+          aria-live="polite"
+          className={cn(
+            'mt-1 min-h-[1lh] text-xs text-pretty',
+            copied === 'failed' ? 'text-feedback-aviso-texto' : 'text-feedback-sucesso-texto',
+          )}
+        >
+          {copied === 'ok' ? COPIED : copied === 'failed' ? COPY_FAILED : ''}
         </p>
       </div>
       {/* `.pix-qr`: fundo branco e respiro, para o leitor do banco. O QR vem em base64 na

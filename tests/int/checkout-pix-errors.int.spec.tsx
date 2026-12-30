@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { UNFOCUSED_SAY_MS } from '@/components/Checkout/paymentRefusal'
 import type { CartLineData } from '@/lib/cart/lines'
 
 import { axeViolations } from '../helpers/axe'
@@ -424,7 +425,9 @@ describe('PixPanel — respostas de erro', () => {
         name,
       })
 
-    test('a recusa chega com o Cartão marcado (ninguém a viu): de volta ao Pix, a mensagem com o foco e o "Confirmar", nunca um "Gerar" direto', async () => {
+    // Pergunta 3 do dono: de volta ao Pix pela escolha da forma, o foco fica nela (WCAG 3.2.2), e
+    // a mensagem é lida uma vez.
+    test('a recusa chega com o Cartão marcado (ninguém a viu): de volta ao Pix, a mensagem lida sem mover o foco e o "Confirmar", nunca um "Gerar" direto', async () => {
       let answer!: (reply: Reply) => void
       initiate.mockReturnValueOnce(new Promise<Reply>((resolve) => (answer = resolve)))
       await renderStep()
@@ -434,9 +437,17 @@ describe('PixPanel — respostas de erro', () => {
       await click(radio('Cartão de crédito'))
       await act(async () => answer(changed))
       await settle()
-      await choosePix()
+      await click(radio('Pix'))
 
-      expect(focusedText()).toBe(message)
+      expect(document.activeElement).toBe(radio('Pix'))
+      expect(panel().textContent).toContain(message)
+      // o painel monta com a região viva vazia (o leitor de tela só lê o que muda nela); a frase
+      // entra depois do 1º desenho
+      const notice = panel().querySelector('[data-slot="pix-notice"]')!
+      expect(notice.textContent).toBe('')
+      await act(async () => void (await vi.advanceTimersByTimeAsync(UNFOCUSED_SAY_MS)))
+      expect(notice.textContent).toBe(message)
+      expect(document.activeElement).toBe(radio('Pix'))
       expect(button('Confirmar')).toBeTruthy()
       expect(screen.queryByRole('button', { name: 'Gerar código Pix' })).toBeNull()
     })
@@ -760,6 +771,25 @@ describe('PixPanel — respostas de erro', () => {
     },
   )
 
+  // A5: a compra que pagou o carrinho é da própria conta (o cartão noutra aba, o Pix pago com o
+  // aviso atrasado): a Confirmação dela, nunca o carrinho vazio.
+  test('409 sem code com a referência da compra → a Confirmação dela, sem a mensagem nem o carrinho', async () => {
+    initiate.mockResolvedValue({
+      status: 200,
+      body: refused(409, 'Este carrinho já foi comprado.', {
+        details: { reference: 'ref-compra' },
+      }),
+    })
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-compra')
+    expect(within(panel()).queryByText('Este carrinho já foi comprado.')).toBeNull()
+    expect(within(panel()).queryByRole('link', { name: 'Voltar ao carrinho' })).toBeNull()
+    expect(within(panel()).queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+  })
+
   test('409 sem code e o carrinho não pôde ser lido de novo → a mensagem e "Voltar ao carrinho" do mesmo jeito', async () => {
     const message = 'Este carrinho já foi comprado.'
     initiate.mockResolvedValue({ status: 200, body: refused(409, message) })
@@ -785,6 +815,82 @@ describe('PixPanel — respostas de erro', () => {
       act(() => void back.dispatchEvent(modified))
     }
     expect(assign).toHaveBeenCalledTimes(1)
+  })
+
+  // B12: um erro inesperado antes do pedido (aqui, o anti-robô que lança) nunca deixa o botão
+  // voltar mudo: a frase geral e "Tentar de novo", com o foco nela.
+  test('erro inesperado ao montar o "Gerar código Pix" → a frase geral e "Tentar de novo"', async () => {
+    turnstile.getToken.mockRejectedValueOnce(new Error('inesperado'))
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+    expect(focusedText()).toBe('Não foi possível iniciar o pagamento. Tente de novo.')
+    expect(button('Tentar de novo')).toBeTruthy()
+    expect(initiate).not.toHaveBeenCalled()
+  })
+
+  // Pergunta 3 do dono (B6): a recusa só leva o foco se ele estava no painel do Pix ou em lugar
+  // nenhum; senão a mensagem é lida uma vez, e o foco fica onde a cliente está.
+  describe('o foco da recusa (pergunta 3)', () => {
+    const MESSAGE = 'Não foi possível calcular o frete agora. Tente de novo em instantes.'
+    const pixRadio = () =>
+      within(screen.getByRole('radiogroup', { name: 'Forma de pagamento' })).getByRole('radio', {
+        name: 'Pix',
+      })
+    const notice = () => panel().querySelector('[data-slot="pix-notice"]')!
+
+    test('com o foco fora do painel (o resumo, a escolha da forma): o foco fica, e a mensagem é lida', async () => {
+      let answer!: (reply: { status: number; body: unknown }) => void
+      initiate.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+      await renderStep()
+      await choosePix()
+      await generate()
+      const outside = pixRadio()
+      outside.focus()
+      await act(async () =>
+        answer({ status: 200, body: refused(503, MESSAGE, { code: 'frete_fora' }) }),
+      )
+      await settle()
+      await act(async () => void (await vi.advanceTimersByTimeAsync(UNFOCUSED_SAY_MS)))
+      expect(document.activeElement).toBe(outside)
+      expect(panel().textContent).toContain(MESSAGE)
+      expect(notice().textContent).toBe(MESSAGE)
+    })
+
+    test('com o foco no painel ou em lugar nenhum: o foco vai à mensagem, sem lê-la de novo', async () => {
+      initiate.mockResolvedValueOnce({
+        status: 200,
+        body: refused(503, MESSAGE, { code: 'frete_fora' }),
+      })
+      await renderStep()
+      await choosePix()
+      await generate()
+      await settle()
+      expect(focusedText()).toBe(MESSAGE)
+      expect(notice().textContent).toBe('')
+    })
+
+    test.each([
+      ['no corpo da página', () => (document.activeElement as HTMLElement | null)?.blur()],
+      [
+        'no título da tela (o foco da chegada, fora do Tab)',
+        () => screen.getByRole('heading', { level: 1, name: 'Pagamento' }).focus(),
+      ],
+    ])('com o foco %s: o foco vai à mensagem', async (_case, place) => {
+      let answer!: (reply: { status: number; body: unknown }) => void
+      initiate.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+      await renderStep()
+      await choosePix()
+      await generate()
+      act(() => place())
+      await act(async () =>
+        answer({ status: 200, body: refused(503, MESSAGE, { code: 'frete_fora' }) }),
+      )
+      await settle()
+      expect(focusedText()).toBe(MESSAGE)
+      expect(notice().textContent).toBe('')
+    })
   })
 
   test.each([
@@ -837,11 +943,12 @@ describe('PixPanel — respostas de erro', () => {
   })
 
   test('sem conexão → a mensagem e "Tentar de novo"', async () => {
+    // A conexão cai depois da pergunta pelo Pix aberto (sem conexão nela, as formas nem aparecem).
+    await renderStep()
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))),
     )
-    await renderStep()
     await choosePix()
     await generate()
     await settle()

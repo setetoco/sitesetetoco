@@ -646,6 +646,19 @@ describe('CardPanel — envio', () => {
     expect(brickPlace()).toBeNull()
   })
 
+  // A5: a compra que pagou o carrinho é da própria conta: a Confirmação dela.
+  test('409 sem código com a referência da compra → a Confirmação dela, sem a mensagem nem o Brick', async () => {
+    api.initiate.mockResolvedValueOnce(
+      refused(409, 'Este carrinho já foi comprado.', { details: { reference: 'ref-compra' } }),
+    )
+    await renderStep()
+    await choose('Cartão de crédito')
+    await pay()
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-compra')
+    expect(within(cardPanel()!).queryByText('Este carrinho já foi comprado.')).toBeNull()
+    expect(within(cardPanel()!).queryByRole('link', { name: 'Voltar ao carrinho' })).toBeNull()
+  })
+
   test('409 sem código e o carrinho não pôde ser lido de novo → a mensagem e "Voltar ao carrinho" do mesmo jeito', async () => {
     const message = 'Este carrinho já foi comprado.'
     api.initiate.mockResolvedValueOnce(refused(409, message))

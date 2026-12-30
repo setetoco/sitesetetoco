@@ -88,6 +88,14 @@ type Known<S extends z.ZodObject, T> = Pick<T, Extract<keyof T, keyof S['shape']
 export const clickSchema = z.uuid()
 
 /**
+ * O carrinho que não é o da conta logada, ou de convidado, ou a conta sem o papel de cliente
+ * (D-0051): atualizar a página abre o carrinho da conta (o de convidado já foi juntado a ele no
+ * login). O servidor responde com ela; a tela, também no 404 do plugin, que não acha o carrinho.
+ */
+export const NOT_YOURS_CART =
+  'Este carrinho não é o da sua conta. Atualize a página para continuar.'
+
+/**
  * A resposta do "Conferir" (`POST /checkout/tentativa`): a tentativa daquele clique (a
  * referência, para a tela acompanhar pelo estado da compra), o carrinho já pago por outra
  * tentativa (a tela vai à Confirmação dela) ou nenhum desses. Nada do pagador nem do cartão.

@@ -1220,6 +1220,32 @@ test.describe('Pagamento do checkout', () => {
     await expect(page).toHaveURL(`${base}/checkout/confirmacao/ref-folga`, { timeout: 15_000 })
   })
 
+  // T2: a recusa do Pix na tela (o frete que não se calculou agora), com o foco e o "Tentar de
+  // novo"; o axe em 1440 e 320 px, como no código, no "venceu" e na espera do anterior.
+  test('Pix recusado (503 `frete_fora`) → a mensagem com o foco e "Tentar de novo"; axe e largura 1440 e 320 px', async ({
+    page,
+  }) => {
+    const OUTSIDE = 'Não foi possível calcular o frete agora. Tente de novo em instantes.'
+    await page.route(INITIATE, (route) =>
+      route.fulfill({ json: { error: true, status: 503, code: 'frete_fora', message: OUTSIDE } }),
+    )
+    await openPayment(page)
+    await methods(page).getByRole('radio', { name: 'Pix' }).check()
+    await page.getByRole('button', { name: 'Gerar código Pix' }).click()
+    const pixPanel = page.locator('[data-slot="pix-panel"]')
+    const message = pixPanel.locator('p[tabindex="-1"]')
+    await expect(message).toHaveText(OUTSIDE)
+    await expect(message).toBeFocused()
+    await expect(pixPanel.getByRole('button', { name: 'Tentar de novo' })).toBeVisible()
+    for (const width of [1440, 320] as const) {
+      await page.setViewportSize({ width, height: width === 1440 ? 900 : 800 })
+      await expectNoAxeViolations(page)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      )
+    }
+  })
+
   // P-1112: o 503 do pagamento anterior também no Pix; `livre` → "Tentar de novo" gera.
   test('Pix: 503 `conferindo_anterior` → a mensagem, sem botão; `livre` → "Tentar de novo" gera o código', async ({
     page,

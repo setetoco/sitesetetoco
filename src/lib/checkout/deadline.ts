@@ -33,3 +33,24 @@ export const ATTEMPT_CUTOFF_MS = PAYMENT_DEADLINE_MS - CHECK_WINDOW_MS
  * não houvesse Pix. A tela espera um pouco mais que este teto.
  */
 export const OPEN_PIX_CEILING_MS = 15_000
+
+/**
+ * Quanto a tela espera a pergunta do Pix aberto: o teto da rota, mais a margem da rede e do que a
+ * rota faz antes dele (login, limites e o carrinho). Sem resposta, "não se sabe", nunca "nenhum".
+ */
+export const OPEN_PIX_WAIT_MS = OPEN_PIX_CEILING_MS + 5_000
+
+/**
+ * Quanto a tela espera uma consulta do checkout (o estado da compra, o pagamento anterior, a
+ * tentativa do clique) antes de tratá-la como sem resposta, "não se sabe" (a espera segue). Passa
+ * do caminho mais longo dessas rotas: o pagamento anterior lido, cancelado e lido de novo no
+ * Mercado Pago (21 + 10 + 21 s).
+ */
+export const CHECKOUT_READ_WAIT_MS = 60_000
+
+/**
+ * O código na tela venceu, e a última consulta da folga ficou sem resposta (erro, limite, sem
+ * conexão): a tela segue conferindo, e confere de novo a cada este tempo, até uma resposta (B15).
+ * "Não sei" nunca vira "venceu": o Pix pago no último segundo ainda chega à Confirmação.
+ */
+export const UNANSWERED_RECHECK_MS = 30_000

@@ -9,6 +9,7 @@ import {
 import { checkRole } from '@/access/utilities'
 import { lockCart } from '@/collections/Carts/lockCart'
 import { unitsByItem } from '@/lib/cart/itemUnits'
+import { NOT_YOURS_CART } from '@/lib/checkout/contract'
 import { ATTEMPT_CUTOFF_MS } from '@/lib/checkout/deadline'
 import { cartOfUser } from '@/lib/checkout/ownedCart'
 import { isReleasedMoney, isUnsettledMoney } from '@/lib/checkout/purchase'
@@ -28,11 +29,8 @@ import {
 
 /** Compra só com conta (D-0036): sem login. Texto da D-0051, no "Entrar ou cadastrar" do topo. */
 export const LOGIN = 'Entre ou cadastre-se para finalizar a compra.'
-/**
- * Carrinho de outra pessoa ou de convidado, ou conta sem o papel de cliente (D-0051). Atualizar
- * a página abre o carrinho da conta (o de convidado já foi juntado a ele no login).
- */
-const NOT_YOURS = 'Este carrinho não é o da sua conta. Atualize a página para continuar.'
+/** Carrinho de outra pessoa ou de convidado, ou conta sem o papel de cliente (D-0051). */
+const NOT_YOURS = NOT_YOURS_CART
 
 /** O carrinho tem exatamente o que vai ser cobrado (mesmos itens, mesmas quantidades). */
 const sameItems = (

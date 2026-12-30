@@ -54,6 +54,12 @@ export const STILL_PROCESSING = 'Ainda processando. Não feche esta página.'
 /** Quando o envio sem resposta passa a mostrar o `STILL_PROCESSING`. */
 export const SLOW_SEND_MS = 10_000
 /**
+ * Quanto a recusa lida sem mover o foco espera para entrar no aviso: o painel que monta com ela
+ * (a volta ao Pix pela escolha da forma) desenha a região viva vazia antes, e o leitor de tela só
+ * lê o que muda numa região que ele já conhece (Formulários 6).
+ */
+export const UNFOCUSED_SAY_MS = 100
+/**
  * Por quanto tempo a tela confere uma tentativa "sendo confirmada" ou "em andamento" (decisão
  * do dono, 07/12/2026: 2 min 30 s, no Pix e no Cartão): mais que os 2 min que o servidor espera
  * antes de conferir a tentativa anterior (`PREVIOUS_ATTEMPT_GRACE_MS`), com folga. Sem notícia
@@ -71,8 +77,10 @@ export const CONFIRMING_WAIT_MS = 150_000
  * - `delivery`: volta à Entrega, com a mensagem no lugar a corrigir (`target`): a forma de
  *   envio que sumiu ou não foi confirmada, no cartão "Forma de envio"; a cidade ou a UF que
  *   não batem com o CEP, no campo que o servidor apontou (sem ele, a Cidade);
- * - `cart`: os itens (estoque, preço) ou o carrinho já comprado (409 sem código); o
- *   painel lê o carrinho de novo, e o comprado sai do navegador (`PurchasedCartWatch`);
+ * - `bought`: o carrinho já comprado por uma compra da própria conta (409 sem código, com a
+ *   referência dela em `details`, só a da conta dona: D-0093): a Confirmação dela;
+ * - `cart`: os itens (estoque, preço) ou o carrinho já comprado sem a compra à vista (409 sem
+ *   código); o painel lê o carrinho de novo, e o comprado sai do navegador (`PurchasedCartWatch`);
  * - `wait`: o pagamento anterior está sendo confirmado (`confirmando`);
  * - `ongoing`: a tentativa anterior ainda sem resposta (`em_andamento`);
  * - `generating`: um Pix desta compra criado sem código, que o Mercado Pago ainda gera
@@ -106,6 +114,7 @@ export type PaymentRefusal =
       message: string
     }
   | { action: 'wait' | 'ongoing' | 'generating'; message: string; reference?: string }
+  | { action: 'bought'; message: string; reference: string }
 
 /** O prazo de uma cotação, nos nomes do estado do checkout (`CheckoutState`). */
 export type ShippingDays = { minDays: number; maxDays: number; chegaAte: string }
@@ -154,6 +163,10 @@ export function paymentRefusal({
     return { action: 'delivery', target: 'shipping', message }
   if (code === 'endereco_cep')
     return { action: 'delivery', target: details?.campo === 'state' ? 'state' : 'city', message }
+  if (status === 409 && !code) {
+    const { reference } = referenceOf(details)
+    if (reference) return { action: 'bought', message, reference }
+  }
   if (code === 'itens' || (status === 409 && !code)) return { action: 'cart', message }
   if (code === 'login') return { action: 'login', message }
   if (code === 'cartao_pausado') return { action: 'paused', message }

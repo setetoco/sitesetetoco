@@ -1,11 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
-import type { OpenPixInput } from '@/components/Checkout/api'
+import { OPEN_PIX_UNKNOWN, type OpenPixInput } from '@/components/Checkout/api'
 import { CheckoutStateProvider } from '@/components/Checkout/CheckoutState'
 import { PaymentStep } from '@/components/Checkout/PaymentStep'
 import type { CartLineData } from '@/lib/cart/lines'
 import type { CheckoutContact, CheckoutDelivery } from '@/lib/checkout/contract'
+import { OPEN_PIX_CEILING_MS, OPEN_PIX_WAIT_MS } from '@/lib/checkout/deadline'
 import { TURNSTILE_TEST_SITE_KEY } from '@/lib/turnstile'
 
 import { axeViolations } from '../helpers/axe'
@@ -531,23 +532,31 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
       expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-paga')
     })
 
-    test('sem resposta em 10 s: a tela sai do esqueleto sem Pix aberto, o pedido é abortado e a resposta atrasada não muda nada', async () => {
-      guard.current = { status: 'ready', lines: LINES }
+    // A2: sem resposta no prazo, não se sabe se há Pix aberto. "Nenhum" mandaria à Entrega (sem
+    // CPF) ou deixaria gerar um Pix novo, que cancela o QR aberto no banco.
+    test('sem resposta no prazo (acima do teto da rota): não se sabe, a frase e "Tentar de novo"; o pedido é abortado e a resposta atrasada não muda nada', async () => {
+      expect(OPEN_PIX_WAIT_MS).toBeGreaterThan(OPEN_PIX_CEILING_MS)
+      guard.decide = (pixReopen) =>
+        pixReopen === 'checking'
+          ? { status: 'checking', lines: [] }
+          : { status: 'ready', lines: LINES }
       const { answer, signal } = await renderWaiting()
-      await advance(9_999)
+      await advance(OPEN_PIX_WAIT_MS - 1)
       expect(skeleton()).toBeTruthy()
       expect(signal.aborted).toBe(false)
 
       await advance(1)
       expect(skeleton()).toBeNull()
-      expect(lastReopen()).toBe('none')
-      expect(checked()).toEqual([false, false])
+      expect(lastReopen()).toBe('limited')
+      expect(methods()).toBeNull()
+      expect(screen.getByText(OPEN_PIX_UNKNOWN)).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy()
       expect(signal.aborted).toBe(true)
 
       // o Pix aberto que chega depois do prazo não marca o Pix nem troca a tela
       await answer({ kind: 'open', reference: 'ref-aberta', pix: PIX })
-      expect(lastReopen()).toBe('none')
-      expect(checked()).toEqual([false, false])
+      expect(lastReopen()).toBe('limited')
+      expect(methods()).toBeNull()
       expect(openPix).toHaveBeenCalledTimes(1)
     })
 

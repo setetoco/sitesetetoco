@@ -13,10 +13,12 @@ import { cartSummary, type CartLineData } from '@/lib/cart/lines'
 import { orderTotals, PIX_EXPIRY_MARGIN_MS } from '@/lib/payment'
 import type { RefusalKind } from '@/lib/checkout/cardMessages'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
+import { UNANSWERED_RECHECK_MS } from '@/lib/checkout/deadline'
 import type { Cart } from '@/payload-types'
+import { useAuth } from '@/providers/Auth'
 import { usePageBusy, useWatchedPurchase } from '@/providers/Auth/pageBusy'
 
-import { fetchOpenPix, type InitiateOutcome } from './api'
+import { fetchOpenPix, fetchSignedInID, type InitiateOutcome } from './api'
 import { CardAlert } from './CardAlert'
 import { openConfirmation, reopenConfirmation } from './openConfirmation'
 import {
@@ -29,6 +31,7 @@ import {
   productsChangedMessage,
   SLOW_SEND_MS,
   STILL_PROCESSING,
+  UNFOCUSED_SAY_MS,
 } from './paymentRefusal'
 import { PixResult } from './PixResult'
 import { useCheckoutState } from './CheckoutState'
@@ -43,9 +46,20 @@ type PixCode = NonNullable<Extract<InitiateOutcome, { ok: true }>['pix']>
  * O Pix na tela: a tentativa (a Confirmação a lê pela `reference`) e o código. `created`: o
  * código que a resposta do "Gerar" trouxe agora (só ele diz a duração cheia; o reaberto e o que
  * chegou depois, não: item 2.5 da auditoria). `arrived`: o código do Pix que a tela viu sendo
- * gerado, chegado pelo estado da compra (P-1106).
+ * gerado, chegado pelo estado da compra (P-1106). `ready`: o "Código Pix pronto." ainda no aviso
+ * (o código gerado agora ou chegado; o reaberto, não).
  */
-type ShownPix = { reference: string; pix: PixCode; created?: true; arrived?: true }
+type ShownPix = { reference: string; pix: PixCode; created?: true; arrived?: true; ready?: true }
+
+/** O mesmo Pix, sem o "Código Pix pronto." no aviso. */
+function withoutReady({ reference, pix, created, arrived }: ShownPix): ShownPix {
+  return {
+    reference,
+    pix,
+    ...(created ? { created } : {}),
+    ...(arrived ? { arrived } : {}),
+  }
+}
 
 /** O Pix criado sem código que a tela espera (P-1106): a tentativa e até quando. */
 type Generating = { reference: string; until: string }
@@ -57,7 +71,7 @@ type Generating = { reference: string; until: string }
  */
 type Problem = {
   message: string
-  action: 'confirm' | 'retry' | 'cart' | 'renew' | 'wait' | 'check'
+  action: 'confirm' | 'retry' | 'cart' | 'renew' | 'wait' | 'check' | 'reload'
   /** No `confirm` do `total_mudou`: o total dos produtos que o servidor vai cobrar. */
   productsCents?: number
   /** A tela espera uma tentativa por esta mensagem: acabada a espera, o que houve entra no lugar. */
@@ -67,6 +81,13 @@ type Problem = {
    * que saiu desta tela: o fim dela sem cobrar não é de nenhum código Pix daqui.
    */
   earlier?: true
+  /**
+   * O "sendo confirmado" sem nada a esperar (P-2095): o "Conferir" pergunta pelo pagamento
+   * anterior do carrinho (`awaitPrevious`), não pela espera que já acabou.
+   */
+  checkCart?: true
+  /** O "pagamento anterior em andamento" (P-2095): cor de aviso, como no Cartão. */
+  ongoing?: true
   /** Um Pix desta compra sendo gerado (`pix_gerando`, P-1106): espera, em cor de aviso. */
   generating?: true
   /**
@@ -92,8 +113,20 @@ const ENDED = {
 const OVERDUE = 'Este código Pix venceu. Se você já pagou, a confirmação aparece aqui em instantes.'
 /** Os motivos que mandam gerar um código novo ("Gere um novo para pagar."). */
 const RENEW: ReadonlySet<string> = new Set([ENDED.expirado, ENDED.cancelado, ENDED.recusado])
-/** A referência que o servidor não conhece (400/404): a espera para. */
+/**
+ * Outra conta entrou neste navegador (outra aba) com o código na tela (P-2073; texto 1 do dono):
+ * nunca "gere um novo" a quem pode ter pago. O "Atualizar" abre a tela da conta de agora.
+ */
+const ACCOUNT_CHANGED =
+  'A conta mudou neste navegador. Se você já pagou, não pague de novo: entre na sua conta para ver o pedido.'
+/** A referência que o servidor não conhece (400/404), sem código na tela: a espera para. */
 const UNCHECKED = 'Não foi possível conferir o pagamento. Tente de novo.'
+/**
+ * A mesma espera parada, ao lado de um código que ainda vale (B10; texto 4 do dono): em cor de
+ * aviso, nunca de falha do pagamento, e sem pedir outro código a quem pode ter pago.
+ */
+const NOT_CHECKED_NOW =
+  'Não conseguimos conferir o pagamento agora. Se você já pagou, não pague de novo.'
 /** O Pix criado sem código ainda (P-1106): a tela busca o código (texto do dono, 17/12/2026). */
 const GENERATING = 'Gerando seu código Pix. Isso leva alguns segundos. Não feche esta página.'
 /** O código do Pix que estava sendo gerado chegou: só para o leitor de tela (texto do dono). */
@@ -173,12 +206,15 @@ const seeConfirmation = (
  * `useStatusWatch`. Para em estado final:
  * - `pago`/`em_analise`/`conferindo`/`devolvido` → `paid` (a Confirmação diz o que houve);
  * - `aguardando`/`gerando` → segue esperando (o código deste Pix ainda vem, P-1106);
+ * - `expirado`/`cancelado` com a `compra` da conta que pagou o carrinho → `paid` com ela;
  * - `expirado`/`cancelado`/`recusado`/`sem_cobranca` → `ended` com o estado;
  * - 400/404 (referência que o servidor não conhece) → `lost`;
  * - 401 (a conta saiu) → a Confirmação numa carga nova, que pede o login e volta à compra.
  * No `until`, a última consulta: o Pix pago no último instante vai ao `paid`; expirado,
- * cancelado, recusado ou sem cobrança, ao `ended` com o estado; qualquer outra resposta, ou nenhuma,
- * ao `ended` sem estado (`null`: o prazo passou).
+ * cancelado, recusado ou sem cobrança, ao `ended` com o estado; outro estado, ao `ended` sem
+ * estado (`null`: o prazo passou); nenhuma resposta (sem conexão, prazo, erro, limite), ao
+ * `unanswered`, se quem usa o trata (B15: "não sei" não é "venceu"), senão ao `ended` sem estado; a
+ * referência desconhecida (400/404), ao `ended` sem estado.
  */
 function usePaymentWatch(
   watch: { reference: string; until: string; now: boolean } | null,
@@ -186,25 +222,34 @@ function usePaymentWatch(
   on: {
     paid: (reference: string) => void
     ended: (state: keyof typeof ENDED | null, refusal?: RefusalKind) => void
+    unanswered?: () => void
     lost: () => void
     signedOut: (reference: string) => void
   },
 ) {
   useStatusWatch(watch, round, {
-    status: ({ estado, recusa }, reference) => {
+    status: ({ estado, recusa, compra }, reference) => {
       if (seeConfirmation(estado)) {
         on.paid(reference)
         return true
       }
       if (estado === 'aguardando' || estado === 'gerando') return false
+      // Encerrado num carrinho que outra compra da conta pagou (o cartão noutra aba): a
+      // Confirmação dela, nunca "gere um novo" (A5).
+      if (compra) {
+        on.paid(compra)
+        return true
+      }
       on.ended(estado, recusa)
       return true
     },
-    expired: (status, reference) => {
+    expired: (status, reference, unanswered) => {
+      if (unanswered && on.unanswered) return on.unanswered()
       const estado = status?.estado
       if (seeConfirmation(estado)) {
         return on.paid(reference)
       }
+      if (status?.compra) return on.paid(status.compra)
       on.ended(
         estado === 'expirado' ||
           estado === 'cancelado' ||
@@ -226,6 +271,7 @@ function usePaymentWatch(
  * - `gerando`, ou `aguardando` sem o `pix` (a leitura do Mercado Pago falhou) → segue esperando;
  * - `aguardando` com o `pix` → `arrived` (o código entra na tela);
  * - `pago`/`em_analise`/`conferindo`/`devolvido` → `paid` (a Confirmação diz o que houve);
+ * - `expirado`/`cancelado` com a `compra` da conta que pagou o carrinho → `paid` com ela;
  * - `expirado`/`cancelado`/`recusado`/`sem_cobranca` → `ended` com o estado;
  * - 400/404 → `lost`; 401 → a Confirmação numa carga nova.
  * No `until`, a última consulta decide do mesmo jeito; sem o código nem um fim, a Confirmação da
@@ -252,6 +298,11 @@ function useGeneratingWatch(
     }
     if (seeConfirmation(estado)) {
       on.paid(reference)
+      return true
+    }
+    // Encerrado num carrinho que outra compra da conta pagou: a Confirmação dela (A5).
+    if (status.compra) {
+      on.paid(status.compra)
       return true
     }
     on.ended(reference, estado)
@@ -309,7 +360,12 @@ function useGeneratingWatch(
 export function usePixWatch() {
   const router = useRouter()
   const [shown, setShown] = useState<ShownPix | null>(null)
-  const [ended, setEnded] = useState<{ reference: string; message: string } | null>(null)
+  /** O código que saiu, com o motivo; `reload`: a conta mudou, e o botão é o "Atualizar". */
+  const [ended, setEnded] = useState<{
+    reference: string
+    message: string
+    reload?: true
+  } | null>(null)
   const [ongoing, setOngoing] = useState<Ongoing | null>(null)
   const [generating, setGenerating] = useState<Generating | null>(null)
   /** O Pix pago na própria criação (item 1.9): a tela está saindo para a Confirmação dele. */
@@ -352,6 +408,11 @@ export function usePixWatch() {
   }
   /** O login já foi pedido (pela Confirmação ou pela Entrega). */
   const reopened = useRef(false)
+  /**
+   * A Confirmação que a conta que saiu foi abrir (P-2076): se a troca de página não acontece (a
+   * cliente a cancela), o "Atualizar" a abre de novo, e a tela nunca fica parada sem botão.
+   */
+  const [signedOutTo, setSignedOutTo] = useState<string | null>(null)
   const askLogin = useAskLogin()
   /**
    * A conta saiu: a Confirmação pede o login. O código não vence aqui (ele pode já estar pago). Com 2
@@ -361,6 +422,7 @@ export function usePixWatch() {
     if (reopened.current) return
     reopened.current = true
     setLeaving(true)
+    setSignedOutTo(reference)
     reopenConfirmation(reference)
   }
   /** A tentativa em curso com a espera ainda rodando. */
@@ -379,18 +441,77 @@ export function usePixWatch() {
     setLost(false)
     setEnded({ reference: shown.reference, message: ENDED[state] })
   }
-  // O código na tela, até a validade mais a folga.
+  const accountID = useAuth().user?.id
+  /** A referência do código na tela, lida depois de uma espera (a conta deste navegador). */
+  const shownReferenceRef = useRef<string | null>(null)
+  /** O código vencido pelo relógio, lido depois de uma espera: a decisão é a de agora. */
+  const overdueRef = useRef<string | null>(null)
+  useEffect(() => {
+    shownReferenceRef.current = shown?.reference ?? null
+    overdueRef.current = overdue
+  }, [shown, overdue])
+  /**
+   * A espera do código parou sem um fim (404, ou nada na última consulta): outra conta pode ter
+   * entrado neste navegador, e o servidor responde a ela como ao que não existe (D-0093). Quem
+   * sabe é o navegador (`/api/users/me`): outra conta → a frase dela, sem o código, com o
+   * "Atualizar"; a mesma, nenhuma ou sem resposta → `otherwise`, como sempre.
+   */
+  const unlessAccountChanged = (reference: string, otherwise: () => void) => {
+    void fetchSignedInID().then((now) => {
+      // Outro código na tela (ou nenhum) enquanto a conta era lida: nada a decidir por este.
+      if (shownReferenceRef.current !== reference) return
+      if (typeof now !== 'number' || accountID === undefined || now === accountID) {
+        otherwise()
+        return
+      }
+      endFocusRef.current = document.activeElement?.closest('[data-slot="pix-panel"]') != null
+      setShown(null)
+      setLost(false)
+      setEnded({ reference, message: ACCOUNT_CHANGED, reload: true })
+    })
+  }
+  /**
+   * O fim da folga sem resposta (B15): a espera do código segue, até este novo fim, e assim por
+   * diante até uma resposta.
+   */
+  const [recheck, setRecheck] = useState<{ reference: string; until: string } | null>(null)
+  // O código na tela, até a validade mais a folga (e, sem resposta no fim dela, até o `recheck`).
   usePaymentWatch(
     shown
-      ? { reference: shown.reference, until: watchedUntil(shown.pix.expiresAt), now: false }
+      ? {
+          reference: shown.reference,
+          until:
+            recheck?.reference === shown.reference
+              ? recheck.until
+              : watchedUntil(shown.pix.expiresAt),
+          now: false,
+        }
       : null,
     round,
     {
       paid,
-      // Sem estado final no fim da folga (o servidor ainda diz "aguardando", ou nada): venceu.
-      ended: (state) => endShown(state ?? 'expirado'),
-      // Vencido e a referência desconhecida: nada mais a esperar, venceu.
-      lost: () => (late ? endShown('expirado') : setLost(true)),
+      unanswered: () => {
+        if (!shown) return
+        setRecheck({
+          reference: shown.reference,
+          until: new Date(Date.now() + UNANSWERED_RECHECK_MS).toISOString(),
+        })
+      },
+      // Sem estado final no fim da folga (o servidor ainda diz "aguardando", ou nada): venceu,
+      // salvo a conta trocada neste navegador.
+      ended: (state) => {
+        if (state || !shown) endShown(state ?? 'expirado')
+        else unlessAccountChanged(shown.reference, () => endShown('expirado'))
+      },
+      // A referência desconhecida (ou de outra conta): vencido, nada mais a esperar, venceu;
+      // senão a espera para, com "Tentar de novo".
+      lost: () => {
+        if (!shown) return
+        const { reference } = shown
+        // Lido depois da conta (até 10 s): venceu nesse meio, nada mais a esperar.
+        const stop = () => (overdueRef.current === reference ? endShown('expirado') : setLost(true))
+        unlessAccountChanged(reference, stop)
+      },
       signedOut,
     },
   )
@@ -434,21 +555,22 @@ export function usePixWatch() {
   /** O "Código Pix pronto." sai do aviso depois de lido (limpo ao sair da tela). */
   const arrivedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(arrivedTimer.current), [])
+  // "Código Pix pronto." é dito uma vez: lido, sai do aviso (senão voltaria a cada vez que o
+  // aviso esvazia e se enche de novo, como no "Tentar de novo" da consulta).
+  const sayReady = useCallback((reference: string) => {
+    clearTimeout(arrivedTimer.current)
+    arrivedTimer.current = setTimeout(
+      () =>
+        setShown((now) => (now?.reference === reference && now.ready ? withoutReady(now) : now)),
+      ARRIVED_SAID_MS,
+    )
+  }, [])
   // O Pix criado sem código (P-1106): o código chega pelo estado da compra.
   useGeneratingWatch(generating, {
     arrived: (reference, code) => {
       setGenerating(null)
-      setShown({ reference, pix: code, arrived: true })
-      // "Código Pix pronto." é dito uma vez: lido, sai do aviso (senão voltaria a cada vez que o
-      // aviso esvazia e se enche de novo, como no "Tentar de novo" da consulta).
-      clearTimeout(arrivedTimer.current)
-      arrivedTimer.current = setTimeout(
-        () =>
-          setShown((now) =>
-            now?.reference === reference && now.arrived ? { reference, pix: now.pix } : now,
-          ),
-        ARRIVED_SAID_MS,
-      )
+      setShown({ reference, pix: code, arrived: true, ready: true })
+      sayReady(reference)
     },
     paid,
     ended: (reference, state) => {
@@ -505,17 +627,21 @@ export function usePixWatch() {
   }, [coveredUntil])
 
   /** O código gerado ou reaberto entra na tela. */
-  const show = useCallback((pix: ShownPix, overdue = false) => {
-    setShown(pix)
-    // Já vencido (o Pix reaberto no F5 dentro da folga, P-1213), pelo relógio do servidor
-    // (`overdue`) ou pelo do aparelho: o código nunca aparece; o "venceu, se já pagou aparece
-    // aqui" no lugar, e a espera segue pela folga (item 2.1).
-    if (overdue || Date.parse(pix.pix.expiresAt) <= Date.now()) setOverdue(pix.reference)
-    setGenerating(null)
-    setEnded(null)
-    setOngoing(null)
-    setLost(false)
-  }, [])
+  const show = useCallback(
+    (pix: ShownPix, overdue = false) => {
+      setShown(pix)
+      if (pix.ready) sayReady(pix.reference)
+      // Já vencido (o Pix reaberto no F5 dentro da folga, P-1213), pelo relógio do servidor
+      // (`overdue`) ou pelo do aparelho: o código nunca aparece; o "venceu, se já pagou aparece
+      // aqui" no lugar, e a espera segue pela folga (item 2.1).
+      if (overdue || Date.parse(pix.pix.expiresAt) <= Date.now()) setOverdue(pix.reference)
+      setGenerating(null)
+      setEnded(null)
+      setOngoing(null)
+      setLost(false)
+    },
+    [sayReady],
+  )
   /** O Pix criado sem código (P-1106): a tela espera o código dele (`GENERATING_WAIT_MS`). */
   const awaitCode = useCallback((reference: string) => {
     setShown(null)
@@ -534,6 +660,7 @@ export function usePixWatch() {
       if (target) setOngoing({ reference: target, message, until: confirmUntil(), end: null })
       // Nada a esperar: a espera anterior, se já acabou, não fala por esta mensagem.
       else setOngoing((current) => (current?.end ? null : current))
+      return target !== undefined
     },
     [lastReference],
   )
@@ -559,13 +686,26 @@ export function usePixWatch() {
    * Um envio por vez: com outro em voo (também o de um painel que já saiu da tela), nada
    * roda. A recusa que ele der fica aqui (`problem`), para o painel que estiver na tela.
    */
-  const send = useCallback(async (run: () => Promise<Problem | null>) => {
+  const send = useCallback(async (run: (sent: () => void) => Promise<Problem | null>) => {
     if (sendingRef.current) return
     setSending(true)
-    const slowTimer = setTimeout(() => setSlow(true), SLOW_SEND_MS)
+    // Os 10 s do "Ainda processando" contam do pedido ao servidor (`sent`), não do clique: com o
+    // desafio do anti-robô à vista, nada foi ainda, e a frase competiria com a dele.
+    let slowTimer: ReturnType<typeof setTimeout> | undefined
+    const sent = () => {
+      clearTimeout(slowTimer)
+      slowTimer = setTimeout(() => setSlow(true), SLOW_SEND_MS)
+    }
     const sending = (async () => {
       try {
-        const found = await run()
+        let found: Problem | null
+        try {
+          found = await run(sent)
+        } catch {
+          // O erro que ninguém esperava (B12): nunca o botão de volta, mudo. "Tentar de novo" é
+          // seguro no Pix: o servidor confere a tentativa anterior antes de cobrar.
+          found = { message: GENERIC, action: 'retry' }
+        }
         problemFocusRef.current = found !== null
         setProblem(found)
       } finally {
@@ -629,6 +769,8 @@ export function usePixWatch() {
     /** O "venceu" chegou ao leitor pelo foco (nada a anunciar de novo). */
     overdueFocused: late && overdueFocused,
     ended: ended?.message ?? null,
+    /** A conta mudou neste navegador (P-2073): o "Atualizar" no lugar do "Gerar novo código". */
+    endedReload: ended?.reload === true,
     confirming: awaited?.message ?? null,
     unconfirmed: ongoing?.end ?? null,
     /** A categoria da recusa em que a espera acabou (`unconfirmed` = `recusado`). */
@@ -650,6 +792,8 @@ export function usePixWatch() {
     leave: paid,
     /** A tela está saindo para a Confirmação do Pix pago na criação: nada a gerar. */
     leaving,
+    /** A conta saiu, e a tela foi à Confirmação numa carga nova: o "Atualizar" a abre de novo. */
+    reopenSignedOut: signedOutTo ? () => reopenConfirmation(signedOutTo) : null,
     confirm,
     follow,
     watchAgain,
@@ -853,6 +997,7 @@ export function PixPanel({
     watch: pix,
   })
   const { shipping, productsConfirm } = useCheckoutState()
+  const cartID = (useCart().cart as Cart | undefined)?.id
   // O código que não bate mais com o total de agora não fica na tela (`useOutdatedPix`, no
   // Pagamento, pede o cancelamento e põe a mensagem com "Confirmar").
   const outdated =
@@ -867,13 +1012,44 @@ export function PixPanel({
   const [fresh, setFresh] = useState(false)
   const messageRef = useRef<HTMLParagraphElement>(null)
   const actionRef = useRef<HTMLButtonElement>(null)
+  const reloadRef = useRef<HTMLButtonElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  /**
+   * O "Tentar de novo" da conferência que parou: ele sai da tela com o foco nele, e o foco vai ao
+   * "Copiar código", que fica (nunca ao topo da página).
+   */
+  const watchAgain = () => {
+    pix.watchAgain()
+    panelRef.current?.querySelector<HTMLElement>('[data-slot="pix-result"] button')?.focus()
+  }
 
   // A recusa leva o foco à mensagem uma vez: ao chegar ou, se chegou com o painel fora da
   // tela, quando ele volta; a que o cliente já viu, não. Com o Cartão em envio, a mensagem à
-  // vista é o aviso dele: o foco espera a recusa aparecer.
+  // vista é o aviso dele: o foco espera a recusa aparecer. Só com o foco no painel do Pix ou em
+  // lugar nenhum (pergunta 3 do dono; WCAG 3.2.2 na volta pelas setas da escolha): senão o foco
+  // fica onde a cliente está, e a mensagem é lida uma vez (`said`). O `h1` da tela, que a loja
+  // foca ao chegar, conta como lugar nenhum: fora do Tab (`tabIndex` -1), a cliente não o escolheu.
   const cardPaying = card.paying
+  /** A recusa que chegou com o foco fora do painel: lida pelo aviso, sem mover o foco. */
+  const [unfocusedProblem, setUnfocusedProblem] = useState<Problem | null>(null)
+  const unfocusedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(unfocusedTimer.current), [])
   useLayoutEffect(() => {
-    if (problem && !cardPaying && takeProblemFocus()) messageRef.current?.focus()
+    if (!problem || cardPaying || !takeProblemFocus()) return
+    const active = document.activeElement
+    if (
+      active instanceof HTMLElement &&
+      active !== document.body &&
+      active.tabIndex >= 0 &&
+      !active.closest('[data-slot="pix-panel"]')
+    ) {
+      // Onde está o foco só se lê aqui, com a recusa já na tela. A frase entra no aviso depois do
+      // 1º desenho (`UNFOCUSED_SAY_MS`): com o painel montando agora, a região nasce vazia.
+      clearTimeout(unfocusedTimer.current)
+      unfocusedTimer.current = setTimeout(() => setUnfocusedProblem(problem), UNFOCUSED_SAY_MS)
+      return
+    }
+    messageRef.current?.focus()
   }, [problem, cardPaying, takeProblemFocus])
   // O código venceu com o foco no painel: o foco vai à mensagem que fica no lugar dele.
   useLayoutEffect(() => {
@@ -887,11 +1063,23 @@ export function PixPanel({
   useLayoutEffect(() => {
     if (ended && takeEndFocus()) actionRef.current?.focus()
   }, [ended, takeEndFocus])
+  // A conta saiu: o botão de gerar some, e o foco que estava nele (agora no <body>) vai ao
+  // "Atualizar". Noutro lugar, fica.
+  const signedOutShown = pix.reopenSignedOut !== null
+  useLayoutEffect(() => {
+    if (signedOutShown && document.activeElement === document.body) reloadRef.current?.focus()
+  }, [signedOutShown])
 
-  /** Uma tentativa (`usePaymentAttempt`): o resultado é o código gerado ou a recusa a mostrar. */
-  async function generateOnce(): Promise<Problem | null> {
+  /**
+   * Uma tentativa (`usePaymentAttempt`): o resultado é o código gerado ou a recusa a mostrar.
+   * `sent`: o pedido vai ao servidor agora (o relógio do "Ainda processando").
+   */
+  async function generateOnce(sent: () => void): Promise<Problem | null> {
     // A recusa que o Cartão guardou é de antes desta tentativa, que vai ao servidor agora.
-    const end = await attempt({ method: 'pix' }, card.forget)
+    const end = await attempt({ method: 'pix' }, () => {
+      card.forget()
+      sent()
+    })
     if (end.kind === 'left') return null
     if (end.kind === 'answered') {
       const { reference, pix: code, pixGenerating, status } = end.outcome
@@ -901,14 +1089,15 @@ export function PixPanel({
         pix.leave(reference)
         return null
       }
-      // Criado sem código (P-1106): a tela o busca no estado da compra.
-      if (pixGenerating) {
+      // Criado sem código (P-1106), ou com um código fora do formato (B13): a tela o busca no estado
+      // da compra. Nunca "Tente de novo", com o Pix pendente no Mercado Pago.
+      if (pixGenerating || !code) {
         pix.awaitCode(reference)
         setFresh(true)
         return null
       }
-      if (!code) return { message: GENERIC, action: 'retry' }
-      pix.show({ reference, pix: code, created: true })
+      // Gerado agora: "Código Pix pronto." para o leitor, além da validade do "Copiar código".
+      pix.show({ reference, pix: code, created: true, ready: true })
       setFresh(true)
       return null
     }
@@ -923,6 +1112,10 @@ export function PixPanel({
       case 'cart':
         return { message, action: 'cart' }
       case 'wait':
+        // Nada a esperar (nem a tentativa indicada, nem um código que saiu desta tela), e o
+        // pagamento pode ter passado: como no Cartão, a resposta perdida e "Conferir" (texto 7
+        // do dono), que pergunta pelo pagamento anterior do carrinho.
+        if (!end.watched) return { message: LOST, action: 'check', checkCart: true }
         // Enquanto a tela confere o pagamento anterior, o "Tentar de novo" não aparece. Sem a
         // referência do servidor, a espera é do código que saiu desta tela (não é anterior).
         return {
@@ -937,6 +1130,7 @@ export function PixPanel({
         return {
           message,
           action: 'retry',
+          ongoing: true,
           ...(end.watched ? { awaited: true } : {}),
           ...(end.watched && end.earlier ? { earlier: true } : {}),
         }
@@ -984,6 +1178,8 @@ export function PixPanel({
       : problem && unconfirmed
         ? {
             ...problem,
+            // o que houve tem a cor dele, não a do "em andamento" que sai
+            ongoing: undefined,
             message: unconfirmed,
             // o motivo que manda gerar um novo vem com o botão de gerar (texto 9 do dono,
             // 07/12/2026), como o do código que vence na tela
@@ -1021,7 +1217,7 @@ export function PixPanel({
           (late
             ? { message: OVERDUE, action: 'renew' }
             : ended
-              ? { message: ended, action: 'renew' }
+              ? { message: ended, action: pix.endedReload ? 'reload' : 'renew' }
               : null))
   const generate = () => {
     // O "Confirmar" do frete novo: só quando é ele que está à vista (a cliente o viu).
@@ -1031,12 +1227,23 @@ export function PixPanel({
     return pix.send(generateOnce)
   }
   const label =
-    view?.action === 'cart' || view?.action === 'wait' || view?.action === 'check' || pix.leaving
+    view?.action === 'cart' ||
+    view?.action === 'wait' ||
+    view?.action === 'check' ||
+    view?.action === 'reload' ||
+    // A conta saiu: o "Atualizar" é o botão. A caminho da Confirmação do pago, o botão fica,
+    // ocupado, com o foco nele, até a página trocar (B8).
+    (pix.leaving && pix.reopenSignedOut !== null)
       ? null
       : GENERATE_LABEL[view?.action ?? 'first']
   /** O "Conferir" do pagamento anterior: pergunta de novo, com o foco na mensagem. */
   const checkPrevious = () => {
-    pix.checkPrevious()
+    // O "sendo confirmado" sem nada a esperar: a 1ª pergunta pelo pagamento anterior do carrinho;
+    // a recusa sai (o fim da pergunta fala por ela).
+    if (view?.checkCart && cartID !== undefined) {
+      pix.forgetProblem()
+      pix.awaitPrevious(cartID, LOST)
+    } else pix.checkPrevious()
     messageRef.current?.focus()
   }
   /**
@@ -1047,8 +1254,8 @@ export function PixPanel({
   const said =
     visible && !previousOpen
       ? lost
-        ? UNCHECKED
-        : visible.arrived
+        ? NOT_CHECKED_NOW
+        : visible.ready
           ? READY
           : ''
       : late && !refusal
@@ -1058,10 +1265,15 @@ export function PixPanel({
         : pix.previousEnd
           ? (previousView?.message ?? '')
           : (unconfirmed ?? ended ?? '')
-  const notice = pix.confirming || card.paying || pix.previousWaiting ? '' : said
+  // A recusa sem o foco: lida uma vez, enquanto ela é a mensagem à vista.
+  const unfocusedSaid =
+    unfocusedProblem !== null && unfocusedProblem === problem && view?.message === problem.message
+      ? problem.message
+      : ''
+  const notice = pix.confirming || card.paying || pix.previousWaiting ? '' : unfocusedSaid || said
 
   return (
-    <div data-slot="pix-panel" className="grid justify-items-start gap-3.5">
+    <div ref={panelRef} data-slot="pix-panel" className="grid justify-items-start gap-3.5">
       {/* Uma tentativa sendo confirmada (a do Cartão, por exemplo) ou o Cartão em envio: a mensagem no lugar do código. */}
       {visible && !pix.confirming && !card.paying && !previousOpen ? (
         <>
@@ -1079,8 +1291,10 @@ export function PixPanel({
           />
           {lost ? (
             <div className="grid justify-items-start gap-2">
-              <CardAlert className="text-pretty">{UNCHECKED}</CardAlert>
-              <Button variant="secondary" size="md" onClick={pix.watchAgain}>
+              <CardAlert tone="warning" className="text-pretty">
+                {NOT_CHECKED_NOW}
+              </CardAlert>
+              <Button variant="secondary" size="md" onClick={watchAgain}>
                 Tentar de novo
               </Button>
             </div>
@@ -1100,6 +1314,8 @@ export function PixPanel({
                 view.action === 'confirm' ||
                 view.action === 'wait' ||
                 view.action === 'check' ||
+                view.action === 'reload' ||
+                view.ongoing ||
                 view.generating ||
                 view.message === NOT_CHARGED ||
                 view.message === OVERDUE ||
@@ -1118,6 +1334,17 @@ export function PixPanel({
                 Voltar ao carrinho
               </Link>
             </Button>
+          ) : view?.action === 'reload' ? (
+            // Uma carga nova: a tela da conta de agora (sem ela, a Entrega pede o login).
+            <Button
+              ref={actionRef}
+              variant="secondary"
+              size="md"
+              onClick={() => window.location.reload()}
+            >
+              <Icon name="refresh" />
+              Atualizar
+            </Button>
           ) : view?.action === 'check' ? (
             <Button
               variant="highlight"
@@ -1132,7 +1359,9 @@ export function PixPanel({
               ref={actionRef}
               variant="highlight"
               size="lg"
-              pending={pix.sending}
+              // Com o desafio do anti-robô à vista, nada foi ao servidor: bloqueado, sem "Enviando…".
+              pending={(pix.sending && !interactive) || pix.leaving}
+              disabled={pix.sending && interactive}
               onClick={generate}
               className="w-full sm:w-auto"
             >
@@ -1141,6 +1370,12 @@ export function PixPanel({
           ) : null}
         </>
       )}
+      {pix.reopenSignedOut ? (
+        <Button ref={reloadRef} variant="secondary" size="md" onClick={pix.reopenSignedOut}>
+          <Icon name="refresh" />
+          Atualizar
+        </Button>
+      ) : null}
       {/* O envio que passa de 10 s: o cliente não fecha a página no meio (texto do dono). A
           região existe desde o 1º desenho, vazia e fora da vista (`sr-only`, nunca `hidden`, que a
           tiraria da árvore de acessibilidade), para o anúncio sair (Formulários 6). */}

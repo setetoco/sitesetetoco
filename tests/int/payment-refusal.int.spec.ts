@@ -162,6 +162,19 @@ describe('paymentRefusal', () => {
     expect(paymentRefusal(fail(400)).action).toBe('retry')
   })
 
+  // A5: o "já comprado" com a referência da compra da própria conta: a Confirmação dela.
+  test('409 sem código com a referência da compra: a Confirmação dela; referência vazia ou torta não', () => {
+    expect(paymentRefusal(fail(409, undefined, { reference: 'ref-compra' }))).toEqual({
+      action: 'bought',
+      reference: 'ref-compra',
+      message: 'mensagem do servidor (409)',
+    })
+    for (const reference of ['', 12, null]) {
+      expect(paymentRefusal(fail(409, undefined, { reference })).action).toBe('cart')
+    }
+    expect(paymentRefusal(fail(400, undefined, { reference: 'ref-compra' })).action).toBe('retry')
+  })
+
   test('confirmando: esperar', () => {
     expect(paymentRefusal(fail(409, 'confirmando'))).toEqual({
       action: 'wait',
