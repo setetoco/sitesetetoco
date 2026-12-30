@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 
 import * as route from '@/app/(app)/checkout/anterior/route'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
+import { ATTEMPT_ISSUES } from '@/lib/orderIssue'
 import { LIMITS, storedKey } from '@/lib/rateLimit'
 import type { Cart, Transaction, User } from '@/payload-types'
 import config from '@/payload.config'
@@ -319,6 +320,28 @@ describe('POST /checkout/anterior: comprado, conferindo ou livre', () => {
     expect(res.headers.get('Cache-Control')).toBe('no-store')
     expect(await res.json()).toEqual({ estado: 'conferindo' })
     expect((await stored(tx.id)).status).toBe('pending')
+  })
+
+  test('cartão em análise há mais de 48 h que o MP não deixou cancelar ("análise longa", D-0107) → livre, a tentativa segue aberta', async () => {
+    const { cart } = await newCart()
+    const { tx, reference } = await attempt(cart, { method: 'master', minutesAgo: 49 * 60 })
+    await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: { paymentIssue: ATTEMPT_ISSUES.longReview },
+    })
+    mpOrder = () => ({
+      total_amount: '118.50',
+      external_reference: reference,
+      method: 'master',
+      status: 'in_review',
+      status_detail: 'in_review',
+    })
+    expect(await (await post({ cartID: cart.id })).json()).toEqual({ estado: 'livre' })
+    expect(await stored(tx.id)).toMatchObject({
+      status: 'pending',
+      paymentIssue: ATTEMPT_ISSUES.longReview,
+    })
   })
 
   test('aprovado no MP (o aviso não chegou) → vira pedido pelo settlePayment e responde comprado', async () => {

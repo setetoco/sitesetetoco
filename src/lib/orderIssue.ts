@@ -26,22 +26,29 @@ export type PaymentIssue = (typeof PAYMENT_ISSUES)[keyof typeof PAYMENT_ISSUES]
  * Marcas da tentativa paga no Mercado Pago que não virou pedido (`transactions.paymentIssue`,
  * P-1129, D-0045), gravadas pela liquidação com o aviso ao dono, uma vez (de novo só se o dinheiro
  * devolvido volta a aprovado): o MP aprovou uma tentativa já encerrada (cancelada, vencida ou
- * estornada), aprovou já com estorno parcial, ou aprovou um valor diferente do dela; e o cartão em
+ * estornada), aprovou já com estorno parcial, ou aprovou um valor diferente do dela; o cartão em
  * análise há mais de 48 h que a conferência periódica não conseguiu cancelar, e o Pix em análise há
- * mais de 24 h.
+ * mais de 24 h; e o cartão aberto há mais de 1 h que ela não conseguiu cancelar ou conferir.
  */
 export const ATTEMPT_ISSUES = {
   approvedWithoutOrder: 'aprovado sem pedido',
   amountMismatch: 'valor diferente',
   /**
-   * Cartão em análise no MP há mais de 48 h que o MP não deixou cancelar (D-0043), ou Pix em
-   * análise há mais de 24 h (item 2.9 da auditoria): a tentativa segue aberta.
+   * Cartão em análise no MP há mais de 48 h que o MP não deixou cancelar (D-0107: o cartão marcado
+   * não barra mais a compra), ou Pix em análise há mais de 24 h (item 2.9 da auditoria, que segue
+   * barrando): a tentativa segue aberta.
    */
   longReview: 'análise longa',
+  /**
+   * Cartão aberto há mais de 1 h que a conferência periódica não conseguiu cancelar (pendente no
+   * MP) ou conferir (numa situação que a loja não conhece, ou a leitura sem a referência dele): a
+   * tentativa segue aberta e barrando, e o dono é avisado uma vez.
+   */
+  cardStuck: 'cartão parado',
 } as const
 export type AttemptIssue = (typeof ATTEMPT_ISSUES)[keyof typeof ATTEMPT_ISSUES]
 
-/** Marcas de dinheiro recebido: a "análise longa" não é uma (P-1160). */
+/** Marcas de dinheiro recebido: a "análise longa" e o "cartão parado" não são (P-1160). */
 const MONEY_ISSUES: ReadonlySet<string> = new Set([
   ATTEMPT_ISSUES.approvedWithoutOrder,
   ATTEMPT_ISSUES.amountMismatch,

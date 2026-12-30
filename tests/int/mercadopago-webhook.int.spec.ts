@@ -21,7 +21,7 @@ import { cancelPix } from '@/payments/mercadopago/initiate/previousAttempts'
 import { queueDiscardedPix, runOtherPix } from '@/payments/jobs/otherPixTask'
 import { tryRequest } from '@/payments/jobs/tries'
 import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
-import { settlePayment } from '@/payments/mercadopago/settle'
+import { moneyAlertOf, settlePayment } from '@/payments/mercadopago/settle'
 import type { Cart, Transaction } from '@/payload-types'
 
 import { BUYER_CPF, storedCheckoutData } from '../helpers/checkoutData'
@@ -2756,6 +2756,61 @@ describe('aviso ao dono por e-mail e marca na tentativa (passo 2.5: P-1129, P-11
     ).toHaveLength(1)
     expect(await queuedOwnerAlerts(payload)).toEqual([
       { kind: 'valor-diferente', transaction: tx.id, payment: id },
+    ])
+  })
+
+  // O valor que a loja não lê (formato novo do MP) não é "valor diferente" para o dono: pode
+  // ser uma venda certa, e o aviso manda conferir antes de reembolsar.
+  test('aprovado com o valor que a loja não conseguiu ler: a mesma marca, mas o aviso e o alerta próprios', async () => {
+    const id = nextId()
+    const { tx } = await pending(id, { mp: { transaction_amount: undefined } })
+    const error = vi.spyOn(payload.logger, 'error')
+    await notify(id)
+    await notify(id)
+    const after = await reload(tx.id)
+    expect(after.status).toBe('pending')
+    expect(after.paymentIssue).toBe('valor diferente')
+    expect(error.mock.calls.map(([entry]) => (entry as { msg: string }).msg)).toEqual([
+      'Pagamento aprovado com valor que a loja não conseguiu ler: pedido não criado',
+    ])
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'valor-ilegivel', transaction: tx.id, payment: id },
+    ])
+  })
+
+  // A tentativa com dinheiro sem pedido que volta aprovada depois do reembolso (ou da contestação)
+  // avisa de novo, pelo pagamento lido: o valor que não se leu tem o aviso dele também aí.
+  test.each([
+    ['valor diferente', { transaction_amount: 1 }, 'valor-diferente'],
+    ['valor diferente', { transaction_amount: undefined }, 'valor-ilegivel'],
+    ['aprovado sem pedido', { transaction_amount: undefined }, 'aprovado-sem-pedido'],
+  ] as const)('o aviso de novo da marca "%s" com %j: %s', (issue, read, kind) => {
+    expect(moneyAlertOf(issue, { id: '1', ...read } as PaymentResponse)).toBe(kind)
+  })
+
+  test('aprovado com o valor que a loja não conseguiu ler, achado pela referência: o aviso e o alerta próprios', async () => {
+    const id = nextId()
+    const { tx: withId } = await pending(nextId())
+    const tx = await payload.update({
+      collection: 'transactions',
+      id: withId.id,
+      data: { mercadopago: { paymentId: null } },
+    })
+    payments.set(id, {
+      id,
+      status: 'approved',
+      status_detail: 'accredited',
+      currency_id: 'BRL',
+      external_reference: tx.mercadopago!.reference!,
+    })
+    const error = vi.spyOn(payload.logger, 'error')
+    expect(await (await notify(id)).json()).toMatchObject({ result: 'ignored' })
+    expect((await reload(tx.id)).paymentIssue).toBe('valor diferente')
+    expect(error.mock.calls.map(([entry]) => (entry as { msg: string }).msg)).toEqual([
+      'Pagamento do MP com valor que a loja não conseguiu ler: paymentId não gravado',
+    ])
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'valor-ilegivel', transaction: tx.id, payment: id },
     ])
   })
 

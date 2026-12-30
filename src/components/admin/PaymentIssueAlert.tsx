@@ -24,9 +24,14 @@ const MESSAGE: Record<string, string> = {
   [PAYMENT_ISSUES.chargedBack]:
     'Atenção: pagamento contestado. O cliente contestou o pagamento no cartão. Não envie o pedido até conferir a contestação no painel do Mercado Pago.',
   [ATTEMPT_ISSUES.approvedWithoutOrder]: `Atenção: pagamento aprovado sem pedido. O Mercado Pago aprovou esta tentativa depois de ela ter sido encerrada, ou devolveu parte do valor antes de a loja criar o pedido. Confira no painel do Mercado Pago. ${HELD_MONEY_ADVICE}`,
+  // A mesma frase do aviso por e-mail (`cartao-em-analise`, D-0107).
   [ATTEMPT_ISSUES.longReview]:
-    'Atenção: cartão em análise no Mercado Pago há mais de 48 h, e o Mercado Pago não deixou cancelar. A cliente não consegue pagar este carrinho com Pix enquanto a análise não terminar. Confira no painel do Mercado Pago.',
-  [ATTEMPT_ISSUES.amountMismatch]: `Atenção: pagamento com valor diferente. O Mercado Pago aprovou um valor ou moeda diferente desta tentativa, e a loja não criou o pedido. Confira no painel do Mercado Pago. ${HELD_MONEY_ADVICE}`,
+    'Atenção: cartão em análise no Mercado Pago há mais de 48 h, e o Mercado Pago não deixou cancelar. A cliente já pode pagar de novo. Se os dois forem aprovados, devolva um pelo painel do Mercado Pago.',
+  [ATTEMPT_ISSUES.cardStuck]:
+    'Atenção: pagamento com cartão parado no Mercado Pago há mais de 1 hora, que a loja não conseguiu cancelar ou conferir. Enquanto isso, a cliente não consegue comprar. Confira no painel do Mercado Pago.',
+  // A mesma marca vale para o valor que a loja não conseguiu ler (`valor-ilegivel`): o e-mail diz
+  // qual dos 2, e o "antes de reembolsar" vale para os dois.
+  [ATTEMPT_ISSUES.amountMismatch]: `Atenção: pagamento com valor diferente. O Mercado Pago aprovou um valor ou moeda diferente desta tentativa, ou um valor que a loja não conseguiu ler (o e-mail do aviso diz qual), e a loja não criou o pedido. Confira o valor no painel do Mercado Pago antes de reembolsar. ${HELD_MONEY_ADVICE}`,
 }
 
 /** O dinheiro sem pedido que a cliente contestou: ela já pode comprar. Texto do dono (24/12/2026). */
@@ -44,8 +49,8 @@ const PIX_LONG_REVIEW =
  */
 export const PaymentIssueAlert: SelectFieldClientComponent = ({ path }) => {
   const { value } = useField<string>({ path })
-  // A análise longa só pede ação enquanto a tentativa está pendente: aprovada ou fechada depois,
-  // a marca fica como registro, sem o alerta (que diria que o Pix segue barrado).
+  // A análise longa e o cartão parado só pedem ação enquanto a tentativa está pendente: aprovada
+  // ou fechada depois, a marca fica como registro, sem o alerta.
   const { value: status } = useField<string>({ path: 'status' })
   // A análise longa do Pix (item 2.9) tem o seu texto: a do cartão fala do cancelamento.
   const { value: method } = useField<string>({ path: 'mercadopago.paymentMethodId' })
@@ -58,7 +63,8 @@ export const PaymentIssueAlert: SelectFieldClientComponent = ({ path }) => {
   const paid = status === 'succeeded'
   const extraMoney = value === ATTEMPT_ISSUES.amountMismatch && paid
   if (isMoneyIssue(value) && !extraMoney && (detail === REFUNDED_DETAIL || paid)) return null
-  if (value === ATTEMPT_ISSUES.longReview && status !== 'pending') return null
+  const openOnly = value === ATTEMPT_ISSUES.longReview || value === ATTEMPT_ISSUES.cardStuck
+  if (openOnly && status !== 'pending') return null
   // A mesma regra que libera a cliente (`isReleasedMoney`). Na paga, o detalhe é do pagamento do pedido.
   const disputed =
     isMoneyIssue(value) &&

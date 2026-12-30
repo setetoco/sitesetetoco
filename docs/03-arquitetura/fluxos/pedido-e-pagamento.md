@@ -161,7 +161,7 @@ Contra robô testando cartão roubado (D-0057, decisão 4). Os números ficam em
 - As recusas mais os em curso acima do teto barram o cartão novo antes do MP: 2 pagamentos ao mesmo tempo depois de 2 recusas não passam os dois. Sem pausa, a resposta é 409 `em_andamento`, nunca "cartão pausado".
 - As contas que dividem o IP da operadora no celular não se barram pelos cartões em curso umas das outras. Em troca, perto do teto do IP, cartões de contas diferentes ao mesmo tempo podem passar dele por alguns, e o limite de cartões por IP (`paymentCard`) segura esse excesso; o teto da conta segue estrito.
 
-**A recusa tardia.** Chega depois (aviso, estado ou conferência), sem o IP do pedido: conta só na conta da tentativa e na loja, uma vez. Quem conta é quem fecha a tentativa em `settlePayment`, achada pelo id do pagamento e com o detalhe pendente da resposta da criação gravado (`lateCardRefusal`). A recusa que veio na resposta da criação o pagamento já contou, e a lida por um aviso antes de a resposta ser gravada não tem esse detalhe.
+**A recusa tardia.** Chega depois (aviso, estado ou conferência), sem o IP do pedido: conta só na conta da tentativa e na loja, uma vez. Quem conta é quem fecha a tentativa em `settlePayment`, achada pelo id do pagamento, com um detalhe gravado e diferente do desta recusa (`lateCardRefusal`). O código não confere se o gravado é um detalhe pendente: basta que a resposta da criação tenha gravado um, e a recusa que veio nela o pagamento já contou (a tentativa que ela fechou não está mais pendente). A lida por um aviso antes de a resposta ser gravada não tem detalhe gravado. No cancelamento que a própria loja pede (o desafio aberto que a cliente trocou de forma, ou o cartão aberto há mais de 1 hora), o cancelado não conta, como sempre; lido como recusado, é o banco que recusou antes do cancelamento, e conta.
 
 **Sem IP:** só a conta (a chave única `sem-ip` pausaria todos). **Falha ao contar ou ao ler o contador:** segue sem pausar, com o registro sem a chave.
 
@@ -430,7 +430,8 @@ Os que a cliente sente na tela (resposta do pagamento, "Conferir", Pix sendo ger
 | Desafio do 3DS (o Mercado Pago o vence); a tela o confere por mais 1 min | 40 min | `CHALLENGE_MINUTES` em `src/lib/checkout/challenge.ts`, `CHALLENGE_WAIT_MS` em `src/components/Checkout/CardPanel.tsx` |
 | Conferência periódica: intervalo; idade mínima da tentativa com id; da sem id | 10 min; 10 min; 60 min + folga | `CHECK_EVERY_MS`, `CHECK_AFTER_MS`, `CHECK_UNANSWERED_AFTER_MS` em `src/payments/jobs/paymentCheck.ts` |
 | Conferência periódica: até quando relê a fechada; a estornada; a paga | 7 dias, contados da última mudança; 120 dias, da criação (também a fechada com marca de dinheiro, se em disputa); 120 dias | `RECHECK_CLOSED_MS`, `RECHECK_REFUNDED_MS`, `RECHECK_PAID_MS` |
-| Cartão em análise até a loja tentar cancelá-lo; se ele segue em análise, a marca "análise longa" e o aviso ao dono | 48 h | `LONG_REVIEW_MS` |
+| Cartão pendente (o desafio do 3DS ou a order `created`), numa situação desconhecida ou sem a referência, até a loja tentar cancelá-lo ou avisar o dono ("cartão parado") | 1 h | `CARD_OPEN_MAX_MS` |
+| Cartão em análise até a loja tentar cancelá-lo; se ele segue em análise, a marca "análise longa" e o aviso ao dono, e a cliente pode pagar de novo (D-0107) | 48 h | `LONG_REVIEW_MS` |
 | Pix em análise até virar "análise longa" e o aviso ao dono | 24 h | `PIX_LONG_REVIEW_MS` |
 | Tarefa da fila presa até ser solta | 15 min | `STUCK_AFTER_MS` em `src/payments/jobs/stuckJobs.ts` |
 | Janela da assinatura do webhook | 5 min | `TOLERANCE_SECONDS` em `src/payments/mercadopago/webhook.ts` |

@@ -1,6 +1,7 @@
 import { createLocalReq } from 'payload'
 import { describe, expect, test, vi } from 'vitest'
 
+import { ATTEMPT_ISSUES, DOUBLE_PAYMENT } from '@/lib/orderIssue'
 import type { PaymentResponse } from '@/payments/mercadopago/client'
 import { settlePayment } from '@/payments/mercadopago/settle'
 
@@ -34,6 +35,7 @@ import {
   staleAttempt,
   stalePix,
 } from '../helpers/mercadopagoInitiate'
+import { clearPaymentJobs, queuedOwnerAlerts } from '../helpers/paymentQueue'
 
 /** O "adiantar a fila" depois da resposta (o `after` do Next), espiado. */
 const kick = vi.hoisted(() => vi.fn())
@@ -867,6 +869,89 @@ describe('nova tentativa no mesmo carrinho: sem cobrança em dobro', () => {
     expect(gotten).toEqual([paymentId])
     expect(calls).toHaveLength(1)
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
+  })
+
+  describe('cartão em análise há mais de 48 h que o MP não deixou cancelar ("análise longa", D-0107)', () => {
+    /** Cartão em análise no MP há 49 h, com a marca "análise longa" (o MP não deixou cancelar). */
+    async function releasedCard() {
+      const stale = await staleCard({ status: 'in_process', status_detail: 'in_review' })
+      await age(stale.old.id, 49 * 60)
+      await payload.update({
+        collection: 'transactions',
+        id: stale.old.id,
+        data: { paymentIssue: ATTEMPT_ISSUES.longReview },
+      })
+      return stale
+    }
+
+    test('sem a marca, o cartão em análise há 49 h ainda barra: 409 "sendo confirmado"', async () => {
+      const { cart, old } = await staleCard({ status: 'in_process', status_detail: 'in_review' })
+      await age(old.id, 49 * 60)
+      const { result } = await initiateOn(cart, PIX)
+      expect(result).toEqual(refusedConfirming(old.mercadopago!.reference!))
+      expect(calls).toHaveLength(1)
+    })
+
+    test.each([
+      ['Pix', PIX, 'pix'],
+      ['cartão', CARD, 'master'],
+    ])(
+      'com a marca, a cliente paga de novo (%s): a nova tentativa nasce e o cartão antigo segue aberto',
+      async (_name, paymentData, methodId) => {
+        const { cart, old, paymentId } = await releasedCard()
+        const { result, txs } = await initiateOn(cart, paymentData)
+        expect(result).not.toHaveProperty('error')
+        expect(gotten).toContain(paymentId) // lido de novo, como toda tentativa aberta
+        expect(calls).toHaveLength(2)
+        expect(events).not.toContain(`cancel:${paymentId}`) // o MP já recusou cancelar
+        const fresh = txs.find((t) => t.id !== old.id)
+        expect(fresh?.mercadopago?.paymentMethodId).toBe(methodId)
+        expect(txs.find((t) => t.id === old.id)).toMatchObject({
+          status: 'pending',
+          paymentIssue: ATTEMPT_ISSUES.longReview,
+        })
+      },
+    )
+
+    test('a nova compra é paga e depois o cartão antigo é aprovado → o 2º pedido nasce como "pagamento em dobro", com o aviso ao dono', async () => {
+      const inventory = (await payload.findByID({ collection: 'products', id: productID }))
+        .inventory
+      const { cart, old, paymentId } = await releasedCard()
+      try {
+        const { txs } = await initiateOn(cart, PIX)
+        const fresh = txs.find((t) => t.id !== old.id)!
+        const req = await createLocalReq({}, payload)
+        const pixPaid = {
+          id: fresh.mercadopago!.paymentId!,
+          transaction_amount: fresh.amount! / 100,
+          currency_id: 'BRL',
+          external_reference: fresh.mercadopago!.reference!,
+          payment_method_id: 'pix',
+          ...APPROVED,
+        } as PaymentResponse
+        expect(await settlePayment(req, pixPaid)).toBe('order-created')
+        await clearPaymentJobs(payload)
+        const cardPaid = { ...(await getPaid(paymentId)), ...APPROVED } as PaymentResponse
+        expect(await settlePayment(await createLocalReq({}, payload), cardPaid)).toBe(
+          'order-created',
+        )
+        const orders = await payload.find({
+          collection: 'orders',
+          depth: 0,
+          where: { transactions: { equals: old.id } },
+        })
+        expect(orders.docs.map((o) => o.stockIssue)).toEqual([DOUBLE_PAYMENT])
+        expect(await queuedOwnerAlerts(payload)).toContainEqual(
+          expect.objectContaining({
+            kind: 'pagamento-em-dobro',
+            order: orders.docs[0]!.id,
+            transaction: old.id,
+          }),
+        )
+      } finally {
+        await payload.update({ collection: 'products', id: productID, data: { inventory } })
+      }
+    })
   })
 
   test('tentativa anterior com resposta do MP e sem o meio de pagamento gravado, em análise há mais de 2 min → 409 "sendo confirmado" com a referência dela, nada criado', async () => {

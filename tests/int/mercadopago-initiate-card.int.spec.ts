@@ -142,16 +142,29 @@ describe('teto de recusas do cartão', () => {
     expect(calls).toHaveLength(6)
   })
 
-  test('402 que o gateway não leu é recusa: a 3ª já responde a pausa, e a 4ª não chega ao MP', async () => {
+  test('402 que o gateway não leu é recusa: a frase geral de recusa, no log como aviso; a 3ª já responde a pausa, e a 4ª não chega ao MP', async () => {
     const ip = freshIp()
     fail = Object.assign(new Error('recusado'), { status: 402 })
+    const error = vi.spyOn(payload.logger, 'error')
+    const warn = vi.spyOn(payload.logger, 'warn')
     for (let i = 0; i < 2; i++) {
-      const { result } = await payFrom(ip, CARD)
-      expect(result).toMatchObject({
-        error: true,
-        message: 'Não foi possível iniciar o pagamento. Tente de novo.',
+      const { result, txs } = await payFrom(ip, CARD)
+      // A recusa sem o motivo: o texto geral de recusa (`refusalMessage('geral')`), nunca o
+      // "tente de novo" da falha, que levaria a cliente a mandar o mesmo cartão recusado.
+      expect(result).toEqual({
+        message: 'Pagamento iniciado.',
+        reference: txs[0]!.mercadopago!.reference,
+        status: 'rejected',
+        recusa: 'geral',
       })
+      expect(txs[0]?.status).toBe('failed')
     }
+    const msgs = (spy: typeof error) =>
+      spy.mock.calls.map(([entry]) => (entry as { msg?: string }).msg)
+    expect(msgs(error)).not.toContain('Falha ao criar pagamento no Mercado Pago')
+    expect(
+      msgs(warn).filter((m) => m === 'Cartão recusado pelo Mercado Pago sem o motivo'),
+    ).toHaveLength(2)
     const third = await payFrom(ip, CARD)
     expect(third.result).toEqual(PAUSED)
     expect(third.txs[0]?.status).toBe('failed')
@@ -643,7 +656,7 @@ describe('desafio do 3DS (D-0039)', () => {
     expect(calls).toHaveLength(1)
     expect(txs.map((t) => [t.id, t.status])).toEqual([[old.id, 'pending']])
     expect(logWarn).toHaveBeenCalledWith({
-      msg: 'Desafio do 3DS anterior não cancelado no Mercado Pago',
+      msg: 'Cartão pendente anterior não cancelado no Mercado Pago',
       transactionID: old.id,
     })
   })

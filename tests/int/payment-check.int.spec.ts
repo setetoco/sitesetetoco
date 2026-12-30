@@ -7,7 +7,7 @@ import { PAYMENT_CHECK_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
 import { paymentCheckTask, runPaymentCheck } from '@/payments/jobs/paymentCheck'
 import { releaseStuckJobs } from '@/payments/jobs/stuckJobs'
 import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
-import { confirmHeldRefund } from '@/payments/mercadopago/initiate/previousAttempts'
+import { confirmHeldRefund, releasedCard } from '@/payments/mercadopago/initiate/previousAttempts'
 import { markAttempt, NOT_FOUND_IN_MP, settlePayment } from '@/payments/mercadopago/settle'
 import type { Transaction } from '@/payload-types'
 import config from '@/payload.config'
@@ -93,7 +93,12 @@ const nextId = () => `${Date.now()}${String(++seq).padStart(4, '0')}`
 
 /** Tentativa como o `initiatePayment` deixa: Pix com QR mostrado, ou sem resposta do MP. */
 async function attempt(
-  opts: { paymentId?: string | null; status?: Transaction['status']; card?: boolean } = {},
+  opts: {
+    paymentId?: string | null
+    status?: Transaction['status']
+    card?: boolean
+    customer?: number
+  } = {},
 ) {
   const method = opts.card ? 'visa' : 'pix'
   const cart = await payload.create({
@@ -110,6 +115,7 @@ async function attempt(
       cart: cart.id,
       items: [{ product: productID, quantity: 1, title: 'Vela de sete dias', unitPrice: 5000 }],
       paymentMethod: 'mercadopago',
+      ...(opts.customer ? { customer: opts.customer } : {}),
       status: opts.status ?? 'pending',
       mercadopago: {
         reference: crypto.randomUUID(),
@@ -541,6 +547,206 @@ describe('cartão em análise há mais de 48 h (D-0043)', () => {
       expect.objectContaining({ kind: 'cartao-em-analise' }),
     )
   })
+})
+
+// O cartão aberto fora da análise prende a conta inteira da cliente. Passada 1 hora, a conferência
+// o cancela (pendente no MP) ou o marca e avisa (situação desconhecida, leitura sem a referência).
+describe('cartão aberto há mais de 1 h', () => {
+  const created = {
+    status: 'pending',
+    status_detail: 'created',
+    payment_method_id: 'visa',
+  } as const
+  const challenge = { ...created, status_detail: 'pending_challenge' } as const
+  const ALERTS = (msgs: unknown[][], start: string) =>
+    msgs.filter(([e]) => (e as { msg: string }).msg.startsWith(start))
+
+  test.each([
+    ['criado', created],
+    ['com o desafio do 3DS aberto', challenge],
+  ])('pendente (%s) há mais de 1 h: cancelado no MP, a tentativa fecha', async (_, read) => {
+    const { tx, paymentId, payment } = await attempt({ card: true })
+    payments.set(paymentId!, payment(read))
+    cancelResult = () => payment({ status: 'cancelled', status_detail: 'canceled_transaction' })
+    await check(tx, 61)
+    expect(cancels).toEqual([paymentId])
+    expect((await reload(tx.id)).status).toBe('cancelled')
+  })
+
+  test('pendente há menos de 1 h: nem tenta cancelar (o desafio vale 40 min)', async () => {
+    const { tx, paymentId, payment } = await attempt({ card: true })
+    payments.set(paymentId!, payment(challenge))
+    await check(tx, 50)
+    expect(cancels).toEqual([])
+    expect((await reload(tx.id)).paymentIssue ?? null).toBeNull()
+  })
+
+  test('aprovado no instante do cancelamento: vira pedido, nunca fecha', async () => {
+    const { tx, paymentId, payment } = await attempt({ card: true })
+    payments.set(paymentId!, payment(created))
+    // O cancelamento recusado porque a cliente acabou de concluir: a releitura vê a aprovação.
+    cancelResult = () => {
+      payments.set(paymentId!, payment({ status: 'approved', status_detail: 'accredited' }))
+      return Object.assign(new Error('cannot_cancel_order'), { status: 409 })
+    }
+    await check(tx, 61)
+    expect(cancels).toEqual([paymentId])
+    expect((await reload(tx.id)).status).toBe('succeeded')
+    expect(await ordersFor(tx.id)).toHaveLength(1)
+  })
+
+  test('o MP não deixa cancelar: a marca "cartão parado", o aviso ao dono e o alerta uma vez só', async () => {
+    const { tx, paymentId, payment } = await attempt({ card: true })
+    payments.set(paymentId!, payment(created))
+    const error = vi.spyOn(payload.logger, 'error')
+    await check(tx, 61)
+    await check(tx, 71)
+    // Marcada, a rodada seguinte pede de novo o cancelamento (a recusa pode ter sido passageira),
+    // sem avisar de novo.
+    expect(cancels).toEqual([paymentId, paymentId])
+    expect(await reload(tx.id)).toMatchObject({ status: 'pending', paymentIssue: 'cartão parado' })
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'cartao-parado', transaction: tx.id, payment: paymentId },
+    ])
+    expect(ALERTS(error.mock.calls, 'ALERTA: cartão pendente')).toHaveLength(1)
+  })
+
+  test('marcada "cartão parado" porque o MP caiu: a rodada seguinte cancela, e a tentativa fecha', async () => {
+    const { tx, paymentId, payment } = await attempt({ card: true })
+    payments.set(paymentId!, payment(created))
+    cancelResult = () => Object.assign(new Error('fetch failed'), { status: 0 })
+    await check(tx, 61)
+    expect((await reload(tx.id)).paymentIssue).toBe('cartão parado')
+    cancelResult = () => payment({ status: 'cancelled', status_detail: 'canceled_transaction' })
+    await check(tx, 71)
+    expect(cancels).toEqual([paymentId, paymentId])
+    expect((await reload(tx.id)).status).toBe('cancelled')
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'cartao-parado', transaction: tx.id, payment: paymentId },
+    ])
+  })
+
+  test('marcada "cartão parado" e depois em análise por mais de 48 h: a "análise longa" toma o lugar dela, e a cliente pode pagar de novo (D-0107)', async () => {
+    const { tx, paymentId, payment } = await attempt({ card: true })
+    payments.set(paymentId!, payment(created))
+    await check(tx, 61)
+    expect((await reload(tx.id)).paymentIssue).toBe('cartão parado')
+    payments.set(paymentId!, payment({ status: 'in_process', status_detail: 'in_review' }))
+    await check(tx, 49 * 60)
+    const after = await reload(tx.id)
+    expect(after).toMatchObject({ status: 'pending', paymentIssue: 'análise longa' })
+    expect(releasedCard(after)).toBe(true)
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'cartao-parado', transaction: tx.id, payment: paymentId },
+      { kind: 'cartao-em-analise', transaction: tx.id, payment: paymentId },
+    ])
+  })
+
+  test('numa situação que a loja não conhece há mais de 1 h: a marca, o aviso e o alerta uma vez só; segue aberto', async () => {
+    const { tx, paymentId, payment } = await attempt({ card: true })
+    payments.set(paymentId!, payment({ status: 'situacao_nova', payment_method_id: 'visa' }))
+    const error = vi.spyOn(payload.logger, 'error')
+    await check(tx, 30)
+    expect((await reload(tx.id)).paymentIssue ?? null).toBeNull()
+    await check(tx, 61)
+    await check(tx, 71)
+    expect(cancels).toEqual([])
+    expect(await reload(tx.id)).toMatchObject({ status: 'pending', paymentIssue: 'cartão parado' })
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'cartao-sem-conferencia', transaction: tx.id, payment: paymentId },
+    ])
+    expect(ALERTS(error.mock.calls, 'ALERTA: cartão há mais de 1 hora')).toHaveLength(1)
+  })
+
+  test.each([
+    ['sem a referência', undefined],
+    ['com outra referência', 'outra-referencia'],
+  ])('lido %s há mais de 1 h: a marca e o aviso, uma vez; nada cancelado', async (_, reference) => {
+    const { tx, paymentId, payment } = await attempt({ card: true })
+    payments.set(
+      paymentId!,
+      payment({ ...created, status: 'in_process', external_reference: reference }),
+    )
+    await check(tx, 61)
+    await check(tx, 71)
+    expect(cancels).toEqual([])
+    expect((await reload(tx.id)).paymentIssue).toBe('cartão parado')
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'cartao-sem-conferencia', transaction: tx.id, payment: paymentId },
+    ])
+  })
+
+  test('em análise há mais de 1 h (e menos de 48 h): nada, é a análise normal', async () => {
+    const { tx, paymentId, payment } = await attempt({ card: true })
+    payments.set(paymentId!, payment({ status: 'in_process', status_detail: 'in_review' }))
+    await check(tx, 5 * 60)
+    expect(cancels).toEqual([])
+    expect((await reload(tx.id)).paymentIssue ?? null).toBeNull()
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+  })
+
+  test('Pix numa situação desconhecida há mais de 1 h: não é o caso do cartão (P-2488)', async () => {
+    const { tx, paymentId, payment } = await attempt()
+    payments.set(paymentId!, payment({ status: 'situacao_nova' }))
+    await check(tx, 61)
+    expect((await reload(tx.id)).paymentIssue ?? null).toBeNull()
+  })
+
+  // O cancelamento que a loja pede volta "cancelado", que não é recusa e não conta no teto da
+  // cliente. Lido como recusado, é o banco que recusou (o desafio falhou antes de a loja cancelar),
+  // e conta, como qualquer recusa tardia: sem isso, quem testa cartões passaria do teto.
+  test.each([
+    [
+      'cancelado: não conta',
+      { status: 'cancelled', status_detail: 'canceled_transaction' },
+      'cancelled',
+      0,
+    ],
+    [
+      'recusado pelo banco: conta',
+      { status: 'rejected', status_detail: 'rejected_by_issuer' },
+      'failed',
+      1,
+    ],
+  ] as const)(
+    'o cancelamento do desafio aberto responde %s no teto da cliente',
+    async (_, answer, closed, counted) => {
+      vi.stubEnv('RATE_LIMITS_OFF', '0')
+      // A chave do contador é um resumo da conta: conta-se a linha nova da conta, de antes e depois.
+      const accountCounters = async () =>
+        (
+          (
+            await (payload.db as unknown as PostgresAdapter).drizzle.execute(
+              sql`select count(*)::int as n from rate_limits where key like 'cardRefusalsAccount:%'`,
+            )
+          ).rows[0] as { n: number }
+        ).n
+      try {
+        const customer = await payload.create({
+          collection: 'users',
+          data: {
+            email: `cancelamento-${Date.now()}@exemplo.com.br`,
+            password: 'senha-longa-de-teste-123',
+            roles: ['customer'],
+          },
+        })
+        const { tx, paymentId, payment } = await attempt({ card: true, customer: customer.id })
+        payments.set(paymentId!, payment(challenge))
+        await payload.update({
+          collection: 'transactions',
+          id: tx.id,
+          data: { mercadopago: { statusDetail: 'pending_challenge' } },
+        })
+        cancelResult = () => payment(answer)
+        const before = await accountCounters()
+        await check(tx, 61)
+        expect((await reload(tx.id)).status).toBe(closed)
+        expect(await accountCounters()).toBe(before + counted)
+      } finally {
+        vi.unstubAllEnvs()
+      }
+    },
+  )
 })
 
 // Item 2.9 da auditoria (decisão do dono, 17/12/2026): o Pix em análise no MP não tem prazo e

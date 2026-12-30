@@ -85,10 +85,18 @@ describe('alerta da tentativa aprovada sem pedido (P-1129)', () => {
     (issue) => {
       renderAlert(issue)
       const text = screen.getByRole('alert').textContent
-      expect(text).toContain('Confira no painel do Mercado Pago')
+      expect(text).toMatch(/Confira (o valor )?no painel do Mercado Pago/)
       expect(text?.endsWith(`. ${HELD_MONEY_ADVICE}`)).toBe(true)
     },
   )
+
+  // A mesma marca vale para o valor que a loja não conseguiu ler, que pode ser de uma venda certa.
+  test('valor diferente: diz que pode ser o valor que a loja não leu, e manda conferir antes de reembolsar', () => {
+    renderAlert(ATTEMPT_ISSUES.amountMismatch)
+    const text = screen.getByRole('alert').textContent
+    expect(text).toContain('ou um valor que a loja não conseguiu ler')
+    expect(text).toContain('Confira o valor no painel do Mercado Pago antes de reembolsar.')
+  })
 
   test('reembolsada inteira: a cliente não está mais bloqueada, e o alerta some', () => {
     field.detail = 'refunded'
@@ -161,12 +169,12 @@ describe('alerta da tentativa aprovada sem pedido (P-1129)', () => {
   })
 })
 
-describe('alerta do cartão em análise há mais de 48 h (passo 2.6, D-0043)', () => {
-  test('tentativa ainda pendente: análise longa, o MP não deixou cancelar, o Pix fica barrado', () => {
+describe('alerta do cartão em análise há mais de 48 h (passo 2.6, D-0107)', () => {
+  test('tentativa ainda pendente: análise longa, o MP não deixou cancelar, a cliente já pode pagar de novo', () => {
     renderAlert(ATTEMPT_ISSUES.longReview, 'pending')
-    const text = screen.getByRole('alert').textContent
-    expect(text).toMatch(/^Atenção: cartão em análise no Mercado Pago há mais de 48 h/)
-    expect(text).toMatch(/não consegue pagar este carrinho com Pix/)
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Atenção: cartão em análise no Mercado Pago há mais de 48 h, e o Mercado Pago não deixou cancelar. A cliente já pode pagar de novo. Se os dois forem aprovados, devolva um pelo painel do Mercado Pago.',
+    )
   })
 
   test.each(['succeeded', 'failed', 'cancelled', 'refunded'])(
@@ -188,4 +196,21 @@ describe('alerta do cartão em análise há mais de 48 h (passo 2.6, D-0043)', (
     const { container } = renderAlert(ATTEMPT_ISSUES.longReview, 'succeeded', 'pix')
     expect(container.textContent).toBe('')
   })
+})
+
+describe('alerta do cartão parado há mais de 1 hora', () => {
+  test('tentativa ainda pendente: a loja não conseguiu cancelar ou conferir, e a cliente não compra', () => {
+    renderAlert(ATTEMPT_ISSUES.cardStuck, 'pending')
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Atenção: pagamento com cartão parado no Mercado Pago há mais de 1 hora, que a loja não conseguiu cancelar ou conferir. Enquanto isso, a cliente não consegue comprar. Confira no painel do Mercado Pago.',
+    )
+  })
+
+  test.each(['succeeded', 'failed', 'cancelled', 'refunded'])(
+    'o cartão terminou (tentativa %s): o alerta some, a marca fica só como registro',
+    (status) => {
+      const { container } = renderAlert(ATTEMPT_ISSUES.cardStuck, status)
+      expect(container.textContent).toBe('')
+    },
+  )
 })

@@ -65,13 +65,31 @@ export const OWNER_ALERTS = {
     subject: 'pagamento com valor diferente',
     body: `O Mercado Pago aprovou um pagamento com valor ou moeda diferente da tentativa. A loja não criou pedido. Confira no painel do Mercado Pago. ${HELD_MONEY_ADVICE}`,
   },
+  // Texto do Claude, a pedido do dono (30/12/2026), ainda sem a leitura dele: o valor
+  // que a loja não leu pode ser de uma venda certa, e o texto do "valor diferente" manda reembolsar.
+  'valor-ilegivel': {
+    subject: 'pagamento com valor que a loja não conseguiu ler',
+    body: 'O Mercado Pago aprovou um pagamento, mas a loja não conseguiu ler o valor dele e não criou o pedido. Pode ser uma venda certa: não reembolse antes de conferir. Confira o valor no painel do Mercado Pago e avise quem mantém o código da loja.',
+  },
   'total-pago-diferente': {
     subject: 'pedido com total pago diferente',
     body: 'Um pedido foi criado de um pagamento cujo total pago no Mercado Pago é diferente do valor da compra na loja (os dois valores estão abaixo). Se o total pago for maior, a cliente pode ter pago juros, mas a loja oferece parcelas sem juros: confira no painel do Mercado Pago e devolva a diferença a ela. Se for menor, confira antes de enviar o pedido. Se o pedido tiver marca no painel (pagamento em dobro ou sem estoque), siga a marca.',
   },
+  // Texto escolhido pelo Claude a pedido do dono (30/12/2026):
+  // depois das 48 h o cartão não barra mais a compra (D-0107).
   'cartao-em-analise': {
     subject: 'cartão em análise há mais de 48 h',
-    body: 'Um pagamento com cartão está em análise no Mercado Pago há mais de 48 h, e o Mercado Pago não deixou a loja cancelar. Enquanto ele não sair da análise, a cliente não consegue pagar o mesmo carrinho com Pix. Confira no painel do Mercado Pago.',
+    body: 'Um pagamento com cartão está em análise no Mercado Pago há mais de 48 h, e o Mercado Pago não deixou a loja cancelar. A cliente já pode pagar de novo. Se os dois forem aprovados, devolva um pelo painel do Mercado Pago.',
+  },
+  // Textos escolhidos pelo Claude a pedido do dono (30/12/2026). O 1 hora é o
+  // `CARD_OPEN_MAX_MS` (paymentCheck.ts): mudou lá, mudar aqui, com o OK dele.
+  'cartao-parado': {
+    subject: 'cartão parado no Mercado Pago',
+    body: 'Um pagamento com cartão está parado no Mercado Pago há mais de 1 hora, e a loja não conseguiu cancelar. Enquanto isso, a cliente não consegue comprar. Confira no painel do Mercado Pago.',
+  },
+  'cartao-sem-conferencia': {
+    subject: 'pagamento com cartão que a loja não consegue conferir',
+    body: 'Um pagamento com cartão está numa situação que a loja não reconhece há mais de 1 hora. Enquanto isso, a cliente não consegue comprar. Confira no painel do Mercado Pago.',
   },
   // Texto do dono (item 2.9 da auditoria, 17/12/2026).
   'pix-em-analise': {

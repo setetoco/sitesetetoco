@@ -3,7 +3,7 @@
 > Objetivo: guardar o que foi feito, descartado ou juntado a outra pendência. · Ler antes de: entender por que algo ficou como está, ou achar um `P-xxxx` citado no código. · Fonte de verdade de: nada; em conflito, vale a documentação de regra.
 > Separado do registro em: 2026-12-23 (base: commit 03f5385). Os caminhos e os ramos citados são os da época.
 
-195 pendências. O texto é o do registro no dia em que cada uma fechou (parte riscada = já feita antes). O que falta fica em [pendências](../02-planejamento/pendencias.md).
+196 pendências. O texto é o do registro no dia em que cada uma fechou (parte riscada = já feita antes). O que falta fica em [pendências](../02-planejamento/pendencias.md).
 
 ## 11 e 11.1 — Checkout e pagamento
 
@@ -160,6 +160,7 @@
 
 | ID | O que era e como fechou | Onde | Origem |
 | --- | --- | --- | --- |
+| P-2445 | **feita** (item 5 da revisão da etapa 11, 30/12/2026, D-0107): marcado `análise longa`, o cartão não barra mais a compra; a cliente paga de novo e a aprovação tardia vira o pedido "pagamento em dobro" com o aviso ao dono. Antes: **Bloqueia a abertura** (dono, 26/12/2026). O cartão em análise há mais de 48 h que o Mercado Pago não deixa cancelar segue aberto sem prazo: a tentativa só ganha a marca "análise longa" e o aviso ao dono, e a cliente não consegue pagar aquele carrinho com Pix enquanto o Mercado Pago não decidir. A D-0043 previa liberar o Pix em 48 h. Decidir com o dono o que fazer nesse caso. Junto: a P-1510 | `endLongReview` em `src/payments/jobs/paymentCheck.ts`, `createAttempt` em `src/payments/mercadopago/initiate/attempt.ts` | revisão dos docs do mapa (26/12/2026) |
 | P-1501 | **juntada à P-1506** (23/12/2026): o pagamento em dobro, que nunca baixou o estoque, é um dos 2 casos do reembolso de lá. Antes: "Pagamento em dobro" hoje é: pagamento aprovado num carrinho já comprado (D-0049; sem baixa de estoque nem sobra). Refletir no estorno | `approve` em `src/payments/mercadopago/settle.ts` | decisão do dono (07/12/2026) |
 | P-1505 | **feita.** ~~Feito no passo 2.4 (11/12/2026): fecha como `refunded`.~~ Cartão `pending` que vira `refunded` ou `charged_back` no Mercado Pago deixa o carrinho recusado para sempre: `closedStatus` só fecha recusado e cancelado. Fechar também nos outros status de `NOT_CHARGING` | `closedStatus` em `src/payments/mercadopago/settle.ts`, `src/lib/checkout/notCharging.ts` | `/code-review` da G1b (03/12/2026) |
 | P-1508 | **descartada** (26/12/2026, D-0100): o campo "Pedido" da tentativa não se preenche mais à mão. Antes: Preencher o "Pedido" de uma tentativa deve agir na hora em que o dono salva: ligar ou recusar o pedido ali mesmo, com a mensagem na tela, e acertar o estoque | `transactions` em `src/plugins/index.ts` | revisão final da 11.2; dono (24 e 26/12/2026) |

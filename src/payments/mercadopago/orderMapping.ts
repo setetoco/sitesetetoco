@@ -23,6 +23,14 @@ export type GatewayCreateInput = {
    * até ele: a loja paga os juros (P-1125). Não existe na API de Payments.
    */
   max_installments?: number
+  /**
+   * O bairro nos 2 endereços, e a cidade e o estado no do comprador: a Orders os recebe
+   * (`payer.address` e `shipment.address`; doc "Dados de indústria"), a forma de Payments não.
+   */
+  additional_info?: {
+    payer?: { address?: StoreAddress }
+    shipments?: { receiver_address?: { neighborhood?: string } }
+  }
 } & Pick<
   PaymentCreateRequest,
   | 'transaction_amount'
@@ -35,6 +43,16 @@ export type GatewayCreateInput = {
   | 'payment_method_id'
   | 'token'
 >
+
+/** O endereço do comprador como a loja o manda: o de Payments mais o bairro, a cidade e o estado. */
+type StoreAddress = {
+  zip_code?: string
+  street_name?: string
+  street_number?: string
+  neighborhood?: string
+  city_name?: string
+  state_name?: string
+}
 
 /** O que a loja lê de um pagamento do Mercado Pago, venha ele de onde vier. */
 export type GatewayPayment = {
@@ -304,6 +322,9 @@ export function toOrderBody(input: GatewayCreateInput): CreateOrderRequest {
               zip_code: info.payer.address.zip_code,
               street_name: info.payer.address.street_name,
               street_number: info.payer.address.street_number,
+              neighborhood: info.payer.address.neighborhood,
+              city: info.payer.address.city_name,
+              state: info.payer.address.state_name,
             },
           }
         : {}),
@@ -326,6 +347,7 @@ export function toOrderBody(input: GatewayCreateInput): CreateOrderRequest {
               zip_code: address.zip_code,
               street_name: address.street_name,
               street_number: address.street_number,
+              neighborhood: address.neighborhood,
               city: address.city_name,
               state: address.state_name,
             },

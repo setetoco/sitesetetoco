@@ -126,6 +126,14 @@ const answered = (tx: Transaction) => !!tx.mercadopago?.paymentId
  */
 export const isCard = (tx: Transaction) =>
   (answered(tx) || !!tx.mercadopago?.paymentMethodId) && tx.mercadopago?.paymentMethodId !== 'pix'
+/**
+ * O cartão em análise há mais de 48 h que o MP não deixou cancelar (a marca "análise longa", D-0107,
+ * que muda a D-0043): ele não barra mais a compra. Segue aberto e lido, e a aprovação tardia vira o
+ * pedido "pagamento em dobro" (ou o da compra, se nada mais a pagou), com o aviso ao dono. O risco
+ * de 2 cobranças é o aceito pelo dono (risco 14).
+ */
+export const releasedCard = (tx: Transaction): boolean =>
+  tx.status === 'pending' && isCard(tx) && tx.paymentIssue === ATTEMPT_ISSUES.longReview
 /** Pix com QR mostrado: o cliente pode tê-lo pago agora mesmo, antes de o webhook chegar. */
 export const isPixShown = (tx: Transaction) =>
   answered(tx) && tx.mercadopago?.paymentMethodId === 'pix'
@@ -292,13 +300,18 @@ function logGenerating(req: PayloadRequest, tx: Transaction): 'generating' {
 }
 
 /**
- * Cancela no MP o cartão com o desafio do 3DS aberto (a API de Orders cancela a order
- * `action_required`) e aplica a resposta como o webhook faria. O MP recusou ou não respondeu: lê
- * de novo, porque a cliente pode ter concluído o desafio agora mesmo (aprovado → vira pedido).
- * Devolve: `settled` (a resposta aplicada já não é pendente), `unsettled` (aprovado no MP e sem
- * pedido aqui, `approvedWithoutOrder`) ou `open` (ainda pendente, ou a leitura falhou: vai ao log).
+ * Cancela no MP o cartão pendente (a API de Orders só cancela a order `created` ou
+ * `action_required`: o desafio do 3DS aberto, ou a order que ficou criada ou pedindo outra ação) e
+ * aplica a resposta como o webhook faria: o cancelado não conta no teto de recusas da cliente, e o
+ * recusado conta, porque é o banco que recusou antes do cancelamento. O MP recusou ou não
+ * respondeu: lê de novo, porque a cliente pode ter concluído o desafio agora mesmo (aprovado →
+ * vira pedido). A tentativa nunca fecha sem a resposta do MP.
+ * Devolve: `settled` (a resposta aplicada já não é pendente), `paid` (virou pedido agora),
+ * `unsettled` (aprovado no MP e sem pedido aqui, `approvedWithoutOrder`) ou `open` (ainda pendente,
+ * ou a leitura falhou: vai ao log). Quem chama: o pagamento novo (a cliente desistiu do desafio) e
+ * a conferência periódica (o cartão pendente há mais de 1 h).
  */
-async function cancelChallenge(
+export async function cancelOpenCard(
   req: PayloadRequest,
   client: MercadoPagoGateway,
   tx: Transaction,
@@ -309,7 +322,7 @@ async function cancelChallenge(
     payment = await client.cancelPayment(paymentId)
   } catch (error) {
     req.payload.logger.error({
-      msg: 'Falha ao cancelar o desafio do 3DS anterior no Mercado Pago',
+      msg: 'Falha ao cancelar o cartão pendente anterior no Mercado Pago',
       transactionID: tx.id,
       ...safeErrorFields(error),
     })
@@ -317,7 +330,7 @@ async function cancelChallenge(
       payment = await client.getPayment(paymentId)
     } catch (rereadError) {
       req.payload.logger.error({
-        msg: 'Falha ao ler de novo o cartão com o desafio do 3DS no Mercado Pago',
+        msg: 'Falha ao ler de novo o cartão pendente no Mercado Pago',
         transactionID: tx.id,
         ...safeErrorFields(rereadError),
       })
@@ -333,7 +346,7 @@ async function cancelChallenge(
     if (payment.status !== 'pending') return 'settled'
   }
   req.payload.logger.warn({
-    msg: 'Desafio do 3DS anterior não cancelado no Mercado Pago',
+    msg: 'Cartão pendente anterior não cancelado no Mercado Pago',
     transactionID: tx.id,
   })
   return 'open'
@@ -687,7 +700,7 @@ async function confirmReleased(
       tx.paymentIssue === ATTEMPT_ISSUES.amountMismatch
         ? ATTEMPT_ISSUES.amountMismatch
         : ATTEMPT_ISSUES.approvedWithoutOrder
-    if (await markAttempt(req, tx, approved, issue, moneyAlertOf(issue))) {
+    if (await markAttempt(req, tx, approved, issue, moneyAlertOf(issue, approved))) {
       alertOwner(APPROVED_WITHOUT_ORDER, approved)
     }
     return false
@@ -995,6 +1008,7 @@ export async function checkPreviousAttempts(
       sameReference(tx, payment) &&
       charging(payment) &&
       !challengeOpen(payment) &&
+      !releasedCard(tx) &&
       !pixAwaitingCode(payment, tx.mercadopago)
   }
   for (const tx of attempts.filter((tx) => !answered(tx))) {
@@ -1210,6 +1224,7 @@ export async function settlePreviousAttempts(
         r.status === 'fulfilled' &&
         undecided(r.value) &&
         sameReference(read[i]!, r.value) &&
+        !releasedCard(read[i]!) &&
         pixAwaitingCode(r.value, read[i]!.mercadopago) === generating,
     )
   const reviewing = ongoingAt(false)
@@ -1225,7 +1240,7 @@ export async function settlePreviousAttempts(
     return sameReference(tx, r.value) ? [tx] : []
   })
   for (const tx of openChallenges) {
-    const result = await orUnconfirmed(req, tx, () => cancelChallenge(req, client, tx))
+    const result = await orUnconfirmed(req, tx, () => cancelOpenCard(req, client, tx))
     // Concluído no banco no meio e aprovado: virou pedido → "já comprado", com os Pix abertos
     // cancelados (como o Pix pago no meio); sem pedido aqui, dinheiro recebido sem pedido, nada
     // novo por cima. Os outros fins seguem: em análise → "sendo confirmado" pelo `createAttempt`

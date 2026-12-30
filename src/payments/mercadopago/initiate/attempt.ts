@@ -23,6 +23,7 @@ import {
   inProgress,
   isCard,
   purchasedOrChanged,
+  releasedCard,
   type SettledAttempts,
   unconfirmedPrevious,
 } from './previousAttempts'
@@ -68,8 +69,9 @@ export async function buyerOf(req: PayloadRequest, cartID: number | string): Pro
  * a cobrança calculada (`purchasedOrChanged`), se passou o prazo do pedido
  * (`ATTEMPT_CUTOFF_MS`: a tela pode ter desistido) ou se há tentativa em andamento:
  * sendo liquidada ou cartão enviado ao MP (em análise, ou ainda sem resposta
- * gravada) → 409 "sendo confirmado"; Pix sem resposta do MP (a tentativa pendente é a
- * marca de "em andamento") → 409 "em andamento". Pix com QR mostrado que o
+ * gravada; menos o liberado depois de 48 h em análise, `releasedCard`) → 409 "sendo
+ * confirmado"; Pix sem resposta do MP (a tentativa pendente é a marca de "em andamento") →
+ * 409 "em andamento". Pix com QR mostrado que o
  * `settlePreviousAttempts` já olhou (vencido que o MP não cancelou) não impede; um que ele
  * não viu (outra aba o criou depois da leitura) ainda pode ser pago → 409 "em andamento":
  * nunca dois Pix pagáveis. Dinheiro recebido sem pedido que o MP não confirmou fora da loja
@@ -122,8 +124,12 @@ export async function createAttempt(
       isUnsettledMoney(tx) && !(released.has(tx.id) && isReleasedMoney(tx))
     if (all.some(held)) throw unconfirmedPrevious()
     const open = all.filter((tx) => tx.status === 'processing' || tx.status === 'pending')
-    // A recusa aponta para a tentativa que a causou.
-    const confirmingTx = open.find((tx) => tx.status === 'processing' || isCard(tx))
+    // A recusa aponta para a tentativa que a causou. O cartão liberado depois de 48 h em análise
+    // (`releasedCard`, D-0107) não barra: segue aberto, e a aprovação tardia dele vira o pedido
+    // "pagamento em dobro".
+    const confirmingTx = open.find(
+      (tx) => tx.status === 'processing' || (isCard(tx) && !releasedCard(tx)),
+    )
     if (confirmingTx) throw confirming(confirmingTx.mercadopago?.reference)
     const ongoingTx = open.find((tx) => !tx.mercadopago?.paymentId || !settled.has(tx.id))
     if (ongoingTx) throw inProgress(ongoingTx.mercadopago?.reference)

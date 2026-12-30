@@ -99,6 +99,9 @@ export function orderBody(input: {
           zip_code: delivery.postalCode,
           street_name: delivery.street,
           street_number: delivery.number,
+          neighborhood: delivery.district,
+          city_name: delivery.city,
+          state_name: delivery.state,
         },
       },
       // Complemento é texto livre: não vira `floor`/`apartment`.
@@ -107,6 +110,7 @@ export function orderBody(input: {
           zip_code: delivery.postalCode,
           street_name: delivery.street,
           street_number: delivery.number,
+          neighborhood: delivery.district,
           city_name: delivery.city,
           state_name: delivery.state,
         },

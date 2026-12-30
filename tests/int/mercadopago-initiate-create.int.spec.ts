@@ -894,10 +894,10 @@ describe('iniciar pagamento no Mercado Pago', () => {
     expect(CONFIRMING_WAIT_MS).toBeGreaterThanOrEqual(PREVIOUS_ATTEMPT_GRACE_MS + 30_000)
   })
 
-  // A recusa do MP na criação (4xx fora de 409/423/424): nada foi cobrado lá, "tente de novo"
-  // é seguro.
+  // A recusa do MP na criação (4xx fora de 402/409/423/424): nada foi cobrado lá, "tente de novo"
+  // é seguro. O 402 que o gateway não leu é a recusa do cartão, com o texto geral de recusa
+  // (mercadopago-initiate-card.int.spec.ts).
   test.each([
-    ['402 (cartão recusado)', 402],
     ['400 (pedido inválido)', 400],
     ['429 (muitas chamadas)', 429],
   ])(

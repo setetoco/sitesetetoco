@@ -277,17 +277,20 @@ async function wasGivenBack(req: PayloadRequest, transactionID: number): Promise
   return status === 'refunded' || status === 'charged_back'
 }
 
-/** Sem marca de dinheiro: nenhuma, ou só a "análise longa" (P-1160). */
+/** Sem marca de dinheiro: nenhuma, ou só a "análise longa" ou o "cartão parado" (P-1160). */
 export const withoutMoneyIssue: Where = {
   or: [
     { paymentIssue: { exists: false } },
-    { paymentIssue: { equals: ATTEMPT_ISSUES.longReview } },
+    { paymentIssue: { in: [ATTEMPT_ISSUES.longReview, ATTEMPT_ISSUES.cardStuck] } },
   ],
 }
 
-/** O aviso ao dono de cada marca de dinheiro sem pedido. */
-export const moneyAlertOf = (issue: Transaction['paymentIssue']): OwnerAlertKind =>
-  issue === ATTEMPT_ISSUES.amountMismatch ? 'valor-diferente' : 'aprovado-sem-pedido'
+/** O aviso ao dono de cada marca de dinheiro sem pedido, pelo pagamento que a causa. */
+export const moneyAlertOf = (
+  issue: Transaction['paymentIssue'],
+  payment: PaymentResponse,
+): OwnerAlertKind =>
+  issue === ATTEMPT_ISSUES.amountMismatch ? mismatchAlertOf(payment) : 'aprovado-sem-pedido'
 
 /** O aviso ao dono de cada marca do pedido. */
 const ISSUE_ALERT: Record<PaymentIssue, OwnerAlertKind> = {
@@ -374,7 +377,7 @@ async function applyIssue(
       isMoneyIssue(transaction.paymentIssue) &&
       (await wasGivenBack(req, transaction.id))
     const alert: OwnerAlertInput = {
-      kind: back ? moneyAlertOf(transaction.paymentIssue) : 'estorno-sem-pedido',
+      kind: back ? moneyAlertOf(transaction.paymentIssue, payment) : 'estorno-sem-pedido',
       transaction: transaction.id,
       payment: String(payment.id),
     }
@@ -636,14 +639,29 @@ async function findByPaymentId(req: PayloadRequest, paymentId: string): Promise<
   return docs
 }
 
+/**
+ * O valor do pagamento que a loja não conseguiu ler (`amountOf`, em orderMapping.ts: um formato
+ * novo do MP). Não bate, como o valor diferente, mas o dono ouve outra coisa: pode ser uma venda
+ * certa, e reembolsar sem conferir a desfaria.
+ */
+const unreadableAmount = (payment: PaymentResponse): boolean =>
+  typeof payment.transaction_amount !== 'number' || !Number.isFinite(payment.transaction_amount)
+
 /** O MP cobrou exatamente o valor da transação, em reais. */
 export function amountMatches(transaction: Transaction, payment: PaymentResponse): boolean {
-  const paidCents = Math.round((payment.transaction_amount ?? 0) * 100)
+  if (unreadableAmount(payment)) return false
+  const paidCents = Math.round(payment.transaction_amount! * 100)
   return paidCents === transaction.amount && payment.currency_id === 'BRL'
 }
 
-const MISMATCH_FOUND_BY_SEARCH =
-  'Pagamento do MP com valor diferente da transação: paymentId não gravado'
+/** O aviso ao dono do aprovado que não bate com a tentativa: o valor diferente ou o que não se leu. */
+const mismatchAlertOf = (payment: PaymentResponse): OwnerAlertKind =>
+  unreadableAmount(payment) ? 'valor-ilegivel' : 'valor-diferente'
+
+const mismatchFoundBySearch = (payment: PaymentResponse): string =>
+  unreadableAmount(payment)
+    ? 'Pagamento do MP com valor que a loja não conseguiu ler: paymentId não gravado'
+    : 'Pagamento do MP com valor diferente da transação: paymentId não gravado'
 
 /** O aprovado não vira o pedido da tentativa da referência, e ela já foi marcada e avisada. */
 const ALREADY_MARKED = Symbol('já marcada')
@@ -695,7 +713,7 @@ async function recoverByReference(
     // pagamento).
     if (payment.status !== 'approved') {
       payload.logger.error({
-        msg: MISMATCH_FOUND_BY_SEARCH,
+        msg: mismatchFoundBySearch(payment),
         paymentId: String(payment.id),
         transactionID: transaction.id,
       })
@@ -706,11 +724,11 @@ async function recoverByReference(
       transaction,
       payment,
       ATTEMPT_ISSUES.amountMismatch,
-      'valor-diferente',
+      mismatchAlertOf(payment),
     )
     if (marked) {
       payload.logger.error({
-        msg: MISMATCH_FOUND_BY_SEARCH,
+        msg: mismatchFoundBySearch(payment),
         paymentId: String(payment.id),
         transactionID: transaction.id,
       })
@@ -795,7 +813,13 @@ async function recoverByReference(
     approvedWhole &&
     transaction.paymentIssue === ATTEMPT_ISSUES.amountMismatch &&
     transaction.mercadopago?.statusDetail === REFUNDED_DETAIL &&
-    (await markAttempt(req, transaction, payment, ATTEMPT_ISSUES.amountMismatch, 'valor-diferente'))
+    (await markAttempt(
+      req,
+      transaction,
+      payment,
+      ATTEMPT_ISSUES.amountMismatch,
+      mismatchAlertOf(payment),
+    ))
   ) {
     payload.logger.error({
       msg: APPROVED_WITHOUT_ORDER,
@@ -863,10 +887,18 @@ async function approve(
     // A marca, o alerta e o aviso ao dono uma vez só (a tela consulta a cada 5 s, e o Mercado
     // Pago é lido no máximo a cada 10 s).
     if (
-      await markAttempt(req, transaction, payment, ATTEMPT_ISSUES.amountMismatch, 'valor-diferente')
+      await markAttempt(
+        req,
+        transaction,
+        payment,
+        ATTEMPT_ISSUES.amountMismatch,
+        mismatchAlertOf(payment),
+      )
     ) {
       payload.logger.error({
-        msg: 'Pagamento aprovado com valor diferente da transação: pedido não criado',
+        msg: unreadableAmount(payment)
+          ? 'Pagamento aprovado com valor que a loja não conseguiu ler: pedido não criado'
+          : 'Pagamento aprovado com valor diferente da transação: pedido não criado',
         paymentId: String(payment.id),
         transactionID: transaction.id,
       })
@@ -1271,6 +1303,15 @@ async function queueOtherPix(req: PayloadRequest, cart: number, paid: number): P
 }
 
 /**
+ * A marca que não é de dinheiro e cede o lugar a outra: o "cartão parado" que depois fica mais de
+ * 48 h em análise ganha a "análise longa", que deixa a cliente pagar de novo (D-0107).
+ */
+const replaceable = (issue: AttemptIssue): Where[] =>
+  issue === ATTEMPT_ISSUES.longReview
+    ? [{ paymentIssue: { equals: ATTEMPT_ISSUES.cardStuck } }]
+    : []
+
+/**
  * Grava a marca da tentativa que o MP aprovou sem virar pedido (P-1129, D-0045), com o evento
  * do histórico e o aviso ao dono, numa transação do banco; a troca só vale se ela ainda não tem
  * marca e segue no status lido: o 2º aviso do mesmo pagamento não grava nem avisa de novo
@@ -1278,8 +1319,10 @@ async function queueOtherPix(req: PayloadRequest, cart: number, paid: number): P
  * volta a aprovada grava e avisa de novo: o dinheiro está outra vez sem pedido. O aviso que não
  * entra na fila desfaz a marca e o erro sobe: o MP reenvia (com a marca sem o aviso, o reenvio não
  * avisaria mais).
- * A "análise longa" não é marca de dinheiro: uma marca de dinheiro (aprovado sem pedido, valor
- * diferente) toma o lugar dela, com o aviso (P-1160). O contrário não: a de dinheiro fica.
+ * A "análise longa" e o "cartão parado" não são marcas de dinheiro: uma marca de dinheiro (aprovado
+ * sem pedido, valor diferente) toma o lugar delas, com o aviso (P-1160). O contrário não: a de
+ * dinheiro fica, e uma delas só entra na tentativa sem marca nenhuma, menos a "análise longa",
+ * que toma o lugar do "cartão parado" (`replaceable`).
  */
 export async function markAttempt(
   req: PayloadRequest,
@@ -1304,8 +1347,8 @@ export async function markAttempt(
         and: [
           { id: { equals: transaction.id } },
           { status: { equals: transaction.status } },
-          issue === ATTEMPT_ISSUES.longReview
-            ? { paymentIssue: { exists: false } }
+          !isMoneyIssue(issue)
+            ? { or: [{ paymentIssue: { exists: false } }, ...replaceable(issue)] }
             : { or: [withoutMoneyIssue, ...again] },
         ],
       },

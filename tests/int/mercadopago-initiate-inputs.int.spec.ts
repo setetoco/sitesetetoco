@@ -432,7 +432,15 @@ describe('dados ao Mercado Pago: pagador, entrega, frete e aparelho (aprovação
       first_name: 'Maria',
       last_name: 'da Silva',
       phone: { area_code: '11', number: '987654321' },
-      address: { zip_code: '01310100', street_name: 'Avenida Paulista', street_number: '1000' },
+      // Bairro, cidade e estado: o antifraude do MP pontua o endereço completo.
+      address: {
+        zip_code: '01310100',
+        street_name: 'Avenida Paulista',
+        street_number: '1000',
+        neighborhood: 'Bela Vista',
+        city_name: 'São Paulo',
+        state_name: 'SP',
+      },
     })
     // Complemento é texto livre: não vira andar/apartamento.
     expect(additional_info?.shipments).toEqual({
@@ -440,6 +448,7 @@ describe('dados ao Mercado Pago: pagador, entrega, frete e aparelho (aprovação
         zip_code: delivery.postalCode,
         street_name: delivery.street,
         street_number: delivery.number,
+        neighborhood: delivery.district,
         city_name: delivery.city,
         state_name: delivery.state,
       },

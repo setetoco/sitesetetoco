@@ -745,7 +745,7 @@ export interface Transaction {
   };
   checkoutFingerprint?: string | null;
   checkoutClick?: string | null;
-  paymentIssue?: ('aprovado sem pedido' | 'valor diferente' | 'análise longa') | null;
+  paymentIssue?: ('aprovado sem pedido' | 'valor diferente' | 'análise longa' | 'cartão parado') | null;
   /**
    * Cada mudança desta tentativa, da mais nova para a mais velha.
    */
@@ -3359,8 +3359,11 @@ export interface TaskAvisoAoDono {
       | 'aprovado-sem-pedido'
       | 'pedido-nao-criado'
       | 'valor-diferente'
+      | 'valor-ilegivel'
       | 'total-pago-diferente'
       | 'cartao-em-analise'
+      | 'cartao-parado'
+      | 'cartao-sem-conferencia'
       | 'pix-em-analise'
       | 'desistencia'
       | 'desistencia-sem-email'

@@ -408,15 +408,22 @@ export const initiatePayment =
       }
       // O 402 que o gateway não leu é o cartão recusado (client.ts): a reserva fica como a
       // recusa, e a que atinge o teto já responde a pausa.
-      const known =
-        paymentSent &&
-        !paymentCreated &&
-        (error as { status?: unknown })?.status === 402 &&
-        (await finishCard(true))
-          ? cardPausedError()
-          : error
+      const unreadRefusal =
+        paymentSent && !paymentCreated && (error as { status?: unknown })?.status === 402
+      const known = unreadRefusal && (await finishCard(true)) ? cardPausedError() : error
       if (known instanceof PaymentError) {
         return paymentErrorResponse(await withPurchase(payload, known, data.cart.id, buyerID))
+      }
+      // No cartão, a recusa sem o motivo responde como a recusa lida, com o texto geral: o "tente
+      // de novo" da falha levaria a cliente a mandar o mesmo cartão recusado. Não é defeito da
+      // loja: aviso, não erro. No Pix, nada foi cobrado, e o "tente de novo" segue.
+      if (unreadRefusal && method === 'card') {
+        payload.logger.warn({
+          msg: 'Cartão recusado pelo Mercado Pago sem o motivo',
+          transactionID,
+          ...safeErrorFields(error),
+        })
+        return { message: STARTED, reference, status: 'rejected', recusa: refusalKindOf(undefined) }
       }
       // Enviado ao MP sem resposta definitiva: o pagamento pode existir.
       const unanswered = paymentSent && !paymentCreated && !rejected

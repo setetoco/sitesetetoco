@@ -109,6 +109,35 @@ describe('o e-mail do aviso', () => {
     },
   )
 
+  // Textos escolhidos pelo Claude a pedido do dono (30/12/2026).
+  test.each([
+    [
+      'cartao-em-analise',
+      'cartão em análise há mais de 48 h',
+      'Um pagamento com cartão está em análise no Mercado Pago há mais de 48 h, e o Mercado Pago não deixou a loja cancelar. A cliente já pode pagar de novo. Se os dois forem aprovados, devolva um pelo painel do Mercado Pago.',
+    ],
+    [
+      'cartao-parado',
+      'cartão parado no Mercado Pago',
+      'Um pagamento com cartão está parado no Mercado Pago há mais de 1 hora, e a loja não conseguiu cancelar. Enquanto isso, a cliente não consegue comprar. Confira no painel do Mercado Pago.',
+    ],
+    [
+      'cartao-sem-conferencia',
+      'pagamento com cartão que a loja não consegue conferir',
+      'Um pagamento com cartão está numa situação que a loja não reconhece há mais de 1 hora. Enquanto isso, a cliente não consegue comprar. Confira no painel do Mercado Pago.',
+    ],
+  ] as const)('cartão aberto (%s): assunto e texto', (kind, subject, body) => {
+    expect(OWNER_ALERTS[kind]).toEqual({ subject, body })
+  })
+
+  // O valor que a loja não leu pode ser de uma venda certa: nunca o texto que manda reembolsar.
+  test('valor que a loja não conseguiu ler: manda conferir antes de reembolsar, sem o texto do dinheiro sem pedido', () => {
+    const { subject, body } = OWNER_ALERTS['valor-ilegivel']
+    expect(subject).toBe('pagamento com valor que a loja não conseguiu ler')
+    expect(body).toContain('não reembolse antes de conferir')
+    expect(body).not.toContain(HELD_MONEY_ADVICE)
+  })
+
   // Texto do dono (29/12/2026). O assunto não é o do "aprovado sem pedido", que manda reembolsar.
   test('pedido não criado: manda esperar e conferir, com a tentativa e o pagamento, sem dado da cliente', async () => {
     const send = captureEmail()

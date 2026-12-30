@@ -8,9 +8,13 @@ import { safeErrorFields } from '@/lib/safeErrorFields'
 import { revalidatePendingStock } from '@/lib/stock/stockWrite'
 import type { Transaction } from '@/payload-types'
 import { settleByReference } from '@/payments/mercadopago/byReference'
-import type { MercadoPagoGateway } from '@/payments/mercadopago/client'
+import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
 import { jobRequest } from '@/payments/mercadopago/history'
-import { cancelPix, clearExtraMoney } from '@/payments/mercadopago/initiate/previousAttempts'
+import {
+  cancelOpenCard,
+  cancelPix,
+  clearExtraMoney,
+} from '@/payments/mercadopago/initiate/previousAttempts'
 import { pixAwaitingCode } from '@/payments/mercadopago/orderMapping'
 import {
   generatingPixExpired,
@@ -68,10 +72,18 @@ const NOT_IN_DISPUTE = ['accredited', 'approved', 'partially_refunded', REFUNDED
 const RECHECK_PAID_MS = 120 * 24 * 60 * MIN
 
 /**
- * Cartão em análise no MP há mais que isso (D-0043, provisório): a conferência tenta cancelá-lo,
- * para liberar o Pix do carrinho; se o MP não deixa, marca e avisa o dono.
+ * Cartão em análise no MP há mais que isso (D-0043): a conferência tenta cancelá-lo; se o MP não
+ * deixa, marca e avisa o dono, e a marca deixa a cliente pagar de novo (D-0107).
  */
 const LONG_REVIEW_MS = 48 * 60 * MIN
+
+/**
+ * Cartão aberto há mais que isso, contado da criação (acima dos 40 min do desafio do 3DS), fora da
+ * análise: pendente no MP (o desafio que ninguém concluiu, a order criada ou pedindo outra ação), a
+ * conferência o cancela; numa situação que a loja não conhece, ou com a leitura sem a referência
+ * dele, marca e avisa o dono, uma vez. O texto do aviso diz "1 hora" (`OWNER_ALERTS`).
+ */
+const CARD_OPEN_MAX_MS = 60 * MIN
 
 /**
  * Pix em análise no MP há mais que isso, contado da criação (item 2.9 da auditoria, decisão do
@@ -95,14 +107,22 @@ const GENERATING_EXPIRED =
   'ALERTA: Pix sem código passou da validade: tentativa fechada como vencida'
 /** O Pix em análise no MP há mais de 24 h (item 2.9). */
 const PIX_LONG_REVIEW = 'ALERTA: Pix em análise no Mercado Pago há mais de 24 h: conferir'
+/** O cartão pendente há mais de 1 h que o MP não deixou cancelar. */
+const CARD_STUCK =
+  'ALERTA: cartão pendente no Mercado Pago há mais de 1 hora, não cancelado: conferir'
+/** O cartão aberto há mais de 1 h numa situação que a loja não conhece, ou sem a referência dele. */
+const CARD_UNCHECKED =
+  'ALERTA: cartão há mais de 1 hora numa situação que a loja não consegue conferir: conferir'
 
 /**
  * A conferência periódica (D-0037, P-1121): relê no MP, a mais velha primeiro, as tentativas que
  * o aviso e a tela deixaram para trás, e aplica o que o MP diz, como o webhook (`settlePayment`):
  * - abertas com o id do MP, criadas há mais de 10 min: o aprovado vira pedido (aviso perdido), o
  *   recusado fecha; o Pix vencido que o MP ainda mantém pendente fecha como vencido; o cartão em
- *   análise há mais de 48 h é cancelado no MP, ou marcado e avisado (D-0043); o Pix em análise
- *   há mais de 24 h é marcado e avisado, e segue aberto (item 2.9);
+ *   análise há mais de 48 h é cancelado no MP, ou marcado e avisado, e não barra mais a compra
+ *   (D-0043, D-0107); o cartão pendente há mais de 1 h é cancelado no MP, ou marcado e avisado; o
+ *   numa situação que a loja não conhece, ou lido sem a referência dele, há mais de 1 h, é marcado e
+ *   avisado; o Pix em análise há mais de 24 h é marcado e avisado, e segue aberto (item 2.9);
  * - abertas sem o id, mais velhas que a validade do Pix: busca pela referência e aplica o que
  *   achar; nada no MP fecha como não encontrada (P-1402);
  * - encerradas sem pedido nos últimos 7 dias: a aprovação tardia vira a marca "aprovado sem
@@ -276,7 +296,8 @@ async function checkAttempt(
   }
   const payment = await client.getPayment(paymentId)
   const open = tx.status === 'pending' && sameReference(tx, payment)
-  if (open && !KNOWN_STATUSES.has(payment.status ?? '')) {
+  const unknown = !KNOWN_STATUSES.has(payment.status ?? '')
+  if (open && unknown) {
     req.payload.logger.error({
       msg: UNKNOWN_STATUS,
       transactionID: tx.id,
@@ -288,6 +309,36 @@ async function checkAttempt(
   // O meio: o da leitura, ou o gravado na tentativa (a order do Pix sendo gerado pode vir sem
   // ele, P-1106); sem nenhum dos dois, cartão (só o Pix fica de fora).
   const pix = (payment.payment_method_id ?? tx.mercadopago?.paymentMethodId) === 'pix'
+  // Sem marca, ou só o "cartão parado": a marca não para as tentativas de resolvê-lo (o MP que caiu
+  // numa rodada pode cancelar na seguinte, e o que vai para a análise ainda chega às 48 h). O aviso
+  // sai uma vez só: o `markAttempt` não grava de novo a mesma marca.
+  const unmarkedCard = !tx.paymentIssue || tx.paymentIssue === ATTEMPT_ISSUES.cardStuck
+  // O cartão aberto que passou de 1 h (`CARD_OPEN_MAX_MS`): ele prende a conta inteira da cliente
+  // (o pagamento novo responde "sendo confirmado"), e nada mais o resolveria.
+  const cardOverdue =
+    tx.status === 'pending' &&
+    !pix &&
+    tx.mercadopago?.paymentMethodId !== 'pix' &&
+    now - Date.parse(tx.createdAt) >= CARD_OPEN_MAX_MS &&
+    unmarkedCard
+  // Pendente no MP: cancelado pelo caminho do desafio abandonado, que aplica a resposta e relê se
+  // falhar (o aprovado no meio vira pedido); só a order criada ou pedindo ação, nunca a aprovada.
+  if (cardOverdue && open && payment.status === 'pending') {
+    await endOpenCard(req, client, tx, payment)
+    return
+  }
+  // Numa situação que a loja não conhece, ou a leitura que não confirma a referência dele: a
+  // marca e o aviso, uma vez. Segue aberto e lido (o que o MP disser depois ainda vale).
+  if (cardOverdue && (unknown || !sameReference(tx, payment))) {
+    const marked = await markAttempt(
+      req,
+      tx,
+      payment,
+      ATTEMPT_ISSUES.cardStuck,
+      'cartao-sem-conferencia',
+    )
+    if (marked) req.payload.logger.error({ msg: CARD_UNCHECKED, transactionID: tx.id, paymentId })
+  }
   // O Pix criado sem código que o MP ainda gera (P-1106): ninguém o paga até o código chegar,
   // e a API não o cancela. Passada a validade com a folga, fecha como vencido (decisão C do dono,
   // 17/12/2026: libera o carrinho), com o alerta no log e sem e-mail; se o MP um dia o aprovar,
@@ -331,7 +382,7 @@ async function checkAttempt(
     payment.status === 'in_process' &&
     !pix &&
     now - Date.parse(tx.createdAt) >= LONG_REVIEW_MS &&
-    !tx.paymentIssue
+    unmarkedCard
   ) {
     await endLongReview(req, client, tx, paymentId)
     return
@@ -357,6 +408,28 @@ async function checkAttempt(
   if (tx.status === 'succeeded') await clearExtraMoney(req, client, tx)
 }
 
+/**
+ * O cartão pendente há mais de 1 h: cancelado no MP (`cancelOpenCard`, que aplica a resposta, relê
+ * se falhar e nunca fecha a tentativa sem a resposta do MP). Ainda pendente (o MP recusou ou não
+ * respondeu): a marca "cartão parado" e o aviso ao dono, uma vez.
+ */
+async function endOpenCard(
+  req: PayloadRequest,
+  client: MercadoPagoGateway,
+  tx: Transaction,
+  payment: PaymentResponse,
+): Promise<void> {
+  if ((await cancelOpenCard(req, client, tx)) !== 'open') return
+  const marked = await markAttempt(req, tx, payment, ATTEMPT_ISSUES.cardStuck, 'cartao-parado')
+  if (marked) {
+    req.payload.logger.error({
+      msg: CARD_STUCK,
+      transactionID: tx.id,
+      paymentId: tx.mercadopago?.paymentId,
+    })
+  }
+}
+
 /** O carrinho da tentativa já foi comprado (`purchasedAt`), ou nem existe mais. */
 async function txCartPurchased(req: PayloadRequest, tx: Transaction): Promise<boolean> {
   const cartID = typeof tx.cart === 'object' && tx.cart ? tx.cart.id : tx.cart
@@ -364,7 +437,7 @@ async function txCartPurchased(req: PayloadRequest, tx: Transaction): Promise<bo
 }
 
 /**
- * O cartão em análise há mais de 48 h (D-0043, provisório): cancela no MP e aplica a resposta
+ * O cartão em análise há mais de 48 h (D-0043, D-0107): cancela no MP e aplica a resposta
  * (cancelado fecha a tentativa e libera o Pix do carrinho). A API de Orders só cancela a order
  * `created` ou `action_required` (documentação, 11/12/2026): a em análise costuma ser recusada.
  * Recusado, ou ainda em análise: a marca "análise longa" e o aviso ao dono, uma vez só.
