@@ -26,7 +26,7 @@ Contado em 30/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 17 — Segurança | 11 | P-1183 |
 | 18 — SEO técnico | 3 | — |
 | 19 — Sentry e PostHog | 16 | — |
-| 20 — Testes E2E, CI e performance | 27 | — |
+| 20 — Testes E2E, CI e performance | 29 | — |
 | 21 — Políticas, LGPD, trocas | 12 | P-2110, P-2111, P-2113, P-2101, P-2108, P-2109, P-2112, P-2426 |
 | 22 — Produtos reais (dono da loja) | 10 | P-2208, P-2210, P-2211 |
 | 23 — Domínio, hospedagem, nota fiscal (dono da loja) | 30 | P-2311, P-2319, P-1201, P-2312, P-2313, P-2305, P-2320, P-2407, P-1156, P-2303, P-2306, P-2315, P-2321, P-1706, P-2314, P-2316, P-2317 |
@@ -34,7 +34,7 @@ Contado em 30/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 4 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **280** | **57 itens** |
+| **Total em aberto** | **282** | **57 itens** |
 
 ## 11.2 — Acertos
 
@@ -273,6 +273,8 @@ A 1ª migração nasce do schema inteiro (`migrate:create`, D-0029): não há co
 | P-2461 | O "Ajustar estoque" do painel não tem teste de navegador: a rota dele recusa pedido vindo de outro site e o teste de integração manda o cabeçalho à mão; nenhum clique de verdade no painel passa por ela. Junto: ver na tela que o produto com rascunho segue avisando "mudança sem publicar" depois de uma venda ou de um ajuste (hoje provado pela conta do painel, não pela tela) | `src/collections/Products/stockEndpoints.ts`, `src/components/admin/StockField.tsx`, `tests/e2e/` | revisão final do ramo do pedido e estoque (29/12/2026) |
 | P-2478 | Testes do frete e da Entrega que provam "não aconteceu" só com espera de tempo fixo, contra a regra dos testes (`.claude/rules/testes.md`): 8 achados na auditoria. Trocar por um sinal (contador de chamadas, espera da trava), um por vez, provando cada um com a quebra. Junto: o CEP que o ViaCEP de verdade recusa só se confere no `test:net` | `tests/int/checkout-delivery-*.int.spec.tsx`, `tests/int/shipping-calculator.int.spec.tsx` | revisão do item 3 da etapa 11 (29/12/2026) |
 | P-2486 | Anti-robô no Pix sem e2e com o desafio à vista: falta o e2e que abre o desafio de verdade (a chave de teste da Cloudflare que sempre o mostra) no painel do Pix e confere, em 320 px, que não há rolagem lateral e que o foco chega ao código. Só roda com internet (no PC ou na CI); o teste do painel com o desafio falso já existe (`checkout-pix-challenge`) | `tests/e2e/checkout-payment.e2e.spec.ts`, `src/components/Checkout/useTurnstile.ts` | correção do item 4 da etapa 11 (30/12/2026) |
+| P-2491 | Teste instável com carga: `tests/int/cart-lock-wait.int.spec.ts` ("muitos `PATCH` no carrinho travado…"). O banco cancelou 1 de 40 pedidos com o código 57014 (consulta cancelada pelo prazo), e a loja só trata o 55P03 como "ocupado" (`isLockTimeout` em `src/collections/Carts/lockCart.ts`): a resposta foi 500 em vez de 409. Achar de onde vem esse prazo e decidir se o 57014 da trava também é "ocupado". Raro: 1 vez em 2 rodadas do `/pronto`; 0 em 13 rodadas do arquivo (3 sozinho, 10 com carga) | `src/collections/Carts/lockCart.ts`, `tests/int/cart-lock-wait.int.spec.ts` | `/pronto` do item 4 da etapa 11 (30/12/2026) |
+| P-2492 | Teste instável: `tests/int/account-screens.int.spec.tsx` ("o formulário montado de novo volta ao passo do código, e o "Reenviar" com outra senha ainda avisa"). O foco fica no `body`, e não no campo da senha, depois do aviso de outra senha cedo demais. Falha 1 vez em 3 a 6 rodadas do arquivo sozinho (0 em 10 noutra série, na `main` e no ramo do Pix). Segundo a revisão do item 3 da etapa 11, ele e "a senha da volta fora da regra" já falhavam na CI da `main`, com suspeita sem prova no `FieldErrorAnnouncer`. Achar a causa antes de mexer no teste | `src/components/Account/SignUpForm.tsx`, `tests/int/account-screens.int.spec.tsx` | `/pronto` do item 4 da etapa 11 (30/12/2026) |
 
 ## 21 — Políticas, LGPD, trocas
 
