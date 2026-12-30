@@ -726,6 +726,8 @@ type CardPanelProps = {
  *   "Conferir", que volta a perguntar.
  * Com uma tentativa sendo confirmada (`watch.confirming`, também a que veio do Pix), o
  * painel mostra só a mensagem dela: nada a pagar de novo.
+ * Sem o CPF da compradora em memória (a volta depois do F5), nada traz o Brick de volta: a
+ * recusa fica com "Tentar de novo", e ele e "Usar outro cartão" levam à Entrega antes.
  */
 export function CardPanel({
   publicKey,
@@ -735,7 +737,7 @@ export function CardPanel({
   watch,
   card,
 }: CardPanelProps) {
-  const { cpf } = useCheckoutState()
+  const { cpf, requestFocus } = useCheckoutState()
   // O e-mail da conta, o mesmo da cobrança: o guardado na Entrega pode ser o de antes de uma troca.
   const email = useAuth().user?.email ?? null
   const router = useRouter()
@@ -786,6 +788,13 @@ export function CardPanel({
   }
   /** O Brick volta: com o valor novo conferido, ou para outra tentativa depois da espera. */
   const showBrick = () => {
+    // Sem o CPF em memória (a volta depois de um F5), o "Pagar" levaria à Entrega e o cartão
+    // digitado se perderia: a Entrega pede o CPF antes de o formulário abrir.
+    if (!cpf) {
+      requestFocus('cpf')
+      router.push('/checkout/entrega')
+      return
+    }
     // O "Confirmar" do frete novo: a cliente o viu no resumo e no Brick que volta.
     if (problem?.action === 'confirm') confirmShown(problem.message)
     // O "Tentar de novo" do pagamento anterior que acabou `livre` (P-1112): a espera dele sai.
@@ -1034,14 +1043,19 @@ export function CardPanel({
                   ? { message: CARD_SENDING, action: 'wait' }
                   : problem
   const view = shown
-  const brick = !card.charged && (!view || view.action === 'retry')
+  // A recusa sem o CPF em memória (o fim do desafio da volta, depois do F5): o Brick que abrisse
+  // ali perderia o cartão digitado no "Pagar", que leva à Entrega. No lugar dele, "Tentar de novo"
+  // (`showBrick`, que leva à Entrega antes). O documento do titular errado se corrige no mesmo
+  // Brick, que já está na tela (P-2495).
+  const retryWithoutCpf = view?.action === 'retry' && !cpf && view.message !== CPF_ONLY
+  const brick = !card.charged && (!view || (view.action === 'retry' && !retryWithoutCpf))
   /** A pausa do cartão acabou (P-1190): o Brick pode voltar. */
   const pauseOver = usePassed(view?.action === 'paused' ? view.until : undefined)
   /**
    * O botão que traz o Brick de volta: nenhum enquanto uma tentativa é conferida (ela ainda
    * pode cobrar); acabada a espera com a tentativa recusada, cancelada, vencida ou sem
    * cobrança (fechada sem nada no Mercado Pago), sim; o cartão pausado, só depois da pausa
-   * (texto do dono, 17/12/2026).
+   * (texto do dono, 17/12/2026); a recusa sem o CPF em memória, "Tentar de novo" no lugar do Brick.
    */
   const brickBack =
     view?.action === 'confirm'
@@ -1055,7 +1069,9 @@ export function CardPanel({
         ? 'Tentar de novo'
         : view?.action === 'paused' && pauseOver
           ? 'Tentar o cartão de novo'
-          : null
+          : retryWithoutCpf && !card.charged
+            ? 'Tentar de novo'
+            : null
   const brickTotal = sendingTotal ?? totalCents
 
   return (

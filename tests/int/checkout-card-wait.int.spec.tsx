@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { CONFIRMING_WAIT_MS } from '@/components/Checkout/paymentRefusal'
@@ -992,6 +992,28 @@ describe('CardPanel — envio', () => {
         expect(guard.paying.at(-1)).toBe(false)
       })
 
+      // Depois do F5 o CPF da compradora sumiu: o formulário que abrisse sem ele perderia o cartão
+      // digitado no "Pagar" (que leva à Entrega). "Usar outro cartão" vai à Entrega antes, com o foco
+      // no CPF; de volta com ele, o desafio ainda aberto aparece de novo e o formulário abre.
+      test('"Usar outro cartão" sem o CPF em memória → a Entrega com o foco no CPF, sem abrir o formulário', async () => {
+        api.openPix.mockResolvedValue({ kind: 'challenge', reference: BACK, until: until(60_000) })
+        render(tree())
+        await settle()
+        act(() => fireEvent.click(within(cardPanel()!).getByRole('button', { name: OTHER_CARD })))
+        await settle()
+        expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
+        expect(checkout.takeFocusRequest()).toBe('cpf')
+        expect(sdk.bricks).toHaveLength(0)
+        cleanup()
+
+        router.push.mockClear()
+        await renderStep()
+        act(() => fireEvent.click(within(cardPanel()!).getByRole('button', { name: OTHER_CARD })))
+        await settle()
+        expect(router.push).not.toHaveBeenCalled()
+        expect(sdk.bricks).toHaveLength(1)
+      })
+
       // O anúncio é só do desafio da volta: o desafio novo de outro "Pagar" pede o contrário
       // ("Siga os passos"), e o leitor não pode ouvir "Não pague de novo" junto.
       test('"Usar outro cartão", outro "Pagar" e o banco pede de novo → nada de "sendo confirmado" anunciado, só o desafio novo', async () => {
@@ -1015,9 +1037,10 @@ describe('CardPanel — envio', () => {
         })
         const advance = (ms: number) =>
           act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
-        async function back(ms = 10 * 60_000) {
+        async function back(ms = 10 * 60_000, withCpf = false) {
           api.openPix.mockResolvedValue({ kind: 'challenge', reference: BACK, until: until(ms) })
           render(tree())
+          if (withCpf) act(() => checkout.save({ cpf: CPF }))
           await advance(0)
           expect(message()).toBe(CONFIRMING)
         }
@@ -1030,7 +1053,10 @@ describe('CardPanel — envio', () => {
           expect(router.replace).toHaveBeenCalledWith('/checkout/confirmacao/ref-da-volta')
         })
 
-        test('recusado no banco → a recusa da autenticação e o formulário', async () => {
+        // Depois do F5 o CPF não está em memória: o formulário que abrisse ali perderia o cartão
+        // digitado no "Pagar" (que leva à Entrega). No lugar dele, "Tentar de novo", que vai à
+        // Entrega com o foco no CPF.
+        test('recusado no banco, sem o CPF em memória → a recusa e "Tentar de novo", que leva à Entrega; nada de formulário', async () => {
           await back()
           api.status.mockResolvedValue({
             ok: true,
@@ -1038,7 +1064,28 @@ describe('CardPanel — envio', () => {
           })
           await advance(5_000)
           expect(focusedText()).toBe(refusalMessage('autenticacao'))
+          expect(brickPlace()).toBeNull()
+          expect(sdk.bricks).toHaveLength(0)
+          expect(actions()).toEqual(['Tentar de novo'])
+          act(() =>
+            fireEvent.click(within(cardPanel()!).getByRole('button', { name: 'Tentar de novo' })),
+          )
+          await advance(0)
+          expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
+          expect(checkout.takeFocusRequest()).toBe('cpf')
+          expect(sdk.bricks).toHaveLength(0)
+        })
+
+        test('recusado no banco, com o CPF em memória → a recusa da autenticação e o formulário', async () => {
+          await back(10 * 60_000, true)
+          api.status.mockResolvedValue({
+            ok: true,
+            status: { estado: 'recusado', recusa: 'autenticacao', forma: 'card' },
+          })
+          await advance(5_000)
+          expect(focusedText()).toBe(refusalMessage('autenticacao'))
           expect(brickPlace()).not.toBeNull()
+          expect(actions()).toEqual([])
         })
 
         test('o fim da espera que a rota deu sem notícia → a resposta perdida e "Conferir" (pode ter cobrado)', async () => {

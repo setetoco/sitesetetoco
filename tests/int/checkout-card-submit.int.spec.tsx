@@ -258,6 +258,20 @@ describe('CardPanel — envio', () => {
     },
   )
 
+  // Sem o CPF da compradora em memória (o Pix reaberto depois do F5, P-2495), o documento do
+  // titular se corrige no mesmo Brick: ele não troca pelo "Tentar de novo" que leva à Entrega.
+  test('CNPJ sem o CPF da compradora em memória → "Use o CPF do titular do cartão." e o mesmo Brick', async () => {
+    render(tree())
+    await settle()
+    await choose('Cartão de crédito')
+    const payer = { email: EMAIL, identification: { type: 'CNPJ', number: '11222333000181' } }
+    expect(await pay({ ...FORM, payer })).toBe('rejeitou')
+    expect(focusedText()).toBe(CPF_ONLY)
+    expect(lastBrick().unmount).not.toHaveBeenCalled()
+    expect(within(cardPanel()!).queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
   test.each([
     ['failed', ROBOT],
     ['blocked', BLOCKED],
