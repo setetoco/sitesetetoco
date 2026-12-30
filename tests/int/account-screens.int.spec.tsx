@@ -111,6 +111,9 @@ const type = (label: string | RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const click = (name: string | RegExp) =>
   act(async () => fireEvent.click(screen.getByRole('button', { name })))
+/** O `setFocus` do react-hook-form leva o foco num `setTimeout`: ele chega logo depois do clique. */
+const focusMovesTo = (element: Element) =>
+  waitFor(() => expect(document.activeElement).toBe(element))
 const status = () =>
   screen
     .getAllByRole('status')
@@ -594,11 +597,18 @@ describe('Criar conta', () => {
       await click(SIGN_UP_COPY.confirm)
       expect(screen.getAllByText(SIGN_UP_COPY.passwordAgainRequired).length).toBeGreaterThan(0)
       expect(sent('/conta/codigo')).toEqual([])
+      // O "Confirmar" com erro devolve o foco ao campo também num `setTimeout` (o `handleSubmit`
+      // do react-hook-form): ele roda antes. Depois, o clique leva o foco ao botão, como no
+      // navegador, e só o "Reenviar" pode trazê-lo de volta ao campo.
+      await act(() => new Promise((resolve) => setTimeout(resolve)))
+      const resend = screen.getByRole('button', { name: SIGN_UP_COPY.resend })
+      act(() => resend.focus())
+      expect(document.activeElement).toBe(resend)
       await click(SIGN_UP_COPY.resend)
       expect(sent('/conta/reenviar')).toEqual([])
       const password = screen.getByLabelText(/^Senha/)
       expect(password.getAttribute('aria-invalid')).toBe('true')
-      expect(document.activeElement).toBe(password)
+      await focusMovesTo(password)
     })
 
     test('dois cliques seguidos no "Reenviar código" na volta: um pedido só', async () => {
@@ -651,7 +661,7 @@ describe('Criar conta', () => {
       await click(SIGN_UP_COPY.resend)
       const password = screen.getByLabelText(/^Senha/)
       expect(password.getAttribute('aria-invalid')).toBe('true')
-      expect(document.activeElement).toBe(password)
+      await focusMovesTo(password)
       expect(
         screen.getAllByText('A senha precisa ter pelo menos 8 caracteres.').length,
       ).toBeGreaterThan(0)
@@ -881,7 +891,7 @@ describe('Criar conta', () => {
       expect(screen.getAllByText(SIGN_UP_COPY.passwordWait).length).toBeGreaterThan(0)
       const password = screen.getByLabelText(/^Senha/)
       expect(password.getAttribute('aria-invalid')).toBe('true')
-      expect(document.activeElement).toBe(password)
+      await focusMovesTo(password)
       expect(sent('/conta/reenviar')).toEqual([])
       clock(T0 + 60_000)
       await click(SIGN_UP_COPY.resend)

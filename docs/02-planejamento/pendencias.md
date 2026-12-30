@@ -19,14 +19,14 @@ Contado em 30/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | --- | --- | --- |
 | 11.2 — Acertos | 67 | P-1740, P-2441 |
 | 12 — E-mails de pedido | 6 | P-1204, P-1220 |
-| 13 — Conta do cliente | 15 | P-1302, P-1182 |
+| 13 — Conta do cliente | 16 | P-1302, P-1182 |
 | 14 — Admin: pedidos, estoque, clientes | 20 | P-1418, P-1419 |
 | 15 — Estorno e reembolso | 11 | P-1510, P-1914, P-2445 |
 | 16 — Migrações do banco | 6 | P-1601 |
 | 17 — Segurança | 11 | P-1183 |
 | 18 — SEO técnico | 3 | — |
 | 19 — Sentry e PostHog | 16 | — |
-| 20 — Testes E2E, CI e performance | 29 | — |
+| 20 — Testes E2E, CI e performance | 28 | — |
 | 21 — Políticas, LGPD, trocas | 12 | P-2110, P-2111, P-2113, P-2101, P-2108, P-2109, P-2112, P-2426 |
 | 22 — Produtos reais (dono da loja) | 10 | P-2208, P-2210, P-2211 |
 | 23 — Domínio, hospedagem, nota fiscal (dono da loja) | 30 | P-2311, P-2319, P-1201, P-2312, P-2313, P-2305, P-2320, P-2407, P-1156, P-2303, P-2306, P-2315, P-2321, P-1706, P-2314, P-2316, P-2317 |
@@ -140,6 +140,7 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 | P-2463 | A leitura da conta que falha 3 vezes (uns 4 segundos: rede, limite, servidor fora) trata a cliente como visitante até a página recarregar: o cabeçalho mostra "Entrar" e o checkout pede o login (com o carrinho da conta salvo no aparelho, manda ao carrinho vazio). É escolha escrita e testada. Avaliar uma tela "não deu para conferir a sua conta", com "Tentar de novo" (tela e texto do dono). É a sobra da P-2084, que tem o prazo do dono: ver as duas juntas | `src/providers/Auth/index.tsx` | revisão do item 2 da etapa 11 (29/12/2026) |
 | P-2464 | Formulários da conta: botão "mostrar senha" nos campos de senha (login, cadastro, nova senha, troca). E avaliar uma janela que desliza na cota de e-mails por endereço. Na hospedagem real, medir os tempos de resposta das rotas da conta | `src/components/Account/`, `src/lib/auth/account.ts` (as cotas) | revisão do item 2 da etapa 11 (29/12/2026) |
 | P-2405 | Um padrão só de nome de pasta em `src/components`, e o que ficar de `src/utilities` vai para `src/lib` | `src/components/`, `src/utilities/` | decisão do dono (01/12/2026), D-0009 |
+| P-2493 | No passo do código do cadastro, o cadastro guardado que sai sem ação da cliente (o "Sair" ou outra conta que entrou noutra aba, `forgetPendingSignUp`) troca o passo pelo formulário com o foco dentro dele, e o foco cai no `body`: o formulário só leva o foco ao título quando volta do "Corrigir o e-mail" (`initial`). Raro. Decidir para onde vai o foco (o título do formulário) e cobrir no teste "na volta, o cadastro guardado sai sem a conta entrar" | `SignUpForm` e `DetailsStep` em `src/components/Account/SignUpForm.tsx`, `tests/int/account-screens.int.spec.tsx` | revisão do conserto da P-2492 (30/12/2026) |
 
 ## 14 — Admin: pedidos, estoque, clientes
 
@@ -274,7 +275,6 @@ A 1ª migração nasce do schema inteiro (`migrate:create`, D-0029): não há co
 | P-2478 | Testes do frete e da Entrega que provam "não aconteceu" só com espera de tempo fixo, contra a regra dos testes (`.claude/rules/testes.md`): 8 achados na auditoria. Trocar por um sinal (contador de chamadas, espera da trava), um por vez, provando cada um com a quebra. Junto: o CEP que o ViaCEP de verdade recusa só se confere no `test:net` | `tests/int/checkout-delivery-*.int.spec.tsx`, `tests/int/shipping-calculator.int.spec.tsx` | revisão do item 3 da etapa 11 (29/12/2026) |
 | P-2486 | Anti-robô no Pix sem e2e com o desafio à vista: falta o e2e que abre o desafio de verdade (a chave de teste da Cloudflare que sempre o mostra) no painel do Pix e confere, em 320 px, que não há rolagem lateral e que o foco chega ao código. Só roda com internet (no PC ou na CI); o teste do painel com o desafio falso já existe (`checkout-pix-challenge`) | `tests/e2e/checkout-payment.e2e.spec.ts`, `src/components/Checkout/useTurnstile.ts` | correção do item 4 da etapa 11 (30/12/2026) |
 | P-2491 | Teste instável com carga: `tests/int/cart-lock-wait.int.spec.ts` ("muitos `PATCH` no carrinho travado…"). O banco cancelou 1 de 40 pedidos com o código 57014 (consulta cancelada pelo prazo), e a loja só trata o 55P03 como "ocupado" (`isLockTimeout` em `src/collections/Carts/lockCart.ts`): a resposta foi 500 em vez de 409. Achar de onde vem esse prazo e decidir se o 57014 da trava também é "ocupado". Raro: 1 vez em 2 rodadas do `/pronto`; 0 em 13 rodadas do arquivo (3 sozinho, 10 com carga) | `src/collections/Carts/lockCart.ts`, `tests/int/cart-lock-wait.int.spec.ts` | `/pronto` do item 4 da etapa 11 (30/12/2026) |
-| P-2492 | Teste instável: `tests/int/account-screens.int.spec.tsx` ("o formulário montado de novo volta ao passo do código, e o "Reenviar" com outra senha ainda avisa"). O foco fica no `body`, e não no campo da senha, depois do aviso de outra senha cedo demais. Falha 1 vez em 3 a 6 rodadas do arquivo sozinho (0 em 10 noutra série, na `main` e no ramo do Pix). Segundo a revisão do item 3 da etapa 11, ele e "a senha da volta fora da regra" já falhavam na CI da `main`, com suspeita sem prova no `FieldErrorAnnouncer`. Achar a causa antes de mexer no teste | `src/components/Account/SignUpForm.tsx`, `tests/int/account-screens.int.spec.tsx` | `/pronto` do item 4 da etapa 11 (30/12/2026) |
 
 ## 21 — Políticas, LGPD, trocas
 
