@@ -87,10 +87,24 @@ const watch = (page: Page) => page.evaluate(() => localStorage.setItem('vigia', 
 /** Lê a página por fora do Playwright, que perde o fio quando ela volta da memória. */
 async function read<T>(page: Page, expression: string): Promise<T> {
   const session = await page.context().newCDPSession(page)
-  const { result } = await session.send('Runtime.evaluate', { expression, returnByValue: true })
-  await session.detach()
-  return result.value as T
+  try {
+    const { result } = await session.send('Runtime.evaluate', { expression, returnByValue: true })
+    return result.value as T
+  } finally {
+    await session.detach().catch(() => {})
+  }
 }
+
+/**
+ * No meio do "Voltar", a página que troca derruba a leitura: é "ainda não", e o `expect.poll`
+ * tenta de novo (ele não repete quando a função lança).
+ */
+const readWhileLeaving = (page: Page, expression: string) =>
+  read<boolean>(page, expression).catch((error: unknown) => {
+    if (error instanceof Error && /navigated or closed|context was destroyed/i.test(error.message))
+      return false
+    throw error
+  })
 
 /** "Voltar": a página que vem da memória não avisa o Playwright, que esperaria até o fim do prazo. */
 async function goBack(page: Page) {
@@ -98,7 +112,7 @@ async function goBack(page: Page) {
   void page.goBack({ waitUntil: 'commit' }).catch(() => {})
   // Outra página, e não outro endereço: com a saída aberta, o servidor leva de novo à /logout.
   await expect
-    .poll(() => read(page, `document.readyState !== 'loading' && !window.deixada`))
+    .poll(() => readWhileLeaving(page, `document.readyState !== 'loading' && !window.deixada`))
     .toBe(true)
 }
 
