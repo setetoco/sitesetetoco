@@ -520,14 +520,21 @@ describe('relógio do aparelho fora da hora (B1)', () => {
   ])('aparelho %s → a validade no relógio dele', async (_case, minutes, local) => {
     vi.useFakeTimers({ toFake: ['Date'], now: SERVER_NOW + minutes * 60_000 })
     at({ reference: REF, status: 'pending', pix: pixOf() }, serverDate)
+    // A hora do servidor segue junto, para o "Vale até" (horário de Brasília); sem diferença, não.
+    const server = local === EXPIRES ? undefined : EXPIRES
     const created = await initiateCheckoutPayment(pixInput)
     expect(created).toMatchObject({ ok: true, pix: { expiresAt: local } })
+    expect(created.ok && created.pix?.serverExpiresAt).toBe(created.ok ? server : false)
 
     at({ reference: REF, pix: pixOf() }, serverDate)
-    expect(await fetchOpenPix(openPixInput)).toMatchObject({ pix: { expiresAt: local } })
+    const open = await fetchOpenPix(openPixInput)
+    expect(open).toMatchObject({ pix: { expiresAt: local } })
+    expect(open.kind === 'open' && open.pix.serverExpiresAt).toBe(server)
 
     at({ estado: 'aguardando', pix: pixOf() }, serverDate)
-    expect(await fetchCheckoutStatus(REF)).toMatchObject({ status: { pix: { expiresAt: local } } })
+    const read = await fetchCheckoutStatus(REF)
+    expect(read).toMatchObject({ status: { pix: { expiresAt: local } } })
+    expect(read.ok && read.status.pix?.serverExpiresAt).toBe(server)
   })
 
   // A hora da resposta vem cortada no segundo e soma a demora da rede: perto da metade de um

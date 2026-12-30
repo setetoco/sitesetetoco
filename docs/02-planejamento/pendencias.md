@@ -17,7 +17,7 @@ Contado em 30/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 
 | Etapa | Abertas | Bloqueiam o lançamento |
 | --- | --- | --- |
-| 11.2 — Acertos | 67 | P-1740, P-2441 |
+| 11.2 — Acertos | 68 | P-1740, P-2441 |
 | 12 — E-mails de pedido | 6 | P-1204, P-1220 |
 | 13 — Conta do cliente | 15 | P-1302, P-1182 |
 | 14 — Admin: pedidos, estoque, clientes | 20 | P-1418, P-1419 |
@@ -34,7 +34,7 @@ Contado em 30/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 4 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **277** | **57 itens** |
+| **Total em aberto** | **278** | **57 itens** |
 
 ## 11.2 — Acertos
 
@@ -108,7 +108,8 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 | P-2482 | A mesma coisa escrita em mais de um lugar, que ficou de fora da correção do item 3: o nome do serviço montado à mão no carrinho e na Entrega (já existe `shippingName`); o "chega até" em 5 telas; a leitura do frete guardado no aparelho, que mora na pasta do carrinho e é usada pelo checkout; e a espera da releitura do carrinho, igual na cotação e no pagamento. Juntar só o que é a mesma regra; o que toca arquivo de pagamento, na revisão dele | `src/components/Cart/useShippingQuote.ts`, `src/components/Checkout/DeliveryForm/useShippingChoice.ts`, `src/components/Shipping/useShippingQuoteFor.ts` | revisão do item 3 da etapa 11 (29/12/2026) |
 | P-2483 | Leitor de tela na Entrega e no carrinho, para conferir com um leitor de verdade antes de mexer: o erro do envio pode ser dito duas vezes (o resumo e a região do campo que tinha o foco); o Enter no CEP do carrinho com erro não é dito; o texto dos avisos fica repetido nas regiões vivas ao ler a página com as setas; "Escolha uma opção de entrega." não está ligado ao grupo de rádios; a recusa do frete que vira "sem cotação" é dita duas vezes. **Texto do dono:** uma dica na Cidade e na UF travadas, dizendo que vêm do CEP e como mudar | `src/components/store/FieldErrorAnnouncer.tsx`, `src/components/Cart/ShippingCalculator.tsx`, `src/components/Checkout/DeliveryForm/index.tsx` | revisão do item 3 da etapa 11 (29/12/2026) |
 | P-2484 | Tipos que deixam passar o caso errado, sem defeito hoje: os códigos de recusa do frete são texto solto no servidor e na tela (código novo não reprova o `tsc`); o aviso de item sem medidas aceita ir sem o número do item; e o "chega até" do resumo do pedido é conferido só pelo formato, não como um dia que existe | `src/lib/checkout/shippingCharge.ts`, `src/components/Checkout/paymentRefusal.ts`, `src/payments/jobs/ownerAlert.ts`, `src/components/Checkout/api.ts` | revisão do item 3 da etapa 11 (29/12/2026) |
-| P-2485 | Sobras pequenas da correção do Pix, sem defeito à vista hoje: (1) `/checkout/tentativa` e `/checkout/anterior` leem a compra do carrinho (`purchaseReference`) sem o filtro da conta (o carrinho já é o dela, por `ownedCart`); (2) o "Conferir" do pagamento anterior não faz nada se o carrinho ainda não foi lido; (3) `PixPanel.tsx` passou de 1.400 linhas: separar as esperas e o foco em arquivos próprios é tarefa própria | `src/app/(app)/checkout/tentativa/route.ts`, `src/app/(app)/checkout/anterior/route.ts`, `src/components/Checkout/PixPanel.tsx` | correção do item 4 da etapa 11 (30/12/2026) |
+| P-2485 | Sobras pequenas da correção do Pix, sem defeito à vista hoje: (1) `/checkout/tentativa` e `/checkout/anterior` leem a compra do carrinho (`purchaseReference`) sem o filtro da conta (o carrinho já é o dela, por `cartOfUser`); (2) o "Conferir" do pagamento anterior não faz nada se o carrinho ainda não foi lido; (3) `PixPanel.tsx` passou de 1.400 linhas: separar as esperas e o foco em arquivos próprios é tarefa própria; (4) a porta das rotas do checkout (`signedInGate`) gasta o IP antes da conta: uma conta barrada nos 20 dela ainda gasta os 120 do IP do Pix aberto; (5) no `next dev` (StrictMode), a recusa vista na volta ao Pix não é anunciada; (6) com o banco dos limites fora de vez, o aviso P-2079 não sai depois que ele volta, só o log | `src/app/(app)/checkout/tentativa/route.ts`, `src/app/(app)/checkout/anterior/route.ts`, `src/components/Checkout/PixPanel.tsx` | correção do item 4 da etapa 11 (30/12/2026) |
+| P-2487 | Pix: "não sei" que ainda sobra no servidor, sem cobrança em dobro (o servidor confere antes de cobrar de novo): (1) a leitura do Mercado Pago que falha rápido deixa o estado em `aguardando`, e no fim da folga a tela diz "venceu"; a situação desconhecida só vale com `payment_method_id` na leitura (usar o meio gravado na tentativa, como o `paymentCheck.ts`); (2) no Pix aberto, o descarte que começa depois do teto de 15 s não vai à fila, e o `keepPix` de um pedido atrasado pode apagar a marca de um descarte mais novo; (3) a troca para o cartão que recebe 503 `pix_cancelamento` deixa o QR à vista na aba do Pix, que a fila cancela por trás | `src/lib/checkout/status.ts`, `src/app/(app)/checkout/pix-aberto/route.ts`, `src/payments/mercadopago/initiate/previousAttempts.ts` | correção do item 4 da etapa 11 (30/12/2026) |
 
 ## 12 — E-mails de pedido
 

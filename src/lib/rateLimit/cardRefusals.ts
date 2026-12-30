@@ -19,8 +19,8 @@ import { alarmOwner, LIMITS, type LimitName, limiterFor, rateLimitsOff } from '.
  *   da conta; no IP, os da conta neste IP (P-1196), somados às recusas do IP inteiro: as contas
  *   que dividem o IP não se barram pelos pagamentos umas das outras. O preço: no IP, contas
  *   diferentes pagando ao mesmo tempo podem passar um pouco do teto (cada uma vê só os seus em
- *   curso); o limite de pagamentos por IP (`payment`) segura esse excesso. O contador dos em curso tem
- *   janela curta (10 min): um servidor que morre no meio não o deixa preso por 1 h;
+ *   curso); o limite de pagamentos com cartão por IP (`paymentCard`) segura esse excesso. O
+ *   contador dos em curso tem janela curta (10 min): um servidor que morre no meio não o deixa preso por 1 h;
  * - a recusa tardia (o desafio do 3DS, a análise ou a contingência que o MP recusa depois) chega
  *   sem o IP do pedido: conta só na conta (`countLateCardRefusal`);
  * - toda recusa conta também na loja inteira: passou de 15 numa hora, o dono é avisado (1 vez

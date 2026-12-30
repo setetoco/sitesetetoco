@@ -9,7 +9,10 @@ import { PAYMENT } from '@/lib/payment'
 import { cn } from '@/utilities/cn'
 
 /** O código Pix gerado: copia e cola, o QR em base64 e a validade. */
-type PixCode = Pick<NonNullable<CheckoutStatus['pix']>, 'qrCode' | 'qrCodeBase64' | 'expiresAt'>
+/** `serverExpiresAt`: a validade no relógio do servidor, quando o do aparelho difere (`api.ts`). */
+type PixCode = Pick<NonNullable<CheckoutStatus['pix']>, 'qrCode' | 'qrCodeBase64' | 'expiresAt'> & {
+  serverExpiresAt?: string
+}
 
 const timeFormatter = new Intl.DateTimeFormat(LOCALE, {
   hour: '2-digit',
@@ -25,7 +28,7 @@ const STEPS = [
 ] as const
 
 const COPIED = 'Código copiado.'
-/** A área de transferência recusou (B7; texto 3 do dono): a cliente não pode achar que copiou. */
+/** A área de transferência recusou (texto 3 do dono): a cliente não pode achar que copiou. */
 const COPY_FAILED =
   'Não foi possível copiar. O código está selecionado: copie pelo teclado ou toque e segure.'
 
@@ -73,7 +76,8 @@ export function PixResult({
   const copyRef = useRef<HTMLButtonElement>(null)
   const codeRef = useRef<HTMLInputElement>(null)
   const [copied, setCopied] = useState<'' | 'ok' | 'failed'>('')
-  const until = validUntil(pix.expiresAt)
+  // A hora de Brasília, a mesma do app do banco, também com o relógio do aparelho fora da hora.
+  const until = validUntil(pix.serverExpiresAt ?? pix.expiresAt)
 
   // Antes da pintura (`useLayoutEffect`): o botão que tinha o foco já saiu do DOM, e com o
   // `useEffect` o foco ficava no `body` por um quadro (o leitor de tela e o teste de teclado o

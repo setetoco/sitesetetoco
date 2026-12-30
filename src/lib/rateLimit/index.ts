@@ -87,7 +87,7 @@ export const LIMITS = {
   // carrinho a cada tela, e o painel faz várias leituras por tela (P-1137).
   apiRead: { points: 600, duration: MINUTE },
   // O pagamento também por conta (decisão 4 da parte 6): muitas contas atrás do mesmo IP da
-  // operadora dividem o `payment`; um robô com muitos IPs e uma conta só, não.
+  // operadora dividem o `paymentPix` e o `paymentCard`; um robô com muitos IPs e uma conta só, não.
   paymentAccount: { points: 10, duration: 10 * MINUTE },
   // Não são limites de pedidos: o teto de recusas do cartão (decisão 4 da parte 6, substitui os
   // números da D-0044; cardRefusals.ts). Contadores separados: a conta pausa na 3ª recusa numa

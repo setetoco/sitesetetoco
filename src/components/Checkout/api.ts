@@ -36,7 +36,17 @@ const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
 const OFFLINE = 'Sem conexão. Confira a internet e tente de novo.'
 
 /** O Pix na tela; `totalCents`, o valor que ele cobra (o nome do QR, conferido com o total). */
-type Pix = { qrCode: string; qrCodeBase64: string; expiresAt: string; totalCents: number }
+/**
+ * `expiresAt` no relógio do aparelho (os relógios da tela contam por ele); `serverExpiresAt`, a
+ * validade como o servidor a deu, só quando os relógios diferem: a hora que o "Vale até" diz.
+ */
+type Pix = {
+  qrCode: string
+  qrCodeBase64: string
+  expiresAt: string
+  totalCents: number
+  serverExpiresAt?: string
+}
 
 /** Pagamento escolhido: Pix ou o token do cartão (número, validade e CVV nunca passam por aqui). */
 type PaymentChoice =
@@ -168,7 +178,7 @@ let measuredSkew = 0
  * Quanto o relógio do aparelho está à frente do servidor (ms; negativo, atrás), pela hora da
  * resposta (`Date`, que o servidor põe em toda resposta), em minutos inteiros; 0 sem ela, com ela
  * torta ou com menos de 1 min de diferença. A validade do Pix vem no relógio do servidor, e a
- * tela conta pelo do aparelho: adiantado 1 h, o código nasceria vencido (B1).
+ * tela conta pelo do aparelho: adiantado 1 h, o código nasceria vencido.
  */
 const clockSkewOf = (response: Response): number => {
   const server = Date.parse(response.headers.get('Date') ?? '')
@@ -192,8 +202,9 @@ function readPix(value: unknown, skew: number): Pix | undefined {
   if (!isText(qrCode) || !isText(qrCodeBase64) || !isText(expiresAt)) return undefined
   if (!isCount(totalCents, 1)) return undefined
   const at = Date.parse(expiresAt)
-  const local = skew === 0 || Number.isNaN(at) ? expiresAt : new Date(at + skew).toISOString()
-  return { qrCode, qrCodeBase64, expiresAt: local, totalCents }
+  if (skew === 0 || Number.isNaN(at)) return { qrCode, qrCodeBase64, expiresAt, totalCents }
+  const local = new Date(at + skew).toISOString()
+  return { qrCode, qrCodeBase64, expiresAt: local, totalCents, serverExpiresAt: expiresAt }
 }
 
 /**
@@ -226,7 +237,7 @@ const paymentOf = (payment: PaymentChoice): PaymentChoice =>
 const readJson = (response: Response): Promise<unknown> => response.json().catch(() => undefined)
 
 /**
- * O prazo de uma consulta (B11): o `signal` que o `fetch` usa aborta no prazo ou quando quem
+ * O prazo de uma consulta: o `signal` que o `fetch` usa aborta no prazo ou quando quem
  * chama aborta. Só o de quem chama lança o `AbortError` (`signal?.aborted`); o prazo vira o
  * "não se sabe" de cada consulta. `AbortController` com `setTimeout`, não `AbortSignal.any` nem
  * `AbortSignal.timeout`: aparelho velho (`.claude/rules/codigo.md`).
@@ -444,7 +455,7 @@ export async function fetchCheckoutStatus(
   if (deadline.signal.aborted) return { ok: false, httpStatus: 0 }
   if (!isObject(data) || !isText(data.estado)) return { ok: false, httpStatus: response.status }
   // Um estado que esta tela não conhece (o servidor mais novo que ela) cai no caso mais seguro, o
-  // "a loja ainda confere": a Confirmação, que segue conferindo; nunca "venceu" (B15).
+  // "a loja ainda confere": a Confirmação, que segue conferindo; nunca "venceu".
   if (!ESTADOS.includes(data.estado as CheckoutStatus['estado'])) {
     return { ok: true, status: { estado: 'conferindo' } }
   }

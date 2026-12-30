@@ -137,7 +137,8 @@ const checkoutRoutes: CheckoutRoute[] = [
     path: 'GET /checkout/estado',
     ip: 'checkoutStatus',
     account: 'checkoutStatusAccount',
-    foreignSite: false,
+    // GET: o cookie Lax vai na navegação de topo vinda de outro site.
+    foreignSite: true,
     send: (ip, who) =>
       status.GET(
         new NextRequest(new URL('http://localhost:3000/checkout/estado?ref=x'), {
@@ -214,6 +215,16 @@ describe.each(checkoutRoutes)('$path', (route) => {
   }
 
   const account = route.account
+  if (account && route.foreignSite) {
+    test('de outro site, mesmo com o login: a vez da conta fica intocada', async () => {
+      for (let i = 0; i < LIMITS[account].points - 1; i++) {
+        await consumeAccountLimit(payload, account, userID)
+      }
+      for (let i = 0; i < 3; i++)
+        expect((await route.send(freshIp(), 'outro site')).status).toBe(403)
+      expect((await route.send(freshIp(), 'cliente')).status).not.toBe(429)
+    })
+  }
   if (account) {
     test('também por conta: cheio, 429 em qualquer IP', async () => {
       for (let i = 0; i < LIMITS[account].points; i++) {

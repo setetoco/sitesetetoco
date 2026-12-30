@@ -122,7 +122,7 @@ const ACCOUNT_CHANGED =
 /** A referência que o servidor não conhece (400/404), sem código na tela: a espera para. */
 const UNCHECKED = 'Não foi possível conferir o pagamento. Tente de novo.'
 /**
- * A mesma espera parada, ao lado de um código que ainda vale (B10; texto 4 do dono): em cor de
+ * A mesma espera parada, ao lado de um código que ainda vale (texto 4 do dono): em cor de
  * aviso, nunca de falha do pagamento, e sem pedir outro código a quem pode ter pago.
  */
 const NOT_CHECKED_NOW =
@@ -213,7 +213,7 @@ const seeConfirmation = (
  * No `until`, a última consulta: o Pix pago no último instante vai ao `paid`; expirado,
  * cancelado, recusado ou sem cobrança, ao `ended` com o estado; outro estado, ao `ended` sem
  * estado (`null`: o prazo passou); nenhuma resposta (sem conexão, prazo, erro, limite), ao
- * `unanswered`, se quem usa o trata (B15: "não sei" não é "venceu"), senão ao `ended` sem estado; a
+ * `unanswered`, se quem usa o trata ("não sei" não é "venceu"), senão ao `ended` sem estado; a
  * referência desconhecida (400/404), ao `ended` sem estado.
  */
 function usePaymentWatch(
@@ -235,7 +235,7 @@ function usePaymentWatch(
       }
       if (estado === 'aguardando' || estado === 'gerando') return false
       // Encerrado num carrinho que outra compra da conta pagou (o cartão noutra aba): a
-      // Confirmação dela, nunca "gere um novo" (A5).
+      // Confirmação dela, nunca "gere um novo".
       if (compra) {
         on.paid(compra)
         return true
@@ -300,7 +300,7 @@ function useGeneratingWatch(
       on.paid(reference)
       return true
     }
-    // Encerrado num carrinho que outra compra da conta pagou: a Confirmação dela (A5).
+    // Encerrado num carrinho que outra compra da conta pagou: a Confirmação dela.
     if (status.compra) {
       on.paid(status.compra)
       return true
@@ -471,7 +471,7 @@ export function usePixWatch() {
     })
   }
   /**
-   * O fim da folga sem resposta (B15): a espera do código segue, até este novo fim, e assim por
+   * O fim da folga sem resposta: a espera do código segue, até este novo fim, e assim por
    * diante até uma resposta.
    */
   const [recheck, setRecheck] = useState<{ reference: string; until: string } | null>(null)
@@ -702,7 +702,7 @@ export function usePixWatch() {
         try {
           found = await run(sent)
         } catch {
-          // O erro que ninguém esperava (B12): nunca o botão de volta, mudo. "Tentar de novo" é
+          // O erro que ninguém esperava: nunca o botão de volta, mudo. "Tentar de novo" é
           // seguro no Pix: o servidor confere a tentativa anterior antes de cobrar.
           found = { message: GENERIC, action: 'retry' }
         }
@@ -1026,8 +1026,8 @@ export function PixPanel({
   // A recusa leva o foco à mensagem uma vez: ao chegar ou, se chegou com o painel fora da
   // tela, quando ele volta; a que o cliente já viu, não. Com o Cartão em envio, a mensagem à
   // vista é o aviso dele: o foco espera a recusa aparecer. Só com o foco no painel do Pix ou em
-  // lugar nenhum (pergunta 3 do dono; WCAG 3.2.2 na volta pelas setas da escolha): senão o foco
-  // fica onde a cliente está, e a mensagem é lida uma vez (`said`). O `h1` da tela, que a loja
+  // lugar nenhum (decisão do dono; WCAG 3.2.2 na volta pelas setas da escolha): senão o
+  // foco fica onde a cliente está, e a mensagem é lida uma vez (`said`). O `h1` da tela, que a loja
   // foca ao chegar, conta como lugar nenhum: fora do Tab (`tabIndex` -1), a cliente não o escolheu.
   const cardPaying = card.paying
   /** A recusa que chegou com o foco fora do painel: lida pelo aviso, sem mover o foco. */
@@ -1089,7 +1089,7 @@ export function PixPanel({
         pix.leave(reference)
         return null
       }
-      // Criado sem código (P-1106), ou com um código fora do formato (B13): a tela o busca no estado
+      // Criado sem código (P-1106), ou com um código fora do formato: a tela o busca no estado
       // da compra. Nunca "Tente de novo", com o Pix pendente no Mercado Pago.
       if (pixGenerating || !code) {
         pix.awaitCode(reference)
@@ -1232,7 +1232,7 @@ export function PixPanel({
     view?.action === 'check' ||
     view?.action === 'reload' ||
     // A conta saiu: o "Atualizar" é o botão. A caminho da Confirmação do pago, o botão fica,
-    // ocupado, com o foco nele, até a página trocar (B8).
+    // ocupado, com o foco nele, até a página trocar.
     (pix.leaving && pix.reopenSignedOut !== null)
       ? null
       : GENERATE_LABEL[view?.action ?? 'first']

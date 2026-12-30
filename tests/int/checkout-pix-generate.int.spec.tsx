@@ -181,6 +181,21 @@ describe('PixPanel — gerar', () => {
     expect(within(panel()).queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
   })
 
+  // B1: o código vence no relógio do aparelho, mas o "Vale até" diz a hora de Brasília, a mesma
+  // do app do banco.
+  test('aparelho 1 h adiantado: o "Vale até" segue a hora de Brasília', async () => {
+    initiate.mockResolvedValue({
+      status: 200,
+      body: CREATED,
+      date: new Date(Date.now() - 60 * 60_000).toUTCString(),
+    })
+    await renderStep()
+    await choosePix()
+    await generate()
+    await settle()
+    expect(panel().textContent).toContain('Vale até 15:30 (horário de Brasília)')
+  })
+
   test('gerar → QR com alt, copiar com anúncio, validade 60 min e "vale até"', async () => {
     initiate.mockResolvedValue({ status: 200, body: CREATED })
     await renderStep()

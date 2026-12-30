@@ -29,10 +29,12 @@ export async function GET(request: Request): Promise<Response> {
   try {
     // Os limites contam depois do login (P-2078), também por conta: cada tentativa da conta pode
     // ler o MP. Com o banco fora, lança (503): a tela segue conferindo, em vez de mandar
-    // entrar quem está logada. Sem login → 401, com a referência no formato ou não.
+    // entrar quem está logada. Sem login → 401, com a referência no formato ou não. De outro
+    // site, 403 antes da conta: o cookie Lax vai num GET de navegação vinda de fora, que gastaria
+    // a vez da cliente.
     const gate = await signedInGate(
       request,
-      { ip: 'checkoutStatus', account: 'checkoutStatusAccount' },
+      { ip: 'checkoutStatus', account: 'checkoutStatusAccount', foreignSite: true },
       empty,
     )
     if (!gate.ok) return gate.response

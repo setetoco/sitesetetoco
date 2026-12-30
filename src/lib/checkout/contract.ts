@@ -173,6 +173,11 @@ export type CheckoutStatus = {
     qrCodeBase64: string
     expiresAt: string
     totalCents: number
+    /**
+     * Nunca vem do servidor: a tela o põe quando o relógio do aparelho difere (`expiresAt` passa
+     * ao do aparelho), com a validade como o servidor a deu, para o "Vale até" (`api.ts`).
+     */
+    serverExpiresAt?: string
     primeiroNome?: string
     cidade?: string
     uf?: string

@@ -1184,7 +1184,7 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     expect(await res.json()).toMatchObject({ reference })
   })
 
-  test('MP fora do ar → 503 { reference: null } (a tela segue para um pagamento novo); com o mesmo checkout, nada entra na fila', async () => {
+  test('MP fora do ar → 503 { reference: null } (a tela não sabe se há Pix aberto); com o mesmo checkout, nada entra na fila', async () => {
     const { body } = await pendingPix()
     await clearPaymentJobs(payload)
     mpPayment = () => {
