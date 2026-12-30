@@ -228,8 +228,9 @@ test.describe('Pagamento do checkout', () => {
       'Avenida Rio Branco, 156, Sala 3 — Centro, Rio de Janeiro/RJ · CEP 20040-020',
       /^Correios PAC — 5 a 7 dias úteis · chega até \S+, \d{1,2} de \S+$/,
     ])
-    // O dia de chegada é o da cotação da Entrega (o gravado antes dela era 01/01).
-    await expect(lines.nth(2)).not.toContainText('1 de jan.')
+    // O dia de chegada é o da cotação da Entrega (o gravado antes dela era 01/01). Sem dígito
+    // antes do 1: a cotação pode cair em 11, 21 ou 31 de janeiro.
+    await expect(lines.nth(2)).not.toContainText(/(?<!\d)1 de jan\./)
 
     const radios = methods(page).getByRole('radio')
     await expect(radios).toHaveCount(2)
