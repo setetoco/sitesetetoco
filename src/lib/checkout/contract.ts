@@ -126,7 +126,8 @@ export type CheckoutShipping = {
 /**
  * Estado da compra pela referência da tentativa (`GET /checkout/estado?ref=`): só o
  * que a tela precisa. Nada pessoal: do cliente, só o primeiro nome e a cidade/UF.
- * `aguardando` também cobre o pagamento aprovado com o pedido ainda não criado.
+ * `aguardando` também cobre o pagamento aprovado com o pedido ainda não criado. O Pix pendente
+ * com a leitura do Mercado Pago falhando (ou ainda no ar) não tem estado: a rota responde 503 (P-2487).
  */
 export type CheckoutStatus = {
   /**

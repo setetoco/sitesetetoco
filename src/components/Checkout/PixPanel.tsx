@@ -268,7 +268,8 @@ function usePaymentWatch(
 /**
  * Espera pelo código do Pix criado sem ele (P-1106, item 1.1 da auditoria de 17/12/2026), pelo
  * `useStatusWatch` a cada 5 s, até o `until`:
- * - `gerando`, ou `aguardando` sem o `pix` (a leitura do Mercado Pago falhou) → segue esperando;
+ * - `gerando`, `aguardando` sem o `pix`, ou sem resposta (a leitura do Mercado Pago falhou ou está no
+ *   ar: 503) → segue esperando;
  * - `aguardando` com o `pix` → `arrived` (o código entra na tela);
  * - `pago`/`em_analise`/`conferindo`/`devolvido` → `paid` (a Confirmação diz o que houve);
  * - `expirado`/`cancelado` com a `compra` da conta que pagou o carrinho → `paid` com ela;

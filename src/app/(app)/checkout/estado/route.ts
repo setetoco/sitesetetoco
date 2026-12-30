@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { checkoutStatusReader } from '@/lib/checkout/status'
+import { checkoutStatusReader, MP_UNANSWERED } from '@/lib/checkout/status'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { signedInGate } from '@/lib/rateLimit/route'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
@@ -15,7 +15,8 @@ export const maxDuration = 120
  * Estado da compra (spec do checkout, Servidor 7): `GET /checkout/estado?ref=<uuid>`
  * → `CheckoutStatus`, só para a conta dona da compra (D-0093). A referência é o UUID da
  * tentativa: sem login → 401, antes de ler a referência, exista a tentativa ou não; fora do
- * formato → 400; sem tentativa ou de outra conta → o mesmo 404. Sempre sem cache.
+ * formato → 400; sem tentativa ou de outra conta → o mesmo 404; o Pix pendente com a leitura do
+ * MP falhando ou no ar → 503, o "não sei" que a tela segue conferindo (P-2487). Sempre sem cache.
  */
 
 const refSchema = z.uuid()
@@ -43,6 +44,8 @@ export async function GET(request: Request): Promise<Response> {
     if (!ref.success) return empty(400)
     const status = await readStatus(payload, ref.data, user.id)
     if (!status) return empty(404)
+    // A falha da leitura já foi ao log no leitor.
+    if (status === MP_UNANSWERED) return empty(503)
     return Response.json(status, { headers: noStore })
   } catch (error) {
     // Banco fora: só o nome e o código do erro, nada da compra.

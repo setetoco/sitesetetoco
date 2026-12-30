@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vit
 
 import * as route from '@/app/(app)/checkout/estado/route'
 import { refusalKindOf } from '@/lib/checkout/cardMessages'
-import { checkoutStatusReader } from '@/lib/checkout/status'
+import { checkoutStatusReader, MP_UNANSWERED } from '@/lib/checkout/status'
 import { saoPauloDayKey } from '@/lib/locale'
 import { orderTotals } from '@/lib/payment'
 import { ORDER_CODE_PATTERN } from '@/lib/orderCode'
@@ -30,6 +30,12 @@ import { clearPaymentJobs, queuedOwnerAlerts, runOtherPixJobs } from '../helpers
 /** O "adiantar a fila" (o `after` do Next), espiado: o teste roda a fila na mão. */
 const kick = vi.hoisted(() => vi.fn())
 vi.mock('@/payments/jobs/kick', () => ({ kickPaymentQueue: kick }))
+/** O MP da rota: o mesmo falso do leitor (o `test:int` nunca fala com o Mercado Pago). */
+const routeMp = vi.hoisted(() => ({ gateway: null as null | (() => unknown) }))
+vi.mock('@/payments/mercadopago/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/payments/mercadopago/client')>()),
+  mercadoPagoGateway: () => routeMp.gateway!(),
+}))
 import { shippingData } from '../helpers/shippingData'
 import { sessionToken } from '../helpers/session'
 
@@ -58,7 +64,7 @@ let clock: number
 /** Ids lidos no MP falso, na ordem. */
 let reads: string[]
 /** Resposta do MP falso para a leitura de um pagamento. */
-let mp: (id: string) => Partial<PaymentResponse>
+let mp: (id: string) => Partial<PaymentResponse> | Promise<Partial<PaymentResponse>>
 /** Referências buscadas no MP falso, na ordem. */
 let searches: string[]
 /** A data da tentativa que cada busca recebeu. */
@@ -75,7 +81,7 @@ const gateway = (): MercadoPagoGateway => ({
   },
   getPayment: async (id) => {
     reads.push(id)
-    return mp(id) as PaymentResponse
+    return (await mp(id)) as PaymentResponse
   },
   // Só o pagamento da loja no ar confere a conta (account.ts): aqui, nunca.
   getAccount: async () => {
@@ -94,6 +100,11 @@ const gateway = (): MercadoPagoGateway => ({
 
 let read: ReturnType<typeof checkoutStatusReader>
 const status = (reference: string) => read(payload, reference, buyer)
+/** O estado lido, com os campos: nem 404, nem "não sei". */
+function fields(result: Awaited<ReturnType<typeof status>>) {
+  if (!result || result === MP_UNANSWERED) throw new Error(`sem estado: ${String(result)}`)
+  return result
+}
 
 beforeAll(async () => {
   payload = await getPayload({ config })
@@ -143,6 +154,7 @@ beforeEach(() => {
     throw new Error('não usado aqui')
   }
   read = checkoutStatusReader({ gateway, now: () => clock })
+  routeMp.gateway = gateway
 })
 
 afterAll(async () => {
@@ -554,7 +566,7 @@ describe('estado a partir da transação e do pedido', () => {
   test('o desconto do Pix é só dos produtos (regra de `orderTotals`): o frete entra cheio', async () => {
     const a = await attempt()
     await paid(a)
-    const { resumo } = (await status(a.reference))!
+    const { resumo } = fields(await status(a.reference))
     const { totalCents, pixCents } = orderTotals(10_000, 2350)
     expect(resumo).toMatchObject({ freteCents: 2350, descontoCents: totalCents - pixCents })
     // Os itens + o frete − o desconto dão o que foi pago.
@@ -575,7 +587,7 @@ describe('estado a partir da transação e do pedido', () => {
       }) as PaymentResponse,
     )
     expect(result).toBe('order-created')
-    expect((await status(a.reference))?.resumo).toMatchObject({
+    expect(fields(await status(a.reference)).resumo).toMatchObject({
       freteCents: 2350,
       descontoCents: 0,
       jurosCents: 1440,
@@ -586,7 +598,10 @@ describe('estado a partir da transação e do pedido', () => {
   test('pago sem o total do MP gravado, ou igual ao do pedido: sem juros, o total do pedido', async () => {
     const a = await attempt({ method: 'card' })
     await paid(a)
-    expect((await status(a.reference))?.resumo).toMatchObject({ jurosCents: 0, totalCents: 12350 })
+    expect(fields(await status(a.reference)).resumo).toMatchObject({
+      jurosCents: 0,
+      totalCents: 12350,
+    })
   })
 
   test('o item com variação traz o nome dela gravado na compra (decisão 4 da parte 5)', async () => {
@@ -598,7 +613,7 @@ describe('estado a partir da transação e do pedido', () => {
       id: orderID,
       data: { items: items!.map((item) => ({ ...item, variantTitle: 'Cor: Branca' })) },
     })
-    const { resumo } = (await status(a.reference))!
+    const { resumo } = fields(await status(a.reference))
     expect(resumo?.itens).toEqual([
       { title: 'Vela de sete dias', variante: 'Cor: Branca', quantity: 2, unitCents: 5000 },
     ])
@@ -778,7 +793,7 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     if (estado === 'pago') {
       const tx = await payload.findByID({ collection: 'transactions', id: a.tx.id, depth: 0 })
       expect(tx.status).toBe('succeeded')
-      expect(result!.pedido).toBe(await codeOf(tx.order as number))
+      expect(fields(result).pedido).toBe(await codeOf(tx.order as number))
     }
   })
 
@@ -875,6 +890,20 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     expect(await status(a.reference)).toEqual({ estado: 'conferindo' })
   })
 
+  // P-2487 (1): a order do Pix pode vir sem o meio (P-1106); vale o gravado na tentativa.
+  test.each([
+    ['numa situação que a loja não conhece', 'conferindo', { status: 'novo_status' }],
+    ['em análise', 'em_analise', { status: 'in_process', status_detail: 'in_review' }],
+  ] as const)(
+    'Pix lido sem o meio, %s → %s pelo meio gravado, nunca "aguardando"',
+    async (_, estado, change) => {
+      const a = await attempt()
+      mp = () => a.payment({ ...change, payment_method_id: undefined })
+      clock = a.created + 11_000
+      expect(await status(a.reference)).toEqual({ estado })
+    },
+  )
+
   test('o código chega com o carrinho já comprado por outra tentativa → nenhum QR (ninguém paga duas vezes)', async () => {
     const cart = await payload.create({
       collection: 'carts',
@@ -941,7 +970,7 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     const expiresAt = new Date(a.created + 3_600_000).toISOString()
     mp = () => a.payment(pixShown(expiresAt))
     clock = a.created + 11_000
-    expect((await status(a.reference))?.pix).toEqual({
+    expect(fields(await status(a.reference)).pix).toEqual({
       qrCode: 'copia-e-cola',
       qrCodeBase64: 'aW1n',
       expiresAt,
@@ -989,7 +1018,7 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     expect(await status(a.reference)).toEqual({ estado: 'expirado' })
   })
 
-  test('pagamento do MP de outra tentativa → não aplica nem mostra o QR dele', async () => {
+  test('pagamento do MP de outra tentativa → não aplica nem mostra o QR dele: "não sei", nunca "aguardando"', async () => {
     const a = await attempt()
     mp = () =>
       a.payment({
@@ -997,7 +1026,7 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
         external_reference: crypto.randomUUID(),
       })
     clock = a.created + 11_000
-    expect(await status(a.reference)).toEqual({ estado: 'aguardando' })
+    expect(await status(a.reference)).toBe(MP_UNANSWERED)
   })
 
   test('throttle de 10 s no getPayment: no máximo 1 leitura por referência a cada 10 s', async () => {
@@ -1024,16 +1053,163 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     expect(reads).toEqual([a.paymentId, b.paymentId, a.paymentId])
   })
 
-  test('MP fora do ar → o estado do banco, e a próxima leitura só depois de 10 s', async () => {
+  // P-2487 (1): "aguardando" é o Pix que o MP leu pendente. A leitura que falhou não diz nada, e o
+  // "aguardando" no fim da folga viraria "venceu" na tela de quem pagou no último minuto.
+  test('MP fora do ar, Pix pendente → "não sei" (nunca "aguardando"), e a próxima leitura só depois de 10 s', async () => {
     const a = await attempt({ statusDetail: 'pending_waiting_transfer' })
     mp = () => {
       throw new Error('fetch failed')
     }
     clock = a.created + 11_000
-    expect(await status(a.reference)).toEqual({ estado: 'aguardando' })
+    expect(await status(a.reference)).toBe(MP_UNANSWERED)
     clock += 5_000
-    await status(a.reference)
+    expect(await status(a.reference)).toBe(MP_UNANSWERED)
     expect(reads).toEqual([a.paymentId])
+  })
+
+  // A leitura pode levar até 21 s (`READ_BUDGET_MS`): a consulta que chega com ela no ar (a última da
+  // folga, outra aba) também não sabe nada.
+  test('leitura do MP ainda no ar → "não sei" para as outras consultas, também depois de 10 s, sem 2ª leitura; ela falha → "não sei"', async () => {
+    const a = await attempt({ statusDetail: 'pending_waiting_transfer' })
+    let fail: (error: Error) => void = () => {}
+    mp = () =>
+      new Promise((_, reject) => {
+        fail = reject
+      })
+    clock = a.created + 11_000
+    const first = status(a.reference)
+    await vi.waitFor(() => expect(reads).toEqual([a.paymentId]))
+    expect(await status(a.reference)).toBe(MP_UNANSWERED)
+    clock += 11_000
+    expect(await status(a.reference)).toBe(MP_UNANSWERED)
+    expect(reads).toEqual([a.paymentId])
+    fail(new Error('fetch failed'))
+    expect(await first).toBe(MP_UNANSWERED)
+  })
+
+  test('leitura do MP presa além do teto da rota (120 s) → solta: a consulta seguinte lê de novo', async () => {
+    const a = await attempt({ statusDetail: 'pending_waiting_transfer' })
+    const expiresAt = new Date(a.created + 3_600_000).toISOString()
+    mp = () => (reads.length === 1 ? new Promise(() => {}) : a.payment(pixShown(expiresAt)))
+    clock = a.created + 11_000
+    void status(a.reference)
+    await vi.waitFor(() => expect(reads).toEqual([a.paymentId]))
+    clock += 119_000
+    expect(await status(a.reference)).toBe(MP_UNANSWERED)
+    clock += 1_000
+    expect(await status(a.reference)).toMatchObject({ estado: 'aguardando', pix: { expiresAt } })
+    expect(reads).toEqual([a.paymentId, a.paymentId])
+  })
+
+  test('leitura do MP no ar responde o "não sei" às outras e, ao chegar, o Pix lido; a próxima consulta já vê o QR', async () => {
+    const a = await attempt({ statusDetail: 'pending_waiting_transfer' })
+    const expiresAt = new Date(a.created + 3_600_000).toISOString()
+    let arrive: () => void = () => {}
+    mp = () =>
+      new Promise((resolve) => {
+        arrive = () => resolve(a.payment(pixShown(expiresAt)))
+      })
+    clock = a.created + 11_000
+    const first = status(a.reference)
+    await vi.waitFor(() => expect(reads).toEqual([a.paymentId]))
+    expect(await status(a.reference)).toBe(MP_UNANSWERED)
+    arrive()
+    const pix = { estado: 'aguardando', pix: { qrCode: 'copia-e-cola', expiresAt } }
+    expect(await first).toMatchObject(pix)
+    expect(await status(a.reference)).toMatchObject(pix)
+    expect(reads).toEqual([a.paymentId])
+  })
+
+  test('MP fora do ar e o Pix da tela vencido, na folga → "não sei"; o MP volta com ele pago → pago', async () => {
+    const a = await attempt({ statusDetail: 'pending_waiting_transfer' })
+    mp = () => {
+      throw new Error('fetch failed')
+    }
+    clock = a.created + 3_600_000
+    expect(await status(a.reference)).toBe(MP_UNANSWERED)
+    mp = () => a.payment({ status: 'approved', status_detail: 'accredited' })
+    clock += 11_000
+    expect(await status(a.reference)).toMatchObject({ estado: 'pago' })
+  })
+
+  test('Pix gravado "in_process" (criado sem código) e o MP fora do ar → "não sei", nunca "gerando"', async () => {
+    const a = await attempt({ statusDetail: 'in_process' })
+    mp = () => {
+      throw new Error('fetch failed')
+    }
+    clock = a.created + 11_000
+    expect(await status(a.reference)).toBe(MP_UNANSWERED)
+  })
+
+  test('Pix achado pela referência, com o id gravado, e a leitura falha depois → "não sei" até a próxima, nunca "aguardando"', async () => {
+    const a = await attempt({ paymentId: null })
+    const expiresAt = new Date(a.created + 3_600_000).toISOString()
+    found = () => [{ id: a.paymentId, status: 'pending' }]
+    mp = () => a.payment(pixShown(expiresAt))
+    // A releitura da tentativa, depois de aplicar o achado (o id já gravado), falha uma vez.
+    const find = payload.find.bind(payload)
+    let attempts = 0
+    const spy = vi.spyOn(payload, 'find').mockImplementation(((
+      args: Parameters<typeof find>[0],
+    ) => {
+      const where = args.where as { and?: Record<string, unknown>[] } | undefined
+      if (where?.and?.[0]?.['mercadopago.reference'] && where.and[1]?.customer) {
+        if (++attempts === 2) return Promise.reject(new Error('banco indisponível'))
+      }
+      return find(args)
+    }) as typeof payload.find)
+    const log = vi.spyOn(payload.logger, 'error').mockImplementation(() => {})
+    clock = a.created + 11_000
+    try {
+      expect(await status(a.reference)).toBe(MP_UNANSWERED)
+      expect(attempts).toBe(3)
+    } finally {
+      spy.mockRestore()
+      log.mockRestore()
+    }
+    expect(
+      (await payload.findByID({ collection: 'transactions', id: a.tx.id, depth: 0 })).mercadopago
+        ?.paymentId,
+    ).toBe(a.paymentId)
+    clock += 5_000
+    expect(await status(a.reference)).toBe(MP_UNANSWERED)
+  })
+
+  test('MP fora do ar, cartão já enviado → o estado do banco (o "não sei" é só do Pix)', async () => {
+    const a = await attempt({ method: 'card', statusDetail: 'pending_contingency' })
+    mp = () => {
+      throw new Error('fetch failed')
+    }
+    clock = a.created + 11_000
+    expect(await status(a.reference)).toEqual({ estado: 'em_analise' })
+    expect(reads).toEqual([a.paymentId])
+  })
+
+  test('GET com o MP fora do ar e o Pix pendente → 503 sem cache, sem nada da compra, e só o log da leitura', async () => {
+    const a = await attempt({ statusDetail: 'pending_waiting_transfer' })
+    await payload.db.updateOne({
+      collection: 'transactions',
+      where: { id: { equals: a.tx.id } },
+      data: { createdAt: new Date(Date.now() - 60_000).toISOString() },
+    })
+    mp = () => {
+      throw new Error('fetch failed')
+    }
+    const routeLog = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const log = vi.spyOn(payload.logger, 'error')
+    try {
+      const res = await get(`?ref=${a.reference}`)
+      expect(res.status).toBe(503)
+      expect(res.headers.get('Cache-Control')).toBe('no-store')
+      expect(await res.text()).toBe('')
+      expect(routeLog).not.toHaveBeenCalled()
+      expect(log.mock.calls.map(([entry]) => (entry as { msg: string }).msg)).toEqual([
+        'Estado da compra: falha ao ler o pagamento no Mercado Pago',
+      ])
+    } finally {
+      routeLog.mockRestore()
+      log.mockRestore()
+    }
   })
 
   test('o MP respondeu e a loja falhou ao aplicar o pagamento: o log não diz que a leitura falhou, e a leitura seguinte aplica', async () => {
@@ -1052,7 +1228,8 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     const log = vi.spyOn(payload.logger, 'error')
     clock = a.created + 11_000
     try {
-      expect(await status(a.reference)).toEqual({ estado: 'aguardando' })
+      // O que foi lido não chegou ao banco: "não sei", nunca "aguardando".
+      expect(await status(a.reference)).toBe(MP_UNANSWERED)
       expect(log.mock.calls.map(([entry]) => entry)).toEqual([
         {
           msg: 'Pagamento aprovado: falha ao criar o pedido',
@@ -1148,8 +1325,8 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
       mercadopago: { paymentId: a.paymentId, statusDetail: change.status_detail },
     })
     if (txStatus === 'succeeded') {
-      expect(result!.pedido).toMatch(ORDER_CODE_PATTERN)
-      expect(result!.pedido).toBe(await codeOf(tx.order as number))
+      expect(fields(result).pedido).toMatch(ORDER_CODE_PATTERN)
+      expect(fields(result).pedido).toBe(await codeOf(tx.order as number))
     }
   })
 
@@ -1177,7 +1354,7 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
     expect(reads).toEqual([a.paymentId, rejectedId])
     const tx = await a.tx()
     expect(tx).toMatchObject({ status: 'succeeded', mercadopago: { paymentId: a.paymentId } })
-    expect(result!.pedido).toBe(await codeOf(tx.order as number))
+    expect(fields(result).pedido).toBe(await codeOf(tx.order as number))
   })
 
   test.each([

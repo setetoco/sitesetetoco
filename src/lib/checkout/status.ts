@@ -41,8 +41,19 @@ import type { Order, Transaction } from '@/payload-types'
  * validade, que só o MP tem) até a próxima.
  */
 
+/**
+ * "Não sei": o Pix pendente cuja leitura no MP falhou ou ainda está no ar. A rota responde 503, e
+ * a tela segue conferindo; "aguardando" no fim da folga viraria "venceu" para quem pagou (P-2487).
+ */
+export const MP_UNANSWERED = 'mp_sem_resposta'
+
 /** Espera pelo webhook antes de ler o MP, e intervalo mínimo entre leituras. */
 const READ_INTERVAL_MS = 10_000
+/**
+ * A leitura ainda no ar segura a vez até acabar, até o teto da rota (`maxDuration`, 120 s): outra
+ * leitura não começa junto, e uma que nunca acabe não prende o "não sei".
+ */
+const READING_MAX_MS = 120_000
 
 /** O QR lido no MP: o código, a imagem e a validade (o resto vem da tentativa). */
 type PixRead = Pick<NonNullable<CheckoutStatus['pix']>, 'qrCode' | 'qrCodeBase64' | 'expiresAt'>
@@ -59,6 +70,10 @@ type LastRead = {
   expired?: boolean
   generating?: boolean
   uncertain?: 'em_analise' | 'conferindo'
+  /** A leitura falhou: do Pix pendente, nada se sabe até a próxima (`MP_UNANSWERED`). */
+  failed?: true
+  /** A leitura ainda no ar: as outras consultas também não sabem nada (`MP_UNANSWERED`). */
+  reading?: true
 }
 
 export type StatusDeps = { gateway: () => MercadoPagoGateway; now: () => number }
@@ -66,7 +81,7 @@ export type StatusDeps = { gateway: () => MercadoPagoGateway; now: () => number 
 /**
  * Leitor do estado com a sua própria janela de leituras (memória do processo).
  * Só para a dona: `customerID` é a conta logada, e a tentativa que não existe ou é de outra conta
- * devolve `null` (D-0093), sem ler o MP.
+ * devolve `null` (D-0093), sem ler o MP. O Pix pendente com a leitura falhando: `MP_UNANSWERED`.
  */
 export function checkoutStatusReader({ gateway, now }: StatusDeps) {
   const lastRead = new Map<string, LastRead>()
@@ -74,21 +89,26 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
     payload: Payload,
     reference: string,
     customerID: number,
-  ): Promise<CheckoutStatus | null> => {
+  ): Promise<CheckoutStatus | typeof MP_UNANSWERED | null> => {
     let tx = await findAttempt(payload, reference, customerID)
     if (!tx) return null
     const at = now()
-    // Leituras com mais de 10 s não seguram nada: saem (o mapa não cresce sem fim).
-    for (const [ref, last] of lastRead) if (at - last.at >= READ_INTERVAL_MS) lastRead.delete(ref)
+    // Leituras com mais de 10 s não seguram nada: saem (o mapa não cresce sem fim). A que ainda
+    // está no ar fica até acabar: sem ela, outra leitura começaria junto.
+    for (const [ref, last] of lastRead) {
+      if (at - last.at >= (last.reading ? READING_MAX_MS : READ_INTERVAL_MS)) lastRead.delete(ref)
+    }
 
     const paymentId = tx.mercadopago?.paymentId
+    /** A leitura desta consulta: a resposta é a dela, qualquer que seja a do mapa depois. */
+    let own: LastRead | undefined
     if (
       tx.status === 'pending' &&
       at - Date.parse(tx.createdAt) > READ_INTERVAL_MS &&
       !lastRead.has(reference)
     ) {
       // Marca antes de ler: outra consulta ao mesmo tempo não lê de novo.
-      const last: LastRead = { at }
+      const last: LastRead = (own = { at, reading: true })
       lastRead.set(reference, last)
       // O que o log da falha diz: o MP não respondeu, ou respondeu e a loja falhou ao aplicar (ou
       // depois de aplicar) o que leu.
@@ -106,7 +126,9 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
         if (paymentId) {
           const payment = await mp.getPayment(paymentId)
           await settle(payment)
+          // O id gravado com o pagamento de outra referência: nada se sabe deste Pix.
           if (sameReference(tx, payment)) Object.assign(last, pixOf(tx, payment, at))
+          else last.failed = true
         } else {
           // Sem resposta do MP gravada: busca pela referência e aplica o que achar
           // (`settleByReference`); nada depois da espera fecha como não cobrada.
@@ -114,8 +136,10 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
         }
         tx = (await findAttempt(payload, reference, customerID)) ?? tx
       } catch (error) {
-        // MP fora, sem Access Token, ou a loja não aplicou o que leu: vale o que o banco tem. Só
-        // o nome e o código do erro no log.
+        // MP fora, sem Access Token, ou a loja não aplicou o que leu: vale o que o banco tem, e o
+        // Pix com o id gravado (também o que esta leitura gravou) fica sem resposta até a próxima
+        // (`statusOf`). Só o nome e o código do erro no log.
+        last.failed = true
         payload.logger.error({
           msg: applying
             ? 'Estado da compra: falha ao aplicar o pagamento lido no Mercado Pago'
@@ -123,9 +147,13 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
           transactionID: tx.id,
           ...safeErrorFields(error),
         })
+        // A tentativa como ficou (o id que esta leitura gravou); com o banco fora, a lida antes.
+        tx = (await findAttempt(payload, reference, customerID).catch(() => undefined)) ?? tx
+      } finally {
+        delete last.reading
       }
     }
-    return statusOf(payload, tx, lastRead.get(reference))
+    return statusOf(payload, tx, own ?? lastRead.get(reference))
   }
 }
 
@@ -153,13 +181,15 @@ async function findAttempt(
 /** Pix ainda pendente no MP: o QR e a validade, ou só "vencido"; ou ainda sendo gerado. */
 function pixOf(tx: Transaction, payment: PaymentResponse, at: number): Omit<LastRead, 'at'> {
   if (pixAwaitingCode(payment, tx.mercadopago)) return { generating: true }
-  if (payment.payment_method_id === 'pix' && payment.status === 'in_process') {
+  // A order do Pix pode vir sem o meio (P-1106): vale o gravado na tentativa, como na liquidação.
+  const pix = (payment.payment_method_id ?? tx.mercadopago?.paymentMethodId) === 'pix'
+  if (pix && payment.status === 'in_process') {
     return { generating: false, uncertain: 'em_analise' }
   }
-  if (payment.payment_method_id === 'pix' && !KNOWN_STATUSES.has(payment.status ?? '')) {
+  if (pix && !KNOWN_STATUSES.has(payment.status ?? '')) {
     return { generating: false, uncertain: 'conferindo' }
   }
-  if (payment.status !== 'pending' || payment.payment_method_id !== 'pix') {
+  if (payment.status !== 'pending' || !pix) {
     return { generating: false }
   }
   if (pixExpired(payment, at)) return { generating: false, expired: true }
@@ -206,7 +236,7 @@ async function statusOf(
   payload: Payload,
   tx: Transaction,
   last: LastRead | undefined,
-): Promise<CheckoutStatus> {
+): Promise<CheckoutStatus | typeof MP_UNANSWERED> {
   // O `status_detail` cru fica no servidor: a resposta leva só o estado e, na recusa, a
   // categoria do motivo (P-1132).
   const statusDetail = tx.mercadopago?.statusDetail
@@ -247,6 +277,9 @@ async function statusOf(
             : 'em_analise',
         )
       }
+      // O Pix com a leitura falhando ou ainda no ar: nem "aguardando", nem "gerando" (a tela
+      // venceria o código). Sem o id, nenhum código foi à tela: vale o banco.
+      if (tx.mercadopago?.paymentId && (last?.failed || last?.reading)) return MP_UNANSWERED
       if (last?.expired) return status('expirado')
       // O Pix criado sem código (P-1106): gravado assim pela criação e, se já lido, ainda sendo
       // gerado no MP (a leitura em análise, não). O código chega no `aguardando` com o `pix`.

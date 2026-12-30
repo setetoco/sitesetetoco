@@ -484,7 +484,7 @@ export function ConfirmationView({ reference }: { reference: string }) {
   /**
    * Um estado lido: entra na tela se mudou (e recomeça a espera, `watchFor`), e se é final. No
    * mesmo estado, um Pix novo para pagar entra sem mexer no foco nem anunciar; a resposta sem
-   * ele (a leitura do Mercado Pago falhou) não tira o que está na tela.
+   * ele (o MP ainda não lido) não tira o que está na tela. A leitura que falha nem chega aqui: é 503.
    */
   const apply = (next: CheckoutStatus): 'final' | 'changed' | 'same' => {
     const isFinal = FINAL.includes(next.estado)

@@ -93,12 +93,15 @@ async function cancelledPurchase(way: 'pix' | 'master') {
 
 const orderOf = (id: number) => payload.findByID({ collection: 'orders', id, depth: 0 })
 const labelOf = async (id: number) => orderSituation(await orderOf(id)).label
-const confirmation = async (tx: Transaction) =>
-  (await checkoutStatusReader({ gateway: fakeGateway, now: () => Date.now() })(
+const confirmation = async (tx: Transaction) => {
+  const status = await checkoutStatusReader({ gateway: fakeGateway, now: () => Date.now() })(
     payload,
     tx.mercadopago!.reference!,
     buyer.id,
-  ))!.estado
+  )
+  // Sem tentativa, ou o "não sei" da leitura do Mercado Pago (que aqui nunca falha): o próprio valor.
+  return typeof status === 'object' && status ? status.estado : status
+}
 
 /** "Pagar" outra vez o mesmo carrinho, no cartão e no Pix: "já comprado", e nada chega ao Mercado Pago. */
 async function expectNoCharge(cart: Parameters<typeof initiateOn>[0]) {
