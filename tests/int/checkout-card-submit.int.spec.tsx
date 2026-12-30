@@ -159,15 +159,37 @@ describe('CardPanel — envio', () => {
     })
   })
 
-  test.each(['approved', 'in_process', 'pending'])(
-    '%s → a Confirmação da tentativa, e o Brick fica sabendo que deu certo',
-    async (status) => {
+  // B1 do item 5 da revisão da etapa 11: com a internet lenta, o formulário voltava pronto até a
+  // Confirmação abrir, e parecia que nada tinha acontecido. Aprovado: o texto 1 do dono, com o
+  // foco; em análise ou pendente, nenhuma mensagem (a Confirmação diz). Nunca o formulário.
+  const APPROVED = 'Pagamento aprovado. Abrindo o seu pedido…'
+  test.each([
+    ['approved', APPROVED],
+    ['in_process', null],
+    ['pending', null],
+  ])(
+    '%s → a Confirmação da tentativa, e o Brick fica sabendo que deu certo; o formulário sai',
+    async (status, text) => {
       api.initiate.mockResolvedValue({ ...charged(status), reference: 'ref 1/a' })
       await renderStep()
       await choose('Cartão de crédito')
+      // o "Pagar" do Brick com o foco, como no clique de verdade
+      const submit = document.createElement('button')
+      lastBrick().container!.append(submit)
+      act(() => submit.focus())
       expect(await pay()).toBe('resolveu')
       expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref%201%2Fa')
-      expect(cardPanel()!.querySelector('p[tabindex="-1"]')).toBeNull()
+      await settle()
+      expect(cardPanel()!.querySelector('p[tabindex="-1"]')?.textContent ?? null).toBe(text)
+      expect(brickPlace()).toBeNull()
+      expect(within(cardPanel()!).queryAllByRole('button')).toEqual([])
+      // o foco não fica no formulário que saiu: a mensagem, ou o painel
+      expect(document.activeElement).toBe(
+        text ? cardPanel()!.querySelector('p[tabindex="-1"]') : cardPanel(),
+      )
+      // dito uma vez só: pelo foco, nunca também pelo aviso
+      expect(cardPanel()!.querySelector('[data-slot="card-notice"]')!.textContent).toBe('')
+      expect(await axeViolations(cardPanel()!)).toEqual([])
     },
   )
 
@@ -197,7 +219,10 @@ describe('CardPanel — envio', () => {
     await choose('Cartão de crédito')
     expect(await pay()).toBe('resolveu')
     expect(replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-1')
-    expect(cardPanel()!.querySelector('p[tabindex="-1"]')).toBeNull()
+    // só o aviso de que foi aprovado, nunca uma mensagem de erro
+    expect(cardPanel()!.querySelector('p[tabindex="-1"]')?.textContent).toBe(
+      'Pagamento aprovado. Abrindo o seu pedido…',
+    )
     expect(guard.paying.at(-1)).toBe(true)
   })
 
@@ -360,13 +385,26 @@ describe('CardPanel — envio', () => {
       expect(brickPlace()).not.toBeNull()
     })
 
-    test('cobrado com o painel de volta: o aviso fica até a tela sair, sem montar outro Brick', async () => {
+    // A volta pelas setas deixa o foco na escolha da forma: ele fica, e o aprovado é dito pelo
+    // aviso do painel (a mensagem não é região viva).
+    test('cobrado com o painel de volta: o aviso de aprovado fica até a tela sair, dito pelo aviso sem mover o foco, sem montar outro Brick', async () => {
       const answer = await sending()
       await choose('Pix')
       await choose('Cartão de crédito')
+      const radioFocused = radio('Cartão de crédito')
+      act(() => radioFocused.focus())
       await answer(charged('approved'))
       expect(router.replace).toHaveBeenCalledExactlyOnceWith('/checkout/confirmacao/ref-1')
-      expect(within(cardPanel()!).getByText(SENDING)).toBeTruthy()
+      expect(cardPanel()!.querySelector('p[tabindex="-1"]')?.textContent).toBe(
+        'Pagamento aprovado. Abrindo o seu pedido…',
+      )
+      expect(document.activeElement).toBe(radioFocused)
+      // a região viva recebe a frase depois do desenho em que ela aparece (`UNFOCUSED_SAY_MS`)
+      await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 150))))
+      expect(cardPanel()!.querySelector('[data-slot="card-notice"]')!.textContent).toBe(
+        'Pagamento aprovado. Abrindo o seu pedido…',
+      )
+      expect(within(cardPanel()!).queryByText(SENDING)).toBeNull()
       expect(brickPlace()).toBeNull()
       expect(sdk.bricks).toHaveLength(1)
     })
@@ -393,6 +431,36 @@ describe('CardPanel — envio', () => {
       await answer(charged('rejected', 'cc_rejected_other_reason'))
       expect(within(pixPanel()).queryByText(SENDING)).toBeNull()
       expect(within(pixPanel()).getByRole('button', { name: 'Gerar código Pix' })).toBeTruthy()
+    })
+
+    // B5 do item 5 da revisão da etapa 11: o Pix gerado cancela o desafio no servidor; o desafio
+    // que chegou com o Pix à vista (ainda não visto) sobrevivia, e a volta ao Cartão mostrava a
+    // página do banco pedindo uma confirmação que já não vale.
+    test('o desafio chega com o Pix à vista e o Pix é gerado: a volta ao Cartão não mostra a página do banco', async () => {
+      const answer = await sending()
+      await choose('Pix')
+      await answer({
+        ...charged('pending'),
+        challengeUrl: 'https://www.mercadopago.com.br/3ds/desafio?id=abc',
+      })
+      api.initiate.mockResolvedValueOnce({
+        ok: true,
+        reference: 'ref-pix',
+        status: 'pending',
+        pix: {
+          qrCode: 'codigo-pix',
+          qrCodeBase64: 'iVBORw0KGgo=',
+          expiresAt: '2099-01-01T00:00:00.000Z',
+          totalCents: 8190,
+        },
+      })
+      await generatePix()
+      await settle()
+      expect(sent(1).payment.method).toBe('pix')
+      await choose('Cartão de crédito')
+      expect(cardPanel()!.querySelector('iframe')).toBeNull()
+      expect(cardPanel()!.textContent).not.toContain('Seu banco pediu uma confirmação')
+      expect(brickPlace()).not.toBeNull()
     })
 
     test('cartão em envio com um código Pix já gerado: o Pix mostra o aviso, sem o QR', async () => {
@@ -473,6 +541,41 @@ describe('CardPanel — envio', () => {
       expect(api.initiate).toHaveBeenCalledTimes(2)
       expect(sent(1).payment.method).toBe('card')
       expect(result).toBe('resolveu')
+    })
+
+    // B3 do item 5 da revisão da etapa 11: o "sendo enviado" do cartão só depois que o pedido sai.
+    // Esperando a vez (o Pix em envio), o painel do Pix diz o envio dele, nunca o do cartão.
+    test('o Cartão espera o Pix em envio: o painel do Pix não diz "cartão sendo enviado"; enviado o cartão, diz', async () => {
+      let answerPix!: (outcome: unknown) => void
+      let answerCard!: (outcome: unknown) => void
+      api.initiate.mockImplementationOnce(() => new Promise((resolve) => (answerPix = resolve)))
+      api.initiate.mockImplementationOnce(() => new Promise((resolve) => (answerCard = resolve)))
+      await renderStep()
+      await choose('Pix')
+      await generatePix()
+      await settle()
+      await choose('Cartão de crédito')
+      let done!: Promise<unknown>
+      act(() => {
+        done = lastBrick()
+          .settings.callbacks.onSubmit(FORM as never)
+          .catch(() => undefined)
+      })
+      await settle()
+      await choose('Pix')
+      expect(api.initiate).toHaveBeenCalledTimes(1)
+      expect(within(pixPanel()).queryByText(SENDING)).toBeNull()
+      // o botão do Pix segue ocupado com o envio dele
+      expect(pixPanel().querySelector('button[aria-busy="true"]')).not.toBeNull()
+
+      await act(async () => answerPix(refused(403, ROBOT, { code: 'turnstile' })))
+      await settle()
+      expect(api.initiate).toHaveBeenCalledTimes(2)
+      expect(within(pixPanel()).getByText(SENDING)).toBeTruthy()
+      await act(async () => {
+        answerCard(charged('rejected', 'cc_rejected_other_reason'))
+        await done
+      })
     })
 
     // Decisão do dono (07/12/2026): o frete recotado e ainda não confirmado fica marcado no
@@ -783,8 +886,15 @@ describe('CardPanel — envio', () => {
       const before = document.activeElement
       await act(async () => answerPix(refused(503, UNAVAILABLE)))
       await settle()
-      expect(within(pixPanel()).getByText(SENDING)).toBeTruthy()
-      // nada muda de foco enquanto a mensagem à vista é o aviso do cartão
+      // o cartão ainda no anti-robô, nada enviado (B3): nada de "sendo enviado"; a recusa do Pix
+      // à vista, sem gerar outro até o cartão acabar, e sem tirar o foco da cliente
+      expect(within(pixPanel()).queryByText(SENDING)).toBeNull()
+      expect(within(pixPanel()).getByText(UNAVAILABLE)).toBeTruthy()
+      expect(
+        within(pixPanel())
+          .getByRole('button', { name: 'Tentar de novo' })
+          .getAttribute('aria-disabled'),
+      ).toBe('true')
       expect(document.activeElement).toBe(before)
 
       await act(async () => {
@@ -988,6 +1098,36 @@ describe('CardPanel — envio', () => {
         expect(api.attempt).toHaveBeenCalledTimes(1)
       })
 
+      // T3/B3: o desafio do anti-robô à vista no cartão; nada foi ao servidor ainda.
+      test('o anti-robô ainda sem resposta: nenhum "Ainda processando"; os 10 s contam do pedido ao servidor', async () => {
+        let pass!: (result: { token: string }) => void
+        let answer!: (outcome: unknown) => void
+        api.initiate.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+        await renderStep()
+        await choose('Cartão de crédito')
+        turnstile.getToken.mockReturnValueOnce(new Promise((resolve) => (pass = resolve)))
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+        let done!: Promise<unknown>
+        act(() => {
+          done = lastBrick()
+            .settings.callbacks.onSubmit(FORM as never)
+            .catch(() => undefined)
+        })
+        await advance(60_000)
+        expect(api.initiate).not.toHaveBeenCalled()
+        expect(cardPanel()!.textContent).not.toContain(STILL)
+        await act(async () => pass({ token: 'token-desafio' }))
+        await advance(9_999)
+        expect(api.initiate).toHaveBeenCalledTimes(1)
+        expect(cardPanel()!.textContent).not.toContain(STILL)
+        await advance(1)
+        expect(cardPanel()!.textContent).toContain(STILL)
+        await act(async () => {
+          answer(charged('rejected', 'cc_rejected_other_reason'))
+          await done
+        })
+      })
+
       test('envio que passa de 10 s: "Ainda processando. Não feche esta página." sob o Brick, até a resposta', async () => {
         let answer!: (outcome: unknown) => void
         api.initiate.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
@@ -1132,11 +1272,31 @@ describe('CardPanel — envio', () => {
       expect(cardPanel()!.querySelector('p[tabindex="-1"]')).toBeNull()
     })
 
-    test('o `initiate` lança (rede) → `paying` acaba', async () => {
+    // B7 do item 5 da revisão da etapa 11: o erro que ninguém esperava depois de o pedido sair
+    // pode ter cobrado. Nunca "tente de novo": a resposta perdida e "Conferir", que pergunta pelo
+    // código daquele clique; segue acompanhado até ele concluir.
+    test('o `initiate` lança depois de o pedido sair → a resposta perdida e "Conferir", sem o formulário; `paying` segue', async () => {
       api.initiate.mockRejectedValueOnce(new TypeError('fetch failed'))
       await renderStep()
       await choose('Cartão de crédito')
       expect(await pay()).toBe('rejeitou')
+      expect(focusedText()).toBe(
+        'Não conseguimos confirmar se o pagamento passou. Não pague de novo.',
+      )
+      expect(within(cardPanel()!).getByRole('button', { name: 'Conferir' })).toBeTruthy()
+      expect(within(cardPanel()!).queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+      expect(brickPlace()).toBeNull()
+      expect(guard.paying.at(-1)).toBe(true)
+    })
+
+    test('o erro que ninguém esperava antes de o pedido sair (o anti-robô lança) → "tente de novo" e o formulário; `paying` acaba', async () => {
+      turnstile.getToken.mockRejectedValueOnce(new Error('turnstile'))
+      await renderStep()
+      await choose('Cartão de crédito')
+      expect(await pay()).toBe('rejeitou')
+      expect(api.initiate).not.toHaveBeenCalled()
+      expect(focusedText()).toBe('Não foi possível iniciar o pagamento. Tente de novo.')
+      expect(brickPlace()).not.toBeNull()
       expect(guard.paying.at(-1)).toBe(false)
     })
   })

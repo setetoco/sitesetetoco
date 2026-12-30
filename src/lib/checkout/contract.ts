@@ -166,6 +166,11 @@ export type CheckoutStatus = {
   recusa?: RefusalKind
   forma?: 'pix' | 'card'
   /**
+   * Só no `recusado` do cartão: o cartão está pausado agora pelo teto de recusas (D-0044), sem o
+   * prazo (D-0054). A recusa tardia que pausou chega à tela por aqui.
+   */
+  cartaoPausado?: true
+  /**
    * Só no `aguardando` de um Pix pendente: o QR, a validade, o valor e, do cliente, só o
    * primeiro nome e a cidade/UF da entrega (a tentativa anterior ao checkout não os tem).
    */

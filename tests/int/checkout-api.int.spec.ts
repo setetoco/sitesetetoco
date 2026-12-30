@@ -535,6 +535,14 @@ describe('relógio do aparelho fora da hora (B1)', () => {
     const read = await fetchCheckoutStatus(REF)
     expect(read).toMatchObject({ status: { pix: { expiresAt: local } } })
     expect(read.ok && read.status.pix?.serverExpiresAt).toBe(server)
+
+    // o fim da espera do desafio do cartão, na volta ao Pagamento, também
+    at({ reference: REF, cartao: 'desafio', ate: EXPIRES }, serverDate)
+    expect(await fetchOpenPix(openPixInput)).toEqual({
+      kind: 'challenge',
+      reference: REF,
+      until: local,
+    })
   })
 
   // A hora da resposta vem cortada no segundo e soma a demora da rede: perto da metade de um
@@ -873,6 +881,26 @@ describe('fetchCheckoutStatus', () => {
     expect(await fetchCheckoutStatus(REF)).toEqual({ ok: true, status: { estado: body.estado } })
   })
 
+  // B2 do item 5 da revisão da etapa 11: a recusa tardia que pausou o cartão.
+  test('cartão recusado com o cartão pausado → ok, com `cartaoPausado`', async () => {
+    json({ estado: 'recusado', recusa: 'limite', forma: 'card', cartaoPausado: true })
+    expect(await fetchCheckoutStatus(REF)).toEqual({
+      ok: true,
+      status: { estado: 'recusado', recusa: 'limite', forma: 'card', cartaoPausado: true },
+    })
+  })
+
+  test.each([
+    ['que não é `true`', { estado: 'recusado', forma: 'card', cartaoPausado: 'sim' }],
+    ['no Pix', { estado: 'recusado', forma: 'pix', cartaoPausado: true }],
+    ['sem a forma', { estado: 'recusado', cartaoPausado: true }],
+    ['fora do recusado', { estado: 'aguardando', forma: 'card', cartaoPausado: true }],
+  ])('a pausa %s sai do resultado', async (_case, body) => {
+    json(body)
+    const read = await fetchCheckoutStatus(REF)
+    expect(read.ok && read.status).not.toHaveProperty('cartaoPausado')
+  })
+
   test.each(['sem_cobranca', 'devolvido'])('200 com `%s` → ok, com o estado', async (estado) => {
     json({ estado })
     expect(await fetchCheckoutStatus(REF)).toEqual({
@@ -1199,6 +1227,38 @@ describe('fetchOpenPix', () => {
     ['acompanhar que não é `true`', { reference: REF, acompanhar: 'sim' }],
   ])('%s → nenhum', async (_case, body) => {
     json(body)
+    expect(await fetchOpenPix(openPixInput)).toEqual(NONE)
+  })
+
+  // A2 do item 5 da revisão da etapa 11: a volta ao Pagamento também vê o cartão desta compra.
+  test('o desafio do banco ainda aberto → desafio, com a referência e o fim da espera', async () => {
+    const ate = '2026-12-30T15:00:00.000Z'
+    json({ reference: REF, cartao: 'desafio', ate })
+    expect(await fetchOpenPix(openPixInput)).toEqual({
+      kind: 'challenge',
+      reference: REF,
+      until: ate,
+    })
+  })
+
+  // Sem o fim da espera, a tela não sabe até quando conferir: acompanha na Confirmação, que
+  // nunca diz "pague de novo" (o cartão pode cobrar).
+  test.each([
+    ['sem o fim da espera', { reference: REF, cartao: 'desafio' }],
+    ['com o fim torto', { reference: REF, cartao: 'desafio', ate: 'amanhã' }],
+    ['com outro tipo de cartão', { reference: REF, cartao: 'outro', ate: '2026-12-30T15:00:00Z' }],
+  ])('desafio %s → acompanhar a referência', async (_case, body) => {
+    json(body)
+    expect(await fetchOpenPix(openPixInput)).toEqual({ kind: 'follow', reference: REF })
+  })
+
+  test('o cartão liberado depois de 48 h em análise → liberado (a tela segue para um pagamento novo, com o aviso)', async () => {
+    json({ reference: null, cartaoLiberado: true })
+    expect(await fetchOpenPix(openPixInput)).toEqual({ kind: 'released' })
+  })
+
+  test('liberado que não é `true` → nenhum', async () => {
+    json({ reference: null, cartaoLiberado: 'sim' })
     expect(await fetchOpenPix(openPixInput)).toEqual(NONE)
   })
 

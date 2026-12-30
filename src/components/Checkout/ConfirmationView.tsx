@@ -11,7 +11,7 @@ import { Price } from '@/components/store/Price'
 import { LoadingAnnouncer, SkeletonText } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
 import { Icon, type IconName } from '@/components/ui/icon'
-import { type RefusalKind, refusalMessage } from '@/lib/checkout/cardMessages'
+import { pausedMessage, type RefusalKind, refusalMessage } from '@/lib/checkout/cardMessages'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 import { formatBRL } from '@/lib/locale'
 import { arrival, deliveryRange } from '@/lib/shipping/deliveryText'
@@ -144,7 +144,13 @@ const PANEL_ONLY = new Set<RefusalKind>(['parcelas', 'duplicado'])
  * (`forma`, que o servidor manda). No Pix, sem a forma (tentativa sem meio gravado: não se
  * sabe), sem categoria ou nas de `PANEL_ONLY`, o geral.
  */
-function refusal({ recusa, forma }: Pick<CheckoutStatus, 'recusa' | 'forma'>) {
+function refusal({
+  recusa,
+  forma,
+  cartaoPausado,
+}: Pick<CheckoutStatus, 'recusa' | 'forma' | 'cartaoPausado'>) {
+  // A recusa tardia que pausou o cartão (B2): a frase da pausa, nunca "use outro cartão".
+  if (forma === 'card' && cartaoPausado) return pausedMessage(recusa)
   return forma === 'card' && recusa && !PANEL_ONLY.has(recusa) ? refusalMessage(recusa) : REFUSED
 }
 

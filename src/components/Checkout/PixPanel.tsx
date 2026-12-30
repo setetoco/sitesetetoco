@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icon'
 import { cartSummary, type CartLineData } from '@/lib/cart/lines'
 import { orderTotals, PIX_EXPIRY_MARGIN_MS } from '@/lib/payment'
-import type { RefusalKind } from '@/lib/checkout/cardMessages'
+import { CARD_PAUSE_SECONDS, type RefusalKind } from '@/lib/checkout/cardMessages'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 import { UNANSWERED_RECHECK_MS } from '@/lib/checkout/deadline'
 import type { Cart } from '@/payload-types'
@@ -152,6 +152,11 @@ type Ongoing = {
   end: Unconfirmed | null
   /** No `recusado`, a categoria do motivo que o servidor mandou (o texto do Cartão). */
   refusal?: RefusalKind
+  /**
+   * No `recusado` do cartão pausado (`cartaoPausado`): quando a pausa certamente acabou, contado
+   * de quando a tela soube (a recusa tardia pausou antes disso).
+   */
+  pausedUntil?: string
 }
 /**
  * A espera do pagamento anterior (P-1112, o 503 `conferindo_anterior`): o carrinho que a rota
@@ -168,8 +173,16 @@ type Previous = {
 }
 
 /** A espera da tentativa em curso acabou sem confirmação. */
-const finished = (end: Unconfirmed, refusal?: RefusalKind) => (ongoing: Ongoing | null) =>
-  ongoing && { ...ongoing, end, ...(refusal ? { refusal } : {}) }
+const finished =
+  (end: Unconfirmed, refusal?: RefusalKind, paused?: boolean) => (ongoing: Ongoing | null) =>
+    ongoing && {
+      ...ongoing,
+      end,
+      ...(refusal ? { refusal } : {}),
+      ...(paused
+        ? { pausedUntil: new Date(Date.now() + CARD_PAUSE_SECONDS * 1000).toISOString() }
+        : {}),
+    }
 
 /** O botão de gerar pelo que houve antes (`cart` é o link do carrinho; `wait` não tem botão). */
 const GENERATE_LABEL = {
@@ -221,14 +234,15 @@ function usePaymentWatch(
   round: number,
   on: {
     paid: (reference: string) => void
-    ended: (state: keyof typeof ENDED | null, refusal?: RefusalKind) => void
+    /** `paused`: o cartão recusado está pausado agora (`cartaoPausado`). */
+    ended: (state: keyof typeof ENDED | null, refusal?: RefusalKind, paused?: boolean) => void
     unanswered?: () => void
     lost: () => void
     signedOut: (reference: string) => void
   },
 ) {
   useStatusWatch(watch, round, {
-    status: ({ estado, recusa, compra }, reference) => {
+    status: ({ estado, recusa, compra, cartaoPausado }, reference) => {
       if (seeConfirmation(estado)) {
         on.paid(reference)
         return true
@@ -240,7 +254,7 @@ function usePaymentWatch(
         on.paid(compra)
         return true
       }
-      on.ended(estado, recusa)
+      on.ended(estado, recusa, cartaoPausado)
       return true
     },
     expired: (status, reference, unanswered) => {
@@ -258,6 +272,7 @@ function usePaymentWatch(
           ? estado
           : null,
         status?.recusa,
+        estado === 'recusado' ? status?.cartaoPausado : undefined,
       )
     },
     lost: on.lost,
@@ -548,7 +563,8 @@ export function usePixWatch() {
     0,
     {
       paid,
-      ended: (state, refusal) => setOngoing(finished(state ?? 'unchecked', refusal)),
+      ended: (state, refusal, paused) =>
+        setOngoing(finished(state ?? 'unchecked', refusal, paused)),
       lost: () => setOngoing(finished('unchecked')),
       signedOut,
     },
@@ -776,6 +792,8 @@ export function usePixWatch() {
     unconfirmed: ongoing?.end ?? null,
     /** A categoria da recusa em que a espera acabou (`unconfirmed` = `recusado`). */
     unconfirmedRefusal: ongoing?.end ? ongoing.refusal : undefined,
+    /** O fim da pausa do cartão em que a espera acabou (`recusado` com o cartão pausado). */
+    unconfirmedPausedUntil: ongoing?.end === 'recusado' ? ongoing.pausedUntil : undefined,
     lost,
     /** O "Gerar" em envio, e a recusa do último (o painel sai da tela com o Cartão marcado). */
     sending,
@@ -989,7 +1007,8 @@ export function PixPanel({
    * servidor; com ele em voo (`paying`), o Pix não gera nem mostra código; com a resposta
    * dele perdida (`lost`, até o "Conferir" concluir), a mesma mensagem do Cartão.
    */
-  card: { forget: () => void; paying: boolean; lost: boolean }
+  /** `sent`: o pedido do cartão já saiu (antes, o anti-robô dele ou a vez do Pix). */
+  card: { forget: () => void; paying: boolean; lost: boolean; sent: boolean }
 }) {
   const { shown, ended, lost, problem, takeProblemFocus, takeEndFocus, takeOverdueFocus } = pix
   const { attempt, container, interactive, productsCents, confirmShown } = usePaymentAttempt({
@@ -1209,7 +1228,9 @@ export function PixPanel({
    */
   const view: Problem | null = pix.confirming
     ? { message: pix.confirming, action: 'wait' }
-    : card.paying
+    : // O cartão só "sendo enviado" depois que o pedido dele sai (B3): antes, esperando a vez,
+      // o envio à vista é o do Pix.
+      card.paying && (card.lost || card.sent)
       ? { message: card.lost ? LOST : CARD_SENDING, action: 'wait' }
       : pix.previousEnd === 'livre'
         ? (refusal ?? previousView)
@@ -1274,7 +1295,13 @@ export function PixPanel({
   const notice = pix.confirming || card.paying || pix.previousWaiting ? '' : unfocusedSaid || said
 
   return (
-    <div ref={panelRef} data-slot="pix-panel" className="grid justify-items-start gap-3.5">
+    // O foco espera aqui quando o desafio do anti-robô sai e quem o pediu não serve (P-2467).
+    <div
+      ref={panelRef}
+      tabIndex={-1}
+      data-slot="pix-panel"
+      className="grid justify-items-start gap-3.5"
+    >
       {/* Uma tentativa sendo confirmada (a do Cartão, por exemplo) ou o Cartão em envio: a mensagem no lugar do código. */}
       {visible && !pix.confirming && !card.paying && !previousOpen ? (
         <>
@@ -1362,7 +1389,8 @@ export function PixPanel({
               size="lg"
               // Com o desafio do anti-robô à vista, nada foi ao servidor: bloqueado, sem "Enviando…".
               pending={(pix.sending && !interactive) || pix.leaving}
-              disabled={pix.sending && interactive}
+              // O cartão esperando a vez: nada a gerar até ele ir e voltar.
+              disabled={(pix.sending && interactive) || (card.paying && !pix.sending)}
               onClick={generate}
               className="w-full sm:w-auto"
             >

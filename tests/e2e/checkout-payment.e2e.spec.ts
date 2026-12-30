@@ -892,6 +892,164 @@ test.describe('Pagamento do checkout', () => {
     await expect(page).toHaveURL(pagamento)
   })
 
+  // T4 do item 5 da revisão da etapa 11: o cartão pausado pelo teto de recusas (D-0057), no
+  // "Pagar" durante a pausa e na recusa que a atingiu: a frase da pausa, sem o Brick, e o Pix
+  // segue; axe, toque e largura em 1440 e 320 px.
+  for (const [name, answer, text] of [
+    [
+      'o "Pagar" durante a pausa (429 `cartao_pausado`)',
+      {
+        status: 429,
+        json: {
+          error: true,
+          status: 429,
+          code: 'cartao_pausado',
+          message:
+            'Por segurança, pausamos o pagamento com cartão depois de algumas tentativas recusadas. Pague com Pix ou tente o cartão mais tarde.',
+        },
+      },
+      'Por segurança, pausamos o pagamento com cartão depois de algumas tentativas recusadas. Pague com Pix ou tente o cartão mais tarde.',
+    ],
+    [
+      'a recusa que atingiu o teto, que pode ter cobrado (`conferir`)',
+      {
+        status: 200,
+        json: {
+          message: 'Pagamento iniciado.',
+          reference: 'ref-e2e',
+          status: 'rejected',
+          recusa: 'conferir',
+          cartaoPausado: true,
+        },
+      },
+      'Antes de pagar de novo, confira no app do seu cartão se a compra foi aprovada. Por segurança, pausamos o pagamento com cartão depois de algumas tentativas recusadas. Se precisar, pague com Pix.',
+    ],
+  ] as const) {
+    test(`Cartão pausado, ${name}: a frase da pausa com o foco, sem o Brick; o Pix segue; axe, toque e largura 1440 e 320 px`, async ({
+      page,
+    }) => {
+      await page.route(INITIATE, (route) =>
+        route.fulfill({ status: answer.status, json: answer.json }),
+      )
+      await openPayment(page)
+      await chooseCard(page)
+      await brick(page).getByRole('button', { name: 'Pagar' }).click()
+      const panel = page.locator('[data-slot="card-panel"]')
+      const message = panel.locator('p[tabindex="-1"]')
+      await expect(message).toHaveText(text)
+      await expect(message).toBeFocused()
+      await expect(brick(page)).toHaveCount(0)
+      await expect(panel.getByRole('button', { name: /tentar/i })).toHaveCount(0)
+      await expect(page).toHaveURL(pagamento)
+      for (const [width, height] of [
+        [1440, 900],
+        [320, 800],
+      ] as const) {
+        await page.setViewportSize({ width, height })
+        await waitForFiniteAnimations(page)
+        await expectNoAxeViolations(page)
+        expect(await smallTouchTargets(page)).toEqual([])
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          width,
+        )
+      }
+      await methods(page).getByRole('radio', { name: 'Pix' }).check()
+      await expect(page.getByRole('button', { name: 'Gerar código Pix' })).toBeEnabled()
+    })
+  }
+
+  // T1 do item 5 da revisão da etapa 11 (A2): o F5 no Pagamento com o cartão desta compra. A rota
+  // de verdade tem os testes dela (`checkout-pix-open`); aqui, a tela com cada resposta.
+  test('F5 com o cartão em curso ou já aprovado (a rota manda acompanhar) → a Confirmação dele', async ({
+    page,
+  }) => {
+    await answerEstado(page, () => ({ estado: 'aguardando' }))
+    await openPayment(page)
+    await page.route('**/checkout/pix-aberto', (route) =>
+      route.fulfill({
+        json: { reference: 'ref-cartao-em-curso', acompanhar: true },
+        headers: { 'Cache-Control': 'no-store' },
+      }),
+    )
+    await page.reload()
+    await expect(page).toHaveURL(`${base}/checkout/confirmacao/ref-cartao-em-curso`)
+  })
+
+  test('F5 com o desafio do banco ainda aberto → o Cartão marcado, "sendo confirmado" sem o Brick nem "Pagar"; axe 1440 e 320 px; pago → a Confirmação', async ({
+    page,
+  }) => {
+    let paid = false
+    const asked: string[] = []
+    await page.route(
+      (url) => url.pathname === '/checkout/estado',
+      (route) => {
+        asked.push(new URL(route.request().url()).searchParams.get('ref') ?? '')
+        return route.fulfill({
+          json: paid ? { estado: 'pago' } : { estado: 'aguardando', forma: 'card' },
+          headers: { 'Cache-Control': 'no-store' },
+        })
+      },
+    )
+    await openPayment(page)
+    await page.route('**/checkout/pix-aberto', (route) =>
+      route.fulfill({
+        json: {
+          reference: 'ref-desafio',
+          cartao: 'desafio',
+          ate: new Date(Date.now() + 30 * 60_000).toISOString(),
+        },
+        headers: { 'Cache-Control': 'no-store' },
+      }),
+    )
+    await page.reload()
+    await expect(methods(page).getByRole('radio', { name: 'Cartão de crédito' })).toBeChecked()
+    const panel = page.locator('[data-slot="card-panel"]')
+    await expect(panel.locator('p[tabindex="-1"]')).toHaveText(
+      'Seu pagamento está sendo confirmado. Não pague de novo.',
+    )
+    await expect(brick(page)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Pagar' })).toHaveCount(0)
+    // a espera do desafio confere a cada 5 s, a primeira também (`now: false` no `CardChallenge`)
+    await expect.poll(() => asked, { timeout: 15_000 }).toContain('ref-desafio')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expectNoAxeViolations(page)
+    await page.setViewportSize({ width: 320, height: 800 })
+    await expectNoAxeViolations(page)
+    paid = true
+    await expect(page).toHaveURL(`${base}/checkout/confirmacao/ref-desafio`, { timeout: 15_000 })
+  })
+
+  // Sem nada a acompanhar, o F5 (o CPF some) volta à Entrega, como sem Pix aberto; o Pagamento
+  // pergunta de novo ao abrir, e o aviso aparece ali.
+  test('F5 com o cartão em análise há mais de 48 h (liberado) → a Entrega pede o CPF; de volta ao Pagamento, o aviso acima das formas, e as formas livres; axe 1440 e 320 px', async ({
+    page,
+  }) => {
+    await openPayment(page)
+    await page.route('**/checkout/pix-aberto', (route) =>
+      route.fulfill({
+        json: { reference: null, cartaoLiberado: true },
+        headers: { 'Cache-Control': 'no-store' },
+      }),
+    )
+    await page.reload()
+    await expectDeliveryReady(page)
+    await expect(cpfField(page)).toBeFocused()
+    await cpfField(page).pressSequentially(BUYER_CPF)
+    await page.getByRole('button', { name: 'Continuar para o pagamento' }).click()
+    await expect(page).toHaveURL(pagamento)
+    await expect(page.locator('[data-slot="card-released"]')).toHaveText(
+      'Seu pagamento com cartão ainda está em análise no Mercado Pago. Se pagar de outro jeito e os dois forem aprovados, devolvemos um deles.',
+    )
+    await methods(page).getByRole('radio', { name: 'Pix' }).check()
+    await expect(page.getByRole('button', { name: 'Gerar código Pix' })).toBeEnabled()
+    await chooseCard(page)
+    await expect(brick(page).getByRole('button', { name: 'Pagar' })).toBeVisible()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expectNoAxeViolations(page)
+    await page.setViewportSize({ width: 320, height: 800 })
+    await expectNoAxeViolations(page)
+  })
+
   test('Cartão: nada cortado e sem rolagem lateral (320 px)', async ({ page }) => {
     await openPayment(page)
     await chooseCard(page)

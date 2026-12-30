@@ -26,6 +26,12 @@ A regra que vale para tudo abaixo: **um pagamento por vez na tela, e nunca "tent
 - **Outra tentativa do carrinho com dinheiro recebido sem pedido**: o Pix não volta nem é cancelado; as formas aparecem, e o pagamento novo responde "estamos conferindo" ([o fluxo](../../03-arquitetura/fluxos/pedido-e-pagamento.md#dinheiro-sem-pedido-barra-a-cobrança-nova)).
 - **Pago ou em análise no Mercado Pago** (a rota do Pix aberto o leu agora, ou ele foi pago no instante em que ela o cancelava; P-1128): a tela vai à Confirmação dele (`router.replace`; o roteador falhou, numa carga nova, como no Cartão: `openConfirmation`, P-1190), no esqueleto até lá, sem mostrar as formas nem voltar à Entrega; lá o estado da compra concilia e diz o que houve.
 - **Ainda sendo gerado**, com o mesmo checkout: igual, a Confirmação da referência (a rota responde `acompanhar`, P-1106). Com o checkout mudado, a rota segue sem ele e a fila cancela só esse Pix.
+- **Sem Pix aberto, o cartão desta compra** (a mesma rota olha as tentativas de cartão do carrinho):
+  - em curso (processando, ou pendente ainda não liberado) → a Confirmação dele, como o Pix pago;
+  - o desafio do banco ainda no prazo (41 min desde a criação): o Cartão marcado e "Seu pagamento está sendo confirmado. Não pague de novo.", sem o Brick, sem mover o foco, e a tela confere o estado como na espera do desafio até o fim do prazo. A página do banco não volta (P-2494). O Pix segue liberado e cancela o desafio antes de cobrar;
+  - o desafio que passou do prazo: as formas livres (o pagamento novo o cancela);
+  - em análise há mais de 48 h, liberado (D-0107): acima das formas, livres, "Seu pagamento com cartão ainda está em análise no Mercado Pago. Se pagar de outro jeito e os dois forem aprovados, devolvemos um deles." (cor de aviso, anunciado; texto 2a do dono). Um desafio mais novo vale mais que o liberado.
+- **Carrinho já comprado** (por esta conta, com qualquer forma): a Confirmação da compra, sem ler nem cancelar nada no Mercado Pago. Comprado por outra conta: como sem Pix.
 - **Não se sabe** (a rota do Pix aberto no limite por IP, 429, P-1716; recusada na loja no ar por chegar sem o IP do cliente, 503 com `NO_CLIENT_IP`, P-1136; o "não sei" da rota ou outro erro do servidor, 5xx; sem conexão; ou sem resposta no prazo da tabela de prazos): nenhuma forma (um Pix novo cancelaria o QR que a cliente pode ter aberto no banco) e, sem o CPF em memória, nada de voltar à Entrega.
   - No lugar do `radiogroup`, sob o título, a frase do caso (a do limite, "Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo."; a do pedido sem IP; nos outros, "Não conseguimos conferir se há um código Pix aberto. Tente de novo em instantes."; anunciada uma vez) e "Tentar de novo" (`secondary`), que pergunta de novo, com o esqueleto.
   - A resposta desse clique leva o foco: a frase de novo, ou o título "Como você quer pagar?" com as formas (o botão saiu da tela).
@@ -90,21 +96,22 @@ Um Pix desta compra ainda sendo gerado noutra aba, ou noutro clique (`pix_gerand
 #### Um envio por vez
 
 - Durante o envio, o botão fica `pending` e um 2º clique não chama de novo. Com o desafio do anti-robô à vista, nada foi ainda ao servidor: o "Gerar código Pix" fica bloqueado, sem "Enviando…" (B4).
-- Envio ("Gerar código Pix" ou "Pagar") sem resposta por 10 s, contados do pedido ao servidor e não do clique (B4): "Ainda processando. Não feche esta página." (texto secundário, anunciado) sob o botão ou o Brick, até a resposta.
-- Um erro que ninguém esperava antes do pedido (B12): "Não foi possível iniciar o pagamento. Tente de novo." com "Tentar de novo", nunca o botão de volta sem nada.
-- **"Pagar" do Cartão em envio**: o painel do Pix mostra "Seu pagamento com cartão está sendo enviado. Aguarde a resposta." (cor de aviso) no lugar do botão e do código, até a resposta. Ele segue quando o cliente troca de forma: na volta ao Cartão antes da resposta, só esse mesmo aviso (sem o Brick: o resultado é do cartão já enviado), que fica também depois de cobrado, até a tela sair para a Confirmação.
+- Envio ("Gerar código Pix" ou "Pagar") sem resposta por 10 s, contados do pedido ao servidor e não do clique (B4; no Cartão, a B3 do item 5): "Ainda processando. Não feche esta página." (texto secundário, anunciado) sob o botão ou o Brick, até a resposta. Com o desafio do anti-robô à vista ou o "Pagar" esperando o Pix, nada saiu, e o relógio não corre.
+- Um erro que ninguém esperava antes do pedido (B12): "Não foi possível iniciar o pagamento. Tente de novo." com "Tentar de novo", nunca o botão de volta sem nada. Depois de o pedido do Cartão sair, ele pode ter cobrado: a [resposta perdida](#resposta-perdida-depois-do-pagar), com o "Conferir" daquele clique (B7).
+- **"Pagar" do Cartão em envio**: depois que o pedido sai ao servidor (B3), o painel do Pix mostra "Seu pagamento com cartão está sendo enviado. Aguarde a resposta." (cor de aviso) no lugar do botão e do código, até a resposta. Antes disso (o desafio do anti-robô, a espera do Pix), o "Gerar código Pix" fica bloqueado, sem o aviso. Ele segue quando o cliente troca de forma: na volta ao Cartão antes da resposta, só esse mesmo aviso (sem o Brick: o resultado é do cartão já enviado).
+- **Cobrado** (B1): o Brick não volta. Aprovado, o painel do Cartão mostra "Pagamento aprovado. Abrindo o seu pedido…" (cor de sucesso; texto 1 do dono), e o foco que estava no painel, ou perdido no `<body>`, vai a ela; em análise, nada no painel. O aviso do envio fica no Pix, até a tela sair para a Confirmação.
 - **"Gerar código Pix" em envio**: o "Pagar" espera a resposta dele antes de ir ao servidor (o Brick segue no envio dele) e vai sempre com o frete do clique. Se o Pix gravou um frete recotado nesse meio-tempo, o Cartão nem vai ao servidor: a marca de frete não confirmado ([frete ou total mudou](#frete-ou-total-mudou)) pede "Confirmar" antes.
 - **Recusa guardada**: a do Cartão segue à vista ao trocar de forma e voltar (a que chegou com o painel fora da tela leva o foco na volta) e sai quando outro envio, do Cartão ou do Pix, vai ao servidor. No Pix, o envio e a recusa dele ficam guardados com o Pix: trocar para o Cartão e voltar mostra o mesmo botão ocupado ou a mesma recusa (a que chegou com o Cartão marcado é lida na volta, uma vez, com o foco na escolha da forma, pela regra do foco abaixo; a já vista, não), e um "Pagar" do Cartão que vai ao servidor a apaga.
 
 #### Cartão: o formulário (Brick)
 
-`CardPanel`: o Card Payment Brick do Mercado Pago (só crédito), tema pelos tokens, com o e-mail e o CPF da Entrega e as parcelas até `installmentPlan`.
+`CardPanel`: o Card Payment Brick do Mercado Pago (só crédito), tema pelos tokens, com o e-mail da conta (o mesmo da cobrança; o guardado na Entrega pode ser o de antes de uma troca, B9), o CPF da Entrega e as parcelas até `installmentPlan`.
 
 - Carregando: esqueleto com a altura do Brick. Não carregou: "Não foi possível carregar o pagamento com cartão. Use o Pix ou tente de novo." com "Tentar de novo".
 - Apertar o "Pagar" (ou outro botão do Brick) com o ponteiro não tira o foco do campo em que o cliente está (`keepFocusOnPress` na caixa do Brick, a regra da Entrega, Checkout 7): o erro que o Brick mostra ao sair de um campo desce o botão antes de soltar, e o clique se perderia (conferido no Brick real, `test:net`). O Brick confere tudo no "Pagar".
 - Cartão de um tipo que a loja não aceita (débito, pré-pago): o Brick segue na tela, com o aviso "Aceitamos só cartão de crédito. Use um cartão de crédito ou pague com Pix." anunciado, até o número mudar ou a mensagem de erro do Brick sair.
 - CNPJ no documento: "Use o CPF do titular do cartão.".
-- Erro grave do Brick com o foco dentro dele: o foco vai à mensagem da falha.
+- Erro grave do Brick com o foco dentro dele: o foco vai à mensagem da falha. Com o "Pagar" em envio, a falha espera a resposta dele (B6): cobrado, a tela segue para a Confirmação, sem "tente de novo"; recusado, a falha aparece depois, sem mover o foco da recusa.
 - Nome e documento com erro dizem que estão inválidos (`aria-invalid`), e o "Pagar" de novo com os mesmos erros repete o resumo para o leitor de tela (`brickA11y.ts`).
 - Respostas que não estão abaixo (qualquer outro status) → Confirmação.
 
@@ -114,6 +121,7 @@ Um Pix desta compra ainda sendo gerado noutra aba, ou noutro clique (`pix_gerand
 - A recusa que atinge o [teto](../../03-arquitetura/fluxos/pedido-e-pagamento.md#teto-de-recusas-do-cartão) pausa o cartão. No lugar do motivo, "Por segurança, pausamos o pagamento com cartão depois de algumas tentativas recusadas. Pague com Pix ou tente o cartão mais tarde." (cor de erro, com o foco), sem o Brick: a escolha da forma, logo acima, leva ao Pix, que segue liberado.
 - Se a recusa que pausou pode ter cobrado (erro técnico ou pagamento igual): "Antes de pagar de novo, confira no app do seu cartão se a compra foi aprovada. Por segurança, pausamos o pagamento com cartão depois de algumas tentativas recusadas. Se precisar, pague com Pix.".
 - O "Pagar" durante a pausa recebe a primeira mensagem do servidor (`cartao_pausado`), também sem o Brick.
+- A recusa que chega depois (no fim do desafio do banco ou de uma espera) e já pausou o cartão mostra a mesma frase da pausa, sem o Brick (B2): o estado da compra diz só que pausou (`cartaoPausado`, sem o prazo), e a Confirmação também a usa.
 - Passada uma hora inteira desde a mensagem (a pausa certamente acabou; o prazo exato não vem do servidor), "Tentar o cartão de novo" (texto do dono, 17/12/2026) traz o Brick de volta, sem mover o foco ao aparecer (confere também quando a aba volta à vista). Se a pausa ainda vale, o "Pagar" recebe a mesma mensagem.
 
 Textos da pausa: do dono (D-0054).
@@ -123,13 +131,13 @@ Textos da pausa: do dono (D-0054).
 O banco pede a confirmação da compra (D-0039; nada foi cobrado ainda). Textos do dono (D-0054).
 
 - No lugar do Brick: "Seu banco pediu uma confirmação desta compra. Siga os passos abaixo para concluir o pagamento." (cor de aviso, com o foco), a página do banco num iframe ("Confirmação da compra no seu banco"; 440 px de altura, 600 px a partir de `lg`, a largura do painel; `CardChallenge`) e "Usar outro cartão" (`secondary`), que traz o Brick de volta.
-- O Pix segue liberado, e o servidor cancela o desafio antes de cobrar de outro jeito. Enquanto a página está na tela, a guarda segura o carrinho comprado (Checkout 4).
+- O Pix segue liberado, e o servidor cancela o desafio antes de cobrar de outro jeito: o "Gerar código Pix" que vai ao servidor apaga também o desafio guardado no Cartão (B5). Enquanto a página está na tela, a guarda segura o carrinho comprado (Checkout 4).
 - Sem a página do banco (o servidor manda o desafio sem URL, P-1190): nada a esperar, "A confirmação no seu banco não foi concluída. Tente de novo, use outro cartão ou pague com Pix." com o foco e o Brick de volta (nunca a Confirmação, que ficaria em "Confirmando" até a order vencer).
 - A página avisa que terminou (`postMessage` `COMPLETE`, só do próprio iframe e de uma página https do Mercado Pago): ela sai, e fica "Seu pagamento está sendo confirmado. Não pague de novo." com a espera de sempre.
 - Sem esse aviso, a tela confere o estado a cada 5 s por 41 min:
   - pago, em análise, em conferência ou devolvido → Confirmação;
   - recusado → o motivo (o do 3DS, também o desafio vencido: "A confirmação no seu banco não foi concluída. Tente de novo, use outro cartão ou pague com Pix.") e o Brick;
-  - cancelado, vencido ou sem cobrança → "Não encontramos cobrança deste pagamento…" e o Brick;
+  - cancelado, vencido ou sem cobrança → "Não encontramos cobrança deste pagamento…" e o Brick, também depois do aviso de fim da página (B4);
   - sem notícia no fim, ou a tentativa desconhecida → "Não conseguimos confirmar se o pagamento passou. Não pague de novo." e "Conferir".
 
 #### Pagamento sendo confirmado
@@ -218,11 +226,11 @@ Regra: frete ou total que mudou no servidor fica marcado como não confirmado e 
 
 #### Anti-robô
 
-Pix e Cartão: invisível. Se a Cloudflare pede o clique, o desafio aparece perto do botão, com "Para continuar, confirme que você não é um robô." acima dele, anunciado ao leitor de tela (`TurnstileSlot`, D-0058), e o cliente tem até 5 min para resolver. O painel que sai da tela no meio da verificação acaba essa tentativa sem mensagem. Os 4 formulários que mandam e-mail fazem igual ([Turnstile](../../06-integracoes/turnstile.md)).
+Pix e Cartão: invisível. Se a Cloudflare pede o clique, o desafio aparece perto do botão, com "Para continuar, confirme que você não é um robô." acima dele, anunciado ao leitor de tela (`TurnstileSlot`, D-0058), e o cliente tem até 5 min para resolver. Quando o desafio sai com o foco nele, o foco volta a quem pediu; se ele não serve (ninguém, um campo seguro do Brick, que reabriria o teclado do celular, ou o botão que saiu ou travou), vai ao painel do Cartão ou do Pix, em volta do desafio, até a resposta o levar (nos formulários de e-mail ainda não: P-2467). O painel que sai da tela no meio da verificação acaba essa tentativa sem mensagem. Os 4 formulários que mandam e-mail fazem igual ([Turnstile](../../06-integracoes/turnstile.md)).
 
 #### Mensagens, cor e botão
 
-Resumo do que está acima. Em cor de aviso fica o que não é recusa: a tentativa em conferência, a sem notícia, a sem cobrança e o fim de uma tentativa anterior ao clique; o resto é cor de erro, como toda mensagem que fica ao lado do Brick ou do "Gerar código Pix" pronto para outra tentativa. O foco vai à mensagem que responde a um clique (Checkout 14).
+Resumo do que está acima. Em cor de sucesso, só o cartão aprovado. Em cor de aviso fica o que não é recusa: a tentativa em conferência, a sem notícia, a sem cobrança e o fim de uma tentativa anterior ao clique; o resto é cor de erro, como toda mensagem que fica ao lado do Brick ou do "Gerar código Pix" pronto para outra tentativa. O foco vai à mensagem que responde a um clique (Checkout 14).
 
 No Pix, a recusa só leva o foco se ele estava no painel do Pix ou em lugar nenhum (o corpo da página, ou o título da tela, que a loja foca ao chegar, fora do Tab). Com o foco noutro lugar (a escolha da forma, o resumo), ele fica onde está, e a mensagem é anunciada uma vez (pergunta 3 do dono; WCAG 3.2.2 na volta pelas setas da escolha).
 
@@ -246,7 +254,9 @@ No Pix, a recusa só leva o foco se ele estava no painel do Pix ou em lugar nenh
 | A conta mudou neste navegador | "A conta mudou neste navegador. Se você já pagou, não pague de novo: entre na sua conta para ver o pedido." | Aviso | "Atualizar" | Não se aplica |
 | Carrinho de outra conta (404 do plugin) | "Este carrinho não é o da sua conta. Atualize a página para continuar." | Erro | "Tentar de novo", como no `conta` (403) | O Brick pronto |
 | Cartão recusado | A mensagem da categoria | Erro | Não se aplica | O Brick; depois de uma espera, "Tentar de novo" |
-| Cartão pausado | "Por segurança, pausamos o pagamento com cartão …" (ou a que pede para conferir antes) | Erro | Gerar segue liberado | Nenhum; depois de 1 h, "Tentar o cartão de novo" |
+| Cartão pausado, também pela recusa que chega depois | "Por segurança, pausamos o pagamento com cartão …" (ou a que pede para conferir antes) | Erro | Gerar segue liberado | Nenhum; depois de 1 h, "Tentar o cartão de novo" |
+| Cartão aprovado, a Confirmação abrindo | "Pagamento aprovado. Abrindo o seu pedido…" | Sucesso | O aviso do envio | Nenhum |
+| Cartão em análise há mais de 48 h, na volta (liberado) | "Seu pagamento com cartão ainda está em análise no Mercado Pago. …", acima das formas | Aviso | O de sempre | O Brick |
 | Desafio do banco | "Seu banco pediu uma confirmação desta compra. …" | Aviso | Gerar segue liberado | "Usar outro cartão" |
 | Itens, ou carrinho já comprado | A mensagem do servidor | Erro | "Voltar ao carrinho" | "Voltar ao carrinho" |
 | O resto | A mensagem do servidor; sem ela, "Não foi possível iniciar o pagamento. Tente de novo." | Erro | "Tentar de novo" | O Brick |

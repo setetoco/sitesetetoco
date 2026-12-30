@@ -105,4 +105,28 @@ describe('PixPanel — o desafio do anti-robô à vista (T1)', () => {
     // o foco nunca cai no `body` quando o desafio sai: vai ao código gerado
     expect(document.activeElement).toBe(button('Copiar código'))
   })
+
+  // P-2467: o clique do mouse no Safari não dá foco ao botão (quem pediu é o `body`). Resolvido o
+  // desafio, o foco espera a resposta no painel do Pix, ao lado do botão, nunca no topo da página.
+  test('pedido sem foco no botão (o clique do Safari): resolvido o desafio, o foco vai ao painel do Pix até a resposta', async () => {
+    initiate.mockReturnValue(new Promise(() => undefined))
+    const cloudflare = fakeCloudflare()
+    await renderStep()
+    await choosePix()
+    for (const script of scripts())
+      await act(async () => void script.dispatchEvent(new Event('load')))
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    await act(async () => void button('Gerar código Pix').click())
+    await settle()
+    const widget = cloudflare.last()
+    await act(async () => widget.options['before-interactive-callback']!())
+    within(panel()).getByRole('button', { name: 'desafio' }).focus()
+    await act(async () => {
+      widget.options['after-interactive-callback']?.()
+      widget.options.callback('cf-token')
+    })
+    await settle()
+    expect(initiate).toHaveBeenCalledTimes(1)
+    expect(document.activeElement).toBe(document.querySelector('[data-slot="pix-panel"]'))
+  })
 })

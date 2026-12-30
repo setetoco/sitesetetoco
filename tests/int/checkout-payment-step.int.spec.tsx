@@ -192,14 +192,16 @@ describe('PaymentStep — moldura', () => {
     }
     expect(guard.calls.length).toBeGreaterThan(0)
     // `checking` até a rota do Pix aberto responder; sem Pix aberto, `none` (Tarefa 14B2).
-    // Sem código Pix nem tentativa sendo conferida: nenhum pagamento acompanhado (`paying`).
+    // Sem código Pix nem tentativa sendo conferida: nenhum pagamento acompanhado (`paying`), salvo
+    // enquanto a rota responde (ela pode mandar à Confirmação de um carrinho já comprado).
     for (const call of guard.calls) {
+      const { pixReopen } = call[1] as { pixReopen: PixReopen }
       expect(call).toEqual([
         'pagamento',
-        { pixReopen: expect.stringMatching(/^(checking|none)$/), paying: false },
+        { pixReopen: expect.stringMatching(/^(checking|none)$/), paying: pixReopen === 'checking' },
       ])
     }
-    expect(guard.calls[0]).toEqual(['pagamento', { pixReopen: 'checking', paying: false }])
+    expect(guard.calls[0]).toEqual(['pagamento', { pixReopen: 'checking', paying: true }])
     expect(guard.calls.at(-1)).toEqual(['pagamento', { pixReopen: 'none', paying: false }])
   })
 })
@@ -375,6 +377,49 @@ describe('PaymentStep — Pix aberto (reabrir ao montar, spec "Telas" 14)', () =
     expect(methods()).toBeNull()
     // a rota pode ter acabado de criar o pedido: a guarda segura o carrinho comprado até lá
     expect((guard.calls.at(-1)![1] as { paying: boolean }).paying).toBe(true)
+  })
+
+  // A2 do item 5 da revisão da etapa 11: o carrinho comprado no app do banco enquanto a aba
+  // recarregava. Sem isto, o vigia o tirava antes da resposta: o carrinho vazio, sem o pedido.
+  test('enquanto a rota responde, a guarda segura o carrinho comprado (a resposta pode ser a Confirmação dele)', async () => {
+    let answer!: (value: typeof NONE) => void
+    openPix.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    await renderStep()
+    expect(lastReopen()).toBe('checking')
+    expect(guard.calls[0]).toEqual(['pagamento', { pixReopen: 'checking', paying: true }])
+    expect((guard.calls.at(-1)![1] as { paying: boolean }).paying).toBe(true)
+    await act(async () => answer(NONE))
+    expect(guard.calls.at(-1)).toEqual(['pagamento', { pixReopen: 'none', paying: false }])
+  })
+
+  // D-0107: o cartão em análise há mais de 48 h não barra mais um pagamento novo (texto 2a do dono).
+  test('cartão liberado (`released`): o aviso dele acima das formas, nada marcado, e a regra do CPF de hoje', async () => {
+    guard.current = { status: 'ready', lines: LINES }
+    openPix.mockResolvedValue({ kind: 'released' })
+    await renderStep()
+    expect(lastReopen()).toBe('none')
+    const notice = document.querySelector('[data-slot="card-released"]')
+    expect(notice?.textContent).toBe(
+      'Seu pagamento com cartão ainda está em análise no Mercado Pago. Se pagar de outro jeito e os dois forem aprovados, devolvemos um deles.',
+    )
+    // acima da escolha da forma, dentro do cartão dela
+    expect(
+      notice!.compareDocumentPosition(methods()!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    const radios = within(methods()!).getAllByRole('radio') as HTMLInputElement[]
+    expect(radios.map((r) => r.checked)).toEqual([false, false])
+    // entra sem ação da cliente: a região viva o diz
+    await settle()
+    expect(
+      Array.from(document.querySelectorAll('[role="status"]')).map((node) => node.textContent),
+    ).toContain(notice!.textContent)
+    expect(await axeViolations(methods()!.closest('section')!)).toEqual([])
+  })
+
+  test('sem cartão liberado (`none`): nenhum aviso dele', async () => {
+    guard.current = { status: 'ready', lines: LINES }
+    await renderStep()
+    expect(document.querySelector('[data-slot="card-released"]')).toBeNull()
   })
 
   // P-1190: sem a reserva, o roteador que falha deixava a tela no esqueleto para sempre.

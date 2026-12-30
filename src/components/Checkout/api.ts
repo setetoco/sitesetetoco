@@ -475,6 +475,10 @@ export async function fetchCheckoutStatus(
       ...(pix ? { pix } : {}),
       ...(resumo ? { resumo } : {}),
       ...(closed && isText(compra) ? { compra } : {}),
+      // A pausa do cartão, só na recusa dele, como o contrato diz.
+      ...(data.estado === 'recusado' && forma === 'card' && data.cartaoPausado === true
+        ? { cartaoPausado: true as const }
+        : {}),
     },
   }
 }
@@ -609,6 +613,17 @@ export type OpenPixResult =
    * recusado, e o carrinho comprado sairia do navegador: a cliente veria um carrinho vazio.
    */
   | { kind: 'follow'; reference: string }
+  /**
+   * O cartão desta compra com o desafio do banco ainda aberto: a tela espera por ele até `until`
+   * (ISO), com "Usar outro cartão". Sem `until` legível, a rota acompanha (`follow`): o cartão
+   * pode cobrar.
+   */
+  | { kind: 'challenge'; reference: string; until: string }
+  /**
+   * O cartão desta compra em análise há mais de 48 h, que não barra mais um pagamento novo
+   * (D-0107): a tela segue como em `none`, com o aviso.
+   */
+  | { kind: 'released' }
   /** Nenhum (ou uma recusa da rota, 4xx): a tela segue para um pagamento novo. */
   | { kind: 'none' }
   /**
@@ -664,8 +679,25 @@ export async function fetchOpenPix(
     if (response.status >= 500) return UNKNOWN_OPEN_PIX
     // O corpo que não se leu (prazo, conexão caída, proxy com HTML) não diz que não há Pix aberto.
     if (response.ok && (deadline.signal.aborted || !isObject(data))) return UNKNOWN_OPEN_PIX
+    if (response.ok && isObject(data) && data.reference === null && data.cartaoLiberado === true) {
+      return { kind: 'released' }
+    }
     if (!response.ok || !isObject(data) || !isText(data.reference)) return NO_OPEN_PIX
     if (data.acompanhar === true) return { kind: 'follow', reference: data.reference }
+    // O cartão desta compra (`cartao`): o desafio com o fim legível espera aqui; o resto, na
+    // dúvida, a Confirmação acompanha (o cartão pode cobrar, nunca "pague de novo").
+    if (data.cartao !== undefined) {
+      // O fim vem no relógio do servidor e a tela conta pelo do aparelho: passa a ele, como a
+      // validade do Pix (`clockSkewOf`).
+      const ate = isText(data.ate) ? Date.parse(data.ate) : NaN
+      return data.cartao === 'desafio' && Number.isFinite(ate)
+        ? {
+            kind: 'challenge',
+            reference: data.reference,
+            until: new Date(ate + clockSkewOf(response)).toISOString(),
+          }
+        : { kind: 'follow', reference: data.reference }
+    }
     const pix = readPix(data.pix, clockSkewOf(response))
     if (!pix) return NO_OPEN_PIX
     return {

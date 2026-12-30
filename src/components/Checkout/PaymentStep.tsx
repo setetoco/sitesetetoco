@@ -37,6 +37,7 @@ import { CheckoutSummary } from './CheckoutSummary'
 
 import { DeliveryRecap, DeliveryRecapSkeleton } from './DeliveryRecap'
 import { openConfirmation } from './openConfirmation'
+import { CARD_RELEASED, CONFIRMING } from './paymentRefusal'
 import { PixPanel, useOutdatedPix, usePixWatch } from './PixPanel'
 import { useCheckoutGuard } from './useCheckoutGuard'
 import { useStepHeadingFocus } from './useStepHeadingFocus'
@@ -254,6 +255,14 @@ function PaymentSkeleton() {
  * (`paying`): o carrinho que chega comprado não tira o cliente daqui, e as
  * linhas dela (o resumo, os totais e os painéis) seguem as de antes da compra.
  *
+ * A mesma rota diz o cartão desta compra (a volta depois do F5, ou da aba que o navegador
+ * recarregou na ida ao app do banco): em curso, em análise ou já comprado → `follow`, a
+ * Confirmação; o desafio do banco ainda aberto → `'available'` com o Cartão marcado, "sendo
+ * confirmado" e "Usar outro cartão", à espera dele até o fim que a rota deu (sem a página do
+ * banco, P-2425); o cartão liberado depois de 48 h em análise (D-0107) → `'none'`, com o aviso
+ * dele acima das formas. A guarda segura o carrinho comprado enquanto a rota responde
+ * (`paying`): a resposta pode ser a Confirmação dele.
+ *
  * Pela guarda:
  * - `checking`: o esqueleto;
  * - `error`: o carrinho não chegou (`CartLoadError`);
@@ -286,6 +295,10 @@ export function PaymentStep({
   const [limitMessage, setLimitMessage] = useState(TOO_MANY_REQUESTS)
   /** O Pix desta tentativa pago ou em análise (P-1128): a Confirmação dele. */
   const [following, setFollowing] = useState<string | null>(null)
+  /** A volta achou o cartão desta compra: o desafio aberto, ou o liberado depois de 48 h. */
+  const [cardBack, setCardBack] = useState<
+    { kind: 'challenge'; reference: string } | { kind: 'released' } | null
+  >(null)
   /** O "Tentar de novo" do limite: a resposta dele leva o foco (o botão sai da tela). */
   const retried = useRef(false)
   const choiceTitle = useRef<HTMLHeadingElement>(null)
@@ -298,15 +311,23 @@ export function PaymentStep({
   const seenMaxDays = shipping?.maxDays
   // O "Pagar" do cartão em envio também é um pagamento acompanhado, como a espera do Pix.
   const card = useCardSend()
+  const { raise: raiseCard } = card
   // O cartão sem notícia: a resposta perdida, ou a espera da tentativa dele que acabou sem
   // notícia (pode ter cobrado). Até o "Conferir" concluir, o Pix não gera e a guarda segura.
   const cardLost = card.lost || (!!card.problem?.awaited && pix.unconfirmed === 'unchecked')
   // O desafio do 3DS na tela: a página do banco pode concluir a compra, e a espera dele leva à
   // Confirmação. Só a guarda: o Pix segue (o servidor cancela o desafio antes de gerar). Também
-  // a caminho da Confirmação do Pix pago (`following`): a rota pode ter acabado de criar o pedido.
+  // a caminho da Confirmação do Pix pago (`following`): a rota pode ter acabado de criar o pedido;
+  // e enquanto a rota responde, que pode mandar à Confirmação do carrinho já comprado.
   const guard = useCheckoutGuard('pagamento', {
     pixReopen,
-    paying: pix.watching || card.paying || cardLost || card.challenge || following !== null,
+    paying:
+      pix.watching ||
+      card.paying ||
+      cardLost ||
+      card.challenge ||
+      following !== null ||
+      pixReopen === 'checking',
   })
   const { lines } = guard
   // O código Pix que não bate mais com o total de agora: a marca e o cancelamento, também com o
@@ -346,13 +367,32 @@ export function PaymentStep({
           setReopen('limited')
           return
         }
-        // Pago ou em análise (P-1128): a Confirmação dele; a tela espera no esqueleto até lá.
+        // Pago ou em análise (P-1128), ou o cartão desta compra em curso ou já comprado: a
+        // Confirmação dele; a tela espera no esqueleto até lá.
         if (open.kind === 'follow') {
           // A Confirmação pode demorar a abrir (rede lenta): o prazo não tira a tela do esqueleto.
           clearTimeout(deadline)
           setFollowing(open.reference)
           return
         }
+        // O desafio do banco ainda aberto: a espera dele, como antes da recarga, sem tirar o foco
+        // (entra ao abrir a tela, como o Pix reaberto).
+        if (open.kind === 'challenge') {
+          raiseCard(
+            {
+              message: CONFIRMING,
+              action: 'challenge',
+              reference: open.reference,
+              until: open.until,
+            },
+            { quiet: true },
+          )
+          setCardBack({ kind: 'challenge', reference: open.reference })
+          setMethod('card')
+          setReopen('available')
+          return
+        }
+        if (open.kind === 'released') setCardBack({ kind: 'released' })
         if (open.kind === 'open') {
           // O resumo mostra o prazo deste Pix, o que ele cobra, não o da cotação da Entrega
           // (decisão do dono, 07/12/2026); o serviço e o valor já são os mesmos (a rota confere).
@@ -380,6 +420,7 @@ export function PaymentStep({
     seenCents,
     seenMaxDays,
     showPix,
+    raiseCard,
     save,
     readLatest,
   ])
@@ -450,6 +491,24 @@ export function PaymentStep({
                   >
                     {TITLE}
                   </h2>
+                  {cardBack?.kind === 'released' && reopen !== 'limited' ? (
+                    // O cartão em análise há mais de 48 h (D-0107): a cliente pode pagar de novo, e
+                    // sabe o que acontece se os dois forem aprovados. Entra sem ação dela: a região
+                    // viva o diz.
+                    <div data-slot="card-released-notice" className="mb-4">
+                      <LoadingAnnouncer label={CARD_RELEASED} />
+                      <CardAlert tone="warning" className="text-pretty">
+                        <span data-slot="card-released">{CARD_RELEASED}</span>
+                      </CardAlert>
+                    </div>
+                  ) : null}
+                  {/* O desafio da volta entra sem ação da cliente e sem o foco: a região viva o diz.
+                      Só ele: o desafio de outro "Pagar" pede o contrário ("Siga os passos"). */}
+                  {cardBack?.kind === 'challenge' &&
+                  card.problem?.action === 'challenge' &&
+                  card.problem.reference === cardBack.reference ? (
+                    <LoadingAnnouncer label={CONFIRMING} />
+                  ) : null}
                   {reopen === 'limited' ? (
                     // Não se sabe se há um Pix aberto (o limite, o pedido sem IP, o erro do servidor ou a
                     // falta de resposta), então nenhuma forma (um Pix novo cancelaria o QR que a
@@ -484,6 +543,7 @@ export function PaymentStep({
                               forget: card.forget,
                               paying: card.paying || cardLost,
                               lost: cardLost,
+                              sent: card.sent,
                             }}
                           />
                         }

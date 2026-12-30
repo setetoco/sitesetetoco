@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { CONFIRMING_WAIT_MS } from '@/components/Checkout/paymentRefusal'
-import { refusalMessage } from '@/lib/checkout/cardMessages'
+import { CARD_PAUSED, refusalMessage } from '@/lib/checkout/cardMessages'
 import { pageBusy, watchedPurchase } from '@/providers/Auth/pageBusy'
 
 import { axeViolations } from '../helpers/axe'
@@ -210,6 +210,30 @@ describe('CardPanel — envio', () => {
         expect(actions()).toEqual(['Tentar de novo'])
         expect(brickPlace()).toBeNull()
         expect(router.replace).not.toHaveBeenCalled()
+        expect(await axeViolations(cardPanel()!)).toEqual([])
+      },
+    )
+
+    // B2 do item 5 da revisão da etapa 11: a recusa tardia que pausou o cartão. Antes, "use outro
+    // cartão" e o formulário: ela digitava outro e só então lia que o cartão estava pausado.
+    test.each(confirmingCases)(
+      '%s, a tentativa em curso recusada com o cartão pausado → a frase da pausa, anunciada sem mexer no foco, sem o formulário nem "Tentar de novo"',
+      async (_, outcome) => {
+        const answer = pendingState()
+        api.initiate.mockResolvedValueOnce(outcome)
+        await renderStep()
+        await choose('Cartão de crédito')
+        expect(await pay()).toBe('rejeitou')
+        act(() => radio('Pix').focus())
+        await answer({
+          ok: true,
+          status: { estado: 'recusado', recusa: 'limite', forma: 'card', cartaoPausado: true },
+        })
+        expect(message()).toBe(CARD_PAUSED)
+        expect(notice()!.textContent).toBe(CARD_PAUSED)
+        expect(document.activeElement).toBe(radio('Pix'))
+        expect(actions()).toEqual([])
+        expect(brickPlace()).toBeNull()
         expect(await axeViolations(cardPanel()!)).toEqual([])
       },
     )
@@ -728,6 +752,28 @@ describe('CardPanel — envio', () => {
       },
     )
 
+    // B4 do item 5 da revisão da etapa 11: o desafio cancelado ou vencido depois do COMPLETE
+    // dizia "não foi possível aprovar" (erro); sem o COMPLETE, "não encontramos cobrança". Os
+    // dois caminhos, o mesmo texto, sem cara de recusa.
+    test.each(['cancelado', 'expirado', 'sem_cobranca'])(
+      'a página do banco conclui (COMPLETE) e o desafio acaba %s → "não encontramos cobrança", em cor de aviso',
+      async (estado) => {
+        api.initiate.mockResolvedValueOnce(challenged())
+        await renderStep()
+        await choose('Cartão de crédito')
+        await pay()
+        api.status.mockResolvedValueOnce({ ok: true, status: { estado } })
+        post()
+        await settle()
+        expect(frame()).toBeNull()
+        expect(message()).toBe(NOT_CHARGED)
+        expect(cardPanel()!.querySelector('p[tabindex="-1"]')!.className).toContain(
+          'text-feedback-aviso-texto',
+        )
+        expect(router.replace).not.toHaveBeenCalled()
+      },
+    )
+
     test.each([
       ['de outra origem', () => post({ status: 'COMPLETE' }, 'https://golpe.example')],
       ['de http', () => post({ status: 'COMPLETE' }, 'http://www.mercadopago.com.br')],
@@ -819,6 +865,25 @@ describe('CardPanel — envio', () => {
         expect(guard.paying.at(-1)).toBe(false)
       })
 
+      // B2: a recusa do desafio que pausou o cartão. Antes, "tente de novo" e o formulário.
+      test('recusada no banco com o cartão pausado → a frase da pausa com o foco, sem o formulário', async () => {
+        await challengedOnFakeClock()
+        attemptState({
+          estado: 'recusado',
+          recusa: 'autenticacao',
+          forma: 'card',
+          cartaoPausado: true,
+        })
+        await advance(5_000)
+        expect(frame()).toBeNull()
+        expect(focusedText()).toBe(CARD_PAUSED)
+        expect(brickPlace()).toBeNull()
+        expect(actions()).toEqual([])
+        // passada a pausa, o cartão de novo (como a pausa da resposta do "Pagar")
+        await advance(60 * 60_000)
+        expect(actions()).toEqual(['Tentar o cartão de novo'])
+      })
+
       test('COMPLETE com a aba escondida: a última consulta, no fim da espera, traz a recusa → o texto dela', async () => {
         await challengedOnFakeClock()
         attemptState({ estado: 'aguardando' })
@@ -880,6 +945,111 @@ describe('CardPanel — envio', () => {
         expect(frame()).toBeNull()
         expect(focusedText()).toBe(LOST)
         expect(actions()).toEqual(['Conferir'])
+      })
+    })
+
+    /**
+     * A volta ao Pagamento (F5, ou a aba que o navegador recarregou na ida ao app do banco) com o
+     * desafio ainda aberto (A2 do item 5 da revisão da etapa 11): a rota diz `challenge`, e a tela
+     * espera por ele como antes da recarga, sem a página do banco (mostrá-la de novo depende da
+     * P-2425).
+     */
+    describe('a volta ao Pagamento com o desafio ainda aberto', () => {
+      const BACK = 'ref-da-volta'
+      const until = (ms: number) => new Date(Date.now() + ms).toISOString()
+      const announced = () =>
+        Array.from(document.querySelectorAll('[role="status"]')).map((node) => node.textContent)
+
+      test('o Cartão marcado, "sendo confirmado" e "Usar outro cartão", sem a página do banco nem o formulário; o foco não sai do lugar', async () => {
+        api.openPix.mockResolvedValue({ kind: 'challenge', reference: BACK, until: until(60_000) })
+        render(tree())
+        await settle()
+        expect((radio('Cartão de crédito') as HTMLInputElement).checked).toBe(true)
+        expect(message()).toBe(CONFIRMING)
+        expect(frame()).toBeNull()
+        expect(brickPlace()).toBeNull()
+        expect(actions()).toEqual([OTHER_CARD])
+        // o foco fica onde a tela o pôs ao abrir (o título da etapa), nunca na mensagem
+        expect(cardPanel()!.contains(document.activeElement)).toBe(false)
+        // o aviso entra no lugar do esqueleto sem ação da cliente: a região viva o diz
+        await settle()
+        expect(announced()).toContain(CONFIRMING)
+        // o banco pode concluir a compra: o carrinho comprado não a tira dali
+        expect(guard.paying.at(-1)).toBe(true)
+        expect(pageBusy()).toBe(true)
+        expect(watchedPurchase()).toBeTruthy()
+        expect(router.replace).not.toHaveBeenCalled()
+        expect(await axeViolations(cardPanel()!)).toEqual([])
+      })
+
+      test('"Usar outro cartão" → o formulário volta; a guarda solta o carrinho', async () => {
+        api.openPix.mockResolvedValue({ kind: 'challenge', reference: BACK, until: until(60_000) })
+        await renderStep()
+        act(() => fireEvent.click(within(cardPanel()!).getByRole('button', { name: OTHER_CARD })))
+        await settle()
+        expect(brickPlace()).not.toBeNull()
+        expect(cardPanel()!.textContent).not.toContain(CONFIRMING)
+        expect(guard.paying.at(-1)).toBe(false)
+      })
+
+      // O anúncio é só do desafio da volta: o desafio novo de outro "Pagar" pede o contrário
+      // ("Siga os passos"), e o leitor não pode ouvir "Não pague de novo" junto.
+      test('"Usar outro cartão", outro "Pagar" e o banco pede de novo → nada de "sendo confirmado" anunciado, só o desafio novo', async () => {
+        api.openPix.mockResolvedValue({ kind: 'challenge', reference: BACK, until: until(60_000) })
+        await renderStep()
+        act(() => fireEvent.click(within(cardPanel()!).getByRole('button', { name: OTHER_CARD })))
+        await settle()
+        api.initiate.mockResolvedValueOnce(challenged())
+        expect(await pay()).toBe('rejeitou')
+        await settle()
+        expect(focusedText()).toBe(CHALLENGE)
+        expect(announced()).not.toContain(CONFIRMING)
+      })
+
+      describe('a espera (temporizador falso)', () => {
+        beforeEach(() => {
+          vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+        })
+        afterEach(() => {
+          vi.useRealTimers()
+        })
+        const advance = (ms: number) =>
+          act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+        async function back(ms = 10 * 60_000) {
+          api.openPix.mockResolvedValue({ kind: 'challenge', reference: BACK, until: until(ms) })
+          render(tree())
+          await advance(0)
+          expect(message()).toBe(CONFIRMING)
+        }
+
+        test('aprovado no app do banco → a Confirmação dele', async () => {
+          await back()
+          api.status.mockResolvedValue({ ok: true, status: { estado: 'pago' } })
+          await advance(5_000)
+          expect(checked()).toEqual([BACK])
+          expect(router.replace).toHaveBeenCalledWith('/checkout/confirmacao/ref-da-volta')
+        })
+
+        test('recusado no banco → a recusa da autenticação e o formulário', async () => {
+          await back()
+          api.status.mockResolvedValue({
+            ok: true,
+            status: { estado: 'recusado', recusa: 'autenticacao', forma: 'card' },
+          })
+          await advance(5_000)
+          expect(focusedText()).toBe(refusalMessage('autenticacao'))
+          expect(brickPlace()).not.toBeNull()
+        })
+
+        test('o fim da espera que a rota deu sem notícia → a resposta perdida e "Conferir" (pode ter cobrado)', async () => {
+          await back(60_000)
+          await advance(59_999)
+          expect(message()).toBe(CONFIRMING)
+          await advance(1)
+          expect(focusedText()).toBe(LOST)
+          expect(actions()).toEqual(['Conferir'])
+          expect(brickPlace()).toBeNull()
+        })
       })
     })
   })

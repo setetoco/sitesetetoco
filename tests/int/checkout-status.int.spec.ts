@@ -1,12 +1,13 @@
 // @vitest-environment node
 import { createLocalReq, getPayload, type Payload } from 'payload'
-import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import * as route from '@/app/(app)/checkout/estado/route'
 import { refusalKindOf } from '@/lib/checkout/cardMessages'
 import { checkoutStatusReader, MP_UNANSWERED } from '@/lib/checkout/status'
 import { saoPauloDayKey } from '@/lib/locale'
 import { orderTotals } from '@/lib/payment'
+import { countLateCardRefusal } from '@/lib/rateLimit/cardRefusals'
 import { ORDER_CODE_PATTERN } from '@/lib/orderCode'
 import { addBusinessDays } from '@/lib/shipping/deliveryDate'
 import type {
@@ -1733,5 +1734,74 @@ describe('pago um pagamento do carrinho pela conferência, os outros Pix dele s�
     expect(
       (await payload.findByID({ collection: 'transactions', id: other.tx.id, depth: 0 })).status,
     ).toBe('cancelled')
+  })
+})
+
+/**
+ * B2 do item 5 da revisão da etapa 11: a recusa tardia que pausou o cartão (no desafio do 3DS ou
+ * na análise) chega à tela pelo estado da compra. Ele diz só que pausou, nunca o prazo (D-0054).
+ * Uma conta só destes testes: a pausa vale para a conta inteira.
+ */
+describe('GET /checkout/estado: o cartão pausado', () => {
+  let paused: number
+  let pausedToken: string
+  beforeAll(async () => {
+    const email = `pausada-estado-${stamp}@exemplo.com.br`
+    paused = (
+      await payload.create({
+        collection: 'users',
+        data: { email, password: PASSWORD, roles: ['customer'] },
+        context: { publicSignup: true },
+      })
+    ).id
+    pausedToken = await sessionToken(payload, { email, password: PASSWORD })
+  })
+  // O teto de recusas de verdade (o arquivo desliga os limites).
+  beforeEach(() => void vi.stubEnv('RATE_LIMITS_OFF', '0'))
+  afterEach(() => void vi.unstubAllEnvs())
+
+  /** Uma tentativa recusada da conta de `customer`. */
+  const refused = async (customer: number, method: 'pix' | 'card') => {
+    const reference = crypto.randomUUID()
+    await payload.create({
+      collection: 'transactions',
+      data: {
+        customer,
+        amount: 12350,
+        currency: 'BRL',
+        paymentMethod: 'mercadopago',
+        status: 'failed',
+        mercadopago: {
+          reference,
+          paymentId: nextPaymentId(),
+          paymentMethodId: method === 'pix' ? 'pix' : 'visa',
+          statusDetail: method === 'pix' ? 'rejected_by_bank' : 'cc_rejected_high_risk',
+        },
+      },
+    })
+    return reference
+  }
+
+  test('sem pausa, o cartão recusado não diz nada da pausa', async () => {
+    const reference = await refused(buyer, 'card')
+    const body = await (await get(`?ref=${reference}`)).json()
+    expect(body).toMatchObject({ estado: 'recusado', forma: 'card' })
+    expect(body).not.toHaveProperty('cartaoPausado')
+  })
+
+  test('as recusas tardias que pausaram o cartão da conta → recusado com `cartaoPausado`, sem o prazo', async () => {
+    const card = await refused(paused, 'card')
+    const pix = await refused(paused, 'pix')
+    for (let i = 0; i < 3; i++) await countLateCardRefusal(payload, paused)
+    const res = await get(`?ref=${card}`, pausedToken)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({
+      estado: 'recusado',
+      recusa: refusalKindOf('cc_rejected_high_risk'),
+      forma: 'card',
+      cartaoPausado: true,
+    })
+    // O Pix recusado não fala do cartão.
+    expect(await (await get(`?ref=${pix}`, pausedToken)).json()).not.toHaveProperty('cartaoPausado')
   })
 })

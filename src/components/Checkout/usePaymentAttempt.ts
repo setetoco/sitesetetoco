@@ -137,13 +137,14 @@ export function usePaymentAttempt({
   const productsCents = cartSummary(lines).subtotalCents
 
   /**
-   * `beforeSend` roda logo antes do pedido ao servidor (nada roda se a tentativa para antes).
+   * `beforeSend` roda logo antes do pedido ao servidor (nada roda se a tentativa para antes), com
+   * o código do clique que vai nele.
    * `waitTurn`: a vez desta tentativa (um pagamento por vez na tela), esperada depois do token
    * do Turnstile, que é pedido com o painel ainda na tela.
    */
   async function attempt(
     payment: InitiateInput['payment'],
-    beforeSend?: () => void,
+    beforeSend?: (click: string) => void,
     waitTurn?: () => Promise<void>,
   ): Promise<AttemptEnd> {
     if (!cpf) {
@@ -171,9 +172,9 @@ export function usePaymentAttempt({
     if (cartID === undefined || !email || !contact || !delivery || !shipping) return retry(GENERIC)
     // Este pagamento vai ao servidor: a espera do pagamento anterior (P-1112) não fala por ele.
     watch.forgetPrevious()
-    beforeSend?.()
     // Um código por clique (G10a-2): fica na tentativa, e o "Conferir" pergunta por ele.
     const click = crypto.randomUUID()
+    beforeSend?.(click)
     markSent(click)
     const outcome = await initiateCheckoutPayment({
       cartID,

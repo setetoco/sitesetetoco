@@ -14,6 +14,7 @@ import { CARD_PAUSE_SECONDS, pausedMessage, refusalMessage } from '@/lib/checkou
 import { CHALLENGE_MINUTES } from '@/lib/checkout/challenge'
 import { NOT_CHARGING } from '@/lib/checkout/notCharging'
 import { installmentPlan } from '@/lib/payment'
+import { useAuth } from '@/providers/Auth'
 import { usePageBusy, useWatchedPurchase } from '@/providers/Auth/pageBusy'
 import { cn } from '@/utilities/cn'
 
@@ -25,6 +26,7 @@ import { useCheckoutState } from './CheckoutState'
 import { checkAttempt } from './attemptCheck'
 import { openConfirmation } from './openConfirmation'
 import {
+  CARD_APPROVED,
   CARD_SENDING,
   CHALLENGE,
   CONFIRMING,
@@ -35,6 +37,7 @@ import {
   NOT_FOUND,
   SLOW_SEND_MS,
   STILL_PROCESSING,
+  UNFOCUSED_SAY_MS,
 } from './paymentRefusal'
 import type { usePixWatch } from './PixPanel'
 import {
@@ -174,6 +177,13 @@ type CardBrickProps = {
   onRetry: () => void
   /** O "Pagar" do Brick: a Promise que ele espera (resolvida, pago; rejeitada, o formulário). */
   onSubmit: (formData: CardFormData) => Promise<void>
+  /**
+   * Um "Pagar" em envio: o erro crítico do Brick espera a resposta dele (B6). Até lá o cartão pode
+   * estar cobrando, e a falha diria "tente de novo".
+   */
+  sending: boolean
+  /** O envio já começado, lido na hora: o erro do mesmo instante do "Pagar" chega antes do desenho. */
+  sendingStarted: () => boolean
 }
 
 /** Um campo do Brick no esqueleto: o rótulo e a caixa. */
@@ -223,9 +233,20 @@ const BRICK_HEIGHT = 'min-h-134 sm:min-h-104'
  * Brick é desmontado e fica a mensagem com "Tentar de novo" (o erro crítico que chega com
  * o foco dentro do Brick leva o foco à mensagem). O cartão de um tipo que a loja exclui
  * (débito, pré-pago): o Brick segue na tela, com o aviso do que a loja aceita, anunciado,
- * até o número mudar ou a mensagem de erro do próprio Brick sair. Sai da tela, desmonta.
+ * até o número mudar ou a mensagem de erro do próprio Brick sair. Sai da tela, desmonta. O erro
+ * crítico com um "Pagar" em envio (`sending`) só vale depois da resposta: cobrado, o painel sai
+ * para a Confirmação; recusado, a falha entra com a recusa.
  */
-function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: CardBrickProps) {
+function CardBrick({
+  publicKey,
+  totalCents,
+  email,
+  cpf,
+  onRetry,
+  onSubmit,
+  sending,
+  sendingStarted,
+}: CardBrickProps) {
   const { mp, failed: sdkFailed } = useMercadoPago(publicKey)
   // O id do lugar do Brick (o SDK o procura no documento): só letras, números e hífen.
   const id = `cartao-${useId().replace(/[^a-zA-Z0-9-]/g, '')}`
@@ -235,6 +256,13 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
   const [creditOnly, setCreditOnly] = useState(false)
   // O envio de agora (com o estado de agora), sem remontar o Brick a cada desenho.
   const submit = useEffectEvent((formData: CardFormData) => onSubmit(formData))
+  const sendingNow = useEffectEvent(() => sending || sendingStarted())
+  /** O erro crítico que chegou com um "Pagar" em envio, à espera da resposta dele. */
+  const [heldFailure, setHeldFailure] = useState(false)
+  if (heldFailure && !sending) {
+    setHeldFailure(false)
+    setStatus('failed')
+  }
   const failureRef = useRef<HTMLParagraphElement>(null)
   /** O erro crítico chegou com o foco dentro do Brick, que vai ser desmontado. */
   const focusFailureRef = useRef(false)
@@ -321,6 +349,11 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
             if (!active) return
             if (error.message === TYPE_NOT_ALLOWED) setCreditOnly(true)
             if (error.type !== 'critical') return
+            // Com um "Pagar" em envio, a resposta dele leva o foco (a recusa, ou o aprovado).
+            if (sendingNow()) {
+              setHeldFailure(true)
+              return
+            }
             focusFailureRef.current = host.contains(document.activeElement)
             setStatus('failed')
           },
@@ -410,11 +443,11 @@ function CardBrick({ publicKey, totalCents, email, cpf, onRetry, onSubmit }: Car
  * sem o Brick, a mensagem manda ao Pix (a escolha da forma fica logo acima); passada a pausa
  * (`until`), "Tentar o cartão de novo" traz o Brick de volta;
  * `challenge` (o banco pede a confirmação da compra, 3DS): sem o Brick, a página do banco
- * (`url`) e "Usar outro cartão".
+ * (`url`) e "Usar outro cartão"; `paid` (aprovado, a caminho da Confirmação): só a mensagem.
  */
 type CardProblem = {
   message: string
-  action: 'retry' | 'wait' | 'confirm' | 'cart' | 'check' | 'paused' | 'challenge'
+  action: 'retry' | 'wait' | 'confirm' | 'cart' | 'check' | 'paused' | 'challenge' | 'paid'
   /** No `check`: o código do clique cuja resposta se perdeu. */
   click?: string
   /**
@@ -428,6 +461,11 @@ type CardProblem = {
   awaited?: true
   /** A tentativa esperada é anterior a este clique: o fim dela sem cobrar não é recusa deste cartão. */
   earlier?: true
+  /**
+   * A espera é a do desafio do 3DS que a página do banco deu por concluído: fechado sem cobrar
+   * (cancelado, vencido), é o "sem cobrança" de quando a página não avisa (B4), nunca recusa.
+   */
+  challenged?: true
   /** A espera acabou sem confirmação: a mensagem já é o que houve (um erro, não um aviso). */
   ended?: true
   /** No `challenge`: a página do desafio do banco (https do Mercado Pago, `challengeUrl`). */
@@ -446,8 +484,11 @@ type CardProblem = {
   previous?: true
 }
 
-/** O fim de uma tentativa: cobrou, a tela saiu sem cobrar (nada a mostrar), ou o que mostrar. */
-type CardAttempt = CardProblem | 'paid' | 'left'
+/**
+ * O fim de uma tentativa: cobrou (`approved`, aprovado; `paid`, o resto que cobra: em análise,
+ * pendente, desconhecido), a tela saiu sem cobrar (nada a mostrar), ou o que mostrar.
+ */
+type CardAttempt = CardProblem | 'approved' | 'paid' | 'left'
 
 /**
  * O envio do "Pagar" do Cartão, para quem monta a tela (a `PaymentStep`): o `CardPanel` só
@@ -462,21 +503,27 @@ type CardAttempt = CardProblem | 'paid' | 'left'
  * - `paying`: do envio até a recusa; cobrado, até a tela sair para a Confirmação (o
  *   carrinho que chega comprado no meio não tira o cliente do Pagamento); com a resposta
  *   perdida (`check`), até o "Conferir" concluir: pode ter cobrado;
- * - `slow`: o envio sem resposta passou de `SLOW_SEND_MS` ("Ainda processando");
+ * - `slow`: o envio sem resposta passou de `SLOW_SEND_MS` ("Ainda processando"), contados do
+ *   pedido ao servidor (`sent`), não do clique: antes, o anti-robô e a vez do Pix;
+ * - `sent`: o pedido deste envio já saiu (o painel do Pix só então diz "sendo enviado");
  * - `check`: o "Conferir" (um por vez); `checking` diz se ele roda;
  * - `lost`: a resposta do último "Pagar" se perdeu e o "Conferir" ainda não concluiu;
  * - `sendingTotal`: o Total do Brick durante o envio (o valor que muda no meio dele,
  *   `frete_mudou` ou `total_mudou`, não monta um Brick novo antes do "Confirmar");
  * - `raise`: o fim do desafio do 3DS sem cobrar ou sem notícia, no lugar dele, com o foco;
  * - `challenge`: o desafio do 3DS está na tela (a página do banco pode concluir a compra: a
- *   guarda segura o carrinho comprado, mas o Pix segue, e o servidor cancela o desafio).
+ *   guarda segura o carrinho comprado, mas o Pix segue, e o servidor cancela o desafio);
+ * - `charged`: o envio cobrou e a tela vai à Confirmação (`approved`, aprovado; `other`, em
+ *   análise ou pendente): o formulário não volta.
  */
 export function useCardSend() {
   const [problem, setProblem] = useState<CardProblem | null>(null)
   const [sendingTotal, setSendingTotal] = useState<number | null>(null)
   const [paying, setPaying] = useState(false)
   const [slow, setSlow] = useState(false)
+  const [sent, setSent] = useState(false)
   const [checking, setChecking] = useState<'sent' | null>(null)
+  const [charged, setCharged] = useState<'approved' | 'other' | null>(null)
   const checkingRef = useRef(false)
   /** Abortado quando a tela de Pagamento sai: o "Conferir" para de perguntar. */
   const screenRef = useRef<AbortController | null>(null)
@@ -489,37 +536,69 @@ export function useCardSend() {
   /** A recusa ainda não levou o foco (chegou agora, ou com o painel fora da tela). */
   const focusRef = useRef(false)
 
-  const send = useCallback((totalCents: number, run: () => Promise<CardAttempt>) => {
-    if (sendingRef.current) return sendingRef.current
-    setSendingTotal(totalCents)
-    setProblem(null)
-    setPaying(true)
-    const slowTimer = setTimeout(() => setSlow(true), SLOW_SEND_MS)
-    const sending = run()
-      .catch((): CardProblem => ({ message: GENERIC, action: 'retry' }))
-      .then((found) => {
+  const send = useCallback(
+    (totalCents: number, run: (sent: (click: string) => void) => Promise<CardAttempt>) => {
+      if (sendingRef.current) return sendingRef.current
+      setSendingTotal(totalCents)
+      setProblem(null)
+      setPaying(true)
+      let slowTimer: ReturnType<typeof setTimeout> | undefined
+      /** O código do clique cujo pedido já saiu: daí, o erro pode ter cobrado (B7). */
+      let sentClick: string | undefined
+      const markSent = (click: string) => {
+        sentClick = click
+        setSent(true)
         clearTimeout(slowTimer)
-        setSlow(false)
-        setSendingTotal(null)
-        // Cobrado, a trava fica: outro "Pagar" antes de a tela sair recebe esta Promise.
-        if (found === 'paid') return
-        sendingRef.current = null
-        focusRef.current = found !== 'left'
-        setProblem(found === 'left' ? null : found)
-        // Resposta perdida: pode ter cobrado; segue acompanhado até o "Conferir" concluir.
-        setPaying(found !== 'left' && found.action === 'check')
-        throw new Error('cartão não cobrado')
-      })
-    sendingRef.current = sending
-    return sending
-  }, [])
+        slowTimer = setTimeout(() => setSlow(true), SLOW_SEND_MS)
+      }
+      const sending = run(markSent)
+        // O erro que ninguém esperava: antes do pedido, "tente de novo"; depois, pode ter cobrado,
+        // e é a resposta perdida, com o "Conferir" daquele clique (nunca "tente de novo").
+        .catch((): CardProblem =>
+          sentClick
+            ? { message: LOST, action: 'check', click: sentClick }
+            : { message: GENERIC, action: 'retry' },
+        )
+        .then((found) => {
+          clearTimeout(slowTimer)
+          setSlow(false)
+          setSendingTotal(null)
+          // Cobrado, a trava fica: outro "Pagar" antes de a tela sair recebe esta Promise (e o
+          // painel do Pix segue dizendo que o cartão foi enviado).
+          if (found === 'approved' || found === 'paid') {
+            setCharged(found === 'approved' ? 'approved' : 'other')
+            return
+          }
+          setSent(false)
+          sendingRef.current = null
+          focusRef.current = found !== 'left'
+          setProblem(found === 'left' ? null : found)
+          // Resposta perdida: pode ter cobrado; segue acompanhado até o "Conferir" concluir.
+          setPaying(found !== 'left' && found.action === 'check')
+          throw new Error('cartão não cobrado')
+        })
+      sendingRef.current = sending
+      return sending
+    },
+    [],
+  )
   /**
    * A mensagem sai: o Brick volta ("Confirmar", "Tentar de novo"), ou o Pix foi ao servidor.
-   * A recusa que o cliente ainda não viu (chegou com o painel fora da tela) fica.
+   * A recusa que o cliente ainda não viu (chegou com o painel fora da tela) fica; o desafio, não.
    */
   const forget = useCallback(() => {
-    if (!focusRef.current) setProblem(null)
+    // O desafio do 3DS sai sempre: o envio seguinte (o Pix, ou outro cartão) o cancela no
+    // servidor antes de cobrar, e a página do banco não vale mais, vista ou não (B5).
+    setProblem((current) => {
+      if (current?.action === 'challenge') {
+        focusRef.current = false
+        return null
+      }
+      return focusRef.current ? current : null
+    })
   }, [])
+  /** Um envio em curso agora, antes mesmo do desenho que mostra o `paying`. */
+  const sendingStarted = useCallback(() => sendingRef.current !== null, [])
   /** O foco pedido pela recusa que ninguém viu ainda, lido uma vez só. */
   const takeFocus = useCallback(() => {
     const focus = focusRef.current
@@ -528,10 +607,11 @@ export function useCardSend() {
   }, [])
   /**
    * O "Conferir": o que ele concluir entra no lugar da mensagem, com o foco; a tela que saiu
-   * no meio (`null`) não muda nada.
+   * no meio (`null`) não muda nada. `quiet`: sem o foco (a volta ao Pagamento com o desafio
+   * aberto, que entra ao abrir a tela, como o Pix reaberto).
    */
-  const raise = useCallback((found: CardProblem) => {
-    focusRef.current = true
+  const raise = useCallback((found: CardProblem, { quiet = false }: { quiet?: boolean } = {}) => {
+    focusRef.current = !quiet
     setProblem(found)
     setPaying(found.action === 'check')
   }, [])
@@ -562,9 +642,12 @@ export function useCardSend() {
     sendingTotal,
     paying,
     slow,
+    sent,
+    sendingStarted,
     checking,
     lost,
     challenge,
+    charged,
     send,
     forget,
     takeFocus,
@@ -652,7 +735,9 @@ export function CardPanel({
   watch,
   card,
 }: CardPanelProps) {
-  const { email, cpf } = useCheckoutState()
+  const { cpf } = useCheckoutState()
+  // O e-mail da conta, o mesmo da cobrança: o guardado na Entrega pode ser o de antes de uma troca.
+  const email = useAuth().user?.email ?? null
   const router = useRouter()
   const askLogin = useAskLogin()
   const {
@@ -677,6 +762,23 @@ export function CardPanel({
   useEffect(() => {
     if (problem && takeFocus()) messageRef.current?.focus()
   }, [problem, takeFocus])
+  // Cobrado (B1): o formulário sai, e o foco que estava nele (ou perdido no `<body>`) vai à
+  // mensagem de aprovado, ou ao painel.
+  // Com o foco noutro lugar (a escolha da forma), ele fica, e o aprovado é dito pelo aviso.
+  const { charged } = card
+  // Depois do 1º desenho (`UNFOCUSED_SAY_MS`): com o painel montando agora, a região nasce vazia.
+  const [approvedUnfocused, setApprovedUnfocused] = useState(false)
+  useEffect(() => {
+    if (!charged) return
+    const panel = panelRef.current
+    const active = document.activeElement
+    if (!panel || !(active === document.body || active === null || panel.contains(active))) {
+      if (charged !== 'approved') return
+      const timer = setTimeout(() => setApprovedUnfocused(true), UNFOCUSED_SAY_MS)
+      return () => clearTimeout(timer)
+    }
+    ;(messageRef.current ?? panel).focus()
+  }, [charged])
 
   const retry = () => {
     setBrickRound((count) => count + 1)
@@ -705,7 +807,7 @@ export function CardPanel({
    * e não há o que mostrar (a tela saiu para a Entrega, ou o painel saiu da tela no meio da
    * verificação anti-robô: `AttemptEnd`); senão, o que mostrar.
    */
-  async function pay(formData: CardFormData): Promise<CardAttempt> {
+  async function pay(formData: CardFormData, sent: (click: string) => void): Promise<CardAttempt> {
     const holder = formData.payer?.identification
     const holderCpf = holder?.type === 'CPF' ? (holder.number ?? '').replace(/\D/g, '') : ''
     if (!holderCpf) return { message: CPF_ONLY, action: 'retry' }
@@ -718,8 +820,11 @@ export function CardPanel({
         holderCpf,
       },
       // A recusa que o Pix guardou é de antes desta tentativa, que vai ao servidor agora (o
-      // frete ou o estado dela pode mudar).
-      watch.forgetProblem,
+      // frete ou o estado dela pode mudar); daqui, o relógio do "Ainda processando".
+      (click) => {
+        watch.forgetProblem()
+        sent(click)
+      },
       // Um pagamento por vez: com um "Gerar código Pix" em envio, espera a resposta dele.
       watch.idle,
     )
@@ -749,7 +854,7 @@ export function CardPanel({
       }
       // Cobrado: daqui em diante nenhum erro vira "tente de novo" (o `catch` do envio).
       toConfirmation(reference)
-      return 'paid'
+      return status === 'approved' ? 'approved' : 'paid'
     }
     const { message, productsCents: cents } = end
     switch (end.step) {
@@ -806,7 +911,7 @@ export function CardPanel({
 
   const submit = (formData: CardFormData) => {
     setSentHere(true)
-    return card.send(totalCents, () => pay(formData))
+    return card.send(totalCents, (sent) => pay(formData, sent))
   }
 
   /**
@@ -820,7 +925,8 @@ export function CardPanel({
     click,
     reference,
     earlier,
-  }: Pick<CardProblem, 'click' | 'reference' | 'earlier'>) =>
+    challenged,
+  }: Pick<CardProblem, 'click' | 'reference' | 'earlier' | 'challenged'>) =>
     card.check(async (signal): Promise<CardProblem | null> => {
       const follow = (found: string, before?: true): CardProblem => {
         watch.confirm(CONFIRMING, found)
@@ -831,6 +937,7 @@ export function CardPanel({
           click,
           reference: found,
           ...(before ? { earlier: before } : {}),
+          ...(challenged ? { challenged } : {}),
         }
       }
       // A tentativa que a tela esperava segue sendo a mesma (anterior ou não).
@@ -858,18 +965,25 @@ export function CardPanel({
   // Sem notícia da tentativa (a espera acabou, ou o servidor não a conhece): pode ter cobrado.
   // Nunca "tente de novo" no cartão (decisão do dono, 07/12/2026): `LOST` e "Conferir".
   const unchecked = !!problem?.awaited && watch.unconfirmed === 'unchecked'
+  // Recusada com o cartão pausado (a recusa tardia que pausou, B2): a frase da pausa, também na
+  // tentativa anterior (a pausa é da conta).
+  const pausedUntil = problem?.awaited ? watch.unconfirmedPausedUntil : undefined
   const unconfirmed =
     problem?.awaited && watch.unconfirmed
       ? unchecked
         ? LOST
-        : // fechada sem nada no Mercado Pago: não é recusa do cartão (decisão do dono, 07/12/2026)
-          watch.unconfirmed === 'sem_cobranca'
-          ? NOT_CHARGED
-          : // a tentativa anterior acabou sem cobrar: este cartão nunca foi recusado (dono, 07/12/2026)
-            problem.earlier
-            ? EARLIER_NOT_DONE
-            : // o motivo que o servidor mandou (o banco recusou depois do desafio do 3DS, P-1132)
-              refusalMessage(watch.unconfirmedRefusal)
+        : pausedUntil
+          ? pausedMessage(watch.unconfirmedRefusal)
+          : // fechada sem nada no Mercado Pago: não é recusa do cartão (decisão do dono, 07/12/2026)
+            watch.unconfirmed === 'sem_cobranca' ||
+              (problem.challenged &&
+                (watch.unconfirmed === 'cancelado' || watch.unconfirmed === 'expirado'))
+            ? NOT_CHARGED
+            : // a tentativa anterior acabou sem cobrar: este cartão nunca foi recusado (dono, 07/12/2026)
+              problem.earlier
+              ? EARLIER_NOT_DONE
+              : // o motivo que o servidor mandou (o banco recusou depois do desafio do 3DS, P-1132)
+                refusalMessage(watch.unconfirmedRefusal)
       : null
   /**
    * A tentativa sendo confirmada vem antes de tudo (só a mensagem dela); acabada a espera
@@ -888,32 +1002,39 @@ export function CardPanel({
       : watch.previousEnd === 'conferindo'
         ? { message: LOST, action: 'check', previous: true }
         : null
-  const shown: CardProblem | null = watch.confirming
-    ? { message: watch.confirming, action: 'wait' }
-    : // O Pix desta aba sendo gerado (P-1106): nada a cobrar no cartão até o código chegar.
-      watch.generating
-      ? { message: PIX_GENERATING, action: 'wait', generating: true }
-      : previousView
-        ? previousView
-        : problem?.previous
-          ? null
-          : problem?.productsCents !== undefined && problem.productsCents !== productsCents
-            ? { message: GENERIC, action: 'retry' }
-            : problem && unconfirmed
-              ? unchecked
-                ? {
-                    message: LOST,
-                    action: 'check',
-                    click: problem.click,
-                    reference: problem.reference,
-                    ...(problem.earlier ? { earlier: true } : {}),
-                  }
-                : { ...problem, message: unconfirmed, ended: true }
-              : waiting
-                ? { message: CARD_SENDING, action: 'wait' }
-                : problem
+  const shown: CardProblem | null = card.charged
+    ? // Cobrado, a caminho da Confirmação: o aviso de aprovado (B1), ou nada (a Confirmação diz).
+      card.charged === 'approved'
+      ? { message: CARD_APPROVED, action: 'paid' }
+      : null
+    : watch.confirming
+      ? { message: watch.confirming, action: 'wait' }
+      : // O Pix desta aba sendo gerado (P-1106): nada a cobrar no cartão até o código chegar.
+        watch.generating
+        ? { message: PIX_GENERATING, action: 'wait', generating: true }
+        : previousView
+          ? previousView
+          : problem?.previous
+            ? null
+            : problem?.productsCents !== undefined && problem.productsCents !== productsCents
+              ? { message: GENERIC, action: 'retry' }
+              : problem && unconfirmed
+                ? unchecked
+                  ? {
+                      message: LOST,
+                      action: 'check',
+                      click: problem.click,
+                      reference: problem.reference,
+                      ...(problem.earlier ? { earlier: true } : {}),
+                    }
+                  : pausedUntil
+                    ? { message: unconfirmed, action: 'paused', until: pausedUntil }
+                    : { ...problem, message: unconfirmed, ended: true }
+                : waiting
+                  ? { message: CARD_SENDING, action: 'wait' }
+                  : problem
   const view = shown
-  const brick = !view || view.action === 'retry'
+  const brick = !card.charged && (!view || view.action === 'retry')
   /** A pausa do cartão acabou (P-1190): o Brick pode voltar. */
   const pauseOver = usePassed(view?.action === 'paused' ? view.until : undefined)
   /**
@@ -953,6 +1074,8 @@ export function CardPanel({
           cpf={cpf}
           onRetry={retry}
           onSubmit={submit}
+          sending={card.paying}
+          sendingStarted={card.sendingStarted}
         />
       ) : null}
       {view ? (
@@ -960,32 +1083,36 @@ export function CardPanel({
           ref={messageRef}
           focusable
           tone={
-            // o "sem cobrança" e o fim da tentativa anterior nunca têm cara de recusa (dono, 07/12/2026)
-            view.message === NOT_CHARGED ||
-            view.message === EARLIER_NOT_DONE ||
-            view.generating ||
-            (!view.ended &&
-              (view.action === 'confirm' ||
-                view.action === 'wait' ||
-                view.action === 'check' ||
-                view.action === 'challenge'))
-              ? 'warning'
-              : 'error'
+            view.action === 'paid'
+              ? 'success'
+              : // o "sem cobrança" e o fim da tentativa anterior nunca têm cara de recusa (dono, 07/12/2026)
+                view.message === NOT_CHARGED ||
+                  view.message === EARLIER_NOT_DONE ||
+                  view.generating ||
+                  (!view.ended &&
+                    (view.action === 'confirm' ||
+                      view.action === 'wait' ||
+                      view.action === 'check' ||
+                      view.action === 'challenge'))
+                ? 'warning'
+                : 'error'
           }
           className="text-pretty"
         >
           {view.message}
         </CardAlert>
       ) : null}
-      {view?.action === 'challenge' && view.url && view.reference && view.until ? (
+      {/* Sem `url`: o desafio da volta ao Pagamento (F5), sem a página do banco (P-2425); a
+          espera e "Usar outro cartão" seguem iguais. */}
+      {view?.action === 'challenge' && view.reference && view.until ? (
         <>
           <CardChallenge
             // Outro desafio (outro "Pagar"): outra página e outra espera.
             key={view.reference}
-            url={view.url}
+            {...(view.url ? { url: view.url } : {})}
             reference={view.reference}
             until={view.until}
-            onComplete={() => void confer({ reference: view.reference })}
+            onComplete={() => void confer({ reference: view.reference, challenged: true })}
             onPaid={toConfirmation}
             onEnd={(found: ChallengeEnd) => card.raise(found)}
           />
@@ -1035,7 +1162,9 @@ export function CardPanel({
       {/* O fim da espera troca a mensagem sem mexer no foco: o leitor ouve por aqui. Desde o
           1º desenho, para o anúncio sair (docs/04-frontend/formularios.md, Formulários 6). */}
       <p data-slot="card-notice" aria-live="polite" className="sr-only">
-        {(watch.previousEnd ? previousView?.message : null) ?? unconfirmed ?? ''}
+        {approvedUnfocused
+          ? CARD_APPROVED
+          : ((watch.previousEnd ? previousView?.message : null) ?? unconfirmed ?? '')}
       </p>
       {/* O desafio da Cloudflare, se ela pedir interação (sem ela, nada aparece). */}
       <TurnstileSlot container={container} interactive={interactive} />

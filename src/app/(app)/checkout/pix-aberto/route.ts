@@ -1,5 +1,5 @@
 import { after } from 'next/server'
-import { createLocalReq } from 'payload'
+import { createLocalReq, type Payload } from 'payload'
 import { z } from 'zod'
 
 import { MAX_DB_ID } from '@/lib/cart/rules'
@@ -7,8 +7,10 @@ import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
 import { OPEN_PIX_CEILING_MS } from '@/lib/checkout/deadline'
 import { checkoutFingerprint } from '@/lib/checkout/fingerprint'
 import { cartOfUser } from '@/lib/checkout/ownedCart'
-import { moneyOnHold } from '@/lib/checkout/purchase'
+import { CHALLENGE_MINUTES } from '@/lib/checkout/challenge'
+import { moneyOnHold, purchaseReference } from '@/lib/checkout/purchase'
 import { shippingHolds } from '@/lib/checkout/pendingValidity'
+import { idOf } from '@/lib/product/stock'
 import { shippingDays } from '@/lib/checkout/shippingCharge'
 import { MAX_JSON_BODY_BYTES, readBody } from '@/lib/http/readBody'
 import { safeErrorFields } from '@/lib/safeErrorFields'
@@ -18,8 +20,14 @@ import { keepPix, queueDiscardedPix } from '@/payments/jobs/otherPixTask'
 import { cartCharge, OptionGoneError, PaymentError } from '@/payments/mercadopago/amount'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
 import { sourceContext } from '@/payments/mercadopago/history'
-import { cancelPix } from '@/payments/mercadopago/initiate/previousAttempts'
+import {
+  attemptsOf,
+  cancelPix,
+  isCard,
+  releasedCard,
+} from '@/payments/mercadopago/initiate/previousAttempts'
 import { amountMatches, PIX_EXPIRY_MARGIN_MS, sameReference } from '@/payments/mercadopago/settle'
+import type { Cart } from '@/payload-types'
 
 /**
  * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
@@ -47,6 +55,13 @@ export const maxDuration = 120
  * deste checkout); com o checkout mudado, `{ reference: null }` e o cancelamento só dele na fila
  * (a API não cancela a order nesse estado). Com dinheiro recebido sem pedido em outra tentativa do
  * carrinho (`moneyOnHold`): `{ reference: null }`, sem ler nem cancelar.
+ * Também o cartão desta compra (a volta depois do F5, ou da aba que o navegador recarregou na ida
+ * ao app do banco), só pelo banco, sem ler nem cancelar no MP (`cardAnswer`): o carrinho já
+ * comprado → acompanhar a tentativa que o comprou (o Pix que sobrou, a fila dos outros Pix
+ * cancela); sem Pix pendente com QR, o cartão em curso, em análise ou sem resposta → acompanhar;
+ * o desafio do banco ainda aberto → `{ reference, cartao: 'desafio', ate }` (`ate`: o fim da espera
+ * dele, como a tela conta); o cartão liberado depois de 48 h em análise (D-0107) →
+ * `{ reference: null, cartaoLiberado: true }` (a tela segue para um pagamento novo, com o aviso).
  * Só a conta dona do carrinho, logada (P-1152): carrinho de convidado (mesmo com o segredo) ou de
  * outra conta → 404; sem login → 401. De outro site (`fromForeignSite`: a rota cancela só com o
  * cookie) → 403. A impressão não leva o e-mail (P-1171): a conta que trocou
@@ -72,6 +87,52 @@ const none = (status = 200) => Response.json({ reference: null }, { status, head
 /** O Pix desta tentativa pago ou em análise: a tela acompanha na Confirmação (P-1128). */
 const follow = (reference: string) =>
   Response.json({ reference, acompanhar: true }, { headers: noStore })
+
+/** O desafio do 3DS que a tela ainda espera: os 40 min dele, com a folga de 1 min da tela. */
+const CHALLENGE_WAIT_MS = (CHALLENGE_MINUTES + 1) * 60_000
+
+/**
+ * O cartão desta compra, quando não há Pix pendente com QR (o pagamento de cartão cancela os Pix
+ * antes de cobrar, e o Pix gerado cancela o desafio: os dois não convivem). Só lê o banco. A
+ * tentativa em curso mais nova decide (a liberada, D-0107, não barra mais nada e fica para o fim):
+ * - sendo aprovada (`processing`) ou cartão pendente, com ou sem resposta: acompanhar, salvo o
+ *   desafio do 3DS à espera da cliente;
+ * - o desafio dentro da espera da tela: o desafio, com o fim dela; vencido, nada: o pagamento novo
+ *   lê e cancela o desafio antes de cobrar (`settlePreviousAttempts`);
+ * - só a liberada: o aviso dela.
+ * Nenhum: `null` (a resposta de sempre, `{ reference: null }`).
+ */
+async function cardAnswer(
+  payload: Payload,
+  cart: Cart,
+  accountID: number,
+): Promise<Response | null> {
+  // Só as desta conta: a referência de outra nunca sai daqui (como no `purchaseReference`).
+  const attempts = (
+    await attemptsOf(await createLocalReq({}, payload), cart.id, ['pending', 'processing'])
+  ).filter((tx) => idOf(tx.customer) === accountID)
+  const newest = attempts
+    .filter((tx) => tx.status === 'processing' || (isCard(tx) && !releasedCard(tx)))
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id)[0]
+  const reference = newest?.mercadopago?.reference
+  if (newest && reference) {
+    const challenge =
+      newest.status === 'pending' &&
+      !!newest.mercadopago?.paymentId &&
+      newest.mercadopago.statusDetail === 'pending_challenge'
+    if (!challenge) return follow(reference)
+    const until = Date.parse(newest.createdAt) + CHALLENGE_WAIT_MS
+    if (!(until > Date.now())) return null
+    return Response.json(
+      { reference, cartao: 'desafio', ate: new Date(until).toISOString() },
+      { headers: noStore },
+    )
+  }
+  if (attempts.some(releasedCard)) {
+    return Response.json({ reference: null, cartaoLiberado: true }, { headers: noStore })
+  }
+  return null
+}
 
 /** O corpo conferido; `null` quando torto ou acima do teto. */
 async function readRequest(request: Request) {
@@ -149,6 +210,14 @@ export async function POST(request: Request): Promise<Response> {
       const { cartID, contact, delivery } = data
       const cart = await cartOfUser(payload, user.id, cartID)
       if (!cart) return none(404)
+      // Comprado (o cartão aprovado no app do banco, ou outra aba): a Confirmação da compra, nunca
+      // o carrinho vazio, sem depender do Mercado Pago. O Pix que sobrou, a fila enfileirada na
+      // transação da compra o cancela (`queueOtherPix`, P-1127). A compra de outra conta fica de
+      // fora (`purchaseReference`).
+      if (cart.purchasedAt) {
+        const bought = await purchaseReference(payload, cart.id, user.id)
+        return bought ? follow(bought) : none()
+      }
 
       // A tentativa mais nova com QR mostrado; as anteriores o pagamento novo cancela.
       const { docs } = await payload.find({
@@ -169,10 +238,11 @@ export async function POST(request: Request): Promise<Response> {
         },
       })
       const tx = docs[0]
-      const shipping = tx?.shipping
-      const { reference, paymentId } = tx?.mercadopago ?? {}
+      if (!tx) return (await cardAnswer(payload, cart, user.id)) ?? none()
+      const shipping = tx.shipping
+      const { reference, paymentId } = tx.mercadopago ?? {}
       if (
-        !tx?.checkoutFingerprint ||
+        !tx.checkoutFingerprint ||
         !reference ||
         !paymentId ||
         !shipping ||

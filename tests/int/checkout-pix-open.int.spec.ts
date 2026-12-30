@@ -1257,3 +1257,221 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     expect(await res.json()).toEqual({ reference: null })
   })
 })
+
+/**
+ * A volta ao Pagamento (F5, ou o navegador que recarregou a aba na ida ao app do banco) também vê
+ * o cartão desta compra (A2 do item 5 da revisão da etapa 11): só pelo banco, sem ler nem cancelar
+ * nada no MP.
+ */
+describe('POST /checkout/pix-aberto: o cartão desta compra', () => {
+  /** Uma tentativa de cartão do carrinho, gravada como o `initiatePayment` grava. */
+  async function cardAttempt(
+    cartID: number,
+    opts: {
+      status?: 'pending' | 'processing' | 'succeeded'
+      paymentId?: string | null
+      statusDetail?: string
+      issue?: string
+      minutesAgo?: number
+    } = {},
+  ) {
+    const reference = crypto.randomUUID()
+    const paymentId = opts.paymentId === undefined ? nextPaymentId() : opts.paymentId
+    const tx = await payload.create({
+      collection: 'transactions',
+      data: {
+        customer: owner.id,
+        amount: 11850,
+        currency: 'BRL',
+        cart: cartID,
+        paymentMethod: 'mercadopago',
+        status: opts.status ?? 'pending',
+        mercadopago: {
+          reference,
+          paymentMethodId: 'master',
+          ...(paymentId ? { paymentId } : {}),
+          ...(opts.statusDetail ? { statusDetail: opts.statusDetail } : {}),
+        },
+        ...(opts.issue ? { paymentIssue: opts.issue as never } : {}),
+      },
+    })
+    if (opts.minutesAgo) {
+      await payload.update({
+        collection: 'transactions',
+        id: tx.id,
+        data: { createdAt: new Date(Date.now() - opts.minutesAgo * 60_000).toISOString() },
+      })
+    }
+    return { tx, reference }
+  }
+
+  /** O carrinho da dona, sem Pix, e o corpo que a tela manda. */
+  async function cartOnly() {
+    const { contact, delivery, shipping } = checkoutData()
+    const cart = await payload.create({
+      collection: 'carts',
+      data: { items: [{ product: productID, quantity: 2 }], currency: 'BRL', customer: owner.id },
+    })
+    const body = {
+      cartID: cart.id,
+      contact,
+      delivery,
+      shipping: {
+        service: shipping.service,
+        seenCents: shipping.cents,
+        seenMaxDays: shipping.maxDays,
+      },
+    }
+    return { cart, body }
+  }
+
+  test.each([
+    ['em análise no MP', { statusDetail: 'pending_review_manual' }],
+    ['enviado e sem resposta (sem o id do pagamento)', { paymentId: null }],
+    [
+      'sendo aprovado (`processing`)',
+      { status: 'processing' as const, statusDetail: 'accredited' },
+    ],
+    ['aprovado, à espera do pedido', { statusDetail: 'accredited' }],
+  ])('cartão %s → acompanhar na Confirmação dele, sem ler o MP', async (_, opts) => {
+    const { cart, body } = await cartOnly()
+    const { reference } = await cardAttempt(cart.id, opts)
+    const res = await post(body)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Cache-Control')).toBe('no-store')
+    expect(await res.json()).toEqual({ reference, acompanhar: true })
+    expect(mpReads).toEqual([])
+    expect(mpCancels).toEqual([])
+  })
+
+  test('desafio do banco ainda aberto → desafio, com o fim da espera dele, sem ler o MP', async () => {
+    const { cart, body } = await cartOnly()
+    const { tx, reference } = await cardAttempt(cart.id, {
+      statusDetail: 'pending_challenge',
+      minutesAgo: 10,
+    })
+    const createdAt = Date.parse(
+      (await payload.findByID({ collection: 'transactions', id: tx.id, depth: 0 })).createdAt,
+    )
+    const answer = await (await post(body)).json()
+    // Os 40 min do desafio, com 1 de folga (a mesma espera da tela), contados da criação.
+    expect(answer).toEqual({ reference, cartao: 'desafio', ate: expect.any(String) })
+    expect(Date.parse(answer.ate)).toBe(createdAt + 41 * 60_000)
+    expect(mpReads).toEqual([])
+  })
+
+  test('desafio já vencido (mais de 41 min) → { reference: null }: o pagamento novo o cancela antes de cobrar', async () => {
+    const { cart, body } = await cartOnly()
+    await cardAttempt(cart.id, { statusDetail: 'pending_challenge', minutesAgo: 42 })
+    expect(await (await post(body)).json()).toEqual({ reference: null })
+    expect(mpReads).toEqual([])
+  })
+
+  test('cartão liberado depois de 48 h em análise (D-0107) → { reference: null, cartaoLiberado: true }', async () => {
+    const { cart, body } = await cartOnly()
+    await cardAttempt(cart.id, {
+      statusDetail: 'pending_review_manual',
+      issue: 'análise longa',
+      minutesAgo: 49 * 60,
+    })
+    expect(await (await post(body)).json()).toEqual({ reference: null, cartaoLiberado: true })
+    expect(mpReads).toEqual([])
+  })
+
+  test('cartão liberado e um desafio mais novo → o desafio', async () => {
+    const { cart, body } = await cartOnly()
+    await cardAttempt(cart.id, {
+      statusDetail: 'pending_review_manual',
+      issue: 'análise longa',
+      minutesAgo: 49 * 60,
+    })
+    const { reference } = await cardAttempt(cart.id, { statusDetail: 'pending_challenge' })
+    expect(await (await post(body)).json()).toMatchObject({ reference, cartao: 'desafio' })
+  })
+
+  test('o cartão de outro carrinho da mesma conta não conta → { reference: null }', async () => {
+    const { body } = await cartOnly()
+    const other = await cartOnly()
+    await cardAttempt(other.cart.id, { statusDetail: 'pending_review_manual' })
+    expect(await (await post(body)).json()).toEqual({ reference: null })
+  })
+
+  test('carrinho já comprado → acompanhar a tentativa que o comprou, sem ler nada no Mercado Pago', async () => {
+    const { cart, body } = await cartOnly()
+    const { reference } = await cardAttempt(cart.id, {
+      status: 'succeeded',
+      statusDetail: 'accredited',
+    })
+    await payload.update({
+      collection: 'carts',
+      id: cart.id,
+      data: { purchasedAt: new Date().toISOString() },
+    })
+    expect(await (await post(body)).json()).toEqual({ reference, acompanhar: true })
+    expect(mpReads).toEqual([])
+    expect(mpCancels).toEqual([])
+  })
+
+  test('carrinho já comprado com um Pix que sobrou → acompanhar a compra, sem ler nem cancelar no Mercado Pago (a fila da compra cancela)', async () => {
+    const { cart, body } = await pendingPix()
+    const { reference } = await cardAttempt(cart.id, {
+      status: 'succeeded',
+      statusDetail: 'accredited',
+    })
+    await payload.update({
+      collection: 'carts',
+      id: cart.id,
+      data: { purchasedAt: new Date().toISOString() },
+    })
+    // o Mercado Pago fora do ar não muda a resposta
+    mpPayment = () => {
+      throw new Error('MP fora')
+    }
+    expect(await (await post(body)).json()).toEqual({ reference, acompanhar: true })
+    expect(mpReads).toEqual([])
+    expect(mpCancels).toEqual([])
+  })
+
+  test('cartão de outra conta ligado a este carrinho → { reference: null }, nunca a referência dela', async () => {
+    const { cart, body } = await cartOnly()
+    const { tx } = await cardAttempt(cart.id, { status: 'processing' })
+    const stranger = await payload.create({
+      collection: 'users',
+      data: {
+        email: `pix-aberto-outra-${Date.now()}@exemplo.com.br`,
+        password: PASSWORD,
+        roles: ['customer'],
+      },
+    })
+    await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: { customer: stranger.id },
+    })
+    expect(await (await post(body)).json()).toEqual({ reference: null })
+  })
+
+  test('carrinho comprado por outra conta (a tentativa paga não é desta) → { reference: null }', async () => {
+    const { cart, body } = await cartOnly()
+    const { tx } = await cardAttempt(cart.id, { status: 'succeeded', statusDetail: 'accredited' })
+    const stranger = await payload.create({
+      collection: 'users',
+      data: {
+        email: `pix-aberto-estranha-${Date.now()}@exemplo.com.br`,
+        password: PASSWORD,
+        roles: ['customer'],
+      },
+    })
+    await payload.update({
+      collection: 'transactions',
+      id: tx.id,
+      data: { customer: stranger.id },
+    })
+    await payload.update({
+      collection: 'carts',
+      id: cart.id,
+      data: { purchasedAt: new Date().toISOString() },
+    })
+    expect(await (await post(body)).json()).toEqual({ reference: null })
+  })
+})

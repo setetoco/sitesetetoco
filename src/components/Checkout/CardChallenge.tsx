@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef } from 'react'
 
-import { refusalMessage } from '@/lib/checkout/cardMessages'
+import { CARD_PAUSE_SECONDS, pausedMessage, refusalMessage } from '@/lib/checkout/cardMessages'
 import { challengeUrl } from '@/lib/checkout/challenge'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 import { usePageBusy } from '@/providers/Auth/pageBusy'
@@ -15,7 +15,10 @@ const TITLE = 'Confirmação da compra no seu banco'
 
 /** Como o desafio acabou sem cobrar ou sem notícia: o que o painel do Cartão mostra. */
 export type ChallengeEnd =
-  { message: string; action: 'retry' } | { message: string; action: 'check'; reference: string }
+  | { message: string; action: 'retry' }
+  | { message: string; action: 'check'; reference: string }
+  /** A recusa que pausou o cartão (`cartaoPausado`): sem o formulário até `until`. */
+  | { message: string; action: 'paused'; until: string }
 
 /**
  * O fim do desafio pelo estado da compra: `paid` (a Confirmação), `null` (segue esperando) ou o
@@ -34,7 +37,14 @@ function endOf(status: CheckoutStatus, reference: string): ChallengeEnd | 'paid'
     case 'aguardando':
       return null
     case 'recusado':
-      return { message: refusalMessage(status.recusa), action: 'retry' }
+      // A recusa tardia que pausou o cartão: a frase da pausa, nunca "tente outro cartão".
+      return status.cartaoPausado
+        ? {
+            message: pausedMessage(status.recusa),
+            action: 'paused',
+            until: new Date(Date.now() + CARD_PAUSE_SECONDS * 1000).toISOString(),
+          }
+        : { message: refusalMessage(status.recusa), action: 'retry' }
     case 'cancelado':
     case 'expirado':
     case 'sem_cobranca':
@@ -60,6 +70,8 @@ function endOf(status: CheckoutStatus, reference: string): ChallengeEnd | 'paid'
  *   cliente termina a confirmação, e a espera seguinte pede o login.
  * Sem `sandbox` no iframe: a página do banco precisa de scripts, formulários e da própria
  * origem; ela é de outra origem, e o navegador já a separa desta.
+ * Sem `url` (a volta ao Pagamento depois do F5: a loja não guarda a página do banco, P-2425), só
+ * a espera, sem o iframe: a cliente conclui no app do banco, e o estado da compra diz o fim.
  */
 export function CardChallenge({
   url,
@@ -69,7 +81,7 @@ export function CardChallenge({
   onPaid,
   onEnd,
 }: {
-  url: string
+  url?: string
   reference: string
   until: string
   onComplete: () => void
@@ -110,6 +122,7 @@ export function CardChallenge({
     lost: () => onEnd({ message: LOST, action: 'check', reference }),
   })
 
+  if (!url) return null
   return (
     <iframe
       ref={frameRef}

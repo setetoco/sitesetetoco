@@ -406,6 +406,18 @@ describe('Confirmação — cada estado', () => {
       'Pagamento não aprovado',
       'Você pode tentar de novo com Pix ou com outro cartão.',
     ],
+    // B2 do item 5 da revisão da etapa 11: a recusa tardia que pausou o cartão. "Use outro
+    // cartão" mandaria a cliente a um cartão que a loja não aceita agora.
+    [
+      { estado: 'recusado', recusa: 'limite', forma: 'card', cartaoPausado: true },
+      'Pagamento não aprovado',
+      'Por segurança, pausamos o pagamento com cartão depois de algumas tentativas recusadas. Pague com Pix ou tente o cartão mais tarde.',
+    ],
+    [
+      { estado: 'recusado', recusa: 'conferir', forma: 'card', cartaoPausado: true },
+      'Pagamento não aprovado',
+      'Antes de pagar de novo, confira no app do seu cartão se a compra foi aprovada. Por segurança, pausamos o pagamento com cartão depois de algumas tentativas recusadas. Se precisar, pague com Pix.',
+    ],
     [
       { estado: 'expirado' },
       'Código Pix vencido',

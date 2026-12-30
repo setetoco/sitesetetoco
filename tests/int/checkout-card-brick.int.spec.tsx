@@ -8,7 +8,9 @@ import { axeViolations } from '../helpers/axe'
 import { brickMarkup } from '../helpers/brickMarkup'
 import {
   cardPanel,
+  charged,
   choose,
+  FORM,
   DELIVERY,
   fakeSdk,
   lastBrick,
@@ -22,7 +24,7 @@ import {
   setupCardPanel,
   tree,
 } from '../helpers/cardPanel'
-import { guard } from '../helpers/cardPanelFakes'
+import { api, guard } from '../helpers/cardPanelFakes'
 import { checkout, CONTACT, CPF, EMAIL, VELA } from '../helpers/paymentStep'
 
 /**
@@ -34,6 +36,7 @@ import { checkout, CONTACT, CPF, EMAIL, VELA } from '../helpers/paymentStep'
 vi.mock('@/components/Checkout/useCheckoutGuard', async () => ({
   useCheckoutGuard: (await import('../helpers/cardPanelFakes')).useFakeCheckoutGuard,
 }))
+const ACCOUNT_EMAIL = 'cliente@exemplo.com.br'
 vi.mock('@/providers/Auth', () => ({
   useAuth: () => ({ user: { id: 9, email: 'cliente@exemplo.com.br' }, setUser: vi.fn() }),
 }))
@@ -85,7 +88,9 @@ describe('CardPanel — o Brick montado', () => {
     expect(fireEvent.mouseDown(name)).toBe(true)
   })
 
-  test('amount = o Total da tela; e-mail e CPF da Entrega no initialization', async () => {
+  // B9 do item 5 da revisão da etapa 11: o e-mail guardado na Entrega pode ser o antigo, depois
+  // de uma troca de e-mail na conta; o formulário mostra o da conta, o mesmo da cobrança.
+  test('amount = o Total da tela; o e-mail da conta (não o guardado na Entrega) e o CPF da Entrega no initialization', async () => {
     await renderStep()
     await choose('Cartão de crédito')
     const { initialization } = lastBrick().settings
@@ -96,8 +101,9 @@ describe('CardPanel — o Brick montado', () => {
         /^R\$\s84,90$/,
       ).length,
     ).toBeGreaterThan(0)
+    expect(EMAIL).not.toBe(ACCOUNT_EMAIL)
     expect(initialization.payer).toEqual({
-      email: EMAIL,
+      email: ACCOUNT_EMAIL,
       identification: { type: 'CPF', number: CPF },
     })
   })
@@ -106,7 +112,7 @@ describe('CardPanel — o Brick montado', () => {
     render(tree())
     await settle()
     await choose('Cartão de crédito')
-    expect(lastBrick().settings.initialization.payer).toEqual({ email: EMAIL })
+    expect(lastBrick().settings.initialization.payer).toEqual({ email: ACCOUNT_EMAIL })
   })
 
   test('maxInstallments = installmentPlan(Total).count; sem parcelamento, 1', async () => {
@@ -461,6 +467,72 @@ describe('CardPanel — falhas de carga (o Pix segue)', () => {
     await expectFailureAndPixWorks()
     // trocar de forma depois da falha não desmonta de novo
     expect(lastBrick().unmount).toHaveBeenCalledTimes(1)
+  })
+
+  // B6 do item 5 da revisão da etapa 11: o erro grave do Brick com o "Pagar" em envio dizia "tente
+  // de novo" enquanto o cartão podia estar cobrando. Ele espera a resposta: cobrado, nunca aparece;
+  // recusado, aparece com a recusa.
+  test.each([
+    ['cobrado', charged('approved'), false],
+    ['recusado', charged('rejected', 'cc_rejected_other_reason'), true],
+  ])(
+    'erro crítico do Brick com o "Pagar" em envio: nada de "tente de novo" até a resposta (%s)',
+    async (_case, outcome, failureAfter) => {
+      let answer!: (value: unknown) => void
+      api.initiate.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+      await renderStep()
+      await choose('Cartão de crédito')
+      let done!: Promise<unknown>
+      act(() => {
+        done = lastBrick()
+          .settings.callbacks.onSubmit(FORM as never)
+          .catch(() => undefined)
+      })
+      await settle()
+      act(() =>
+        lastBrick().settings.callbacks.onError({
+          type: 'critical',
+          cause: 'fields_setup_failed',
+          message: 'The integration with Secure Fields failed',
+        }),
+      )
+      await settle()
+      expect(cardPanel()!.textContent).not.toContain(FAILED)
+      expect(within(cardPanel()!).queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
+      await act(async () => {
+        answer(outcome)
+        await done
+      })
+      await settle()
+      expect(cardPanel()!.textContent.includes(FAILED)).toBe(failureAfter)
+    },
+  )
+
+  // O erro do mesmo instante do "Pagar", antes do desenho que mostra o envio: também espera.
+  test('erro crítico do Brick no mesmo instante do "Pagar": espera a resposta, nada de "tente de novo"', async () => {
+    let answer!: (value: unknown) => void
+    api.initiate.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    await renderStep()
+    await choose('Cartão de crédito')
+    let done!: Promise<unknown>
+    act(() => {
+      done = lastBrick()
+        .settings.callbacks.onSubmit(FORM as never)
+        .catch(() => undefined)
+      lastBrick().settings.callbacks.onError({
+        type: 'critical',
+        cause: 'fields_setup_failed',
+        message: 'The integration with Secure Fields failed',
+      })
+    })
+    await settle()
+    expect(cardPanel()!.textContent).not.toContain(FAILED)
+    await act(async () => {
+      answer(charged('approved'))
+      await done
+    })
+    await settle()
+    expect(cardPanel()!.textContent).not.toContain(FAILED)
   })
 
   // O Brick só mostra "Ocorreu um erro. Por favor, tente novamente mais tarde." para o cartão

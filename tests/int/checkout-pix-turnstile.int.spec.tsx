@@ -361,21 +361,32 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
   // widget sai da tela ao acabar. O foco volta a quem pediu a verificação, nunca ao `body`.
   describe('o foco quando o desafio sai da tela', () => {
     /** A tela com o botão que pede a verificação e o desafio (um controle dentro do lugar). */
-    async function challengedFrom(askerFocused = true) {
+    async function challengedFrom(askerFocused = true, { inPanel = false } = {}) {
       const { useTurnstile } = await vi.importActual<
         typeof import('@/components/Checkout/useTurnstile')
       >('@/components/Checkout/useTurnstile')
       const seen: { token?: TurnstileResult } = {}
       function Host() {
         const { getToken, container } = useTurnstile(TURNSTILE_TEST_SITE_KEY, 'pagamento')
-        return (
+        const content = (
           <>
             <input aria-label="outro campo" />
+            {/* o campo seguro de um formulário de fora (o número do cartão no Brick) */}
+            <iframe title="número do cartão" />
             <button onClick={() => void getToken().then((value) => (seen.token = value))}>
               enviar
             </button>
-            <div ref={container} />
+            <div>
+              <div ref={container} />
+            </div>
           </>
+        )
+        return inPanel ? (
+          <div tabIndex={-1} data-testid="painel">
+            {content}
+          </div>
+        ) : (
+          content
         )
       }
       const view = render(<Host />)
@@ -423,6 +434,74 @@ describe('useTurnstile (o de verdade, com o script da Cloudflare falso)', () => 
       await advance(0)
       expect(api.remove).toHaveBeenCalledWith('w1')
       expect(document.activeElement).toBe(other)
+    })
+
+    // B8 do item 5 da revisão da etapa 11 (P-2467): quem pediu não serve de volta (ninguém, o
+    // `body`; o campo seguro do cartão, que reabriria o teclado do celular; o botão que o
+    // formulário de fora trocou ou travou). O foco vai ao painel em volta do desafio.
+    describe('quem pediu não serve de volta: o painel em volta', () => {
+      test('ninguém em foco ao pedir (o clique do mouse no Safari) → o painel', async () => {
+        const { options, view } = await challengedFrom(false, { inPanel: true })
+        await act(async () => options.callback('cf-token-resolvido'))
+        await advance(0)
+        expect(document.activeElement).toBe(view.getByTestId('painel'))
+      })
+
+      test('o campo seguro do cartão em foco ao pedir (o Enter no número) → o painel, nunca o campo', async () => {
+        const { useTurnstile } = await vi.importActual<
+          typeof import('@/components/Checkout/useTurnstile')
+        >('@/components/Checkout/useTurnstile')
+        let ask: (() => void) | undefined
+        function Host() {
+          const { getToken, container } = useTurnstile(TURNSTILE_TEST_SITE_KEY, 'pagamento')
+          ask = () => void getToken()
+          return (
+            <div tabIndex={-1} data-testid="painel">
+              <iframe title="número do cartão" />
+              <div>
+                <div ref={container} />
+              </div>
+            </div>
+          )
+        }
+        const view = render(<Host />)
+        const api = fakeApi()
+        api.execute.mockImplementation(() => undefined)
+        let frame: HTMLElement | undefined
+        api.render.mockImplementation((place: HTMLElement) => {
+          frame = document.createElement('button')
+          frame.textContent = 'desafio'
+          place.append(frame)
+          return 'w1'
+        })
+        api.remove.mockImplementation(() => void frame?.remove())
+        Object.assign(window, { turnstile: api })
+        await act(async () => void scripts()[0]!.dispatchEvent(new Event('load')))
+        view.getByTitle('número do cartão').focus()
+        expect(document.activeElement).toBe(view.getByTitle('número do cartão'))
+        await act(async () => ask!())
+        await advance(0)
+        const options = api.render.mock.calls[0]![1]
+        frame!.focus()
+        await act(async () => options.callback('cf-token-resolvido'))
+        await advance(0)
+        expect(document.activeElement).toBe(view.getByTestId('painel'))
+      })
+
+      test('o botão que pediu travou no meio (o formulário de fora o trocou) → o painel', async () => {
+        const { options, button, view } = await challengedFrom(true, { inPanel: true })
+        button.setAttribute('disabled', '')
+        await act(async () => options.callback('cf-token-resolvido'))
+        await advance(0)
+        expect(document.activeElement).toBe(view.getByTestId('painel'))
+      })
+
+      test('o botão que pediu ainda serve → ele, não o painel', async () => {
+        const { options, button } = await challengedFrom(true, { inPanel: true })
+        await act(async () => options.callback('cf-token-resolvido'))
+        await advance(0)
+        expect(document.activeElement).toBe(button)
+      })
     })
 
     test('pedida sem ninguém em foco (pelo código, não por um controle): o widget sai, sem erro', async () => {

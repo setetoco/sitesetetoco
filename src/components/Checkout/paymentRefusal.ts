@@ -20,6 +20,17 @@ export const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo.'
 export const CARD_SENDING = 'Seu pagamento com cartão está sendo enviado. Aguarde a resposta.'
 /** A mesma do servidor (`previousAttempts.ts`): uma tentativa sendo confirmada. */
 export const CONFIRMING = 'Seu pagamento está sendo confirmado. Não pague de novo.'
+/**
+ * O cartão desta compra em análise há mais de 48 h, que não barra mais um pagamento novo (D-0107):
+ * a volta ao Pagamento o diz acima das formas. Texto 2a do dono (item 5 da revisão da etapa 11).
+ */
+export const CARD_RELEASED =
+  'Seu pagamento com cartão ainda está em análise no Mercado Pago. Se pagar de outro jeito e os dois forem aprovados, devolvemos um deles.'
+/**
+ * O cartão aprovado, enquanto a Confirmação abre (B1): o formulário não volta. Texto 1 do dono
+ * (item 5 da revisão da etapa 11).
+ */
+export const CARD_APPROVED = 'Pagamento aprovado. Abrindo o seu pedido…'
 /** Textos do G10a-2, aprovados pelo dono (03 e 07/12/2026). */
 /** O "Pagar" do cartão sem resposta: não se sabe se cobrou (com "Conferir", nunca o Brick). */
 export const LOST = 'Não conseguimos confirmar se o pagamento passou. Não pague de novo.'

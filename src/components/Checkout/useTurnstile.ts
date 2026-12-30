@@ -67,6 +67,17 @@ declare global {
   }
 }
 
+/**
+ * Devolve o foco a quem pediu a verificação, se ainda serve: um controle da página, na tela, que
+ * aceita o foco. Nunca o `body` nem um iframe (o campo seguro de um formulário de fora).
+ */
+function returnTo(asker: Element | null): boolean {
+  if (!(asker instanceof HTMLElement) || asker === document.body) return false
+  if (asker instanceof HTMLIFrameElement || !asker.isConnected) return false
+  asker.focus()
+  return document.activeElement === asker
+}
+
 /** A API do Turnstile: a que já está na página, ou a do script oficial (`loadScript`). */
 const loadTurnstile = () => loadScript(SCRIPT_URL, () => window.turnstile)
 
@@ -82,7 +93,7 @@ const loadTurnstile = () => loadScript(SCRIPT_URL, () => window.turnstile)
  * `timeout-callback`) e volta aos 30 s, inteiros, quando a interação acaba. O painel que
  * sai da tela leva o lugar do widget junto: toda tentativa em curso acaba ali, sem token
  * (`left`), com ou sem interação. O widget que sai com o foco dentro (quem resolveu o desafio)
- * devolve o foco a quem pediu a tentativa. Sem token, a tentativa diz o motivo (`TurnstileResult`):
+ * devolve o foco a quem pediu a tentativa, ou, se ele não serve mais, ao painel em volta. Sem token, a tentativa diz o motivo (`TurnstileResult`):
  * a tela diz ao cliente o que fazer quando a verificação nem carregou. Recebe só a
  * chave pública.
  *
@@ -143,9 +154,15 @@ export function useTurnstile(siteKey: string, action: TurnstileAction) {
             // Quem resolveu o desafio está com o foco dentro dele: o widget que sai o deixaria
             // no `body`. Volta a quem pediu (se já saiu da tela, o foco é de quem a trocou); com o
             // foco em outro lugar, nada se move.
-            const focusInside = container.current?.contains(document.activeElement) ?? false
+            const place = container.current
+            const focusInside = place?.contains(document.activeElement) ?? false
             turnstile?.remove(widget)
-            if (focusInside && asker instanceof HTMLElement) asker.focus()
+            if (!focusInside) return
+            if (returnTo(asker)) return
+            // Quem pediu não serve (P-2467): ninguém, o `body`, o campo seguro de um formulário de
+            // fora (o número do cartão, que reabriria o teclado do celular), ou o botão que saiu ou
+            // travou. O foco vai ao painel em volta do desafio, que espera por ele (`tabIndex` -1).
+            place?.closest<HTMLElement>('[tabindex="-1"]')?.focus()
           })
         }
         const startDeadline = (interactive: boolean) => {
