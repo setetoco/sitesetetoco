@@ -144,7 +144,7 @@ export const isPixShown = (tx: Transaction) =>
 const isChallengeShown = (tx: Transaction) =>
   answered(tx) && isCard(tx) && tx.mercadopago?.statusDetail === CHALLENGE_PENDING
 /** O desafio do 3DS à espera da cliente (`action_required`/`pending_challenge` na order). */
-const CHALLENGE_PENDING = 'pending_challenge'
+export const CHALLENGE_PENDING = 'pending_challenge'
 const challengeOpen = (p: PaymentResponse) =>
   p.status === 'pending' && p.status_detail === CHALLENGE_PENDING
 

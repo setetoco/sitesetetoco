@@ -65,7 +65,7 @@ export const OWNER_ALERTS = {
     subject: 'pagamento com valor diferente',
     body: `O Mercado Pago aprovou um pagamento com valor ou moeda diferente da tentativa. A loja não criou pedido. Confira no painel do Mercado Pago. ${HELD_MONEY_ADVICE}`,
   },
-  // Texto do Claude, a pedido do dono (30/12/2026), ainda sem a leitura dele: o valor
+  // Texto escolhido pelo Claude a pedido do dono e lido por ele (31/12/2026): o valor
   // que a loja não leu pode ser de uma venda certa, e o texto do "valor diferente" manda reembolsar.
   'valor-ilegivel': {
     subject: 'pagamento com valor que a loja não conseguiu ler',

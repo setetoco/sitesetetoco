@@ -23,6 +23,7 @@ import { sourceContext } from '@/payments/mercadopago/history'
 import {
   attemptsOf,
   cancelPix,
+  CHALLENGE_PENDING,
   isCard,
   releasedCard,
 } from '@/payments/mercadopago/initiate/previousAttempts'
@@ -119,7 +120,7 @@ async function cardAnswer(
     const challenge =
       newest.status === 'pending' &&
       !!newest.mercadopago?.paymentId &&
-      newest.mercadopago.statusDetail === 'pending_challenge'
+      newest.mercadopago.statusDetail === CHALLENGE_PENDING
     if (!challenge) return follow(reference)
     const until = Date.parse(newest.createdAt) + CHALLENGE_WAIT_MS
     if (!(until > Date.now())) return null
