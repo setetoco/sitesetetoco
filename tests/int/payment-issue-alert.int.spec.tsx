@@ -6,6 +6,7 @@ import { PaymentIssueAlert } from '@/components/admin/PaymentIssueAlert'
 import {
   ATTEMPT_ISSUES,
   DISPUTE_DETAILS,
+  CHECKED_MONEY_ADVICE,
   HELD_MONEY_ADVICE,
   PAYMENT_ISSUES,
 } from '@/lib/orderIssue'
@@ -80,15 +81,15 @@ describe('alerta da tentativa aprovada sem pedido (P-1129)', () => {
     expect(text).toMatch(/Reembolse/)
   })
 
-  test.each([ATTEMPT_ISSUES.approvedWithoutOrder, ATTEMPT_ISSUES.amountMismatch])(
-    '%s: manda conferir no Mercado Pago e termina com o texto do dono',
-    (issue) => {
-      renderAlert(issue)
-      const text = screen.getByRole('alert').textContent
-      expect(text).toMatch(/Confira (o valor )?no painel do Mercado Pago/)
-      expect(text?.endsWith(`. ${HELD_MONEY_ADVICE}`)).toBe(true)
-    },
-  )
+  test.each([
+    [ATTEMPT_ISSUES.approvedWithoutOrder, HELD_MONEY_ADVICE],
+    [ATTEMPT_ISSUES.amountMismatch, CHECKED_MONEY_ADVICE],
+  ])('%s: manda conferir no Mercado Pago e termina com o texto do dono', (issue, advice) => {
+    renderAlert(issue)
+    const text = screen.getByRole('alert').textContent
+    expect(text).toMatch(/Confira (o valor )?no painel do Mercado Pago/)
+    expect(text?.endsWith(`. ${advice}`)).toBe(true)
+  })
 
   // A mesma marca vale para o valor que a loja não conseguiu ler, que pode ser de uma venda certa.
   test('valor diferente: diz que pode ser o valor que a loja não leu, e manda conferir antes de reembolsar', () => {
@@ -96,6 +97,12 @@ describe('alerta da tentativa aprovada sem pedido (P-1129)', () => {
     const text = screen.getByRole('alert').textContent
     expect(text).toContain('ou um valor que a loja não conseguiu ler')
     expect(text).toContain('Confira o valor no painel do Mercado Pago antes de reembolsar.')
+    // Texto do dono (31/12/2026): nunca "reembolse" sem o "depois de conferir" do e-mail.
+    expect(
+      text?.endsWith(
+        'A conta da cliente pode estar sem conseguir comprar. Depois de conferir, se não for uma venda certa, reembolse o valor inteiro no Mercado Pago, e a loja libera sozinha.',
+      ),
+    ).toBe(true)
   })
 
   test('reembolsada inteira: a cliente não está mais bloqueada, e o alerta some', () => {
@@ -106,9 +113,12 @@ describe('alerta da tentativa aprovada sem pedido (P-1129)', () => {
   })
 
   test('ainda não paga: a cliente segue sem comprar, e o alerta fica', () => {
-    for (const issue of [ATTEMPT_ISSUES.approvedWithoutOrder, ATTEMPT_ISSUES.amountMismatch]) {
+    for (const [issue, advice] of [
+      [ATTEMPT_ISSUES.approvedWithoutOrder, HELD_MONEY_ADVICE],
+      [ATTEMPT_ISSUES.amountMismatch, CHECKED_MONEY_ADVICE],
+    ] as const) {
       renderAlert(issue, 'expired')
-      expect(screen.getByRole('alert').textContent?.endsWith(HELD_MONEY_ADVICE)).toBe(true)
+      expect(screen.getByRole('alert').textContent?.endsWith(advice)).toBe(true)
       cleanup()
     }
   })
@@ -158,14 +168,14 @@ describe('alerta da tentativa aprovada sem pedido (P-1129)', () => {
   ])('%s: a cliente segue sem comprar, e o alerta é o de sempre', (_name, status, detail) => {
     field.detail = detail
     renderAlert(ATTEMPT_ISSUES.amountMismatch, status)
-    expect(screen.getByRole('alert').textContent?.endsWith(HELD_MONEY_ADVICE)).toBe(true)
+    expect(screen.getByRole('alert').textContent?.endsWith(CHECKED_MONEY_ADVICE)).toBe(true)
   })
 
   test('valor diferente: sem pedido; conferir e reembolsar', () => {
     renderAlert(ATTEMPT_ISSUES.amountMismatch)
     const text = screen.getByRole('alert').textContent
     expect(text).toMatch(/^Atenção: pagamento com valor diferente\./)
-    expect(text).toMatch(/Reembolse/)
+    expect(text).toMatch(/Depois de conferir, se não for uma venda certa, reembolse/)
   })
 })
 

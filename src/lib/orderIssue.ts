@@ -64,6 +64,13 @@ export const HELD_MONEY_ADVICE =
   'A conta da cliente pode estar sem conseguir comprar. Reembolse o valor inteiro no Mercado Pago, e a loja libera sozinha.'
 
 /**
+ * O mesmo, no valor diferente ou que a loja não conseguiu ler: pode ser uma venda certa, e o
+ * reembolso vem só depois de conferir, como no e-mail `valor-ilegivel` (texto do dono, 31/12/2026).
+ */
+export const CHECKED_MONEY_ADVICE =
+  'A conta da cliente pode estar sem conseguir comprar. Depois de conferir, se não for uma venda certa, reembolse o valor inteiro no Mercado Pago, e a loja libera sozinha.'
+
+/**
  * O detalhe do MP no reembolso inteiro (`mercadopago.statusDetail`), gravado quando a loja o lê: a
  * tentativa com marca de dinheiro está resolvida, e a marca fica como registro.
  */

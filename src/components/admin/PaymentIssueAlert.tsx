@@ -6,6 +6,7 @@ import type { SelectFieldClientComponent } from 'payload'
 import {
   ATTEMPT_ISSUES,
   DISPUTE_DETAILS,
+  CHECKED_MONEY_ADVICE,
   HELD_MONEY_ADVICE,
   isMoneyIssue,
   PAYMENT_ISSUES,
@@ -31,7 +32,7 @@ const MESSAGE: Record<string, string> = {
     'Atenção: pagamento com cartão parado no Mercado Pago há mais de 1 hora, que a loja não conseguiu cancelar ou conferir. Enquanto isso, a cliente não consegue comprar. Confira no painel do Mercado Pago.',
   // A mesma marca vale para o valor que a loja não conseguiu ler (`valor-ilegivel`): o e-mail diz
   // qual dos 2, e o "antes de reembolsar" vale para os dois.
-  [ATTEMPT_ISSUES.amountMismatch]: `Atenção: pagamento com valor diferente. O Mercado Pago aprovou um valor ou moeda diferente desta tentativa, ou um valor que a loja não conseguiu ler (o e-mail do aviso diz qual), e a loja não criou o pedido. Confira o valor no painel do Mercado Pago antes de reembolsar. ${HELD_MONEY_ADVICE}`,
+  [ATTEMPT_ISSUES.amountMismatch]: `Atenção: pagamento com valor diferente. O Mercado Pago aprovou um valor ou moeda diferente desta tentativa, ou um valor que a loja não conseguiu ler (o e-mail do aviso diz qual), e a loja não criou o pedido. Confira o valor no painel do Mercado Pago antes de reembolsar. ${CHECKED_MONEY_ADVICE}`,
 }
 
 /** O dinheiro sem pedido que a cliente contestou: ela já pode comprar. Texto do dono (24/12/2026). */
