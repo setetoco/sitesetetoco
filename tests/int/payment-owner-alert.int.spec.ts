@@ -8,7 +8,7 @@ import {
   OWNER_ALERT_TASK,
   PAYMENT_QUEUE,
 } from '@/payments/jobs/names'
-import { HELD_MONEY_ADVICE } from '@/lib/orderIssue'
+import { CHECKED_MONEY_ADVICE, HELD_MONEY_ADVICE } from '@/lib/orderIssue'
 import { OWNER_ALERTS, queueOwnerAlert, sendOwnerAlert } from '@/payments/jobs/ownerAlert'
 import config from '@/payload.config'
 
@@ -96,13 +96,17 @@ describe('o e-mail do aviso', () => {
     },
   )
 
-  // O final é o texto do dono (26/12/2026), igual ao do alerta do painel.
-  test.each(['aprovado-sem-pedido', 'valor-diferente'] as const)(
+  // O final é o texto do dono, igual ao do alerta do painel: o do valor diferente reembolsa só
+  // depois de conferir (31/12/2026), o do aprovado sem pedido como sempre (26/12/2026).
+  test.each([
+    ['aprovado-sem-pedido', HELD_MONEY_ADVICE],
+    ['valor-diferente', CHECKED_MONEY_ADVICE],
+  ] as const)(
     'dinheiro sem pedido (%s): manda conferir no Mercado Pago e termina com o texto do dono',
-    (kind) => {
+    (kind, advice) => {
       const { body } = OWNER_ALERTS[kind]
       expect(body).toContain('Confira no painel do Mercado Pago')
-      expect(body.endsWith(`. ${HELD_MONEY_ADVICE}`)).toBe(true)
+      expect(body.endsWith(`. ${advice}`)).toBe(true)
       expect(HELD_MONEY_ADVICE).toBe(
         'A conta da cliente pode estar sem conseguir comprar. Reembolse o valor inteiro no Mercado Pago, e a loja libera sozinha.',
       )

@@ -589,6 +589,42 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     expect(await (await post(body)).json()).toEqual({ reference: null })
   })
 
+  // P-2495: o Pix vencido que a loja não conseguiu cancelar segue pendente no banco; o cartão
+  // pago depois dele (o desafio do banco, a cliente foi ao app e a aba recarregou) não some atrás
+  // dele: a rota responde o cartão, como sem Pix nenhum.
+  test.each([
+    ['vencido além da folga', { date_of_expiration: new Date(Date.now() - 121_000).toISOString() }],
+    ['cancelado no MP', { status: 'canceled', status_detail: 'expired' }],
+  ])('Pix %s e o desafio do cartão aberto depois → o desafio do cartão', async (_, mp) => {
+    const { body, cart } = await pendingPix()
+    const read = mpPayment
+    mpPayment = (id) => ({ ...read(id), ...mp })
+    const reference = crypto.randomUUID()
+    await payload.create({
+      collection: 'transactions',
+      data: {
+        customer: owner.id,
+        amount: 11850,
+        currency: 'BRL',
+        cart: cart.id,
+        paymentMethod: 'mercadopago',
+        status: 'pending',
+        mercadopago: {
+          reference,
+          paymentMethodId: 'master',
+          paymentId: nextPaymentId(),
+          statusDetail: 'pending_challenge',
+        },
+      },
+    })
+    expect(await (await post(body)).json()).toEqual({
+      reference,
+      cartao: 'desafio',
+      ate: expect.any(String),
+    })
+    expect(mpCancels).toEqual([])
+  })
+
   // P-1128: o Pix desta tentativa pago (o aviso ainda não chegou) ou em análise não deixa a tela
   // seguir para um pagamento novo (que seria recusado): ela acompanha na Confirmação, onde o
   // estado da compra concilia. Nada cancelado, nada liquidado aqui.
@@ -690,6 +726,50 @@ describe('POST /checkout/pix-aberto: reabre o Pix pendente com o mesmo checkout'
     ])
     await clearPaymentJobs(payload)
   })
+
+  // P-2495: o Pix de um checkout mudado que o MP não deixou cancelar não esconde o cartão pago
+  // depois dele; o descarte dele segue na fila.
+  test.each([
+    ['o cancelamento falha', 'cancel'],
+    ['o pagamento aponta para outra tentativa', 'reference'],
+  ] as const)(
+    'checkout mudado, %s, e o desafio do cartão aberto depois → o desafio do cartão',
+    async (_, how) => {
+      const { body, cart } = await pendingPix()
+      await clearPaymentJobs(payload)
+      if (how === 'cancel') {
+        vi.mocked(Order.prototype.cancel).mockRejectedValueOnce(new Error('fetch failed'))
+      } else {
+        const read = mpPayment
+        mpPayment = (id) => ({ ...read(id), external_reference: 'outra-referencia' })
+      }
+      const reference = crypto.randomUUID()
+      await payload.create({
+        collection: 'transactions',
+        data: {
+          customer: owner.id,
+          amount: 11850,
+          currency: 'BRL',
+          cart: cart.id,
+          paymentMethod: 'mercadopago',
+          status: 'pending',
+          mercadopago: {
+            reference,
+            paymentMethodId: 'master',
+            paymentId: nextPaymentId(),
+            statusDetail: 'pending_challenge',
+          },
+        },
+      })
+      const changed = { ...body, contact: { ...body.contact, phone: '11912345678' } }
+      expect(await (await post(changed)).json()).toEqual({
+        reference,
+        cartao: 'desafio',
+        ate: expect.any(String),
+      })
+      await clearPaymentJobs(payload)
+    },
+  )
 
   test('o cancelamento falha 3 vezes seguidas (a tela pergunta de novo) → o cancelamento entra na fila uma vez só', async () => {
     const { body, tx, cart } = await pendingPix()

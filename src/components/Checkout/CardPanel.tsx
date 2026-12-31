@@ -64,6 +64,8 @@ const PIX_GENERATING =
 const TYPE_NOT_ALLOWED = 'payment_method_not_in_allowed_types'
 /** O servidor só aceita o CPF do titular, e o Brick oferece também o CNPJ (spec "Telas" 15). */
 const CPF_ONLY = 'Use o CPF do titular do cartão.'
+/** O Cartão escolhido sem o CPF em memória (P-2495; texto do dono, 31/12/2026). */
+const CPF_FIRST = 'Para pagar com cartão, confirme o seu CPF na Entrega.'
 /** O prazo para o Brick ficar pronto (o script e o Brick): pendurado, vira a falha. */
 const READY_TIMEOUT_MS = SCRIPT_TIMEOUT_MS
 /**
@@ -172,8 +174,8 @@ type CardBrickProps = {
   /** O Total da tela (com frete, sem o desconto do Pix): o valor do Brick e das parcelas. */
   totalCents: number
   email: string | null
-  /** O CPF da Entrega, só em memória (nunca guardado); sem ele, o Brick pede o documento. */
-  cpf: string | null
+  /** O CPF da Entrega, só em memória (nunca guardado); sem ele, o Brick não abre (P-2495). */
+  cpf: string
   onRetry: () => void
   /** O "Pagar" do Brick: a Promise que ele espera (resolvida, pago; rejeitada, o formulário). */
   onSubmit: (formData: CardFormData) => Promise<void>
@@ -333,7 +335,7 @@ function CardBrick({
           amount: totalCents / 100,
           payer: {
             ...(email ? { email } : {}),
-            ...(cpf ? { identification: { type: 'CPF', number: cpf } } : {}),
+            identification: { type: 'CPF', number: cpf },
           },
         },
         customization: brickCustomization(totalCents, getComputedStyle(document.documentElement)),
@@ -726,8 +728,9 @@ type CardPanelProps = {
  *   "Conferir", que volta a perguntar.
  * Com uma tentativa sendo confirmada (`watch.confirming`, também a que veio do Pix), o
  * painel mostra só a mensagem dela: nada a pagar de novo.
- * Sem o CPF da compradora em memória (a volta depois do F5), nada traz o Brick de volta: a
- * recusa fica com "Tentar de novo", e ele e "Usar outro cartão" levam à Entrega antes.
+ * Sem o CPF da compradora em memória (a volta depois do F5), o Brick nunca abre: no lugar dele,
+ * a frase e "Ir para a Entrega"; a recusa fica com "Tentar de novo"; eles e "Usar outro cartão"
+ * levam à Entrega antes (P-2495).
  */
 export function CardPanel({
   publicKey,
@@ -1043,12 +1046,14 @@ export function CardPanel({
                   ? { message: CARD_SENDING, action: 'wait' }
                   : problem
   const view = shown
-  // A recusa sem o CPF em memória (o fim do desafio da volta, depois do F5): o Brick que abrisse
-  // ali perderia o cartão digitado no "Pagar", que leva à Entrega. No lugar dele, "Tentar de novo"
-  // (`showBrick`, que leva à Entrega antes). O documento do titular errado se corrige no mesmo
-  // Brick, que já está na tela (P-2495).
-  const retryWithoutCpf = view?.action === 'retry' && !cpf && view.message !== CPF_ONLY
-  const brick = !card.charged && (!view || (view.action === 'retry' && !retryWithoutCpf))
+  // Sem o CPF em memória (a volta depois do F5), o Brick nunca abre: o "Pagar" levaria à Entrega,
+  // e o cartão digitado se perderia (P-2495). No lugar dele, sem mensagem, a frase e "Ir para a
+  // Entrega"; com a recusa (o fim do desafio da volta), "Tentar de novo". Os dois são `showBrick`,
+  // que leva à Entrega com o foco no CPF.
+  const brickPlace = !card.charged && (!view || view.action === 'retry')
+  const brick = brickPlace && !!cpf
+  const cpfFirst = brickPlace && !cpf && !view
+  const retryWithoutCpf = brickPlace && !cpf && view?.action === 'retry'
   /** A pausa do cartão acabou (P-1190): o Brick pode voltar. */
   const pauseOver = usePassed(view?.action === 'paused' ? view.until : undefined)
   /**
@@ -1069,7 +1074,7 @@ export function CardPanel({
         ? 'Tentar de novo'
         : view?.action === 'paused' && pauseOver
           ? 'Tentar o cartão de novo'
-          : retryWithoutCpf && !card.charged
+          : retryWithoutCpf
             ? 'Tentar de novo'
             : null
   const brickTotal = sendingTotal ?? totalCents
@@ -1093,6 +1098,19 @@ export function CardPanel({
           sending={card.paying}
           sendingStarted={card.sendingStarted}
         />
+      ) : null}
+      {cpfFirst ? (
+        <>
+          <p className="text-pretty">{CPF_FIRST}</p>
+          <Button
+            variant="highlight"
+            size="lg"
+            onClick={showBrick}
+            className="w-full justify-self-start sm:w-auto"
+          >
+            Ir para a Entrega
+          </Button>
+        </>
       ) : null}
       {view ? (
         <CardAlert

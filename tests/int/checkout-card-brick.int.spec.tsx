@@ -24,7 +24,7 @@ import {
   setupCardPanel,
   tree,
 } from '../helpers/cardPanel'
-import { api, guard } from '../helpers/cardPanelFakes'
+import { api, guard, router } from '../helpers/cardPanelFakes'
 import { checkout, CONTACT, CPF, EMAIL, VELA } from '../helpers/paymentStep'
 
 /**
@@ -108,11 +108,40 @@ describe('CardPanel — o Brick montado', () => {
     })
   })
 
-  test('sem o CPF em memória (Pix reaberto depois do F5): só o e-mail, o Brick pede o documento', async () => {
+  // P-2495: depois do F5 (o Pix reaberto), o CPF da compradora não está em memória. O Brick que
+  // abrisse ali perderia o cartão digitado no "Pagar", que leva à Entrega: no lugar dele, a frase
+  // e "Ir para a Entrega" (textos do dono, 31/12/2026).
+  test('sem o CPF em memória (Pix reaberto depois do F5): no lugar do Brick, a frase e "Ir para a Entrega", que leva à Entrega com o foco no CPF', async () => {
+    const { container } = render(tree())
+    await settle()
+    await choose('Cartão de crédito')
+    expect(sdk.bricks).toHaveLength(0)
+    expect(cardPanel()!.textContent).toContain(
+      'Para pagar com cartão, confirme o seu CPF na Entrega.',
+    )
+    expect(await axeViolations(container)).toEqual([])
+    act(() =>
+      fireEvent.click(within(cardPanel()!).getByRole('button', { name: 'Ir para a Entrega' })),
+    )
+    await settle()
+    expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
+    expect(checkout.takeFocusRequest()).toBe('cpf')
+    expect(sdk.bricks).toHaveLength(0)
+  })
+
+  test('o CPF que chega depois (a Entrega gravou de novo) → o Brick, com o CPF, sem a frase', async () => {
     render(tree())
     await settle()
     await choose('Cartão de crédito')
-    expect(lastBrick().settings.initialization.payer).toEqual({ email: ACCOUNT_EMAIL })
+    expect(sdk.bricks).toHaveLength(0)
+    act(() => checkout.save({ cpf: CPF }))
+    await settle()
+    expect(lastBrick().settings.initialization.payer).toEqual({
+      email: ACCOUNT_EMAIL,
+      identification: { type: 'CPF', number: CPF },
+    })
+    expect(cardPanel()!.textContent).not.toContain('confirme o seu CPF')
+    expect(within(cardPanel()!).queryByRole('button', { name: 'Ir para a Entrega' })).toBeNull()
   })
 
   test('maxInstallments = installmentPlan(Total).count; sem parcelamento, 1', async () => {

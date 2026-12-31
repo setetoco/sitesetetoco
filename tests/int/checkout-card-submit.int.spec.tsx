@@ -258,20 +258,6 @@ describe('CardPanel — envio', () => {
     },
   )
 
-  // Sem o CPF da compradora em memória (o Pix reaberto depois do F5, P-2495), o documento do
-  // titular se corrige no mesmo Brick: ele não troca pelo "Tentar de novo" que leva à Entrega.
-  test('CNPJ sem o CPF da compradora em memória → "Use o CPF do titular do cartão." e o mesmo Brick', async () => {
-    render(tree())
-    await settle()
-    await choose('Cartão de crédito')
-    const payer = { email: EMAIL, identification: { type: 'CNPJ', number: '11222333000181' } }
-    expect(await pay({ ...FORM, payer })).toBe('rejeitou')
-    expect(focusedText()).toBe(CPF_ONLY)
-    expect(lastBrick().unmount).not.toHaveBeenCalled()
-    expect(within(cardPanel()!).queryByRole('button', { name: 'Tentar de novo' })).toBeNull()
-    expect(router.push).not.toHaveBeenCalled()
-  })
-
   test.each([
     ['failed', ROBOT],
     ['blocked', BLOCKED],
@@ -286,21 +272,6 @@ describe('CardPanel — envio', () => {
       expect(api.initiate).not.toHaveBeenCalled()
     },
   )
-
-  test('sem o CPF da compradora em memória: volta à Entrega, sem pedir token nem cobrar', async () => {
-    render(tree())
-    await settle()
-    await choose('Cartão de crédito')
-    // nada foi pago: o Brick não pode ouvir "deu certo"
-    expect(await pay()).toBe('rejeitou')
-    expect(router.push).toHaveBeenCalledExactlyOnceWith('/checkout/entrega')
-    // G11b: a Entrega abre com o foco no CPF.
-    expect(checkout.takeFocusRequest()).toBe('cpf')
-    expect(turnstile.getToken).not.toHaveBeenCalled()
-    expect(api.initiate).not.toHaveBeenCalled()
-    expect(cardPanel()!.querySelector('p[tabindex="-1"]')).toBeNull()
-    expect(guard.paying.at(-1)).toBe(false)
-  })
 
   test('envio duplo → uma chamada só; as duas Promises acabam com ela', async () => {
     let answer!: () => void

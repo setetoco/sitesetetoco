@@ -842,7 +842,7 @@ describe('PaymentStep — escolha da forma', () => {
     expect(announcer.textContent).toMatch(/^Total: R\$\s81,90$/)
   })
 
-  // Sem a chave pública, o painel do cartão só tem a falha e o "Tentar de novo".
+  // Sem o CPF em memória, o painel do cartão só tem a frase e o "Ir para a Entrega" (P-2495).
   test('com o Pix marcado, o painel do Pix aparece; com o Cartão, só o painel do cartão', async () => {
     await renderStep()
     act(() => fireEvent.click(radio('Pix')))
@@ -859,6 +859,7 @@ describe('PaymentStep — escolha da forma', () => {
       within(methods()!)
         .queryAllByRole('button')
         .map((button) => button.textContent),
-    ).toEqual(['Tentar de novo'])
+      // sem o CPF em memória, o painel do cartão leva à Entrega antes do formulário (P-2495)
+    ).toEqual(['Ir para a Entrega'])
   })
 })

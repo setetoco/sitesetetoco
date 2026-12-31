@@ -59,7 +59,8 @@ export const maxDuration = 120
  * Também o cartão desta compra (a volta depois do F5, ou da aba que o navegador recarregou na ida
  * ao app do banco), só pelo banco, sem ler nem cancelar no MP (`cardAnswer`): o carrinho já
  * comprado → acompanhar a tentativa que o comprou (o Pix que sobrou, a fila dos outros Pix
- * cancela); sem Pix pendente com QR, o cartão em curso, em análise ou sem resposta → acompanhar;
+ * cancela); sem Pix que reabra (nenhum pendente, ou o pendente no banco vencido, fechado no MP
+ * ou de outra referência), o cartão em curso, em análise ou sem resposta → acompanhar;
  * o desafio do banco ainda aberto → `{ reference, cartao: 'desafio', ate }` (`ate`: o fim da espera
  * dele, como a tela conta); o cartão liberado depois de 48 h em análise (D-0107) →
  * `{ reference: null, cartaoLiberado: true }` (a tela segue para um pagamento novo, com o aviso).
@@ -93,8 +94,9 @@ const follow = (reference: string) =>
 const CHALLENGE_WAIT_MS = (CHALLENGE_MINUTES + 1) * 60_000
 
 /**
- * O cartão desta compra, quando não há Pix pendente com QR (o pagamento de cartão cancela os Pix
- * antes de cobrar, e o Pix gerado cancela o desafio: os dois não convivem). Só lê o banco. A
+ * O cartão desta compra, quando não há Pix que reabra (o pagamento de cartão cancela os Pix antes
+ * de cobrar, e o Pix gerado cancela o desafio: os dois não convivem; o vencido que a loja não
+ * cancelou fica pendente no banco, e não esconde o cartão, P-2495). Só lê o banco. A
  * tentativa em curso mais nova decide (a liberada, D-0107, não barra mais nada e fica para o fim):
  * - sendo aprovada (`processing`) ou cartão pendente, com ou sem resposta: acompanhar, salvo o
  *   desafio do 3DS à espera da cliente;
@@ -239,7 +241,11 @@ export async function POST(request: Request): Promise<Response> {
         },
       })
       const tx = docs[0]
-      if (!tx) return (await cardAnswer(payload, cart, user.id)) ?? none()
+      // Sem Pix que reabra: o cartão desta compra, ou nada. O Pix pendente no banco que não reabre
+      // (vencido que a loja não cancelou, fechado no MP, de outra referência, ou de um checkout
+      // mudado que o MP não deixou cancelar) não esconde o cartão pago depois dele (P-2495).
+      const withoutPix = async () => (await cardAnswer(payload, cart, user.id)) ?? none()
+      if (!tx) return await withoutPix()
       const shipping = tx.shipping
       const { reference, paymentId } = tx.mercadopago ?? {}
       if (
@@ -303,7 +309,7 @@ export async function POST(request: Request): Promise<Response> {
             msg: 'Pix aberto: o pagamento do MP aponta para outra tentativa, não cancelado',
             transactionID: tx.id,
           })
-          return none()
+          return await withoutPix()
         }
         // Passou do teto: o Pix já foi à fila na hora dele.
         if (late) return none()
@@ -337,7 +343,7 @@ export async function POST(request: Request): Promise<Response> {
         // a cliente desista (`discardLater`). O cancelamento que falhou (`open`): o mesmo caminho, e
         // a fila relê antes de cancelar.
         if (result === 'generating' || result === 'open') await discardLater()
-        return none()
+        return await withoutPix()
       }
       const seen = data.shipping
       // A regra da validade do pagamento pendente (P-1113): o frete gravado no Pix diante do que a
@@ -426,7 +432,7 @@ export async function POST(request: Request): Promise<Response> {
         // vendo-o vencido, não mostra o código e segue conferindo pela folga (item 2.1).
         !(Date.parse(expiresAt) + PIX_EXPIRY_MARGIN_MS > now)
       ) {
-        return none()
+        return await withoutPix()
       }
       // O prazo deste Pix (o gravado na tentativa): o resumo mostra o que ele cobra, não o da
       // Entrega (decisão do dono, 07/12/2026); o "chega até" contado de hoje, como na cotação.

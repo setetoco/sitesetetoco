@@ -2,7 +2,7 @@ import type { PayloadRequest, TaskConfig } from 'payload'
 
 import { brand } from '@/lib/brand'
 import { formatBRL } from '@/lib/locale'
-import { HELD_MONEY_ADVICE } from '@/lib/orderIssue'
+import { CHECKED_MONEY_ADVICE, HELD_MONEY_ADVICE } from '@/lib/orderIssue'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 
 import { OWNER_ALERT_TASK, PAYMENT_QUEUE } from './names'
@@ -63,10 +63,11 @@ export const OWNER_ALERTS = {
   },
   'valor-diferente': {
     subject: 'pagamento com valor diferente',
-    body: `O Mercado Pago aprovou um pagamento com valor ou moeda diferente da tentativa. A loja não criou pedido. Confira no painel do Mercado Pago. ${HELD_MONEY_ADVICE}`,
+    // Pode ser uma venda certa: o reembolso, só depois de conferir, como no alerta do painel.
+    body: `O Mercado Pago aprovou um pagamento com valor ou moeda diferente da tentativa. A loja não criou pedido. Confira no painel do Mercado Pago. ${CHECKED_MONEY_ADVICE}`,
   },
   // Texto escolhido pelo Claude a pedido do dono e lido por ele (31/12/2026): o valor
-  // que a loja não leu pode ser de uma venda certa, e o texto do "valor diferente" manda reembolsar.
+  // que a loja não leu pode ser de uma venda certa: o reembolso, só depois de conferir.
   'valor-ilegivel': {
     subject: 'pagamento com valor que a loja não conseguiu ler',
     body: 'O Mercado Pago aprovou um pagamento, mas a loja não conseguiu ler o valor dele e não criou o pedido. Pode ser uma venda certa: não reembolse antes de conferir. Confira o valor no painel do Mercado Pago e avise quem mantém o código da loja.',

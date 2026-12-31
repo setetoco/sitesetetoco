@@ -17,7 +17,7 @@ Contado em 30/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 
 | Etapa | Abertas | Bloqueiam o lançamento |
 | --- | --- | --- |
-| 11.2 — Acertos | 68 | P-1740, P-2441 |
+| 11.2 — Acertos | 67 | P-1740, P-2441 |
 | 12 — E-mails de pedido | 6 | P-1204, P-1220 |
 | 13 — Conta do cliente | 16 | P-1302, P-1182 |
 | 14 — Admin: pedidos, estoque, clientes | 20 | P-1418, P-1419 |
@@ -34,7 +34,7 @@ Contado em 30/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 4 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **283** | **56 itens** |
+| **Total em aberto** | **282** | **56 itens** |
 
 ## 11.2 — Acertos
 
@@ -109,7 +109,6 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 | P-2484 | Tipos que deixam passar o caso errado, sem defeito hoje: os códigos de recusa do frete são texto solto no servidor e na tela (código novo não reprova o `tsc`); o aviso de item sem medidas aceita ir sem o número do item; e o "chega até" do resumo do pedido é conferido só pelo formato, não como um dia que existe | `src/lib/checkout/shippingCharge.ts`, `src/components/Checkout/paymentRefusal.ts`, `src/payments/jobs/ownerAlert.ts`, `src/components/Checkout/api.ts` | revisão do item 3 da etapa 11 (29/12/2026) |
 | P-2485 | Sobras pequenas da correção do Pix, sem defeito à vista hoje: (1) `/checkout/tentativa` e `/checkout/anterior` leem a compra do carrinho (`purchaseReference`) sem o filtro da conta (o carrinho já é o dela, por `cartOfUser`); (2) o "Conferir" do pagamento anterior não faz nada se o carrinho ainda não foi lido; (3) `PixPanel.tsx` passou de 1.400 linhas: separar as esperas e o foco em arquivos próprios é tarefa própria; (4) a porta das rotas do checkout (`signedInGate`) gasta o IP antes da conta: uma conta barrada nos 20 dela ainda gasta os 120 do IP do Pix aberto; (5) no `next dev` (StrictMode), a recusa vista na volta ao Pix não é anunciada; (6) com o banco dos limites fora de vez, o aviso P-2079 não sai depois que ele volta, só o log; (7) o 404 do plugin no "Pagar" (o carrinho que não é o da conta logada, `code: 'conta'`) pede para atualizar a página, mas o botão é "Tentar de novo", que recebe o mesmo 404: decidir com o dono o botão ("Atualizar") ou a frase | `src/app/(app)/checkout/tentativa/route.ts`, `src/app/(app)/checkout/anterior/route.ts`, `src/components/Checkout/PixPanel.tsx`, `src/components/Checkout/paymentRefusal.ts` | correção do item 4 da etapa 11 (30/12/2026) |
 | P-2487 | **em parte** (30/12/2026: o Pix com a leitura do Mercado Pago falhando ou ainda no ar responde 503 no estado da compra, nunca `aguardando`, e a leitura sem o meio usa o gravado na tentativa). Falta, no Pix, o "não sei" que ainda sobra no servidor, sem cobrança em dobro (o servidor confere antes de cobrar de novo): (2) no Pix aberto, o descarte que começa depois do teto de 15 s não vai à fila, e o `keepPix` de um pedido atrasado pode apagar a marca de um descarte mais novo; (3) a troca para o cartão que recebe 503 `pix_cancelamento` deixa o QR à vista na aba do Pix, que a fila cancela por trás; (4) no estado da compra, a tentativa com o id gravado e sem o meio conta como cartão (vale o banco, nunca o "não sei"): o `initiatePayment` grava o meio na criação, mas a order do Pix sem código pode vir sem ele; conferir e decidir pelo meio só quando ele existe | `src/lib/checkout/status.ts`, `src/app/(app)/checkout/pix-aberto/route.ts`, `src/payments/mercadopago/initiate/previousAttempts.ts` | correção do item 4 da etapa 11 (30/12/2026) |
-| P-2495 | Depois do F5 o CPF da compradora não fica em memória. Com o Pix reaberto, a cliente que escolhe o Cartão vê o formulário, que pede o documento; o "Pagar" leva à Entrega para o CPF, e o cartão digitado se perde (é preciso digitar de novo). Não cobra nada. Saída aprovada pelo dono (31/12/2026), num ramo próprio depois do item 5: sem o CPF, no lugar do formulário, "Para pagar com cartão, confirme o seu CPF na Entrega." e o botão "Ir para a Entrega", que leva à Entrega com o foco no CPF. Junto, na mesma volta depois do F5: um Pix vencido que a loja não conseguiu cancelar e segue pendente no banco esconde o cartão em curso (a rota acha o Pix, lê que venceu e responde "nada aberto", sem olhar o cartão): a tela mostra as formas livres em vez de "sendo confirmado"; o "Pagar" seguinte responde 409, sem cobrar. Saída: com o Pix achado vencido, olhar também o cartão (`cardAnswer`). Os caminhos do desafio da volta já levam à Entrega antes (item 5 da revisão da etapa 11) | `CardPanel.tsx`, `useCheckoutGuard.ts` | 30/12/2026 |
 
 ## 12 — E-mails de pedido
 
