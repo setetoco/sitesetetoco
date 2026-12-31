@@ -304,6 +304,25 @@ describe('PixPanel — esperar o pagamento (temporizador falso)', () => {
     },
   )
 
+  // O pedido pago e depois cancelado pelo dono: cobrou, então a Confirmação, nunca "gere um novo".
+  test('cancelado com o código do pedido → a Confirmação, sem o motivo nem "Gerar novo código"', async () => {
+    estado.mockReturnValue({ status: 200, body: { estado: 'cancelado', pedido: 'K7P-2Q9M' } })
+    await generated()
+    await advance(5_000)
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith(PAID_URL)
+    expect(panel().textContent).not.toContain(ENDED.cancelado)
+    expect(within(panel()).queryByRole('button', { name: 'Gerar novo código' })).toBeNull()
+  })
+
+  test('no fim da folga, cancelado com o código do pedido → a Confirmação', async () => {
+    await generated()
+    await setVisibility('hidden')
+    estado.mockReturnValue({ status: 200, body: { estado: 'cancelado', pedido: 'K7P-2Q9M' } })
+    await advance(ENDS_MS)
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith(PAID_URL)
+    expect(panel().textContent).not.toContain(ENDED.cancelado)
+  })
+
   test('no fim da folga, cancelado com a compra da conta → a Confirmação dela', async () => {
     await generated()
     await setVisibility('hidden')

@@ -19,12 +19,23 @@ type Props = {
   layout?: 'column' | 'row'
 }
 
+type Current = 'page' | 'true' | undefined
+
+/**
+ * Qual item está aberto. Na tela de um pedido, "Meus pedidos" é a seção aberta, não a página:
+ * `aria-current="true"` faz o leitor dizer "atual", sem o "página" da lista.
+ */
 const LINKS = [
-  { href: '/account', label: ACCOUNT_NAV_COPY.settings, current: (p: string) => p === '/account' },
+  {
+    href: '/account',
+    label: ACCOUNT_NAV_COPY.settings,
+    current: (p: string): Current => (p === '/account' ? 'page' : undefined),
+  },
   {
     href: '/orders',
     label: ACCOUNT_NAV_COPY.orders,
-    current: (p: string) => p === '/orders' || p.startsWith('/orders/'),
+    current: (p: string): Current =>
+      p === '/orders' ? 'page' : p.startsWith('/orders/') ? 'true' : undefined,
   },
 ] as const
 
@@ -34,8 +45,8 @@ const CURRENT = 'text-acao-primaria font-semiforte underline'
 
 /**
  * O menu da conta. "Sair" é um botão (D-0052): pede a saída e abre /logout numa carga nova
- * (`requestSignOut`); a /logout aberta por um link de fora só pergunta. A página aberta leva
- * `aria-current="page"`.
+ * (`requestSignOut`); a /logout aberta por um link de fora só pergunta. O item aberto leva
+ * `aria-current`.
  */
 export const AccountNav: React.FC<Props> = ({ className, layout = 'column' }) => {
   const pathname = usePathname()
@@ -48,12 +59,10 @@ export const AccountNav: React.FC<Props> = ({ className, layout = 'column' }) =>
           const open = current(pathname)
           return (
             <li key={href}>
-              <Button asChild variant="link">
-                <Link
-                  href={href}
-                  aria-current={open ? 'page' : undefined}
-                  className={cn(ITEM, open && CURRENT)}
-                >
+              {/* A classe vai no botão, que junta as duas pelo `cn`: no link de dentro, o
+                  `underline` do botão e o `no-underline` do item ficariam juntos. */}
+              <Button asChild variant="link" className={cn(ITEM, open && CURRENT)}>
+                <Link href={href} aria-current={open}>
                   {label}
                 </Link>
               </Button>

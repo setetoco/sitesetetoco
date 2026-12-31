@@ -901,6 +901,14 @@ describe('fetchCheckoutStatus', () => {
     expect(read.ok && read.status).not.toHaveProperty('cartaoPausado')
   })
 
+  test('200 com `devolvido` e o código do pedido → ok, com o código', async () => {
+    json({ estado: 'devolvido', pedido: 'K7P-2Q9M' })
+    expect(await fetchCheckoutStatus(REF)).toEqual({
+      ok: true,
+      status: { estado: 'devolvido', pedido: 'K7P-2Q9M' },
+    })
+  })
+
   test.each(['sem_cobranca', 'devolvido'])('200 com `%s` → ok, com o estado', async (estado) => {
     json({ estado })
     expect(await fetchCheckoutStatus(REF)).toEqual({
@@ -949,6 +957,7 @@ describe('fetchCheckoutStatus', () => {
   }
   const resumo: NonNullable<CheckoutStatus['resumo']> = {
     itens: [{ title: 'Vela de 7 dias', quantity: 2, unitCents: 3000 }],
+    subtotalCents: 6000,
     freteCents: 2490,
     descontoCents: 300,
     jurosCents: 0,
@@ -989,6 +998,51 @@ describe('fetchCheckoutStatus', () => {
         estado: 'pago',
         resumo: { ...resumo, itens: [{ ...item, variante: 'Cor: Branca' }, item, item] },
       },
+    })
+  })
+
+  test('o pago com problema: a situação, as parcelas, o serviço, a foto e o desenho passam', async () => {
+    const item = { title: 'Vela de 7 dias', quantity: 2, unitCents: 3000 }
+    const full = {
+      ...resumo,
+      forma: 'card' as const,
+      descontoCents: 0,
+      parcelas: 3,
+      servico: 'pac' as const,
+      itens: [{ ...item, foto: { publicId: 'loja/vela', alt: 'Vela' }, icone: 'candle' as const }],
+    }
+    json({ estado: 'pago', pedido: 'K7P-2Q9M', situacao: 'em_analise', resumo: full })
+    expect(await fetchCheckoutStatus(REF)).toEqual({
+      ok: true,
+      status: { estado: 'pago', pedido: 'K7P-2Q9M', situacao: 'em_analise', resumo: full },
+    })
+  })
+
+  test('situação fora do pago, ou fora da lista, sai; parcelas, serviço, foto e desenho tortos saem sozinhos', async () => {
+    const item = { title: 'Vela de 7 dias', quantity: 2, unitCents: 3000 }
+    json({ estado: 'conferindo', situacao: 'em_analise' })
+    expect(await fetchCheckoutStatus(REF)).toEqual({ ok: true, status: { estado: 'conferindo' } })
+    json({
+      estado: 'pago',
+      situacao: 'estornado',
+      resumo: {
+        ...resumo,
+        parcelas: 3, // no Pix, nunca
+        servico: 'jadlog',
+        itens: [
+          { ...item, foto: { publicId: '', alt: 'Vela' }, icone: 'foguete' },
+          { ...item, foto: { src: 'https://outro.site/x.png', alt: 'x' }, icone: 7 },
+        ],
+      },
+    })
+    expect(await fetchCheckoutStatus(REF)).toEqual({
+      ok: true,
+      status: { estado: 'pago', resumo: { ...resumo, itens: [item, item] } },
+    })
+    json({ estado: 'pago', resumo: { ...resumo, forma: 'card', parcelas: 1 } })
+    expect(await fetchCheckoutStatus(REF)).toEqual({
+      ok: true,
+      status: { estado: 'pago', resumo: { ...resumo, forma: 'card' } },
     })
   })
 
@@ -1057,6 +1111,8 @@ describe('fetchCheckoutStatus', () => {
       { resumo: { ...resumo, itens: [{ ...resumo.itens[0], quantity: 0 }] } },
     ],
     ['resumo com total negativo', { resumo: { ...resumo, totalCents: -1 } }],
+    ['resumo sem o subtotal', { resumo: { ...resumo, subtotalCents: undefined } }],
+    ['resumo com subtotal negativo', { resumo: { ...resumo, subtotalCents: -1 } }],
     ['resumo sem o frete', { resumo: { ...resumo, freteCents: undefined } }],
     ['resumo com frete negativo', { resumo: { ...resumo, freteCents: -1 } }],
     ['resumo sem o desconto', { resumo: { ...resumo, descontoCents: undefined } }],

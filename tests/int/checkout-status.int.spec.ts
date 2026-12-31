@@ -547,13 +547,19 @@ describe('estado a partir da transação e do pedido', () => {
         estado: 'pago',
         pedido: code,
         resumo: {
+          // A foto de teste não tem endereço no Cloudinary: sem `foto`; o desenho da categoria
+          // não vem, porque o produto não tem categoria (o substituto usa o desenho neutro).
           itens: [{ title: 'Vela de sete dias', quantity: 2, unitCents: 5000 }],
+          subtotalCents: 10_000,
           freteCents: 2350,
           descontoCents,
           jurosCents: 0,
           totalCents,
           forma: method,
-          primeiroNome: 'Maria',
+          servico: 'sedex',
+          // Quem recebe (a Entrega gravou "Ana Souza"), não quem comprou (Maria): o resumo da
+          // Entrega diz o mesmo (`DeliveryRecap`).
+          primeiroNome: 'Ana',
           cidade: 'São Paulo',
           uf: 'SP',
           prazoMin: 2,
@@ -593,7 +599,202 @@ describe('estado a partir da transação e do pedido', () => {
       descontoCents: 0,
       jurosCents: 1440,
       totalCents: 13_790,
+      parcelas: 6,
     })
+  })
+
+  // Como a tela do pedido: "Cartão de crédito em Nx" só com 2 parcelas ou mais.
+  test.each([
+    ['cartão à vista', 'card', 1],
+    ['Pix', 'pix', undefined],
+  ] as const)('%s: sem parcelas no resumo', async (_, method, installments) => {
+    const a = await attempt({ method })
+    const result = await settlePayment(
+      await createLocalReq({}, payload),
+      a.payment({
+        status: 'approved',
+        status_detail: 'accredited',
+        ...(installments ? { installments } : {}),
+      }) as PaymentResponse,
+    )
+    expect(result).toBe('order-created')
+    expect(fields(await status(a.reference)).resumo).not.toHaveProperty('parcelas')
+  })
+
+  test('sem quem recebe gravado: o primeiro nome de quem comprou (o pedido e o Pix pendente)', async () => {
+    const a = await attempt()
+    const orderID = await paid(a)
+    const { delivery } = await payload.findByID({ collection: 'orders', id: orderID, depth: 0 })
+    await payload.update({
+      collection: 'orders',
+      id: orderID,
+      data: { delivery: { ...delivery, recipient: null } },
+    })
+    expect(fields(await status(a.reference)).resumo).toMatchObject({ primeiroNome: 'Maria' })
+
+    const b = await attempt()
+    await payload.update({
+      collection: 'transactions',
+      id: b.tx.id,
+      data: { delivery: { ...b.tx.delivery, recipient: '  ' } },
+    })
+    mp = () => b.payment(pixShown(new Date(b.created + 3_600_000).toISOString()))
+    clock = b.created + 11_000
+    expect(fields(await status(b.reference)).pix).toMatchObject({ primeiroNome: 'Maria' })
+  })
+
+  test('a foto e o desenho da categoria de cada item, pelo produto de agora (como a tela do pedido)', async () => {
+    const media = await fakeMedia(payload, 'Vela acesa')
+    await payload.db.updateOne({
+      collection: 'media',
+      where: { id: { equals: media } },
+      data: { cloudinaryPublicId: `loja/estado-${stamp}` },
+    })
+    const category = await payload.create({
+      collection: 'categories',
+      data: { title: `Velas estado ${stamp}`, slug: `velas-estado-${stamp}`, icon: 'candle' },
+      context: { disableRevalidate: true },
+    })
+    const withPhoto = await payload.create({
+      collection: 'products',
+      data: {
+        title: `Vela com foto ${stamp}`,
+        slug: `vela-com-foto-${stamp}`,
+        gallery: [{ image: media }],
+        categories: [category.id],
+        priceInBRLEnabled: true,
+        priceInBRL: 5000,
+        inventory: 100,
+        _status: 'published',
+        ...shippingData(),
+      },
+      context: { disableRevalidate: true },
+    })
+    const a = await attempt()
+    const orderID = await paid(a)
+    const { items } = await payload.findByID({ collection: 'orders', id: orderID, depth: 0 })
+    await payload.update({
+      collection: 'orders',
+      id: orderID,
+      data: { items: [...items!, { ...items![0]!, id: undefined, product: withPhoto.id }] },
+    })
+    expect(fields(await status(a.reference)).resumo?.itens).toEqual([
+      { title: 'Vela de sete dias', quantity: 2, unitCents: 5000 },
+      {
+        title: 'Vela de sete dias',
+        quantity: 2,
+        unitCents: 5000,
+        foto: { publicId: `loja/estado-${stamp}`, alt: 'Vela acesa' },
+        icone: 'candle',
+      },
+    ])
+  })
+
+  test('a leitura das fotos falha: o resumo sai sem elas, e o log só com o nome do erro', async () => {
+    const a = await attempt()
+    await paid(a)
+    const find = payload.find.bind(payload)
+    const spy = vi
+      .spyOn(payload, 'find')
+      .mockImplementation(((args: { collection: string }) =>
+        args.collection === 'products'
+          ? Promise.reject(Object.assign(new Error('fora do ar'), { code: '57P01' }))
+          : find(args as never)) as typeof payload.find)
+    const log = vi.spyOn(payload.logger, 'error')
+    try {
+      const { resumo } = fields(await status(a.reference))
+      expect(resumo?.itens).toEqual([{ title: 'Vela de sete dias', quantity: 2, unitCents: 5000 }])
+      expect(log.mock.calls).toEqual([
+        [{ msg: expect.any(String), errorName: 'Error', code: '57P01' }],
+      ])
+    } finally {
+      spy.mockRestore()
+      log.mockRestore()
+    }
+  })
+
+  // A Confirmação mostra a situação que Meus pedidos mostra (`orderSituation`), não só "pago".
+  test.each([
+    ['sem estoque', { stockIssue: 'sem estoque — reembolsar' }, 'em_analise'],
+    ['pago em dobro', { stockIssue: 'pagamento em dobro — reembolsar' }, 'em_analise'],
+    ['devolvido em parte', { paymentIssue: 'estorno parcial' }, 'devolvido_em_parte'],
+    ['contestado', { paymentIssue: 'contestado' }, 'contestado'],
+  ] as const)('pedido %s → pago, com a situação %s e o resumo', async (_, marks, situacao) => {
+    const a = await attempt()
+    const orderID = await paid(a)
+    await payload.db.updateOne({
+      collection: 'orders',
+      where: { id: { equals: orderID } },
+      data: marks,
+    })
+    expect(await status(a.reference)).toMatchObject({
+      estado: 'pago',
+      pedido: await codeOf(orderID),
+      situacao,
+      resumo: { totalCents: 11850 },
+    })
+  })
+
+  test.each([
+    ['pedido normal', {}],
+    ['desistência pedida', { withdrawalRequestedAt: new Date().toISOString() }],
+  ])('%s → pago, sem situação', async (_, marks) => {
+    const a = await attempt()
+    const orderID = await paid(a)
+    await payload.db.updateOne({
+      collection: 'orders',
+      where: { id: { equals: orderID } },
+      data: marks,
+    })
+    expect(fields(await status(a.reference))).not.toHaveProperty('situacao')
+  })
+
+  // O carrinho dele foi comprado: a tela tira o comprado do navegador e leva ao pedido, nunca ao
+  // Pagamento (que recusaria o carrinho já comprado).
+  test('pedido devolvido inteiro → devolvido, com o código do pedido e sem o resumo (a tela "Pagamento devolvido")', async () => {
+    const a = await attempt()
+    const orderID = await paid(a)
+    const order = await payload.update({
+      collection: 'orders',
+      id: orderID,
+      overrideAccess: true,
+      data: { paymentIssue: 'estornado' },
+      select: { code: true },
+    })
+    expect(await status(a.reference)).toEqual({ estado: 'devolvido', pedido: order.code })
+  })
+
+  test('pedido cancelado → cancelado, com o código do pedido e sem o resumo (a tela "Pagamento cancelado")', async () => {
+    const a = await attempt()
+    const orderID = await paid(a)
+    const order = await payload.update({
+      collection: 'orders',
+      id: orderID,
+      overrideAccess: true,
+      data: { status: 'cancelled' },
+      select: { code: true },
+    })
+    expect(await status(a.reference)).toEqual({ estado: 'cancelado', pedido: order.code })
+  })
+
+  // O pedido lido no estado da compra: só os campos do resumo e da situação, nunca o CPF nem o
+  // resto do contato (nada disso sai do servidor, mas também não é lido à toa).
+  test('o pedido é lido só com os campos que o estado usa, e com o acesso escrito', async () => {
+    const a = await attempt()
+    await paid(a)
+    const spy = vi.spyOn(payload, 'findByID')
+    try {
+      await status(a.reference)
+      const orderReads = spy.mock.calls.filter(([args]) => args.collection === 'orders')
+      expect(orderReads).toHaveLength(1)
+      const [args] = orderReads[0]!
+      expect(args.overrideAccess).toBe(true)
+      expect(args.select).toBeDefined()
+      expect(JSON.stringify(args.select)).not.toMatch(/cpf|phone|email|street|postalCode/)
+      expect(args.select).toMatchObject({ contact: { name: true } })
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   test('pago sem o total do MP gravado, ou igual ao do pedido: sem juros, o total do pedido', async () => {
@@ -823,8 +1024,8 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
     const expiresAt = new Date(a.created + 3_600_000).toISOString()
     mp = () => a.payment(pixShown(expiresAt))
     clock = a.created + 11_000
-    // Com o valor do Pix e só o primeiro nome e a cidade/UF da entrega (decisão B do dono,
-    // 07/12/2026: a Confirmação mostra o Pix; nada mais do cliente).
+    // Com o valor do Pix e só o primeiro nome de quem recebe e a cidade/UF da entrega (decisão B
+    // do dono, 07/12/2026: a Confirmação mostra o Pix; nada mais do cliente).
     expect(await status(a.reference)).toEqual({
       estado: 'aguardando',
       pix: {
@@ -832,7 +1033,7 @@ describe('pendente sem notícia há mais de 10 s: lê o MP e aplica como o webho
         qrCodeBase64: 'aW1n',
         expiresAt,
         totalCents: 11850,
-        primeiroNome: 'Maria',
+        primeiroNome: 'Ana',
         cidade: 'São Paulo',
         uf: 'SP',
       },

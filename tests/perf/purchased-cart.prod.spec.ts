@@ -142,6 +142,7 @@ test.describe('Confirmação na produção — o carrinho comprado', () => {
     pedido: '7K4-P2Q9',
     resumo: {
       itens: [{ title: 'Vela de 7 dias', quantity: 2, unitCents: 3000 }],
+      subtotalCents: 6000,
       freteCents: 2790,
       descontoCents: 300,
       jurosCents: 0,

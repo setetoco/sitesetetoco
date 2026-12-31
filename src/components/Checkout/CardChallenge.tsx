@@ -46,6 +46,9 @@ function endOf(status: CheckoutStatus, reference: string): ChallengeEnd | 'paid'
           }
         : { message: refusalMessage(status.recusa), action: 'retry' }
     case 'cancelado':
+      // O pedido pago e depois cancelado (vem com o código dele): cobrou, e a Confirmação diz.
+      if (status.pedido !== undefined) return 'paid'
+      return { message: NOT_CHARGED, action: 'retry' }
     case 'expirado':
     case 'sem_cobranca':
       return { message: NOT_CHARGED, action: 'retry' }

@@ -321,6 +321,10 @@ export const ICONS = {
 export type IconName = keyof typeof ICONS
 export const ICON_NAMES = Object.keys(ICONS) as IconName[]
 
+/** O nome de um ícone da loja, para o que chega de fora (resposta de rota) como `unknown`. */
+export const isIconName = (value: unknown): value is IconName =>
+  typeof value === 'string' && Object.hasOwn(ICONS, value)
+
 type Props = Omit<React.SVGProps<SVGSVGElement>, 'ref' | 'width' | 'height' | 'strokeWidth'> & {
   name: IconName
   size?: keyof typeof ICON_SIZES

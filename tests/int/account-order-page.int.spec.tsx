@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
@@ -35,9 +35,14 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/components/Orders/OrderContact', () => ({
   OrderContact: () => <p>contato da loja</p>,
 }))
+// A linha legal do papel também lê o global (suíte própria: `order-print-legal`).
+vi.mock('@/components/Orders/OrderPrintLegal', () => ({
+  OrderPrintLegal: () => <p data-slot="pedido-papel">linha legal da loja</p>,
+}))
 
 const { default: OrderPage, generateMetadata } =
   await import('@/app/(app)/(account)/orders/[id]/page')
+const { default: OrderNotFound } = await import('@/app/(app)/(account)/orders/[id]/not-found')
 
 const ORDER: MyOrder = {
   ref: 'K7P-2Q9M',
@@ -110,15 +115,30 @@ describe('tela do pedido', () => {
     expect(state.get).toHaveBeenCalledExactlyOnceWith({ fake: true }, 42, 'K7P-2Q9M')
     expect(state.back).toEqual(['/orders/K7P-2Q9M'])
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Pedido K7P-2Q9M')
-    expect(text()).toContain('Feito em 1 de dezembro de 2026')
+    // Data e hora de Brasília, por extenso, com a marcação de data (texto 4 do item 6).
+    const placed = screen.getByText(/^Feito em/)
+    expect(placed.textContent).toBe('Feito em 1 de dezembro de 2026 às 09:00')
+    expect(placed.querySelector('time')?.getAttribute('dateTime')).toBe('2026-12-01T12:00:00.000Z')
     expect(text()).toContain('Pagamento aprovado')
     expect(screen.getByRole('link', { name: 'Meus pedidos' }).getAttribute('href')).toBe('/orders')
 
     const items = within(region('Itens')).getAllByRole('listitem')
     expect(items.map(itemText)).toEqual([
-      'Vela de sete diasCor: BrancaQuantidade: 2R$ 100,00',
-      'Produto que saiu da lojaQuantidade: 1R$ 20,00',
+      'Vela de sete diasCor: BrancaQuantidade: 2R$ 100,00 no total',
+      'Produto que saiu da lojaQuantidade: 1R$ 20,00 no total',
     ])
+    // "no total" só para o leitor de tela: a cliente vê o valor da linha (texto 6 do item 6).
+    expect(within(items[0]!).getByText('no total', { exact: false }).className).toContain('sr-only')
+    // O nome que é link parece link sem passar o mouse (no celular não há).
+    const product = within(items[0]!).getByRole('link')
+    expect(product.className.split(/\s+/)).toContain('underline')
+    expect(product.className).not.toContain('hover:underline')
+    // A miniatura é a do pedido: decorativa e sem o nome cortado dentro (B10 do item 6).
+    for (const li of items) {
+      const thumb = li.querySelector('[data-slot="order-thumb"]')
+      expect(thumb?.getAttribute('aria-hidden')).toBe('true')
+      expect(thumb?.textContent).toBe('')
+    }
     // O produto de agora: link com a variação; o que saiu da loja fica só com o nome gravado.
     expect(within(items[0]!).getByRole('link').getAttribute('href')).toBe(
       '/produto/vela?variacao=branca',
@@ -135,6 +155,8 @@ describe('tela do pedido', () => {
 
     const delivery = region('Entrega')
     expect(within(delivery).getByText('Para Ana Souza')).toBeTruthy()
+    // `<address>` é o contato de quem escreve a página, não o endereço de entrega.
+    expect(delivery.querySelector('address')).toBeNull()
     expect(delivery.textContent).toContain('Avenida Paulista, 1000, Apto 12')
     expect(delivery.textContent).toContain('Bela Vista, São Paulo/SP')
     expect(delivery.textContent).toContain('CEP 01310-100')
@@ -145,6 +167,66 @@ describe('tela do pedido', () => {
 
     // A marca da impressão, que tira a moldura da loja.
     expect(document.querySelector('[data-imprimir-pedido]')).not.toBeNull()
+  })
+
+  // No papel, a moldura sai, e com ela o rodapé: a linha legal entra no fim do pedido impresso.
+  test('a linha legal da loja no fim do pedido impresso', async () => {
+    state.get.mockResolvedValue(ORDER)
+    render((await open('K7P-2Q9M')) as ReactElement)
+    const article = document.querySelector('[data-imprimir-pedido]')!
+    expect(article.lastElementChild?.getAttribute('data-slot')).toBe('pedido-papel')
+  })
+
+  test('"Imprimir pedido" abre a impressão do navegador e fica fora do papel', async () => {
+    const print = vi.fn()
+    vi.stubGlobal('print', print)
+    try {
+      state.get.mockResolvedValue(ORDER)
+      render((await open('K7P-2Q9M')) as ReactElement)
+      const button = screen.getByRole('button', { name: 'Imprimir pedido' })
+      expect(button.className).toContain('print:hidden')
+      fireEvent.click(button)
+      expect(print).toHaveBeenCalledOnce()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  // As situações que o selo sozinho não explica ganham uma frase abaixo dele (texto 2 do item 6).
+  test.each([
+    ['inReview', 'Em análise pela loja', 'Estamos conferindo seu pedido e vamos falar com você.'],
+    [
+      'refunded',
+      'Pagamento devolvido',
+      'O valor inteiro foi devolvido. No cartão, pode demorar para aparecer na fatura.',
+    ],
+    [
+      'cancelled',
+      'Cancelado',
+      'Este pedido foi cancelado. Se o valor ainda não voltou para você, fale com a gente.',
+    ],
+  ] as const)('%s: a frase abaixo do selo', async (key, label, note) => {
+    state.get.mockResolvedValue({
+      ...ORDER,
+      situation: { key, label, canWithdraw: false, showContact: false },
+    })
+    render((await open('K7P-2Q9M')) as ReactElement)
+    expect(screen.getByText(note)).toBeTruthy()
+  })
+
+  test.each([
+    ['paid', 'Pagamento aprovado'],
+    ['completed', 'Concluído'],
+    ['partiallyRefunded', 'Parte do pagamento devolvida'],
+    ['chargedBack', 'Pagamento contestado'],
+    ['withdrawalRequested', 'Desistência recebida'],
+  ] as const)('%s: o selo sozinho, sem frase', async (key, label) => {
+    state.get.mockResolvedValue({
+      ...ORDER,
+      situation: { key, label, canWithdraw: false, showContact: false },
+    })
+    render((await open('K7P-2Q9M')) as ReactElement)
+    expect(text()).not.toMatch(/Estamos conferindo|foi devolvido|foi cancelado/)
   })
 
   test('cartão em 3x: a forma diz as parcelas; sem desconto, sem a linha dele', async () => {
@@ -296,18 +378,42 @@ describe('tela do pedido', () => {
     await expect(open('ZZZ-ZZZZ')).rejects.toThrow('NEXT_NOT_FOUND')
   })
 
+  // O 404 do pedido fica na conta (o menu vem do layout): o título e o caminho de volta para
+  // Meus pedidos, o mesmo para o que não existe e o de outra conta. A aba diz "Meus pedidos",
+  // nunca o código pedido no endereço.
+  test('pedido não encontrado: o título e o caminho para Meus pedidos', async () => {
+    const { container } = render(<OrderNotFound />)
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Pedido não encontrado')
+    expect(screen.getByRole('link', { name: 'Meus pedidos' }).getAttribute('href')).toBe('/orders')
+    expect(await axeViolations(container)).toEqual([])
+  })
+
   test('falha do banco: a tela de erro, nunca 404 (P-1315)', async () => {
     state.get.mockRejectedValue(new Error('banco fora'))
     await expect(open('K7P-2Q9M')).rejects.toThrow('banco fora')
   })
 
-  test('o título da aba é o código; endereço torto, "Meus pedidos"', async () => {
+  test('o título da aba é o código do pedido da conta; endereço torto, "Meus pedidos"', async () => {
+    state.get.mockResolvedValue(ORDER)
     expect(await generateMetadata({ params: Promise.resolve({ id: 'k7p-2q9m' }) })).toEqual({
       title: 'Pedido K7P-2Q9M',
     })
+    state.get.mockClear()
     expect(await generateMetadata({ params: Promise.resolve({ id: '<script>' }) })).toEqual({
       title: 'Meus pedidos',
     })
+    // Endereço torto: nem lê o banco.
+    expect(state.get).not.toHaveBeenCalled()
+  })
+
+  // No 404, o Next usa o título da página, não o do `not-found`: o pedido que não existe, ou de
+  // outra conta, diria "Pedido <o código do endereço>" na aba.
+  test('pedido que não é da conta (ou não existe): a aba diz "Meus pedidos", nunca o código', async () => {
+    state.get.mockResolvedValue(null)
+    expect(await generateMetadata({ params: Promise.resolve({ id: 'ZZZ-ZZZZ' }) })).toEqual({
+      title: 'Meus pedidos',
+    })
+    expect(state.get).toHaveBeenCalledExactlyOnceWith({ fake: true }, 42, 'ZZZ-ZZZZ')
   })
 
   test('acessibilidade (axe)', async () => {

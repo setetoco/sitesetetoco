@@ -3,7 +3,7 @@
 > Objetivo: guardar o que foi feito, descartado ou juntado a outra pendência. · Ler antes de: entender por que algo ficou como está, ou achar um `P-xxxx` citado no código. · Fonte de verdade de: nada; em conflito, vale a documentação de regra.
 > Separado do registro em: 2026-12-23 (base: commit 03f5385). Os caminhos e os ramos citados são os da época.
 
-197 pendências. O texto é o do registro no dia em que cada uma fechou (parte riscada = já feita antes). O que falta fica em [pendências](../02-planejamento/pendencias.md).
+198 pendências. O texto é o do registro no dia em que cada uma fechou (parte riscada = já feita antes). O que falta fica em [pendências](../02-planejamento/pendencias.md).
 
 ## 11 e 11.1 — Checkout e pagamento
 
@@ -129,6 +129,7 @@
 
 | ID | O que era e como fechou | Onde | Origem |
 | --- | --- | --- | --- |
+| P-1302 | **feita** (31/12/2026, item 6 da revisão da etapa 11): saíram o `Message` e o `RenderParams` do template; o layout da conta não mostra aviso tirado do endereço da página (teste `account-layout`). Antes: ~~`FormItem` e `FormError` saíram, e os campos já são os da loja (21/12/2026)~~. Falta tirar o `Message` do template e o `RenderParams`, que só ele usa: a conta não pode mostrar aviso que não foi a loja que escreveu. Reproduzido em 23/12/2026; tirar antes de abrir | `src/components/Message/`, `src/components/RenderParams/`, `src/app/(app)/(account)/layout.tsx` | etapa 11, decisão do dono (01/12/2026) |
 | P-1303 | **feita** (parte 5, passo 8, 15/12/2026): a tela mostra o grupo `delivery` gravado pelo checkout; o seed grava o retrato completo (passo 7). Antes: A tela de pedido e o seed ainda usam o `shippingAddress` do plugin; mostrar o grupo `delivery` gravado pelo checkout | `src/app/(app)/(account)/orders/[id]/page.tsx`, `src/endpoints/seed/index.ts`, `deliveryFields` em `src/fields/checkoutData.ts` | etapa 11 |
 | P-1305 | **feita** (passo 3.4 do checkout, 15/12/2026): rota `/conta/carrinho` chamada no login (`useJoinGuestCart`), recusa com tentativa que cobra, transação. Antes: Junção do carrinho no login (o app ainda não a chama): recusar quando o convidado tem tentativa pendente (a marca de pagamento em andamento, D-0049); registrar no log a falha ao esvaziar o convidado; origem igual ao destino → sucesso sem chamar o plugin | `src/lib/cart/mergeGuestCart.ts` (antes `refuseMergeWithPayment`) | revisão de pagamento da etapa 11 (07/12/2026) |
 | P-1306 | **feita.** ~~Feito com a P-1717 e a compra só com conta: `mergeGuestCart` trava os dois carrinhos (`lockAndRead`) antes de conferir as tentativas, e o convidado não paga mais (`buyerOf`); conferido na revisão da parte 3 (15/12/2026).~~ A junção confere se o carrinho de convidado tem tentativa que ainda pode cobrar, mas não o trava até o plugin terminar; um pagamento criado nesse instante (outra aba) deixa itens nos dois carrinhos. Travar ou avisar | `src/lib/cart/mergeGuestCart.ts` (antes `refuseMergeWithPayment`) | revisão do Codex (09/11/2026) |

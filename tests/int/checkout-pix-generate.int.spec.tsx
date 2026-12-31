@@ -718,6 +718,15 @@ describe('PixPanel — o código Pix sendo gerado (P-1106)', () => {
     },
   )
 
+  // O pedido pago e depois cancelado pelo dono: cobrou, então a Confirmação, nunca "gere um novo".
+  test('cancelado com o código do pedido durante a espera → a Confirmação', async () => {
+    estado.mockReturnValue({ status: 200, body: { estado: 'cancelado', pedido: 'K7P-2Q9M' } })
+    await generating()
+    await advance(5_000)
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith(PAID_URL)
+    expect(within(panel()).queryByRole('button', { name: 'Gerar novo código' })).toBeNull()
+  })
+
   // A5: encerrado num carrinho que outra compra da conta pagou: a Confirmação dela.
   test('cancelado com a compra da conta durante a espera → a Confirmação dela', async () => {
     estado.mockReturnValue({ status: 200, body: { estado: 'cancelado', compra: 'ref-compra' } })

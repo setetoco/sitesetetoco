@@ -855,6 +855,19 @@ describe('CardPanel — envio', () => {
         expect(router.replace).toHaveBeenCalledWith('/checkout/confirmacao/ref-1')
       })
 
+      // O pedido pago e depois cancelado (ou devolvido) pelo dono: cobrou, então a Confirmação,
+      // nunca "não encontramos cobrança".
+      test.each(['cancelado', 'devolvido'])(
+        '%s com o código do pedido → a Confirmação, nunca "não encontramos cobrança"',
+        async (estado) => {
+          await challengedOnFakeClock()
+          attemptState({ estado, pedido: 'K7P-2Q9M' })
+          await advance(5_000)
+          expect(router.replace).toHaveBeenCalledWith('/checkout/confirmacao/ref-1')
+          expect(message()).not.toBe(NOT_CHARGED)
+        },
+      )
+
       test('recusada no banco → a recusa da autenticação com o foco, e o formulário de volta', async () => {
         await challengedOnFakeClock()
         attemptState({ estado: 'recusado', recusa: 'autenticacao', forma: 'card' })

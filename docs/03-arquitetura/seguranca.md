@@ -23,7 +23,7 @@
 | CPF, e-mail, telefone, endereço e a referência da tentativa nunca vão para log | `tests/int/checkout-secrets.int.spec.ts`: a trava que procura o dado pelo nome olha `src/payments/mercadopago/`, `src/lib/checkout/` e `src/app/(app)/checkout/`, e as telas do pedido têm uma lista própria, mais fechada; no resto do servidor vale só a do erro cru, por `safeErrorFields` ou `failedFields` (a fila do pagamento e o teto de recusas: P-2097). `tests/int/order-read.int.spec.ts` (o erro da leitura dos pedidos sai limpo) |
 | CPF só o admin lê | `contactFields` em `src/fields/checkoutData.ts` |
 | CEP do cliente fora dos logs do frete | `src/lib/shipping/melhorEnvio.ts`, `src/lib/shipping/viaCep.ts` |
-| Estado da compra e Confirmação: só a conta dona da compra (D-0093); da cliente, só o primeiro nome e a cidade/UF | `src/lib/checkout/status.ts`, `src/lib/auth/signedInUser.ts`, `src/app/(app)/checkout/confirmacao/[ref]/page.tsx` |
+| Estado da compra e Confirmação: só a conta dona da compra (D-0093); da entrega, só o primeiro nome de quem recebe e a cidade/UF | `src/lib/checkout/status.ts`, `src/lib/auth/signedInUser.ts`, `src/app/(app)/checkout/confirmacao/[ref]/page.tsx` |
 
 ## Pagamento
 
@@ -178,7 +178,7 @@ O texto de cada uma, a etapa e o que bloqueia o lançamento estão em [pendênci
 
 | Lacuna | Pendência |
 | --- | --- |
-| Conta: garantir que nada desfaz uma troca de senha ou de e-mail, e que só a loja escreve avisos nela | P-1183, P-1302 |
+| Conta: garantir que nada desfaz uma troca de senha ou de e-mail (que só a loja escreve avisos nela fechou com a P-1302) | P-1183 |
 | Painel: 2 etapas e o prazo da sessão; o destino do login; o 1º acesso na produção | P-1705, P-1726, P-2407 |
 | Origem atrás do proxy, o cabeçalho do IP e os números dos limites com tráfego real | P-2306, P-1701 |
 | Conta: o link de senha nova pendente depois de uma troca de senha; a conta do admin; o aviso de senhas erradas; a conta do dono com os dois papéis; reforços pequenos; testes e comentários que prometem mais do que cobram | P-1734, P-1735, P-1736, P-1737, P-1738, P-1739 |

@@ -47,14 +47,31 @@ export function removeCartKeys(cartID: Cart['id']) {
 export const samePage = () => location.pathname + location.search
 
 /**
+ * A página que a cliente já pediu numa carga nova (`openFresh`, `openLinkFresh`) e ainda não abriu
+ * (a rede lenta, ou a carga parada por ela). Volta a `null` quando esta página sai: guardada pelo
+ * navegador e aberta de novo pelo histórico, ela não está mais saindo.
+ */
+let leavingTo: string | null = null
+
+function markLeaving(url: string) {
+  if (leavingTo === null) {
+    window.addEventListener('pagehide', () => (leavingTo = null), { once: true })
+  }
+  leavingTo = url
+}
+
+/**
  * Abre `url` numa carga nova da página, depois de as chaves do carrinho `cartID` saírem
  * (`removeCartKeys`): o provider do plugin, que guarda o carrinho na memória e regrava as
  * chaves quando o id dele muda, começa sem ele. A leitura do carrinho que chegar antes de a
  * página sair regravaria as chaves: elas saem de novo ao sair (também só se forem as dele).
+ *
+ * Com a cliente já saindo por um clique, a carga nova é a da página que ela pediu: a recarga desta
+ * venceria o clique e a traria de volta à Confirmação. Assim também se a carga dela parou.
  */
 export function loadWithoutCart(url: string, cartID: Cart['id']) {
   window.addEventListener('pagehide', () => removeCartKeys(cartID), { once: true })
-  location.replace(url)
+  location.replace(leavingTo ?? url)
 }
 
 /** O aviso do carrinho já comprado: o mesmo texto do servidor (`PURCHASED`, `amount.ts`). */
@@ -128,6 +145,7 @@ const openFresh = (url: string) => (event: LinkClick) => {
   // Com tecla de atalho o clique é do navegador (aba ou janela nova, já uma carga nova).
   if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
   event.preventDefault()
+  markLeaving(url)
   // Carga nova de propósito: o roteador manteria o carrinho da memória.
   location.assign(url)
 }
@@ -177,6 +195,7 @@ export function openLinkFresh(event: LinkClick & { button: number; target: Event
   // A âncora na mesma página (também o `#` vazio, que o `url.hash` não mostra) não sai dela.
   if (anchor.href.includes('#') && path === `${location.pathname}${location.search}`) return
   event.preventDefault()
+  markLeaving(`${path}${url.hash}`)
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a carga nova é de propósito (o roteador manteria o carrinho da memória)
   location.assign(`${path}${url.hash}`)
 }

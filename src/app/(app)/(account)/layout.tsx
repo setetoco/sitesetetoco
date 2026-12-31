@@ -4,7 +4,6 @@ import type { ReactNode } from 'react'
 import { headers as getHeaders } from 'next/headers.js'
 import configPromise from '@payload-config'
 import { getPayload } from 'payload'
-import { RenderParams } from '@/components/RenderParams'
 import { AccountNav } from '@/components/AccountNav'
 import { NOINDEX } from '@/lib/catalog/pageSetup'
 
@@ -18,10 +17,7 @@ export default async function AccountLayout({ children }: { children: ReactNode 
 
   return (
     <div>
-      <div className="container">
-        <RenderParams className="" />
-      </div>
-
+      {/* Sem aviso tirado do endereço da página: na conta, só a loja escreve avisos (P-1302). */}
       <div className="container mt-8 pb-8 flex flex-col gap-6 md:mt-16 md:flex-row md:gap-8">
         {/* No celular, o menu da conta numa fileira acima do conteúdo; a partir de `md`, ao lado. */}
         {user && <AccountNav layout="row" className="md:hidden print:hidden" />}

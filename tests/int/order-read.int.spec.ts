@@ -20,7 +20,7 @@ import { deleteDocsCreatedSince } from '../helpers/cleanup'
  * para Meus pedidos e a tela do pedido (a desistência: order-withdrawal.int.spec.ts). Filtra
  * sempre pela conta, lê só o que a tela usa e devolve dado pronto: a situação já resolvida,
  * nunca as marcas internas, o CPF, o telefone, o e-mail nem a chave antiga. Pedido de outra conta = o mesmo `null` (404) de um que
- * não existe. Erro do banco sobe (a tela mostra erro, não "sem pedidos": P-1303, P-1315).
+ * não existe. Erro do banco sobe (a tela mostra erro, não "sem pedidos": P-1142, P-1315).
  */
 let payload: Payload
 const startedAt = new Date()
@@ -177,10 +177,117 @@ describe('Meus pedidos: a lista da conta', () => {
         createdAt: order.createdAt,
         totalCents: 11850,
         itemCount: 2,
+        // O que foi comprado: o 1º item, pelo retrato (sem produto ligado, sem foto), e quantas
+        // linhas a mais.
+        firstItem: { title: 'Vela de sete dias', photo: null, categoryIcon: null },
+        otherLines: 0,
         situation: { key: 'paid', label: 'Pagamento aprovado' },
       },
     ])
     expect(order.code).toMatch(ORDER_CODE_PATTERN)
+  })
+
+  test('o cartão diz o 1º item, com a foto do produto de agora, e quantas linhas a mais', async () => {
+    const owner = await user('varios')
+    const s = `${Date.now()}${Math.random()}`.replace('.', '')
+    const media = await fakeMedia(payload, 'Guia de miçangas')
+    await payload.db.updateOne({
+      collection: 'media',
+      where: { id: { equals: media } },
+      data: { cloudinaryPublicId: `loja/lista-${s}` },
+    })
+    const product = await payload.create({
+      collection: 'products',
+      data: {
+        title: `Guia lista ${s}`,
+        slug: `guia-lista-${s}`,
+        gallery: [{ image: media }],
+        priceInBRLEnabled: true,
+        priceInBRL: 3000,
+        inventory: 10,
+        _status: 'published',
+        ...shippingData(),
+      },
+      context: { disableRevalidate: true },
+    })
+    await pixOrder(owner, {
+      items: [
+        { product: product.id, quantity: 1, title: 'Guia de miçangas', unitPrice: 3000 },
+        { quantity: 2, title: 'Vela de sete dias', unitPrice: 5000 },
+        { quantity: 1, title: 'Pemba branca', unitPrice: 1000 },
+      ],
+    })
+    const [card] = (await listMyOrders(payload, owner.id)).pedidos
+    expect(card).toMatchObject({
+      itemCount: 4,
+      firstItem: {
+        title: 'Guia de miçangas',
+        photo: { publicId: `loja/lista-${s}`, alt: 'Guia de miçangas' },
+        categoryIcon: null,
+      },
+      otherLines: 2,
+    })
+  })
+
+  // A miniatura é decorativa: sem a leitura dos produtos, o cartão segue com o nome gravado (o
+  // retrato do pedido) e sem a foto; a lista não vira tela de erro.
+  test('a leitura das fotos falha → a lista segue, com o nome gravado e sem a foto', async () => {
+    const owner = await user('sem-foto')
+    const s = `${Date.now()}${Math.random()}`.replace('.', '')
+    const media = await fakeMedia(payload, 'Vela de sete dias')
+    const product = await payload.create({
+      collection: 'products',
+      data: {
+        title: `Vela sem foto ${s}`,
+        slug: `vela-sem-foto-${s}`,
+        gallery: [{ image: media }],
+        priceInBRLEnabled: true,
+        priceInBRL: 5000,
+        inventory: 10,
+        _status: 'published',
+        ...shippingData(),
+      },
+      context: { disableRevalidate: true },
+    })
+    await pixOrder(owner, {
+      items: [{ product: product.id, quantity: 1, title: 'Vela de sete dias', unitPrice: 5000 }],
+    })
+    const find = payload.find.bind(payload)
+    const spy = vi
+      .spyOn(payload, 'find')
+      .mockImplementation(((args: Parameters<typeof find>[0]) =>
+        args.collection === 'products' || args.collection === 'variants'
+          ? Promise.reject(dbError())
+          : find(args)) as typeof payload.find)
+    const error = vi.spyOn(payload.logger, 'error').mockImplementation(() => {})
+    try {
+      const [card] = (await listMyOrders(payload, owner.id)).pedidos
+      expect(card).toMatchObject({
+        firstItem: { title: 'Vela de sete dias', photo: null, categoryIcon: null },
+      })
+      expect(error).toHaveBeenCalledOnce()
+    } finally {
+      spy.mockRestore()
+      error.mockRestore()
+    }
+  })
+
+  // A Minha conta mostra 3: lê só 3, com o total de todos (o "Ver todos os pedidos").
+  test('com o tamanho da página: só esses pedidos, e o total de todos', async () => {
+    const owner = await user('resumo')
+    for (let i = 0; i < 5; i++) await pixOrder(owner)
+    const spy = vi.spyOn(payload, 'find')
+    try {
+      const result = await listMyOrders(payload, owner.id, 1, 3)
+      expect(result).toMatchObject({ page: 1, totalPages: 2, total: 5 })
+      expect(result.pedidos).toHaveLength(3)
+      const orders = spy.mock.calls.find(([args]) => args.collection === 'orders')
+      expect(orders?.[0].limit).toBe(3)
+      const transactions = spy.mock.calls.find(([args]) => args.collection === 'transactions')
+      expect(transactions?.[0].limit).toBe(3)
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   // A mesma regra da tela do pedido e da Confirmação (D-0056): o total é o que ela pagou.
@@ -252,7 +359,7 @@ describe('Meus pedidos: a lista da conta', () => {
     expect(text).not.toMatch(/estoque|stockIssue|paymentIssue|accessToken|customer/)
   })
 
-  test('erro do banco sobe: a tela mostra erro, nunca "sem pedidos" (P-1303)', async () => {
+  test('erro do banco sobe: a tela mostra erro, nunca "sem pedidos" (P-1142)', async () => {
     const spy = vi.spyOn(payload, 'find').mockRejectedValueOnce(dbError())
     try {
       expectClean(
@@ -409,6 +516,43 @@ describe('o pedido da cliente', () => {
   test('o código em minúsculas abre o mesmo pedido', async () => {
     const order = await pixOrder(ana)
     expect((await getMyOrder(payload, ana.id, order.code!.toLowerCase()))?.ref).toBe(order.code)
+  })
+
+  // A tela do pedido sempre diz para quem é (docs/04-frontend/telas/pedidos.md, "Tela do pedido").
+  test('sem quem recebe gravado: o nome de quem comprou', async () => {
+    const { delivery } = storedCheckoutData()
+    const order = await pixOrder(ana, { delivery: { ...delivery, recipient: null } })
+    const mine = await getMyOrder(payload, ana.id, order.code!)
+    expect(mine?.entrega?.recipient).toBe('Maria da Silva')
+  })
+
+  // O endereço sai campo a campo: um campo novo do pedido, mesmo sensível, não vai à tela sozinho.
+  test('o endereço tem só os campos da tela, e a tentativa é lida só com o que a tela usa', async () => {
+    const order = await pixOrder(ana)
+    const spy = vi.spyOn(payload, 'findByID')
+    try {
+      const mine = await getMyOrder(payload, ana.id, order.code!)
+      expect(Object.keys(mine!.entrega!).sort()).toEqual(
+        [
+          'city',
+          'complement',
+          'district',
+          'number',
+          'postalCode',
+          'recipient',
+          'reference',
+          'state',
+          'street',
+        ].sort(),
+      )
+      const [args] = spy.mock.calls.find(([a]) => a.collection === 'transactions')!
+      expect(args.select).toEqual({
+        order: true,
+        mercadopago: { paymentMethodId: true, installments: true, paidAmount: true },
+      })
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   test('cartão: a forma e as parcelas vêm da tentativa', async () => {

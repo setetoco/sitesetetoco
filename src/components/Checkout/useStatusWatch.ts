@@ -11,7 +11,7 @@ const WATCH_MS = 5_000
 /** O prazo da última consulta, na hora em que a espera acaba. */
 const LAST_CHECK_MS = 10_000
 /** O maior prazo do `setTimeout` (acima dele, dispara na hora). */
-const MAX_TIMEOUT_MS = 2 ** 31 - 1
+export const MAX_TIMEOUT_MS = 2 ** 31 - 1
 
 /**
  * Espera pelo estado da compra de uma tentativa (spec "Telas" 15 e 17; Servidor 7): o

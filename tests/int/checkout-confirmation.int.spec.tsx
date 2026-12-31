@@ -7,6 +7,7 @@ import { CheckoutStateProvider, useCheckoutState } from '@/components/Checkout/C
 import { ConfirmationView } from '@/components/Checkout/ConfirmationView'
 import { forgetPurchasedCart, purchaseMark } from '@/components/Checkout/forgetPurchasedCart'
 import { PurchasedCartWatch } from '@/components/Cart/PurchasedCartWatch'
+import { openCatalogFresh, openShopFresh } from '@/components/Cart/purchasedCart'
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 import { formatBRL } from '@/lib/locale'
 import type { Cart } from '@/payload-types'
@@ -58,6 +59,7 @@ const RESUMO: NonNullable<CheckoutStatus['resumo']> = {
     { title: 'Vela de 7 dias', quantity: 2, unitCents: 3000 },
     { title: 'Guia de miçangas', quantity: 1, unitCents: 4590 },
   ],
+  subtotalCents: 10_590,
   freteCents: 2509,
   descontoCents: 529,
   jurosCents: 0,
@@ -272,6 +274,123 @@ describe('Confirmação — cada estado', () => {
     expect(delivery.textContent).toBe('Entrega para Maria — Rio de Janeiro/RJ')
     // Nada de endereço, CEP, CPF, e-mail ou telefone: a tela não tem onde mostrá-los.
     expect(text()).not.toMatch(/CEP|CPF|@|\d{5}-?\d{3}/)
+  })
+
+  // A tela do pedido diz o mesmo: as parcelas e o serviço; o Subtotal é o do servidor.
+  test('cartão em 3x, o serviço de entrega e o Subtotal pronto do servidor', async () => {
+    answer({
+      ...PAGO_CARTAO,
+      resumo: { ...PAGO_CARTAO.resumo!, parcelas: 3, servico: 'sedex', subtotalCents: 10_600 },
+    })
+    await renderView()
+    expect(row('Forma de pagamento')).toBe('Forma de pagamento Cartão de crédito em 3x')
+    // O servidor manda o Subtotal (o navegador não refaz a conta dos itens: daria R$ 105,90).
+    expect(row('Subtotal')).toMatch(/^Subtotal R\$\s106,00$/)
+    expect(text()).toContain('Entrega para Maria — Rio de Janeiro/RJCorreios SEDEX5 a 7 dias')
+  })
+
+  test('cartão com desconto (a loja não gera, mas o resumo traz) → "Desconto", como a tela do pedido', async () => {
+    answer({ ...PAGO_CARTAO, resumo: { ...PAGO_CARTAO.resumo!, descontoCents: 500 } })
+    await renderView()
+    expect(terms()).toContain('Desconto')
+    expect(terms()).not.toContain('Desconto Pix')
+  })
+
+  test('cada item com a miniatura: a foto do produto, ou o desenho da categoria, decorativa', async () => {
+    vi.stubEnv('NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME', 'nuvem-teste')
+    const [vela, guia] = RESUMO.itens
+    answer({
+      ...PAGO,
+      resumo: {
+        ...RESUMO,
+        itens: [
+          { ...vela!, foto: { publicId: 'loja/vela', alt: 'Vela branca' } },
+          { ...guia!, icone: 'beads' },
+        ],
+      },
+    })
+    await renderView()
+    const items = within(screen.getByRole('list')).getAllByRole('listitem')
+    expect(items.map((li) => li.querySelectorAll('[data-slot="store-image"]').length)).toEqual([
+      1, 1,
+    ])
+    // Decorativa: o nome do produto já está ao lado. Sem foto, só o desenho (`OrderThumb`): o
+    // nome ali repetido cortava palavras ("Guia de" no lugar de "Guia de miçangas").
+    for (const li of items) {
+      const thumb = li.querySelector('[data-slot="order-thumb"]')!
+      expect(thumb.getAttribute('aria-hidden')).toBe('true')
+      expect(thumb.contains(li.querySelector('[data-slot="store-image"]'))).toBe(true)
+      expect(thumb.textContent).toBe('')
+    }
+    expect(items[0]!.querySelector('img')?.getAttribute('src')).toContain('loja/vela')
+  })
+
+  // A Confirmação diz a situação que Meus pedidos diz (pergunta 2 do item 6).
+  test('pedido em análise pela loja (sem estoque ou pago em dobro) → "Recebemos seu pagamento", sem a data de chegada', async () => {
+    answer({ ...PAGO, situacao: 'em_analise' })
+    await renderView()
+    expect(title().textContent).toBe('Recebemos seu pagamento')
+    const page = text()
+    expect(page).toContain('Estamos conferindo seu pedido e vamos falar com você.')
+    expect(page).not.toContain('confirmado')
+    expect(page).not.toContain('chega até')
+    expect(page).toContain('Total pago')
+    expect(link('Ver meu pedido').getAttribute('href')).toBe('/orders/K7P-2Q9M')
+    await advance(60_000)
+    expect(calls()).toBe(1)
+  })
+
+  test.each(['devolvido_em_parte', 'contestado'] as const)(
+    'pedido %s → "Pedido N confirmado", sem a data de chegada, com "Ver meu pedido" (onde está o contato)',
+    async (situacao) => {
+      answer({ ...PAGO, situacao })
+      await renderView()
+      expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
+      expect(text()).toContain('Anote o número do pedido para falar com a loja.')
+      expect(text()).not.toContain('chega até')
+      expect(link('Ver meu pedido').getAttribute('href')).toBe('/orders/K7P-2Q9M')
+    },
+  )
+
+  // O pedido devolvido inteiro: o carrinho dele já foi comprado, então nada de "escolha como
+  // pagar"; a frase da tela do pedido, o caminho até ele e a loja.
+  test('pedido devolvido inteiro → "Pagamento devolvido", a frase do pedido, "Ver meu pedido" e "Voltar à loja"', async () => {
+    answer({ estado: 'devolvido', pedido: 'K7P-2Q9M' })
+    await renderView()
+    expect(title().textContent).toBe('Pagamento devolvido')
+    expect(text()).toContain(
+      'O valor inteiro foi devolvido. No cartão, pode demorar para aparecer na fatura.',
+    )
+    expect(text()).not.toContain('escolha como pagar')
+    expect(link('Ver meu pedido').getAttribute('href')).toBe('/orders/K7P-2Q9M')
+    expect(link('Voltar à loja').getAttribute('href')).toBe('/')
+    expect(screen.queryByRole('link', { name: 'Voltar ao pagamento' })).toBeNull()
+    await advance(60_000)
+    expect(calls()).toBe(1)
+  })
+
+  test('pedido cancelado → "Pagamento cancelado", a frase do pedido, "Ver meu pedido" e "Voltar à loja"', async () => {
+    answer({ estado: 'cancelado', pedido: 'K7P-2Q9M' })
+    await renderView()
+    expect(title().textContent).toBe('Pagamento cancelado')
+    expect(text()).toContain(
+      'Este pedido foi cancelado. Se o valor ainda não voltou para você, fale com a gente.',
+    )
+    expect(text()).not.toContain('Escolha como pagar')
+    expect(text()).not.toContain('chega até')
+    expect(link('Ver meu pedido').getAttribute('href')).toBe('/orders/K7P-2Q9M')
+    expect(link('Voltar à loja').getAttribute('href')).toBe('/')
+    expect(screen.queryByRole('link', { name: 'Voltar ao pagamento' })).toBeNull()
+  })
+
+  test('pedido sem problema: o selo de sucesso; com problema, o de aviso', async () => {
+    answer(PAGO)
+    const { unmount } = await renderView()
+    expect(title().previousElementSibling!.className).toContain('sucesso')
+    unmount()
+    answer({ ...PAGO, situacao: 'contestado' })
+    await renderView()
+    expect(title().previousElementSibling!.className).toContain('aviso')
   })
 
   test('pago sem o resumo (pedido anterior ao checkout) → o nº do pedido e "Voltar à loja"', async () => {
@@ -657,13 +776,35 @@ describe('Confirmação — a espera', () => {
 })
 
 describe('Confirmação — anúncio e foco', () => {
-  test('carga nova do documento: o 1º estado é anunciado uma vez, sem mexer no foco', async () => {
+  /** O que o 1º estado "aguardando" anuncia: o título e o texto abaixo dele. */
+  const WAITING =
+    'Confirmando seu pagamento… Assim que o Mercado Pago confirmar, o número do pedido aparece aqui.'
+
+  test('carga nova do documento: o 1º estado é anunciado uma vez, com o texto, sem mexer no foco', async () => {
     await loadView()
-    expect(notice()).toBe('Confirmando seu pagamento…')
+    expect(notice()).toBe(WAITING)
     expect(document.activeElement).toBe(document.body)
     await advance(5_000)
-    expect(notice()).toBe('Confirmando seu pagamento…')
+    expect(notice()).toBe(WAITING)
     expect(document.activeElement).toBe(document.body)
+  })
+
+  // O leitor de tela ouvia "Pagamento não aprovado" sem o motivo, e "Estamos conferindo seu
+  // pagamento" sem o "Não pague de novo".
+  test.each<[CheckoutStatus, string]>([
+    [
+      { estado: 'recusado' },
+      'Pagamento não aprovado Você pode tentar de novo com Pix ou com outro cartão.',
+    ],
+    [
+      { estado: 'conferindo' },
+      'Estamos conferindo seu pagamento Não pague de novo. Se precisar, fale com a gente pelos contatos no fim da página.',
+    ],
+    [PAGO, 'Pedido K7P-2Q9M confirmado Anote o número do pedido para falar com a loja.'],
+  ])('carga nova: o 1º estado %j é anunciado com o texto abaixo do título', async (value, said) => {
+    answer(value)
+    await loadView()
+    expect(notice()).toBe(said)
   })
 
   test('chegada do Pagamento: o foco no título; o 1º estado leva o foco ao título dele, sem anúncio', async () => {
@@ -675,7 +816,8 @@ describe('Confirmação — anúncio e foco', () => {
     await act(async () => release(ok({ estado: 'aguardando' })))
     expect(title().textContent).toBe('Confirmando seu pagamento…')
     expect(document.activeElement).toBe(title())
-    expect(notice()).toBe('')
+    // O foco diz o título; a região viva, só o texto abaixo dele.
+    expect(notice()).toBe('Assim que o Mercado Pago confirmar, o número do pedido aparece aqui.')
   })
 
   test('o estado mudou → o foco vai ao título novo (só na mudança)', async () => {
@@ -684,17 +826,20 @@ describe('Confirmação — anúncio e foco', () => {
     await advance(5_000)
     expect(document.activeElement).toBe(title())
     expect(title().textContent).toBe('Pagamento em análise')
-    screen.getByText(/^O Mercado Pago está analisando/).setAttribute('tabindex', '-1')
-    screen.getByText(/^O Mercado Pago está analisando/).focus()
+    // O texto abaixo do título (a região viva também o diz agora).
+    const lead = document.querySelector<HTMLElement>('h1 + p')!
+    expect(lead.textContent).toMatch(/^O Mercado Pago está analisando/)
+    lead.setAttribute('tabindex', '-1')
+    lead.focus()
     await advance(5_000)
     // O mesmo estado: o foco fica onde o cliente o deixou.
     expect(document.activeElement).not.toBe(title())
-    answer(PAGO)
+    answer({ estado: 'recusado' })
     await advance(5_000)
     expect(document.activeElement).toBe(title())
-    expect(title().textContent).toBe('Pedido K7P-2Q9M confirmado')
-    // O foco já diz o estado novo: a região viva não repete.
-    expect(notice()).toBe('Confirmando seu pagamento…')
+    expect(title().textContent).toBe('Pagamento não aprovado')
+    // O foco já diz o título novo: a região viva diz só o motivo, abaixo dele.
+    expect(notice()).toBe('Você pode tentar de novo com Pix ou com outro cartão.')
   })
 })
 
@@ -849,15 +994,20 @@ describe('Confirmação — o Pix pendente', () => {
     outside.remove()
   })
 
-  test('o 1º estado sem o Pix (o servidor ainda não leu o Mercado Pago) e o seguinte com ele → o QR aparece, sem mexer no foco nem anunciar de novo', async () => {
+  test('o 1º estado sem o Pix (o servidor ainda não leu o Mercado Pago) e o seguinte com ele → o QR aparece, sem mexer no foco, e o título novo é anunciado', async () => {
     await loadView()
     expect(qr()).toBeNull()
-    const said = notice()
     answer(PENDENTE)
     await advance(5_000)
     expect(qr()).not.toBeNull()
     expect(document.activeElement).not.toBe(title())
-    expect(notice()).toBe(said)
+    expect(title().textContent).toBe('Aguardando o pagamento do Pix')
+    expect(notice()).toBe('Aguardando o pagamento do Pix')
+    // Um Pix novo no lugar deste (o mesmo título): nada a anunciar de novo.
+    answer({ ...PENDENTE, pix: { ...PIX, qrCode: `${PIX.qrCode}-novo` } })
+    await advance(5_000)
+    expect(code()!.value).toBe(`${PIX.qrCode}-novo`)
+    expect(notice()).toBe('Aguardando o pagamento do Pix')
   })
 
   test('uma resposta sem o Pix depois de ele aparecer (a leitura do Mercado Pago falhou) → o QR válido fica', async () => {
@@ -1022,6 +1172,67 @@ describe('Confirmação — sem login na consulta (401)', () => {
  * de antes do pagamento). Aqui o carrinho é o do provider falso, e `server('refresh')` é a
  * leitura: por padrão, o servidor responde o carrinho já comprado.
  */
+/**
+ * A2 do item 6: o Pix aberto no celular e pago com cartão no computador. O Pix fecha (cancelado
+ * ou vencido), e o servidor diz qual compra da conta pagou o carrinho (`compra`): a tela abre a
+ * Confirmação dela, como o Pagamento já faz, e nunca manda pagar de novo.
+ */
+describe('Confirmação — o carrinho pago por outro caminho', () => {
+  const replace = vi.fn<(url: string) => void>()
+  const OTHER = '5c1e2f7a-9b3d-4c8e-8f21-6a7b8c9d0e1f'
+  beforeEach(() => {
+    replace.mockReset()
+    vi.stubGlobal('location', { ...window.location, replace })
+  })
+
+  test.each(['cancelado', 'expirado'] as const)(
+    '%s com a compra que pagou → abre a Confirmação dela, sem "Voltar ao pagamento"',
+    async (estado) => {
+      answer({ estado, compra: OTHER })
+      await renderView()
+      expect(replace).toHaveBeenCalledExactlyOnceWith(`/checkout/confirmacao/${OTHER}`)
+      expect(screen.queryByRole('link', { name: 'Voltar ao pagamento' })).toBeNull()
+      expect(text()).not.toMatch(/cancelado|venceu|Gere um novo/)
+      await advance(60_000)
+      expect(calls()).toBe(1)
+      expect(replace).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  test('o Pix à vista e depois cancelado com a compra → o QR sai, e a Confirmação da compra abre', async () => {
+    answer({
+      estado: 'aguardando',
+      pix: {
+        qrCode: 'copia-e-cola',
+        qrCodeBase64: 'aW1n',
+        expiresAt: new Date(NOW.getTime() + 60 * 60_000).toISOString(),
+        totalCents: 12_570,
+      },
+    })
+    await renderView()
+    expect(screen.queryByRole('img', { name: /QR Code do Pix/ })).not.toBeNull()
+    answer({ estado: 'cancelado', compra: OTHER })
+    await advance(5_000)
+    expect(screen.queryByRole('img', { name: /QR Code do Pix/ })).toBeNull()
+    expect(replace).toHaveBeenCalledExactlyOnceWith(`/checkout/confirmacao/${OTHER}`)
+  })
+
+  test('a página nova não veio (cancelada com Esc) → "Não foi possível consultar o pedido agora." e "Atualizar"', async () => {
+    answer({ estado: 'cancelado', compra: OTHER })
+    await renderView()
+    await advance(30_000)
+    expect(text()).toContain('Não foi possível consultar o pedido agora.')
+    expect(screen.getByRole('button', { name: 'Atualizar' })).toBeTruthy()
+  })
+
+  test('cancelado sem a compra → "Pagamento cancelado" e "Voltar ao pagamento", como antes', async () => {
+    answer({ estado: 'cancelado' })
+    await renderView()
+    expect(replace).not.toHaveBeenCalled()
+    expect(title().textContent).toBe('Pagamento cancelado')
+  })
+})
+
 describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B)', () => {
   /** O caminho da própria Confirmação: a recarga volta a ele. */
   const PATH = `/checkout/confirmacao/${REF}`
@@ -1108,6 +1319,18 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
   // A página "saiu": a guarda da saída (uma vez) de um teste não sobra para o próximo.
   afterEach(() => void window.dispatchEvent(new Event('pagehide')))
 
+  test.each(['devolvido', 'cancelado'] as const)(
+    'pedido %s → o carrinho comprado sai como no pago, e a página recarrega 1 vez',
+    async (estado) => {
+      answer({ estado, pedido: 'K7P-2Q9M' })
+      await renderWithState()
+      expect(savedKeys()).toEqual([null, null])
+      expect(sessionStorage.getItem('checkout')).toBeNull()
+      expect(replace).toHaveBeenCalledExactlyOnceWith(PATH)
+      expect(cartRequests()).toEqual(['refresh'])
+    },
+  )
+
   test('pago → o carrinho é lido de novo (1 vez) e, comprado, as 2 chaves saem, o estado do checkout é limpo e a página recarrega 1 vez; nada é gravado no servidor', async () => {
     answer(PAGO)
     await renderWithState()
@@ -1137,6 +1360,57 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     await settle()
     expect(replace).toHaveBeenCalledExactlyOnceWith(PATH)
     expect(title().textContent).toBe('Pedido')
+  })
+
+  // Na rede lenta, a cliente sai pelo "Continuar comprando" (ou pelo logo, ou por "Voltar à
+  // loja") enquanto a tela ainda lê o carrinho: a recarga da limpeza não pode vencer o clique e
+  // trazê-la de volta à Confirmação. Ela abre a página pedida; se a saída parou (a cliente parou
+  // a carga, ou o endereço não abriu página), também é a carga nova, e não a Confirmação.
+  test.each([
+    ['"Continuar comprando"', openCatalogFresh, '/shop'],
+    ['o logo', openShopFresh, '/'],
+  ])(
+    'a cliente sai por %s com a leitura do carrinho no ar → as chaves saem, e a carga nova é a da página que ela pediu',
+    async (_, open, destination) => {
+      const assign = vi.fn<(url: string) => void>()
+      const { href, pathname, search, hash } = new URL(`http://localhost:3000${PATH}`)
+      vi.stubGlobal('location', { href, pathname, search, hash, replace, assign })
+      let respond: (cart: Cart) => void = () => {}
+      server.mockImplementation(() => new Promise<Cart>((resolve) => (respond = resolve)))
+      answer(PAGO)
+      await renderWithState()
+      act(() =>
+        open({
+          preventDefault: () => {},
+          ctrlKey: false,
+          metaKey: false,
+          shiftKey: false,
+          altKey: false,
+        }),
+      )
+      expect(assign).toHaveBeenCalledExactlyOnceWith(destination)
+      await act(async () => respond({ ...BOUGHT }))
+      await settle()
+      expect(savedKeys()).toEqual([null, null])
+      expect(replace).toHaveBeenCalledExactlyOnceWith(destination)
+    },
+  )
+
+  test('a página saiu e voltou do histórico (a mesma, guardada pelo navegador) → a recarga da limpeza volta a valer', async () => {
+    const assign = vi.fn<(url: string) => void>()
+    const { href, pathname, search, hash } = new URL(`http://localhost:3000${PATH}`)
+    vi.stubGlobal('location', { href, pathname, search, hash, replace, assign })
+    openCatalogFresh({
+      preventDefault: () => {},
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      altKey: false,
+    })
+    window.dispatchEvent(new Event('pagehide'))
+    answer(PAGO)
+    await renderWithState()
+    expect(replace).toHaveBeenCalledExactlyOnceWith(PATH)
   })
 
   test('o Pix à vista na Confirmação e o pago chega com a leitura do carrinho no ar → o QR sai na hora; o título segue até a recarga', async () => {

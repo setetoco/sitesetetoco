@@ -214,10 +214,15 @@ const seeConfirmation = (
 ): estado is 'pago' | 'em_analise' | 'conferindo' | 'devolvido' =>
   estado === 'pago' || estado === 'em_analise' || estado === 'conferindo' || estado === 'devolvido'
 
+/** O pedido pago e depois cancelado (vem com o código dele): cobrou, e a Confirmação diz. */
+const cancelledOrder = (status: Pick<CheckoutStatus, 'estado' | 'pedido'> | null | undefined) =>
+  status?.estado === 'cancelado' && status.pedido !== undefined
+
 /**
  * Espera pelo pagamento de uma tentativa (spec "Telas" 15; Servidor 7), pelo
  * `useStatusWatch`. Para em estado final:
- * - `pago`/`em_analise`/`conferindo`/`devolvido` → `paid` (a Confirmação diz o que houve);
+ * - `pago`/`em_analise`/`conferindo`/`devolvido`, e o `cancelado` com o código do pedido (pago e
+ *   depois cancelado) → `paid` (a Confirmação diz o que houve);
  * - `aguardando`/`gerando` → segue esperando (o código deste Pix ainda vem, P-1106);
  * - `expirado`/`cancelado` com a `compra` da conta que pagou o carrinho → `paid` com ela;
  * - `expirado`/`cancelado`/`recusado`/`sem_cobranca` → `ended` com o estado;
@@ -242,8 +247,9 @@ function usePaymentWatch(
   },
 ) {
   useStatusWatch(watch, round, {
-    status: ({ estado, recusa, compra, cartaoPausado }, reference) => {
-      if (seeConfirmation(estado)) {
+    status: (status, reference) => {
+      const { estado, recusa, compra, cartaoPausado } = status
+      if (seeConfirmation(estado) || cancelledOrder(status)) {
         on.paid(reference)
         return true
       }
@@ -260,7 +266,7 @@ function usePaymentWatch(
     expired: (status, reference, unanswered) => {
       if (unanswered && on.unanswered) return on.unanswered()
       const estado = status?.estado
-      if (seeConfirmation(estado)) {
+      if (seeConfirmation(estado) || cancelledOrder(status)) {
         return on.paid(reference)
       }
       if (status?.compra) return on.paid(status.compra)
@@ -286,7 +292,8 @@ function usePaymentWatch(
  * - `gerando`, `aguardando` sem o `pix`, ou sem resposta (a leitura do Mercado Pago falhou ou está no
  *   ar: 503) → segue esperando;
  * - `aguardando` com o `pix` → `arrived` (o código entra na tela);
- * - `pago`/`em_analise`/`conferindo`/`devolvido` → `paid` (a Confirmação diz o que houve);
+ * - `pago`/`em_analise`/`conferindo`/`devolvido`, e o `cancelado` com o código do pedido (pago e
+ *   depois cancelado) → `paid` (a Confirmação diz o que houve);
  * - `expirado`/`cancelado` com a `compra` da conta que pagou o carrinho → `paid` com ela;
  * - `expirado`/`cancelado`/`recusado`/`sem_cobranca` → `ended` com o estado;
  * - 400/404 → `lost`; 401 → a Confirmação numa carga nova.
@@ -312,7 +319,7 @@ function useGeneratingWatch(
       on.arrived(reference, code)
       return true
     }
-    if (seeConfirmation(estado)) {
+    if (seeConfirmation(estado) || cancelledOrder(status)) {
       on.paid(reference)
       return true
     }

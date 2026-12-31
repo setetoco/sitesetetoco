@@ -1,15 +1,17 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import type { ReactNode } from 'react'
+import { cache, type ReactNode } from 'react'
 import { notFound } from 'next/navigation'
 
 import { signedInOrLogin } from '@/components/Account/pageSetup'
-import { ORDERS_COPY } from '@/components/Orders/copy'
+import { discountName, ORDERS_COPY, paymentName } from '@/components/Orders/copy'
 import { OrderContact } from '@/components/Orders/OrderContact'
+import { OrderPrintLegal } from '@/components/Orders/OrderPrintLegal'
+import { OrderThumb } from '@/components/Orders/OrderThumb'
+import { PrintButton } from '@/components/Orders/PrintButton'
 import { SituationBadge } from '@/components/Orders/SituationBadge'
 import { WithdrawPanel } from '@/components/Orders/WithdrawPanel'
 import { Price } from '@/components/store/Price'
-import { StoreImage } from '@/components/store/StoreImage'
 import { Icon } from '@/components/ui/icon'
 import { paidTotalOf } from '@/lib/order/amounts'
 import { getMyOrder, type MyOrder } from '@/lib/order/read'
@@ -24,6 +26,15 @@ const COPY = ORDERS_COPY.detail
 
 type PageProps = { params: Promise<{ id: string }> }
 
+/**
+ * A dona (sem login, "Entrar" e volta) e o pedido dela, uma leitura por pedido: a página e o
+ * título da aba usam a mesma (`cache` do React, por pedido de página).
+ */
+const loadOrder = cache(async (ref: string) => {
+  const { payload, user } = await signedInOrLogin(`/orders/${encodeURIComponent(ref)}`)
+  return { user, order: await getMyOrder(payload, user.id, ref) }
+})
+
 /** "01310100" → "01310-100"; outro formato fica como veio. */
 const cep = (value: string) =>
   /^\d{8}$/.test(value) ? `${value.slice(0, 5)}-${value.slice(5)}` : value
@@ -35,15 +46,15 @@ const cep = (value: string) =>
  * conta: o mesmo 404. Falha do banco: a tela de erro (P-1315). Sem o acesso por link com chave
  * (P-1178, P-1313, P-1314): só a dona, com login. Limpa ao imprimir ou salvar em PDF, para a
  * cliente guardar a compra (Decreto 7.962, art. 4º, IV): a moldura da loja e o menu da conta saem
- * (`data-imprimir-pedido`, regra em globals.css).
+ * (`data-imprimir-pedido`, regra em globals.css), e a linha legal do rodapé entra no fim do papel.
  */
 export default async function OrderPage({ params }: PageProps) {
   const { id: ref } = await params
-  const { payload, user } = await signedInOrLogin(`/orders/${encodeURIComponent(ref)}`)
-  const order = await getMyOrder(payload, user.id, ref)
+  const { user, order } = await loadOrder(ref)
   if (!order) notFound()
 
   const name = ORDERS_COPY.orderName(order.ref)
+  const note = COPY.situationNotes[order.situation.key]
   return (
     <article data-imprimir-pedido aria-labelledby="pedido-titulo" className="flex flex-col gap-8">
       <PageOwner account={user.id} />
@@ -63,12 +74,18 @@ export default async function OrderPage({ params }: PageProps) {
         </h1>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-texto-secundario">
           <p>
-            {COPY.placedOn(
-              formatDateTime({ date: order.createdAt, options: { dateStyle: 'long' } }),
-            )}
+            {COPY.placedOn}{' '}
+            <time dateTime={order.createdAt}>
+              {formatDateTime({
+                date: order.createdAt,
+                options: { dateStyle: 'long', timeStyle: 'short' },
+              })}
+            </time>
           </p>
           <SituationBadge situation={order.situation} />
         </div>
+        {note ? <p className="text-sm text-texto-primario">{note}</p> : null}
+        <PrintButton />
       </div>
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
@@ -79,6 +96,7 @@ export default async function OrderPage({ params }: PageProps) {
           <Withdraw order={order} />
         </div>
       </div>
+      <OrderPrintLegal />
     </article>
   )
 }
@@ -101,22 +119,14 @@ function Items({ itens }: Pick<MyOrder, 'itens'>) {
               key={index}
               className="grid grid-cols-[4.25rem_1fr] gap-4 border-b border-borda-padrao py-3.5 first:pt-0 last:border-b-0 last:pb-0 sm:grid-cols-[4.25rem_1fr_auto]"
             >
-              {/* Decorativa para o leitor: o nome do produto já está ao lado. */}
-              <div aria-hidden className="self-start overflow-hidden rounded-controle">
-                <StoreImage
-                  usage="cartThumb"
-                  image={item.photo ?? undefined}
-                  fallbackLabel={title}
-                  fallbackIcon={item.categoryIcon ?? undefined}
-                />
-              </div>
+              <OrderThumb photo={item.photo} icon={item.categoryIcon} className="self-start" />
               <div className="min-w-0">
                 {item.href ? (
                   // Alvo de 44 px: na altura pelo `::after` (14 px acima e abaixo), como no carrinho; na
                   // largura pelo `min-w-11` (nome curto, como "Figa").
                   <Link
                     href={item.href}
-                    className="relative inline-block max-w-full min-w-11 font-medio break-words text-texto-primario underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3.5 hover:underline"
+                    className="relative inline-block max-w-full min-w-11 font-medio break-words text-texto-primario underline underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-3.5 hover:text-acao-primaria"
                   >
                     {title}
                   </Link>
@@ -129,11 +139,11 @@ function Items({ itens }: Pick<MyOrder, 'itens'>) {
                 <p className="text-sm text-texto-secundario">{COPY.quantity(item.quantity)}</p>
               </div>
               {item.lineCents !== null ? (
-                <Price
-                  as="p"
-                  cents={item.lineCents}
-                  className="col-start-2 font-semiforte whitespace-nowrap text-texto-primario sm:col-start-3 sm:text-right"
-                />
+                <p className="col-start-2 font-semiforte whitespace-nowrap text-texto-primario sm:col-start-3 sm:text-right">
+                  <Price as="span" cents={item.lineCents} />
+                  {/* O valor da linha (quantidade vezes o preço), dito ao leitor de tela. */}
+                  <span className="sr-only"> {COPY.lineTotal}</span>
+                </p>
               ) : null}
             </li>
           )
@@ -151,14 +161,7 @@ function Summary({ order }: { order: MyOrder }) {
     valores?.totalCents ?? order.totalCents,
     pagamento.pagoCents,
   )
-  const forma =
-    pagamento.forma === 'pix'
-      ? COPY.pix
-      : pagamento.forma === 'card'
-        ? pagamento.parcelas && pagamento.parcelas > 1
-          ? COPY.cardInstallments(pagamento.parcelas)
-          : COPY.card
-        : null
+  const forma = pagamento.forma ? paymentName(pagamento.forma, pagamento.parcelas) : null
   return (
     <section aria-labelledby="pedido-resumo" className={SECTION}>
       <h2 id="pedido-resumo" className={SECTION_TITLE}>
@@ -176,7 +179,7 @@ function Summary({ order }: { order: MyOrder }) {
             {valores.descontoCents > 0 ? (
               // Como na Confirmação: o sinal some para o leitor e vira a palavra "menos".
               <div className="flex justify-between gap-3 font-semiforte text-feedback-sucesso-texto">
-                <dt>{pagamento.forma === 'card' ? COPY.discount : COPY.pixDiscount}</dt>
+                <dt>{discountName(pagamento.forma)}</dt>
                 <dd className="whitespace-nowrap">
                   <span aria-hidden>−</span>
                   <span className="sr-only">menos</span> <Price cents={valores.descontoCents} />
@@ -250,7 +253,7 @@ function Delivery({ order }: { order: MyOrder }) {
         {COPY.deliveryTitle}
       </h2>
       {entrega ? (
-        <address className="grid gap-0.5 text-sm not-italic text-texto-secundario">
+        <div className="grid gap-0.5 text-sm text-texto-secundario">
           {entrega.recipient ? (
             <p className="font-medio text-texto-primario">{COPY.recipient(entrega.recipient)}</p>
           ) : null}
@@ -266,7 +269,7 @@ function Delivery({ order }: { order: MyOrder }) {
           </p>
           {entrega.postalCode ? <p>{COPY.cep(cep(entrega.postalCode))}</p> : null}
           {entrega.reference ? <p>{COPY.reference(entrega.reference)}</p> : null}
-        </address>
+        </div>
       ) : null}
       {frete.servico || frete.prazo ? (
         <div className="flex gap-3 border-t border-borda-padrao pt-4 text-sm">
@@ -291,9 +294,15 @@ function Delivery({ order }: { order: MyOrder }) {
   )
 }
 
+/**
+ * Só o código, que a dona já tem; nada do pedido no título (o layout tira a conta do Google). No
+ * 404, o Next usa este título, e não o do `not-found`: o pedido que não existe, ou de outra conta,
+ * diz "Meus pedidos", nunca o código que veio no endereço. Endereço torto: nem lê o banco.
+ */
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { id } = await params
-  // Só o código, que a dona já tem; nada do pedido no título (o layout tira a conta do Google).
   const parsed = parseOrderRef(id)
-  return { title: parsed && 'code' in parsed ? ORDERS_COPY.orderName(parsed.code) : COPY.back }
+  if (!parsed) return { title: COPY.back }
+  const { order } = await loadOrder(id)
+  return { title: order ? ORDERS_COPY.orderName(order.ref) : COPY.back }
 }

@@ -94,7 +94,6 @@
 | P-2436 **L** | "Voltar" depois de sair da conta, conferido no Safari | [24](pendencias.md#24--compra-real) |
 | P-2441 **L** | Faixa de aviso a quem usa Safari antigo (iPhone parado no iOS 15), que a loja não atende | [11.2](pendencias.md#112--acertos) |
 | P-2317 **L** | Contas no nome da empresa, com 2 etapas | [23](pendencias.md#23--domínio-hospedagem-nota-fiscal-dono-da-loja) |
-| P-1302 **L** | Avisos da conta só com texto da loja | [13](pendencias.md#13--conta-do-cliente) |
 
 ### Prova final
 

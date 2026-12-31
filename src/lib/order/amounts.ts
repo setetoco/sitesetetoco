@@ -30,7 +30,7 @@ type AmountsInput = Pick<Order, 'items' | 'shipping' | 'amount'>
 
 /**
  * Valores do pedido pelo retrato da compra, numa regra só para a Confirmação e para Meus pedidos
- * (P-1117). O item guarda o preço de tabela; o desconto do Pix é o que falta dos itens + frete
+ * (P-1142). O item guarda o preço de tabela; o desconto do Pix é o que falta dos itens + frete
  * para o valor pago (o do Pix só nos produtos: `orderTotals`).
  *
  * - `missing`: sem frete gravado ou sem valor pago (pedido anterior ao checkout novo);

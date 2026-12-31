@@ -6,7 +6,15 @@ import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'rea
 
 import { openShopFresh } from '@/components/Cart/purchasedCart'
 import { hasSavedCart } from '@/components/Cart/useCartState'
-import { ORDERS_COPY } from '@/components/Orders/copy'
+import {
+  CANCELLED_NOTE,
+  discountName,
+  IN_REVIEW_NOTE,
+  ORDERS_COPY,
+  paymentName,
+  REFUNDED_NOTE,
+} from '@/components/Orders/copy'
+import { OrderThumb } from '@/components/Orders/OrderThumb'
 import { Price } from '@/components/store/Price'
 import { LoadingAnnouncer, SkeletonText } from '@/components/store/Skeleton'
 import { Button } from '@/components/ui/button'
@@ -15,6 +23,7 @@ import { pausedMessage, type RefusalKind, refusalMessage } from '@/lib/checkout/
 import type { CheckoutStatus } from '@/lib/checkout/contract'
 import { formatBRL } from '@/lib/locale'
 import { arrival, deliveryRange } from '@/lib/shipping/deliveryText'
+import { shippingName } from '@/lib/shipping/services'
 import type { Cart } from '@/payload-types'
 import { cn } from '@/utilities/cn'
 
@@ -25,10 +34,11 @@ import { forgetPurchasedCart } from './forgetPurchasedCart'
 import { reopenConfirmation } from './openConfirmation'
 import { NOT_CHARGED } from './paymentRefusal'
 import { PixResult } from './PixResult'
-import { useStatusWatch } from './useStatusWatch'
+import { MAX_TIMEOUT_MS, useStatusWatch } from './useStatusWatch'
 import { useStepHeadingFocus } from './useStepHeadingFocus'
 
 type Estado = CheckoutStatus['estado']
+type Summary = NonNullable<CheckoutStatus['resumo']>
 /** O que a tela mostra: nada ainda, o estado lido, ou a referência que o servidor não conhece. */
 type Shown = CheckoutStatus | 'lost' | null
 /** A espera: até quando (sem mudança) e se a 1ª consulta é na hora. */
@@ -40,9 +50,6 @@ const waitFrom = (now: boolean): Watch => ({
   until: new Date(Date.now() + WAIT_MS).toISOString(),
   now,
 })
-/** O maior prazo do `setTimeout` (acima dele, dispara na hora). */
-const MAX_TIMEOUT_MS = 2 ** 31 - 1
-
 /**
  * O Pix pendente que a tela mostra (decisão do dono, 07/12/2026: a Confirmação aberta noutro
  * aparelho, ou de novo, deixa pagar dali): só no `aguardando` e antes da validade, pelo
@@ -78,11 +85,14 @@ const watchFor = (status: CheckoutStatus): Watch => {
 /** Estados que não mudam mais: a espera para. */
 const FINAL: readonly Estado[] = ['pago', 'recusado', 'expirado', 'cancelado', 'devolvido']
 /**
- * Estados em que o carrinho comprado sai do navegador (`forgetPurchasedCart`): só o `pago`.
- * Em `em_analise` ele fica: a análise pode terminar em recusa, e o cliente volta ao
+ * O carrinho foi comprado, e sai do navegador (`forgetPurchasedCart`): o `pago`, e o `devolvido` e
+ * o `cancelado` de um pedido (devolvido inteiro ou cancelado depois de pago: vêm com o código
+ * dele). Em `em_analise` ele fica: a análise pode terminar em recusa, e o cliente volta ao
  * Pagamento com o carrinho.
  */
-const PURCHASED: readonly Estado[] = ['pago']
+const isPurchased = (status: CheckoutStatus): boolean =>
+  status.estado === 'pago' ||
+  ((status.estado === 'devolvido' || status.estado === 'cancelado') && status.pedido !== undefined)
 
 const LOADING_TITLE = 'Pedido'
 /** A leitura do carrinho depois do `pago`: quantas tentativas, e o intervalo entre elas. */
@@ -111,7 +121,9 @@ const NO_ANSWER = 'Não foi possível consultar o pedido agora.'
 const NOTE = 'Anote o número do pedido para falar com a loja.'
 /** O Pix pendente que o relógio tirou da tela, para o leitor de tela. */
 const PIX_EXPIRED = 'Este código Pix venceu.'
-const FORMA = { pix: 'Pix', card: 'Cartão de crédito' } as const
+/** O título com um Pix para pagar à vista (texto do dono, 17/12/2026). */
+const PIX_WAITING = 'Aguardando o pagamento do Pix'
+const DETAIL = ORDERS_COPY.detail
 
 type Tone = 'sucesso' | 'aviso' | 'erro' | 'info'
 const TONE: Record<Tone, string> = {
@@ -172,7 +184,7 @@ function screenOf(shown: CheckoutStatus | 'lost'): Screen {
         key: estado,
         // Com um Pix para pagar à vista (só o válido fica no estado: `livePix`), o título diz o
         // que falta (texto do dono, 17/12/2026); sem ele, "Confirmando…".
-        title: shown.pix ? 'Aguardando o pagamento do Pix' : 'Confirmando seu pagamento…',
+        title: shown.pix ? PIX_WAITING : 'Confirmando seu pagamento…',
         lead: 'Assim que o Mercado Pago confirmar, o número do pedido aparece aqui.',
         icon: 'loading',
         tone: 'info',
@@ -209,6 +221,18 @@ function screenOf(shown: CheckoutStatus | 'lost'): Screen {
         next: null,
       }
     case 'pago':
+      // Sem estoque ou pago em dobro: a loja confere o pedido (texto do dono; "Em análise pela
+      // loja" em Meus pedidos).
+      if (shown.situacao === 'em_analise') {
+        return {
+          key: estado,
+          title: 'Recebemos seu pagamento',
+          lead: IN_REVIEW_NOTE,
+          icon: 'info',
+          tone: 'aviso',
+          next: 'shop',
+        }
+      }
       return {
         key: estado,
         // O código inteiro numa linha: em 320 px o título quebrava no hífen dele.
@@ -220,8 +244,10 @@ function screenOf(shown: CheckoutStatus | 'lost'): Screen {
           'Pedido confirmado'
         ),
         lead: pedido ? NOTE : null,
-        icon: 'check',
-        tone: 'sucesso',
+        // Parte devolvida ou contestado: o pedido existe, mas não é o selo de tudo certo (a cor
+        // de Meus pedidos para as duas situações).
+        icon: shown.situacao ? 'info' : 'check',
+        tone: shown.situacao ? 'aviso' : 'sucesso',
         next: 'shop',
       }
     case 'recusado':
@@ -254,6 +280,18 @@ function screenOf(shown: CheckoutStatus | 'lost'): Screen {
         next: 'payment',
       }
     case 'cancelado':
+      // O pedido cancelado: a frase da tela dele, sem o "tentar de novo" (o carrinho já foi
+      // comprado), e a loja.
+      if (pedido !== undefined) {
+        return {
+          key: estado,
+          title: 'Pagamento cancelado',
+          lead: CANCELLED_NOTE,
+          icon: 'alert',
+          tone: 'erro',
+          next: 'shop',
+        }
+      }
       return {
         key: estado,
         title: 'Pagamento cancelado',
@@ -262,8 +300,19 @@ function screenOf(shown: CheckoutStatus | 'lost'): Screen {
         tone: 'erro',
         next: 'payment',
       }
-    // Texto do dono (26/12/2026).
+    // Texto do dono (26/12/2026). O pedido devolvido inteiro: a frase da tela dele, sem o convite a
+    // pagar de novo (o carrinho já foi comprado), e a loja.
     case 'devolvido':
+      if (pedido !== undefined) {
+        return {
+          key: estado,
+          title: 'Pagamento devolvido',
+          lead: REFUNDED_NOTE,
+          icon: 'info',
+          tone: 'info',
+          next: 'shop',
+        }
+      }
       return {
         key: estado,
         title: 'Pagamento devolvido',
@@ -279,12 +328,12 @@ const TITLE = 'font-display text-2xl font-semiforte leading-titulo text-balance 
 const ICON_FRAME = 'flex size-12 items-center justify-center rounded-pill'
 
 /**
- * O resumo do pedido pago: itens, a conta do que foi pago (Subtotal + Entrega − "Desconto
- * Pix", quando houve, + "Juros do parcelamento", quando houve, = Total pago; as linhas do
- * `CheckoutSummary` e da tela do pedido), forma, para quem e onde, e o prazo.
+ * O resumo do pedido pago: itens, com a miniatura, a conta do que foi pago (Subtotal + Entrega −
+ * "Desconto Pix", quando houve, + "Juros do parcelamento", quando houve, = Total pago; as linhas
+ * do `CheckoutSummary` e da tela do pedido, com os textos dela), forma e parcelas, para quem e
+ * onde, o serviço e o prazo. O pedido com problema (`arrives` falso) não promete a chegada.
  */
-function PaidSummary({ resumo }: { resumo: NonNullable<CheckoutStatus['resumo']> }) {
-  const subtotalCents = resumo.itens.reduce((sum, item) => sum + item.unitCents * item.quantity, 0)
+function PaidSummary({ resumo, arrives }: { resumo: Summary; arrives: boolean }) {
   return (
     <section aria-labelledby="confirmacao-resumo" className={cn(CARD, 'grid gap-4 text-left')}>
       <h2
@@ -297,9 +346,10 @@ function PaidSummary({ resumo }: { resumo: NonNullable<CheckoutStatus['resumo']>
         {resumo.itens.map((item, index) => (
           <li
             key={index}
-            className="flex items-start justify-between gap-3 border-b border-borda-padrao py-2.5 first:pt-0"
+            className="flex items-start gap-3 border-b border-borda-padrao py-2.5 first:pt-0"
           >
-            <div className="min-w-0">
+            <OrderThumb photo={item.foto} icon={item.icone} className="size-12 shrink-0" />
+            <div className="min-w-0 flex-1">
               <p className="text-sm font-medio break-words text-texto-primario">{item.title}</p>
               {/* A variação gravada na compra, como no resumo do checkout. */}
               {item.variante ? (
@@ -319,7 +369,7 @@ function PaidSummary({ resumo }: { resumo: NonNullable<CheckoutStatus['resumo']>
         <div className="flex justify-between gap-3">
           <dt className="text-texto-secundario">Subtotal</dt>
           <dd>
-            <Price cents={subtotalCents} />
+            <Price cents={resumo.subtotalCents} />
           </dd>
         </div>
         <div className="flex justify-between gap-3">
@@ -331,7 +381,7 @@ function PaidSummary({ resumo }: { resumo: NonNullable<CheckoutStatus['resumo']>
         {resumo.descontoCents > 0 ? (
           // Como no `CheckoutSummary`: o sinal some para o leitor e vira a palavra "menos".
           <div className="flex justify-between gap-3 font-semiforte text-feedback-sucesso-texto">
-            <dt>Desconto Pix</dt>
+            <dt>{discountName(resumo.forma)}</dt>
             <dd className="whitespace-nowrap">
               <span aria-hidden>−</span>
               <span className="sr-only">menos</span> <Price cents={resumo.descontoCents} />
@@ -341,7 +391,7 @@ function PaidSummary({ resumo }: { resumo: NonNullable<CheckoutStatus['resumo']>
         {/* Cartão parcelado com juros do Mercado Pago: como na tela do pedido (D-0056). */}
         {resumo.jurosCents > 0 ? (
           <div className="flex justify-between gap-3">
-            <dt className="text-texto-secundario">{ORDERS_COPY.detail.interest}</dt>
+            <dt className="text-texto-secundario">{DETAIL.interest}</dt>
             <dd>
               <Price cents={resumo.jurosCents} />
             </dd>
@@ -357,8 +407,8 @@ function PaidSummary({ resumo }: { resumo: NonNullable<CheckoutStatus['resumo']>
           </dd>
         </div>
         <div className="flex justify-between gap-3">
-          <dt className="text-texto-secundario">Forma de pagamento</dt>
-          <dd>{FORMA[resumo.forma]}</dd>
+          <dt className="text-texto-secundario">{DETAIL.paymentMethod}</dt>
+          <dd>{paymentName(resumo.forma, resumo.parcelas)}</dd>
         </div>
       </dl>
       <div className="flex gap-3 border-t border-borda-padrao pt-4 text-sm">
@@ -367,10 +417,13 @@ function PaidSummary({ resumo }: { resumo: NonNullable<CheckoutStatus['resumo']>
           <p className="font-medio text-texto-primario">
             Entrega para {resumo.primeiroNome} — {resumo.cidade}/{resumo.uf}
           </p>
-          <p>{deliveryRange(resumo.prazoMin, resumo.prazoMax)} após a confirmação</p>
-          <p className="font-medio text-destaque-texto">
-            chega até <span className="whitespace-nowrap">{arrival(resumo.chegaAte)}</span>
-          </p>
+          {resumo.servico ? <p>{shippingName(resumo.servico)}</p> : null}
+          <p>{DETAIL.range(deliveryRange(resumo.prazoMin, resumo.prazoMax))}</p>
+          {arrives ? (
+            <p className="font-medio text-destaque-texto">
+              {DETAIL.arrival} <span className="whitespace-nowrap">{arrival(resumo.chegaAte)}</span>
+            </p>
+          ) : null}
         </div>
       </div>
     </section>
@@ -395,18 +448,23 @@ function ConfirmationSkeleton() {
  * A Confirmação (spec "Telas" 11 e 17; Servidor 7): o estado da compra pela referência,
  * só o que o servidor diz (a tela nunca confirma um pagamento). Pelo `useStatusWatch`:
  * na hora ao abrir, depois a cada 5 s com a aba à vista; para em estado final (`pago`,
- * `recusado`, `expirado`, `cancelado`) e na referência que o servidor não conhece; o
+ * `recusado`, `expirado`, `cancelado`, `devolvido`) e na referência que o servidor não conhece; o
  * `em_analise` segue esperando (um aprovado pode aparecer em análise por alguns
  * segundos), e o `sem_cobranca` também (o pagamento que aparece depois no Mercado Pago
  * reabre a tentativa). Depois de ~5 min sem mudança de estado, para com "Atualizar" à mão.
  *
- * Cada estado tem o seu `h1` (o título dele). O 1º estado é anunciado uma vez pela
- * região viva, sem mexer no foco, salvo se o foco estava no título (ao chegar do
- * Pagamento, `useStepHeadingFocus`): aí ele vai ao título novo. Depois, cada mudança de
- * estado leva o foco ao título novo (o foco é o anúncio). Sem JavaScript, o aviso
- * (`CheckoutNoScript`) e nada mais.
+ * Cada estado tem o seu `h1` (o título dele) e o texto abaixo dele. O 1º estado é anunciado
+ * uma vez pela região viva, título e texto, sem mexer no foco, salvo se o foco estava no título
+ * (ao chegar do Pagamento, `useStepHeadingFocus`): aí ele vai ao título novo. Depois, cada
+ * mudança de estado leva o foco ao título novo, e a região viva diz o texto: o título sozinho
+ * ("Pagamento não aprovado") não diz o motivo. O código Pix que chega na mesma tela também é
+ * anunciado. Sem JavaScript, o aviso (`CheckoutNoScript`) e nada mais.
  *
- * No `pago` (nunca em `em_analise`: ver `PURCHASED`), o carrinho comprado sai do navegador
+ * A compra deste carrinho paga por outro caminho (o servidor manda a `compra` junto do
+ * `cancelado` ou do `expirado`): a tela abre a Confirmação dela numa carga nova, e nunca o
+ * "pague de novo".
+ *
+ * No `pago` (nunca em `em_analise`: ver `isPurchased`), o carrinho comprado sai do navegador
  * (`forgetPurchasedCart`), e só ele: o carrinho do navegador que não foi comprado (o link
  * aberto noutro aparelho, ou esta tela reaberta com um carrinho novo) fica, com o estado do
  * checkout. Quem diz é o `purchasedAt` do carrinho do plugin; o que está em memória pode
@@ -477,6 +535,8 @@ export function ConfirmationView({ reference }: { reference: string }) {
   const focusNext = useRef(false)
   /** O Pix pendente à vista. */
   const pixBlock = useRef<HTMLDivElement>(null)
+  /** O texto abaixo do título, que a região viva diz junto dele. */
+  const leadText = useRef<HTMLParagraphElement>(null)
 
   const key = shown === null ? null : shown === 'lost' ? 'lost' : shown.estado
   const final = shown === 'lost' || (shown !== null && FINAL.includes(shown.estado))
@@ -488,11 +548,33 @@ export function ConfirmationView({ reference }: { reference: string }) {
     setShown(next)
   }
   /**
+   * A Confirmação de `target` numa carga nova (`reopenConfirmation`): a conta saiu (`target` é
+   * esta mesma compra) ou outra compra da conta pagou o carrinho. Nada desta compra fica na tela
+   * enquanto a página troca: volta o esqueleto, com o foco no título dele, como em toda mudança de
+   * estado. A página nova que não vem (cancelada com Esc) deixa o "Atualizar".
+   */
+  const reopen = (target: string) => {
+    focusNext.current = shown !== null || document.activeElement === heading.current
+    setShown(null)
+    clearTimeout(reopenTimer.current)
+    reopenTimer.current = setTimeout(() => {
+      setWatch(null)
+      setNotice(NO_ANSWER)
+    }, RELOAD_WAIT_MS)
+    reopenConfirmation(target)
+  }
+  /**
    * Um estado lido: entra na tela se mudou (e recomeça a espera, `watchFor`), e se é final. No
    * mesmo estado, um Pix novo para pagar entra sem mexer no foco nem anunciar; a resposta sem
    * ele (o MP ainda não lido) não tira o que está na tela. A leitura que falha nem chega aqui: é 503.
    */
   const apply = (next: CheckoutStatus): 'final' | 'changed' | 'same' => {
+    // O Pix fechado num carrinho que outra compra da conta pagou (o cartão noutro aparelho): a
+    // Confirmação dela, como o Pagamento faz; nunca "pague de novo" a quem já pagou.
+    if (next.compra) {
+      reopen(next.compra)
+      return 'final'
+    }
     const isFinal = FINAL.includes(next.estado)
     const pix = livePix(next)
     if (shown !== null && shown !== 'lost' && shown.estado === next.estado) {
@@ -500,11 +582,13 @@ export function ConfirmationView({ reference }: { reference: string }) {
       if (!pix || (pix.qrCode === shown.pix?.qrCode && pix.expiresAt === shown.pix.expiresAt)) {
         return 'same'
       }
+      // O código chegou: o título muda sem mudar de estado (o foco fica), e a região viva o diz.
+      if (!shown.pix) setNotice(PIX_WAITING)
       setShown(next)
       setWatch(watchFor(next))
       return 'changed'
     }
-    if (PURCHASED.includes(next.estado)) {
+    if (isPurchased(next)) {
       // Espera a limpeza do carrinho (`paid`). A análise e o "não concluído" já não valem: a
       // tela passa a "Confirmando seu pagamento…" (o título novo leva o foco), sem os botões. Em
       // "Confirmando", o Pix já pago sai na hora, sem anúncio; o foco que estava nele vai ao
@@ -546,23 +630,20 @@ export function ConfirmationView({ reference }: { reference: string }) {
       show('lost')
       setWatch(null)
     },
-    // Nada da compra fica na tela enquanto a página troca: volta o esqueleto, com o foco no título
-    // dele, como em toda mudança de estado. A página nova que não vem (cancelada com Esc) deixa o "Atualizar".
-    signedOut: () => {
-      focusNext.current = shown !== null || document.activeElement === heading.current
-      setShown(null)
-      clearTimeout(reopenTimer.current)
-      reopenTimer.current = setTimeout(() => {
-        setWatch(null)
-        setNotice(NO_ANSWER)
-      }, RELOAD_WAIT_MS)
-      reopenConfirmation(reference)
-    },
+    // A mesma compra, que pede o login de novo.
+    signedOut: () => reopen(reference),
   })
 
+  // Cada estado diz o título e o texto abaixo dele (o motivo, o "Não pague de novo"). Com o foco
+  // no título, o foco diz o título, e a região viva só o texto; sem o foco, ela diz os dois.
   useEffect(() => {
-    if (focusNext.current) heading.current?.focus()
-    else if (key !== null) setNotice(heading.current?.textContent ?? '')
+    const lead = leadText.current?.textContent ?? ''
+    if (focusNext.current) {
+      heading.current?.focus()
+      setNotice(lead)
+    } else if (key !== null) {
+      setNotice([heading.current?.textContent, lead].filter(Boolean).join(' '))
+    }
   }, [key, heading])
 
   /** O `pago` que esperava entra na tela. */
@@ -602,7 +683,7 @@ export function ConfirmationView({ reference }: { reference: string }) {
     }
   }, [paid])
 
-  const purchased = shown !== null && shown !== 'lost' && PURCHASED.includes(shown.estado)
+  const purchased = shown !== null && shown !== 'lost' && isPurchased(shown)
   useEffect(() => {
     // Pedida a recarga, o `pago` espera por ela (ou pelo prazo).
     if ((!purchased && !held) || forgotten.current) return
@@ -660,9 +741,9 @@ export function ConfirmationView({ reference }: { reference: string }) {
     failedRereads,
   ])
 
-  /** No `pago` com o código do pedido: o link para a tela do pedido em Meus pedidos (passo 10). */
+  /** Com o código do pedido (o pago, o devolvido inteiro e o cancelado): o link para a tela dele. */
   const myOrder =
-    shown !== null && shown !== 'lost' && shown.estado === 'pago' ? (shown.pedido ?? null) : null
+    shown !== null && shown !== 'lost' && isPurchased(shown) ? (shown.pedido ?? null) : null
 
   /**
    * No `pago` à vista, o carrinho da memória que ainda não se sabe se é o comprado, ou que é
@@ -719,7 +800,10 @@ export function ConfirmationView({ reference }: { reference: string }) {
   }, [pixExpiresAt, heading])
 
   const screen = shown === null ? null : screenOf(shown)
-  const resumo = shown !== null && shown !== 'lost' ? shown.resumo : undefined
+  const read = shown !== null && shown !== 'lost' ? shown : undefined
+  const resumo = read?.resumo
+  /** O pedido pago com um problema que Meus pedidos mostra: sem a promessa da chegada. */
+  const paidSituation = read?.situacao
 
   return (
     <div className={CONTAINER}>
@@ -742,7 +826,7 @@ export function ConfirmationView({ reference }: { reference: string }) {
               {screen.title}
             </h1>
             {screen.lead ? (
-              <p className="max-w-prose text-base text-pretty text-texto-secundario">
+              <p ref={leadText} className="max-w-prose text-base text-pretty text-texto-secundario">
                 {screen.lead}
               </p>
             ) : null}
@@ -777,7 +861,7 @@ export function ConfirmationView({ reference }: { reference: string }) {
               />
             </div>
           ) : null}
-          {resumo ? <PaidSummary resumo={resumo} /> : null}
+          {resumo ? <PaidSummary resumo={resumo} arrives={!paidSituation} /> : null}
           {stopped ? (
             <div ref={stoppedBlock} className="flex flex-col items-center gap-3">
               <p className="text-sm text-pretty text-texto-secundario">

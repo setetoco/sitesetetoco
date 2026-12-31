@@ -60,7 +60,7 @@ O Pix criado sem código ainda (o `initiate` responde `pixGerando`, P-1106). No 
 | --- | --- |
 | Chegou (`aguardando` com o `pix`) | O código entra como o gerado agora (o foco no "Copiar código") e o leitor de tela ouve "Código Pix pronto.", uma vez. O foco só vai se ele ainda está no painel (ou em lugar nenhum): a cliente que foi a outro lugar fica onde está (WCAG 3.2) |
 | Sem código em 90 s | A Confirmação da referência, que segue consultando (decisão do dono) |
-| Pago, em análise, em conferência ou devolvido | A Confirmação |
+| Pago, em análise, em conferência ou devolvido; cancelado com o código do pedido (pago e depois cancelado) | A Confirmação |
 | Vencido, cancelado ou sem cobrança | O motivo de sempre e "Gerar novo código" |
 | Recusado (nenhum código foi visto) | "Não foi possível iniciar o pagamento. Tente de novo." e "Tentar de novo" |
 | Referência desconhecida (404) | "Não foi possível conferir o pagamento. Tente de novo." com "Tentar de novo", que gera de novo (o servidor confere a tentativa anterior antes de cobrar) |
@@ -84,7 +84,7 @@ Um Pix desta compra ainda sendo gerado noutra aba, ou noutro clique (`pix_gerand
   - A última consulta da folga sem resposta (erro, limite, sem conexão, sem resposta em 10 s; B15): "não sei" não é "venceu". A frase fica, e a espera ganha mais 30 s, de novo a cada fim sem resposta: a tela consulta a cada 5 s com a aba à vista e, escondida, só no fim de cada 30 s. Com a resposta: pago → a Confirmação; vencido, ou ainda "aguardando" → "Gere um novo para pagar.".
   - O Pix reaberto no F5 já vencido, ainda na folga, chega assim, sem o código nunca aparecer (P-1213).
   - O Cartão segue livre nesses 2 min (o servidor cancela o Pix antes de cobrar, e o pago no meio vira "já comprado").
-- **Pago, em análise, em conferência ou devolvido** → a Confirmação. Um estado que a tela não conhece (o servidor mais novo que ela) conta como "em conferência" (B15).
+- **Pago, em análise, em conferência ou devolvido**, e o cancelado com o código do pedido (pago e depois cancelado: cobrou) → a Confirmação. Um estado que a tela não conhece (o servidor mais novo que ela) conta como "em conferência" (B15).
 - **Encerrado (vencido ou cancelado) num carrinho que outra compra da conta pagou** (o cartão noutra aba; o estado traz a `compra`, A5) → a Confirmação dessa compra, nunca "gere um novo".
 - **O servidor diz vencido, ou a folga acaba sem pagamento, ou a referência some** → "Este código Pix venceu. Gere um novo para pagar." e "Gerar novo código".
 - **A espera do código parou** (a referência que o servidor não conhece, 400/404, com o código ainda válido; B10): "Não conseguimos conferir o pagamento agora. Se você já pagou, não pague de novo." (texto 4 do dono, cor de aviso) sob o código, com "Tentar de novo", que confere de novo e leva o foco ao "Copiar código" (B5).
@@ -135,7 +135,7 @@ O banco pede a confirmação da compra (D-0039; nada foi cobrado ainda). Textos 
 - Sem a página do banco (o servidor manda o desafio sem URL, P-1190): nada a esperar, "A confirmação no seu banco não foi concluída. Tente de novo, use outro cartão ou pague com Pix." com o foco e o Brick de volta (nunca a Confirmação, que ficaria em "Confirmando" até a order vencer).
 - A página avisa que terminou (`postMessage` `COMPLETE`, só do próprio iframe e de uma página https do Mercado Pago): ela sai, e fica "Seu pagamento está sendo confirmado. Não pague de novo." com a espera de sempre.
 - Sem esse aviso, a tela confere o estado a cada 5 s por 41 min:
-  - pago, em análise, em conferência ou devolvido → Confirmação;
+  - pago, em análise, em conferência ou devolvido, e o cancelado com o código do pedido → Confirmação;
   - recusado → o motivo (o do 3DS, também o desafio vencido: "A confirmação no seu banco não foi concluída. Tente de novo, use outro cartão ou pague com Pix.") e o Brick;
   - cancelado, vencido ou sem cobrança → "Não encontramos cobrança deste pagamento…" e o Brick, também depois do aviso de fim da página (B4);
   - sem notícia no fim, ou a tentativa desconhecida → "Não conseguimos confirmar se o pagamento passou. Não pague de novo." e "Conferir".

@@ -36,6 +36,7 @@ const PAGO: CheckoutStatus = {
   pedido: '7K4-P2Q9',
   resumo: {
     itens: [{ title: 'Vela de 7 dias', quantity: 2, unitCents: 3000 }],
+    subtotalCents: 6000,
     freteCents: 2790,
     descontoCents: 300,
     jurosCents: 0,
@@ -177,6 +178,64 @@ test.describe('Confirmação do checkout', () => {
     })
     await expect(main.getByRole('img', { name: /QR Code do Pix/ })).toHaveCount(0)
     await expect(main.getByRole('textbox', { name: 'Código Pix copia e cola' })).toHaveCount(0)
+  })
+
+  test('pago no cartão em 3x → as parcelas, o serviço de entrega e o subtotal do servidor; axe, toque e largura', async ({
+    page,
+  }) => {
+    await openWith(
+      page,
+      {
+        ...PAGO,
+        resumo: {
+          ...PAGO.resumo!,
+          // O subtotal é o do servidor, mesmo que a soma dos itens dê outro (60,00).
+          subtotalCents: 6100,
+          descontoCents: 0,
+          totalCents: 8890,
+          forma: 'card',
+          parcelas: 3,
+          servico: 'sedex',
+        },
+      },
+      'Pedido 7K4-P2Q9 confirmado',
+    )
+    const main = page.getByRole('main')
+    await expect(main).toContainText('Cartão de crédito em 3x')
+    await expect(main).toContainText('Correios SEDEX')
+    await expect(main).toContainText(/Subtotal\s*R\$\s61,00/)
+    await expectAccessible(page)
+  })
+
+  test('pedido com problema (sem estoque ou em dobro) → "Recebemos seu pagamento", sem a data de chegada', async ({
+    page,
+  }) => {
+    await openWith(page, { ...PAGO, situacao: 'em_analise' }, 'Recebemos seu pagamento')
+    const main = page.getByRole('main')
+    await expect(main).toContainText('Estamos conferindo seu pedido e vamos falar com você.')
+    await expect(main).not.toContainText('chega até')
+    await expect(main.getByRole('link', { name: 'Ver meu pedido' })).toBeVisible()
+    await expectAccessible(page)
+  })
+
+  // O Pix aberto no celular e pago com cartão no computador: o Pix fecha, e a tela abre a
+  // Confirmação da compra que pagou, nunca o "pague de novo".
+  test('Pix cancelado com a compra paga por outro caminho → abre a Confirmação dela', async ({
+    page,
+  }) => {
+    const OTHER = '6f1e2d3c-4b5a-4c6d-8e7f-9a0b1c2d3e4f'
+    await page.route('**/checkout/estado?ref=*', (route) => {
+      const ref = new URL(route.request().url()).searchParams.get('ref')
+      const json: CheckoutStatus = ref === OTHER ? PAGO : { estado: 'cancelado', compra: OTHER }
+      return route.fulfill({ json, headers: { 'Cache-Control': 'no-store' } })
+    })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await signInCustomer(page)
+    await page.goto(`${base}${confirmacao}`)
+    await expect(page).toHaveURL(`${base}/checkout/confirmacao/${OTHER}`, { timeout: 15_000 })
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pedido 7K4-P2Q9 confirmado', {
+      timeout: 15_000,
+    })
   })
 
   test('recusado → o motivo e "Voltar ao pagamento", que leva ao Pagamento; axe, toque e largura', async ({

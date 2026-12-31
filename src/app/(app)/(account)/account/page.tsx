@@ -19,8 +19,8 @@ const RECENT = 3
  */
 export default async function AccountPage() {
   const { payload, user } = await signedInOrLogin('/account')
-  const { pedidos, total } = await listMyOrders(payload, user.id)
-  const recent = pedidos.slice(0, RECENT)
+  // Só os que o resumo mostra: a leitura busca as tentativas e as fotos de cada pedido lido.
+  const { pedidos: recent, total } = await listMyOrders(payload, user.id, 1, RECENT)
 
   return (
     <>

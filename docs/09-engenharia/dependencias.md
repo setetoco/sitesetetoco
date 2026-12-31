@@ -56,7 +56,7 @@ O patch vale só para a versão exata. Ao trocar a versão do plugin, refazer as
 | `@jhb.software/payload-cloudinary-plugin`, `@payloadcms/plugin-cloud-storage` | Mídia no Cloudinary (o segundo é exigido pelo primeiro) |
 | `next-cloudinary` | Foto da loja, pelo `StoreImage` (exceções em [guardas](../07-qualidade/guardas.md), "Imports proibidos") |
 | `sharp` | `pnpm brand` (`scripts/brand/generate.ts`) e testes de foto (`tests/int/brand-assets.int.spec.ts`, `tests/int/media-rules.int.spec.ts`, `tests/net/store-image-cloudinary.net.spec.tsx`). O Payload não o recebe: as fotos não são redimensionadas no servidor |
-| `@radix-ui/react-checkbox`, `-dialog`, `-label`, `-select`, `-slot`, `class-variance-authority`, `clsx`, `tailwind-merge` | Base dos componentes shadcn (`src/components/ui/`) e do `cn`. O `class-variance-authority` e o `-slot` também em `src/components/store/` (`Chip.tsx`; o primeiro, também em `Badge.tsx`), e o `clsx`, em `src/components/Message/index.tsx` |
+| `@radix-ui/react-checkbox`, `-dialog`, `-label`, `-select`, `-slot`, `class-variance-authority`, `clsx`, `tailwind-merge` | Base dos componentes shadcn (`src/components/ui/`) e do `cn`. O `class-variance-authority` e o `-slot` também em `src/components/store/` (`Chip.tsx`; o primeiro, também em `Badge.tsx`) |
 | `lucide-react` | Ícones, pelo `Icon` (exceções em [guardas](../07-qualidade/guardas.md)) |
 | `sonner` | Toast, só pelo `src/components/ui/sonner.tsx` |
 | `embla-carousel-react`, `embla-carousel-autoplay` | Carrossel com autoplay e pausa |

@@ -318,6 +318,7 @@ test.describe('fluxos da compra', () => {
     pedido: '123',
     resumo: {
       itens: [{ title: 'Guia de 13', quantity: 1, unitCents: 3290 }],
+      subtotalCents: 3290,
       freteCents: 2490,
       descontoCents: forma === 'pix' ? 165 : 0,
       jurosCents: 0,

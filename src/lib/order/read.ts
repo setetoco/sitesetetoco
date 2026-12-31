@@ -14,7 +14,7 @@ import { photoOf, variantDetails } from '@/lib/cart/lines'
 import { categoryIcon } from '@/lib/categoryIcons'
 import type { StoreImageData } from '@/lib/imageUsages'
 import { productHref } from '@/lib/product/href'
-import { cleanError } from '@/lib/safeErrorFields'
+import { cleanError, safeErrorFields } from '@/lib/safeErrorFields'
 import type { Order, Product, Variant } from '@/payload-types'
 
 /**
@@ -23,7 +23,7 @@ import type { Order, Product, Variant } from '@/payload-types'
  * Só no servidor. Lê com `overrideAccess`, mas sempre com o filtro pela conta, e só os campos
  * que a tela usa; devolve o dado pronto, com a situação já resolvida (`orderSituation`), nunca as
  * marcas internas, o CPF, o telefone, o e-mail, a chave antiga nem o id do banco. Pedido de outra conta = `null`, o mesmo de um que não existe (a tela
- * dá o mesmo 404). Erro do banco sobe: a tela mostra erro, nunca "sem pedidos" nem 404 (P-1303,
+ * dá o mesmo 404). Erro do banco sobe: a tela mostra erro, nunca "sem pedidos" nem 404 (P-1142,
  * P-1315).
  */
 
@@ -38,6 +38,10 @@ export type MyOrderCard = {
   totalCents: number | null
   /** Quantas unidades a compra levou (a soma das quantidades). */
   itemCount: number
+  /** O 1º item gravado, com a foto do produto de agora (`orderItemsOf`); pedido sem itens, `null`. */
+  firstItem: Pick<MyOrderItem, 'title' | 'photo' | 'categoryIcon'> | null
+  /** Quantas linhas (produtos ou variações) a compra tem além da 1ª. */
+  otherLines: number
   situation: { key: SituationKey; label: string }
 }
 
@@ -49,7 +53,7 @@ export type MyOrderPage = {
 }
 
 /** Uma linha do pedido como foi gravada na compra. Pedido antigo pode não ter tudo. */
-type MyOrderItem = {
+export type MyOrderItem = {
   title: string | null
   variante: string | null
   quantity: number
@@ -67,8 +71,6 @@ type MyOrderItem = {
   categoryIcon: IconName | null
 }
 
-type Delivery = NonNullable<Order['delivery']>
-
 export type MyOrder = {
   ref: string
   createdAt: string
@@ -85,12 +87,22 @@ export type MyOrder = {
   } | null
   /** O valor do pedido (sem os juros do cartão, se houve: esses estão em `pagamento.pagoCents`). */
   totalCents: number | null
-  /** O endereço gravado na compra, sem o CPF nem o telefone (que ficam no contato). */
-  entrega:
-    | {
-        [K in keyof Omit<Delivery, 'id'>]-?: Exclude<Delivery[K], undefined>
-      }
-    | null
+  /**
+   * O endereço gravado na compra, campo a campo (um campo novo do endereço não vem sozinho), sem
+   * o CPF nem o telefone (que ficam no contato). `recipient`: quem recebe; sem ele gravado, quem
+   * comprou (a tela sempre diz para quem é).
+   */
+  entrega: {
+    postalCode: string | null
+    street: string
+    number: string | null
+    complement: string | null
+    district: string | null
+    city: string
+    state: string | null
+    recipient: string | null
+    reference: string | null
+  } | null
   frete: { servico: 'pac' | 'sedex' | null; prazo: OrderDelivery | null }
   /** Da tentativa paga deste pedido: a forma, as parcelas e o total pago (com juros, se houve). */
   pagamento: { forma: 'pix' | 'card' | null; parcelas: number | null; pagoCents: number | null }
@@ -125,16 +137,25 @@ async function readOrFail<T>(msg: string, read: () => Promise<T>): Promise<T> {
 
 const validPage = (page: number) => (Number.isSafeInteger(page) && page >= 1 ? page : 1)
 
-/** Os pedidos da conta, do mais novo para o mais antigo, `ORDERS_PER_PAGE` por página. */
+/**
+ * Os pedidos da conta, do mais novo para o mais antigo, `perPage` por página (`ORDERS_PER_PAGE`;
+ * a Minha conta pede só os que mostra).
+ */
 export async function listMyOrders(
   payload: Payload,
   userId: number,
   page = 1,
+  perPage = ORDERS_PER_PAGE,
 ): Promise<MyOrderPage> {
-  return readOrFail(LIST_FAILED, () => listOrders(payload, userId, page))
+  return readOrFail(LIST_FAILED, () => listOrders(payload, userId, page, perPage))
 }
 
-async function listOrders(payload: Payload, userId: number, page: number): Promise<MyOrderPage> {
+async function listOrders(
+  payload: Payload,
+  userId: number,
+  page: number,
+  perPage: number,
+): Promise<MyOrderPage> {
   const result = await payload.find({
     collection: 'orders',
     overrideAccess: true,
@@ -142,32 +163,71 @@ async function listOrders(payload: Payload, userId: number, page: number): Promi
     where: mine(userId),
     // O id desempata dois pedidos do mesmo instante: a página não repete nem pula um.
     sort: ['-createdAt', '-id'],
-    limit: ORDERS_PER_PAGE,
+    limit: perPage,
     page: validPage(page),
     select: {
       code: true,
       createdAt: true,
       amount: true,
-      items: { quantity: true },
+      items: ORDER_ITEM_FIELDS,
       transactions: true,
       ...SITUATION_FIELDS,
     },
   })
-  const paid = await paidAmountsOf(payload, result.docs)
+  // O 1º item de cada pedido da página, numa leitura só dos produtos.
+  const firstRows = result.docs.flatMap((order) => {
+    const row = order.items?.[0]
+    return row ? [{ id: order.id, row }] : []
+  })
+  const [paid, firsts] = await Promise.all([
+    paidAmountsOf(payload, result.docs),
+    firstItemsOf(
+      payload,
+      firstRows.map(({ row }) => row),
+    ),
+  ])
+  const firstById = new Map(
+    firstRows.map(({ id, row }, index) => [
+      id,
+      firsts?.[index] ?? { title: row.title?.trim() || null, photo: null, categoryIcon: null },
+    ]),
+  )
   return {
     pedidos: result.docs.map((order) => {
       const { key, label } = orderSituation(order)
+      const items = order.items ?? []
+      const item = firstById.get(order.id)
       return {
         ref: orderRefOf(order),
         createdAt: order.createdAt,
         totalCents: paidTotalOf(order.amount ?? null, paid.get(order.id) ?? null).totalCents,
-        itemCount: (order.items ?? []).reduce((sum, item) => sum + item.quantity, 0),
+        itemCount: items.reduce((sum, row) => sum + row.quantity, 0),
+        firstItem: item
+          ? { title: item.title, photo: item.photo, categoryIcon: item.categoryIcon }
+          : null,
+        otherLines: Math.max(0, items.length - 1),
         situation: { key, label },
       }
     }),
     page: result.page ?? 1,
     totalPages: Math.max(1, result.totalPages),
     total: result.totalDocs,
+  }
+}
+
+/**
+ * O 1º item de cada cartão, com a foto. A miniatura é decorativa: se a leitura dos produtos falha,
+ * `null`, e os cartões seguem com o nome gravado (a lista não vira tela de erro por ela).
+ */
+async function firstItemsOf(payload: Payload, rows: OrderItemRow[]): Promise<MyOrderItem[] | null> {
+  try {
+    return await orderItemsOf(payload, rows)
+  } catch (error) {
+    payload.logger.error({
+      msg: 'Meus pedidos: falha ao ler os produtos das miniaturas, cartões sem a foto',
+      ...safeErrorFields(error),
+    })
+    return null
   }
 }
 
@@ -242,6 +302,7 @@ async function readOrder(payload: Payload, userId: number, ref: string): Promise
       amount: true,
       items: true,
       delivery: true,
+      contact: { name: true },
       shipping: true,
       transactions: true,
       ...SITUATION_FIELDS,
@@ -250,12 +311,16 @@ async function readOrder(payload: Payload, userId: number, ref: string): Promise
   if (!order) return null
 
   const amounts = orderAmountsOf(order)
+  const [itens, pagamento] = await Promise.all([
+    orderItemsOf(payload, order.items ?? []),
+    paymentOf(payload, order),
+  ])
   return {
     ref: orderRefOf(order),
     createdAt: order.createdAt,
     situation: orderSituation(order),
     desistencia: order.withdrawalRequestedAt ? { em: order.withdrawalRequestedAt } : null,
-    itens: await itemsOf(payload, order.items ?? []),
+    itens,
     valores: amounts.ok
       ? {
           itensCents: amounts.value.itensCents,
@@ -265,19 +330,32 @@ async function readOrder(payload: Payload, userId: number, ref: string): Promise
         }
       : null,
     totalCents: order.amount ?? null,
-    entrega: deliveryOf(order.delivery),
+    entrega: deliveryOf(order.delivery, order.contact?.name),
     frete: { servico: order.shipping?.service ?? null, prazo: orderDeliveryOf(order) },
-    pagamento: await paymentOf(payload, order),
+    pagamento,
   }
 }
 
-type OrderItemRow = NonNullable<Order['items']>[number]
+/** O retrato gravado de cada linha do pedido que as telas leem (`orderItemsOf`): o `select` dele. */
+export const ORDER_ITEM_FIELDS = {
+  product: true,
+  variant: true,
+  title: true,
+  variantTitle: true,
+  quantity: true,
+  unitPrice: true,
+} as const
+
+/** Uma linha gravada do pedido, como `ORDER_ITEM_FIELDS` a lê (o resto da linha não sai daqui). */
+export type OrderItemRow = Pick<NonNullable<Order['items']>[number], keyof typeof ORDER_ITEM_FIELDS>
 
 /**
  * As linhas do pedido pelo retrato gravado (nome, variação, preço), com o link e a foto do produto
- * de agora: só o que a vitrine mostra (publicado, fora da lixeira), lido como visitante.
+ * de agora: só o que a vitrine mostra (publicado, fora da lixeira), lido como visitante. Na ordem
+ * das linhas recebidas. A mesma regra na tela do pedido, no cartão de Meus pedidos e no resumo da
+ * Confirmação (`summaryOf`, em src/lib/checkout/status.ts).
  */
-async function itemsOf(payload: Payload, rows: OrderItemRow[]): Promise<MyOrderItem[]> {
+export async function orderItemsOf(payload: Payload, rows: OrderItemRow[]): Promise<MyOrderItem[]> {
   const productIds = [...new Set(rows.flatMap((row) => idOf(row.product) ?? []))]
   const variantIds = [...new Set(rows.flatMap((row) => idOf(row.variant) ?? []))]
   const [products, variants] = await Promise.all([
@@ -326,8 +404,14 @@ async function itemsOf(payload: Payload, rows: OrderItemRow[]): Promise<MyOrderI
   })
 }
 
-/** O endereço gravado; sem rua nem cidade (pedido anterior ao checkout), `null`. */
-function deliveryOf(delivery: Order['delivery']): MyOrder['entrega'] {
+/**
+ * O endereço gravado, com quem recebe (ou quem comprou, se a Entrega não disse outro); sem rua nem
+ * cidade (pedido anterior ao checkout), `null`.
+ */
+function deliveryOf(
+  delivery: Order['delivery'],
+  buyerName: string | null | undefined,
+): MyOrder['entrega'] {
   if (!delivery?.street || !delivery.city) return null
   return {
     postalCode: delivery.postalCode ?? null,
@@ -337,7 +421,7 @@ function deliveryOf(delivery: Order['delivery']): MyOrder['entrega'] {
     district: delivery.district ?? null,
     city: delivery.city,
     state: delivery.state ?? null,
-    recipient: delivery.recipient ?? null,
+    recipient: delivery.recipient?.trim() || buyerName?.trim() || null,
     reference: delivery.reference ?? null,
   }
 }
@@ -361,7 +445,10 @@ async function paymentOf(
     overrideAccess: true,
     depth: 0,
     disableErrors: true,
-    select: { order: true, mercadopago: true },
+    select: {
+      order: true,
+      mercadopago: { paymentMethodId: true, installments: true, paidAmount: true },
+    },
   })
   if (!tx || idOf(tx.order) !== order.id) return NO_PAYMENT
   const method = tx.mercadopago?.paymentMethodId

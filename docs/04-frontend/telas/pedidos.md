@@ -1,7 +1,7 @@
 # Telas da conta: entrar, Minha conta, Meus pedidos e o pedido
 
 > Objetivo: regras das telas da conta: entrar, criar conta, senha, Minha conta, Meus pedidos e o pedido, com a desistência. · Ler antes de: mexer em `/login`, `/create-account`, `/forgot-password`, `/reset-password`, `/logout`, `/account`, `/orders`, `src/components/Account/` ou `src/components/Orders/`. · Fonte de verdade de: as telas da conta e de pedido da cliente.
-> Conferido contra o código em: 2026-12-26, commit 11ec8230.
+> Conferido contra o código em: 2026-12-31, commit 2c3401b.
 
 Textos em `src/components/Orders/copy.ts` (D-0056) e, nas telas de entrar e da conta, no topo de cada formulário (D-0052).
 
@@ -10,7 +10,10 @@ Os pedidos são só da conta: sem convidado, sem link com chave (D-0036; P-1178)
 ## Moldura da conta
 
 1. Layout da conta (`src/app/(app)/(account)/layout.tsx`): o menu da conta (`AccountNav`: Minha conta, Meus pedidos, Sair) ao lado do conteúdo a partir de `md`; no celular, numa fileira acima dele. Some na impressão.
-2. Sem login, as telas levam a "Entrar" e voltam ao mesmo endereço (`signedInOrLogin`).
+2. No menu, só o item aberto fica sublinhado (e mais forte), não só pela cor. O leitor de tela ouve "página atual" em Minha conta e em Meus pedidos; na tela de um pedido, "Meus pedidos" é só "atual" (`aria-current="true"`), para a cliente não achar que está na lista.
+3. Sem login, as telas levam a "Entrar" e voltam ao mesmo endereço (`signedInOrLogin`).
+4. Nenhum aviso tirado do endereço da página: na conta, só a loja escreve avisos (P-1302).
+5. Sem tela de carregando na rota (`loading.tsx`): ela começaria a resposta antes de a página saber se o pedido é da conta, e o 404 do pedido de outra conta viraria 200. O sinal fica no "Ver pedido" (`LinkPending`): o ícone, sempre no lugar e apagado (o botão não muda de tamanho), gira, e o leitor de tela ouve "Carregando…" até a página chegar, por um aviso fora do link (o nome dele não muda).
 
 ## Entrar, criar conta e senha
 
@@ -29,14 +32,14 @@ As páginas da conta também somem e recarregam quando a conta sai, ou troca, em
 ## Meus pedidos (`/orders`)
 
 1. `h1` "Meus pedidos"; com mais de uma página, "Página N de M" ao lado.
-2. Do mais novo para o mais antigo, 10 por página (`?pagina=2`); página torta ou que não existe dá 404.
-3. Cada pedido é um cartão (`OrderCard`): "Pedido <código>" (`h2`), a data por extenso, a situação (`SituationBadge`, abaixo), "1 item" / "N itens", o total pago (com os juros do parcelamento, se houve: a regra da tela do pedido, `paidTotalOf`) e "Ver pedido" (secundário; o leitor de tela ouve também o código).
+2. Do mais novo para o mais antigo, 10 por página (`?pagina=2`); página torta ou que não existe dá 404. O título da aba diz a página a partir da 2ª ("Meus pedidos – página 2", a regra do catálogo, `pageTitle`): o Next só anuncia a troca de página ao leitor de tela quando o título muda.
+3. Cada pedido é um cartão (`OrderCard`): "Pedido <código>" (`h2`), a data por extenso, o que foi comprado (a miniatura do 1º produto, decorativa: sem a leitura dos produtos, o cartão segue sem ela, com o nome gravado; e "<nome>" ou "<nome> e mais N produtos", contando as linhas; sem nome gravado, "Item do pedido"), a situação (`SituationBadge`, abaixo), "1 item" / "N itens" (as unidades, com o ponto de milhar), o total pago (com os juros do parcelamento, se houve: a regra da tela do pedido, `paidTotalOf`; o leitor de tela ouve "Total pago" antes) e "Ver pedido" (secundário; o leitor de tela ouve também o código).
 4. Sem pedidos: "Você ainda não fez nenhum pedido", "Quando você comprar, seus pedidos aparecem aqui." e "Ver produtos" (`/shop`).
 5. Falha do banco: a tela de erro, nunca "sem pedidos" (P-1142).
 
 ## Minha conta (`/account`)
 
-1. Seção "Últimos pedidos" com os 3 mais novos (o mesmo cartão, com `h3`) e, com mais de 3, "Ver todos os pedidos" (`/orders`); sem pedidos, o mesmo vazio de Meus pedidos.
+1. Seção "Últimos pedidos" com os 3 mais novos (o mesmo cartão, com `h3`; a leitura busca só esses 3) e, com mais de 3, "Ver todos os pedidos" (`/orders`); sem pedidos, o mesmo vazio de Meus pedidos.
 2. `AccountSettings`, cada parte com o próprio botão: "Seu nome"; "E-mail" (pede a senha atual e só muda com o código enviado ao endereço novo, que vale 15 minutos); "Senha" (pede a senha atual).
 
 ## Situação do pedido
@@ -53,13 +56,13 @@ Uma regra só, no servidor (`orderSituation`, `src/lib/order/situation.ts`; a or
 
 ## Tela do pedido (`/orders/<código>`)
 
-1. O endereço é o código do pedido (D-0055; `parseOrderRef`); só o pedido anterior ao código, nos bancos de dev, abre pelo número. Endereço torto, pedido que não existe ou de outra conta: o mesmo 404. Falha do banco: a tela de erro (P-1315). Título da aba: "Pedido <código>" (endereço torto: "Meus pedidos").
-2. Topo: "Meus pedidos" (voltar, 44 px), `h1` "Pedido <código>", "Feito em <data por extenso>" e a situação.
+1. O endereço é o código do pedido (D-0055; `parseOrderRef`); só o pedido anterior ao código, nos bancos de dev, abre pelo número. Endereço torto, pedido que não existe ou de outra conta: o mesmo 404, dentro da conta, com o menu: "Pedido não encontrado" e "Meus pedidos" (`orders/[id]/not-found.tsx`; aba "Meus pedidos", nunca o código do endereço). Falha do banco: a tela de erro (P-1315). Título da aba: "Pedido <código>" (endereço torto: "Meus pedidos").
+2. Topo: "Meus pedidos" (voltar, 44 px), `h1` "Pedido <código>", "Feito em <data por extenso> às <hora>" (de Brasília, com a marcação de data), a situação e "Imprimir pedido" (secundário, abre a impressão do navegador; some no papel). Abaixo do selo, uma frase só onde ele sozinho não explica: "Em análise pela loja": "Estamos conferindo seu pedido e vamos falar com você."; "Pagamento devolvido": "O valor inteiro foi devolvido. No cartão, pode demorar para aparecer na fatura."; "Cancelado": "Este pedido foi cancelado. Se o valor ainda não voltou para você, fale com a gente." (o cancelado é o pedido sem a marca de devolução: a loja não sabe se o dinheiro voltou).
 3. Só o que a compra gravou (o retrato), nunca o produto de agora:
-   - "Itens": foto da loja (`cartThumb`; P-1309), o nome gravado (link para o produto com `?variacao`, P-1310, enquanto ele estiver publicado; apagado, na lixeira ou fora do ar, só o nome; sem nome, "Item do pedido"), a variação gravada, "Quantidade: N" e o valor da linha;
+   - "Itens": foto da loja (`OrderThumb`, `cartThumb`; P-1309; sem foto, só o desenho da categoria, sem o nome cortado dentro), o nome gravado (link para o produto com `?variacao`, P-1310, sempre sublinhado, enquanto ele estiver publicado; apagado, na lixeira ou fora do ar, só o nome; sem nome, "Item do pedido"), a variação gravada, "Quantidade: N" e o valor da linha (o leitor de tela ouve "no total" depois);
    - "Resumo": Subtotal, Entrega, "Desconto Pix" (no cartão, "Desconto"), "Juros do parcelamento" quando a cliente pagou mais que o pedido (o cartão parcelado com juros do Mercado Pago), "Total pago" e "Forma de pagamento" ("Pix", "Cartão de crédito", "Cartão de crédito em Nx"), pela mesma regra do resumo da Confirmação (`orderAmountsOf` e, para os juros e o total pago, `paidTotalOf`, em `src/lib/order/amounts.ts`);
-   - "Entrega": "Para <nome>", o endereço, "CEP …", "Referência: …", o serviço e o prazo ("N a M dias úteis após a confirmação", "chega até …").
-4. Impressão e PDF: a moldura da loja e o menu saem, os cartões perdem a borda, e o pedido fica limpo para a cliente guardar a compra (Decreto 7.962, art. 4º, IV; `data-imprimir-pedido`).
+   - "Entrega": "Para <nome>" (quem recebe; sem ele, quem comprou), o endereço, "CEP …", "Referência: …", o serviço e o prazo ("N a M dias úteis após a confirmação", "chega até …").
+4. Impressão e PDF: a moldura da loja e o menu saem, os cartões perdem a borda, e o pedido fica limpo para a cliente guardar a compra (Decreto 7.962, art. 4º, IV; `data-imprimir-pedido`). No fim do papel, a linha legal do rodapé (`OrderPrintLegal`: nome, CNPJ e contato, arts. 2º e 4º), que só aparece na impressão; os dados de exemplo somem em produção.
 
 ## Desistir da compra (P-1185)
 
@@ -73,6 +76,7 @@ Na coluna da direita, depois da Entrega (seção "Desistir da compra"). O fluxo 
 
 ## Caminhos até o pedido
 
+- Cabeçalho da loja: "Olá, <primeiro nome>" (ou "Minha conta") leva a Minha conta, com os últimos pedidos ([cabeçalho e rodapé](cabecalho-e-rodape.md)).
 - Rodapé da loja: a coluna "Sua conta" ([cabeçalho e rodapé](cabecalho-e-rodape.md)).
 - Confirmação do checkout: "Ver meu pedido" ([Confirmação](checkout-confirmacao.md), Checkout 11).
 - O e-mail da desistência leva o link do pedido.

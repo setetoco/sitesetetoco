@@ -100,19 +100,41 @@ describe('AccountNav', () => {
     }
   })
 
+  // Na tela de um pedido, "Meus pedidos" é a seção aberta, não a página: o leitor diz "atual",
+  // sem o "página", para a cliente não achar que está na lista.
   test.each([
-    ['/account', 'Minha conta'],
-    ['/orders', 'Meus pedidos'],
-    ['/orders/K7P-2Q9M', 'Meus pedidos'],
-  ])('em %s, o item aberto leva aria-current="page" (e só ele)', (pathname, label) => {
+    ['/account', 'Minha conta', 'page'],
+    ['/orders', 'Meus pedidos', 'page'],
+    ['/orders/K7P-2Q9M', 'Meus pedidos', 'true'],
+  ])('em %s, o item aberto leva aria-current (e só ele)', (pathname, label, kind) => {
     nav.pathname = pathname
     render(<AccountNav />)
     const current = screen.getAllByRole('link').filter((a) => a.getAttribute('aria-current'))
     expect(current.map((a) => [a.textContent, a.getAttribute('aria-current')])).toEqual([
-      [label, 'page'],
+      [label, kind],
     ])
     nav.pathname = '/account'
   })
+
+  // O botão de link põe `underline` e o item fechado tira: as duas classes juntas deixavam o
+  // sublinhado em todos, e o aberto se distinguia só pela cor e pelo peso (WCAG 1.4.1).
+  test.each(['/account', '/orders', '/orders/K7P-2Q9M'])(
+    'em %s, só o item aberto fica sublinhado',
+    (pathname) => {
+      nav.pathname = pathname
+      render(<AccountNav />)
+      const classes = (a: HTMLElement) => a.className.split(/\s+/)
+      for (const link of screen.getAllByRole('link')) {
+        const open = link.hasAttribute('aria-current')
+        expect([link.textContent, classes(link).includes('underline')]).toEqual([
+          link.textContent,
+          open,
+        ])
+        expect(classes(link).includes('no-underline')).toBe(!open)
+      }
+      nav.pathname = '/account'
+    },
+  )
 
   test('"/ordersx" não é Meus pedidos', () => {
     nav.pathname = '/ordersx'

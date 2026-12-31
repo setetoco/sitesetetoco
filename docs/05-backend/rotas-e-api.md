@@ -61,12 +61,12 @@ O servidor ainda responde (além dos redirecionamentos de `redirects.ts` e do de
 | Estado | Quer dizer |
 | --- | --- |
 | `aguardando` | Pagamento ainda sem resposta final (ou aprovado com o pedido ainda nascendo); no Pix, traz o QR |
-| `pago` | Pedido criado; traz `pedido` e, quando há, o `resumo` |
+| `pago` | Pedido criado; traz `pedido` e, quando há, o `resumo`. O pedido com um problema que Meus pedidos mostra (sem estoque ou pago em dobro, parte devolvida, contestado) traz `situacao` (`em_analise`, `devolvido_em_parte`, `contestado`), pela mesma regra (`orderSituation`) |
 | `em_analise` | Cartão em análise no Mercado Pago, ou o Pix que a última leitura do Mercado Pago achou em análise (sem o código) |
 | `recusado` | Recusado; `forma` e `recusa` (a categoria do motivo, `REFUSAL_KINDS` em `src/lib/checkout/cardMessages.ts`) escolhem a mensagem. O `status_detail` cru nunca sai do servidor (P-1132) |
 | `expirado` | Pix vencido. Se o carrinho já foi comprado por outra tentativa da mesma conta, traz `compra`, a referência dela (`purchaseReference`), e a tela abre a Confirmação dela |
-| `cancelado` | Cancelado, ou pagamento contestado sem pedido, ou reembolsado sem pedido. No Pix cancelado, `compra` como no `expirado` |
-| `devolvido` | O valor inteiro do pagamento voltou à cliente, e a compra não tem pedido: ela pode pagar de novo |
+| `cancelado` | Cancelado, ou pagamento contestado sem pedido, ou reembolsado sem pedido. No Pix cancelado, `compra` como no `expirado`. O pedido pago e depois cancelado traz `pedido`, como o `devolvido` |
+| `devolvido` | O valor inteiro do pagamento voltou à cliente. Sem pedido, ela pode pagar de novo. O pedido pago e depois devolvido inteiro traz `pedido`: o carrinho foi comprado, e a tela leva ao pedido, nunca ao Pagamento |
 | `sem_cobranca` | Fechada sem resposta do Mercado Pago depois da espera; não é recusa |
 | `gerando` | Pix criado sem código, que o Mercado Pago ainda gera (P-1106); nada a pagar ainda, a tela segue consultando |
 | `conferindo` | O dinheiro pode ter entrado e a loja confere à mão (aprovado sem pedido, valor diferente: D-0045), ou o Pix pendente desta tentativa num carrinho já comprado por outra ou com dinheiro de outra ainda sem pedido, ou o Pix que o Mercado Pago leu numa situação que a loja não conhece; nunca a promessa do número do pedido nem "pague de novo" |

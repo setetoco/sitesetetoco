@@ -1,8 +1,10 @@
 import { z } from 'zod'
 
+import type { IconName } from '@/components/ui/icon'
 import { cepSchema, mobilePhoneSchema } from '@/lib/brFields'
 import { BR_STATES, type UfCode } from '@/lib/brStates'
 import type { RefusalKind } from '@/lib/checkout/cardMessages'
+import type { StoreImageData } from '@/lib/imageUsages'
 import { fullNameSchema } from '@/lib/nameRule'
 import type { ShippingServiceKey } from '@/lib/shipping/services'
 
@@ -123,6 +125,13 @@ export type CheckoutShipping = {
   maxDays: number
 }
 
+/** O problema do pedido pago que a Confirmação mostra (`CheckoutStatus['situacao']`). */
+const CHECKOUT_SITUATIONS = ['em_analise', 'devolvido_em_parte', 'contestado'] as const
+export type CheckoutSituation = (typeof CHECKOUT_SITUATIONS)[number]
+
+export const isCheckoutSituation = (value: unknown): value is CheckoutSituation =>
+  typeof value === 'string' && (CHECKOUT_SITUATIONS as readonly string[]).includes(value)
+
 /**
  * Estado da compra pela referência da tentativa (`GET /checkout/estado?ref=`): só o
  * que a tela precisa. Nada pessoal: do cliente, só o primeiro nome e a cidade/UF.
@@ -139,7 +148,8 @@ export type CheckoutStatus = {
    * diferente: D-0045), ou o Pix pendente de um carrinho já comprado por outra tentativa ou com
    * dinheiro de outra ainda sem pedido; nunca a promessa do número do pedido (item 2.2 da
    * auditoria de 17/12/2026).
-   * `devolvido`: o valor inteiro do pagamento voltou à cliente, e a compra não tem pedido.
+   * `devolvido`: o valor inteiro do pagamento voltou à cliente: a compra sem pedido, ou o pedido
+   * devolvido inteiro (a situação "Pagamento devolvido" de Meus pedidos, `orderSituation`).
    */
   estado:
     | 'aguardando'
@@ -157,8 +167,18 @@ export type CheckoutStatus = {
    * mesma conta: a referência dela, e a tela abre a Confirmação da compra que pagou.
    */
   compra?: string
-  /** Como a cliente chama o pedido: o código curto (`orderRefOf`); o id em texto só no pedido sem código (dev). */
+  /**
+   * Como a cliente chama o pedido: o código curto (`orderRefOf`); o id em texto só no pedido sem
+   * código (dev). No `pago`, e no `devolvido` e no `cancelado` do pedido devolvido inteiro ou
+   * cancelado depois de pago (o carrinho foi comprado).
+   */
   pedido?: string
+  /**
+   * Só no `pago` cujo pedido tem um problema que Meus pedidos mostra (`orderSituation`): sem
+   * estoque ou pago em dobro (`em_analise`, "Em análise pela loja"), parte devolvida ou contestado.
+   * A Confirmação não promete a chegada; sem o campo, o pedido segue normal.
+   */
+  situacao?: CheckoutSituation
   /**
    * Só no `recusado`: a categoria do motivo (P-1132), nunca o `status_detail` cru, e a forma da
    * tentativa, para a Confirmação escolher o texto.
@@ -171,8 +191,9 @@ export type CheckoutStatus = {
    */
   cartaoPausado?: true
   /**
-   * Só no `aguardando` de um Pix pendente: o QR, a validade, o valor e, do cliente, só o
-   * primeiro nome e a cidade/UF da entrega (a tentativa anterior ao checkout não os tem).
+   * Só no `aguardando` de um Pix pendente: o QR, a validade, o valor e, da entrega, só o
+   * primeiro nome de quem recebe (ou de quem comprou) e a cidade/UF (a tentativa anterior ao
+   * checkout não os tem).
    */
   pix?: {
     qrCode: string
@@ -189,8 +210,21 @@ export type CheckoutStatus = {
     uf?: string
   }
   resumo?: {
-    /** `variante`: o nome da variação gravado na compra (decisão 4 da parte 5). */
-    itens: { title: string; variante?: string; quantity: number; unitCents: number }[]
+    /**
+     * `variante`: o nome da variação gravado na compra (decisão 4 da parte 5). `foto` e `icone`:
+     * a foto da variação no produto de agora e o desenho da categoria, como na tela do pedido
+     * (`orderItemsOf`); sem produto à vista, ou sem foto, ausentes.
+     */
+    itens: {
+      title: string
+      variante?: string
+      quantity: number
+      unitCents: number
+      foto?: StoreImageData
+      icone?: IconName
+    }[]
+    /** A soma dos itens ao preço de tabela (sem o desconto do Pix): o Subtotal. */
+    subtotalCents: number
     /** O frete do pedido, cheio. */
     freteCents: number
     /** Itens + frete − o valor pago (o desconto do Pix; 0 no cartão). */
@@ -200,6 +234,11 @@ export type CheckoutStatus = {
     /** O total pago: itens + frete − desconto + juros. */
     totalCents: number
     forma: 'pix' | 'card'
+    /** Só no cartão parcelado (2 ou mais): "Cartão de crédito em Nx", como a tela do pedido. */
+    parcelas?: number
+    /** O serviço de entrega gravado (PAC ou SEDEX); pedido sem ele, ausente. */
+    servico?: ShippingServiceKey
+    /** O primeiro nome de quem recebe; sem ele gravado, o de quem comprou. */
     primeiroNome: string
     cidade: string
     uf: string

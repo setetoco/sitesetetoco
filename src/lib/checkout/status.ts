@@ -8,12 +8,15 @@ import {
 } from '@/lib/checkout/purchase'
 import { refusalKindOf } from '@/lib/checkout/cardMessages'
 import { KNOWN_STATUSES } from '@/lib/checkout/notCharging'
-import type { CheckoutStatus } from '@/lib/checkout/contract'
+import type { CheckoutSituation, CheckoutStatus } from '@/lib/checkout/contract'
 import { REFUNDED_DETAIL } from '@/lib/orderIssue'
 import { orderAmountsOf, orderDeliveryOf, paidTotalOf } from '@/lib/order/amounts'
+import { ORDER_ITEM_FIELDS, orderItemsOf } from '@/lib/order/read'
 import { orderRefOf } from '@/lib/order/ref'
+import { orderSituation, type SituationKey } from '@/lib/order/situation'
 import { idOf } from '@/lib/product/stock'
 import { safeErrorFields } from '@/lib/safeErrorFields'
+import { safely } from '@/lib/safely'
 import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
 import { settleByReference } from '@/payments/mercadopago/byReference'
 import { sourceContext } from '@/payments/mercadopago/history'
@@ -208,16 +211,28 @@ function pixOf(tx: Transaction, payment: PaymentResponse, at: number): Omit<Last
 }
 
 /**
+ * O primeiro nome de quem recebe a entrega; sem ele gravado, o de quem comprou (a regra do resumo
+ * da Entrega, `DeliveryRecap`). Só o primeiro nome (decisão B do dono, 07/12/2026).
+ */
+function recipientFirstName(
+  delivery: { recipient?: string | null } | null | undefined,
+  contact: { name?: string | null } | null | undefined,
+): string | undefined {
+  const name = delivery?.recipient?.trim() || contact?.name?.trim()
+  return name?.split(/\s+/)[0]
+}
+
+/**
  * O Pix pendente da Confirmação: o QR, o valor da tentativa e, para o cliente saber de qual
- * compra é, só o primeiro nome e a cidade/UF da entrega, a mesma regra do resumo pago
- * (decisão B do dono, 07/12/2026).
+ * compra é, só o primeiro nome de quem recebe e a cidade/UF da entrega, a mesma regra do resumo
+ * pago (decisão B do dono, 07/12/2026).
  */
 function pendingPixOf(
   tx: Transaction,
   totalCents: number,
   read: PixRead,
 ): NonNullable<CheckoutStatus['pix']> {
-  const primeiroNome = tx.contact?.name?.trim().split(/\s+/)[0]
+  const primeiroNome = recipientFirstName(tx.delivery, tx.contact)
   const { city, state } = tx.delivery ?? {}
   return {
     ...read,
@@ -242,7 +257,7 @@ async function statusOf(
   const statusDetail = tx.mercadopago?.statusDetail
   const status = (estado: CheckoutStatus['estado']): CheckoutStatus => ({ estado })
   // O MP aprovou e a loja não criou pedido (tentativa encerrada antes, ou valor diferente;
-  // P-1129): o dinheiro entrou e o dono confere. A tela segue em "confirmando", nunca "vencido",
+  // P-1129): o dinheiro entrou e o dono confere. A tela segue em "conferindo", nunca "vencido",
   // "cancelado", "recusado" nem um QR para pagar de novo (D-0045).
   // Nunca "o número do pedido aparece aqui": não aparece sozinho (item 2.2 da auditoria).
   // Reembolsada inteira, com ou sem marca, a cliente já pode comprar (`isReleasedMoney`).
@@ -251,6 +266,8 @@ async function statusOf(
   switch (tx.status) {
     case 'succeeded': {
       const orderID = idOf(tx.order)
+      // O pedido da tentativa da dona (a consulta já filtrou a conta), e só o que o resumo e a
+      // situação leem: nunca o CPF nem o resto do contato.
       const order =
         orderID === undefined
           ? null
@@ -259,13 +276,28 @@ async function statusOf(
               id: orderID,
               depth: 0,
               disableErrors: true,
+              overrideAccess: true,
+              select: ORDER_FIELDS,
             })
       if (!order) return status('aguardando')
       // Defesa: a compra de outra conta, ou de uma apagada, nunca aparece.
       const owner = idOf(order.customer)
       if (owner !== idOf(tx.customer)) return status('conferindo')
-      const resumo = summaryOf(payload, tx, order)
-      return { ...status('pago'), pedido: orderRefOf(order), ...(resumo ? { resumo } : {}) }
+      // A situação de Meus pedidos, numa regra só (`orderSituation`): o devolvido inteiro é a tela
+      // "Pagamento devolvido", e o cancelado, "Pagamento cancelado"; o resto dos problemas, o
+      // pedido sem a promessa da chegada. Com o código: o carrinho dele foi comprado, e a tela
+      // leva ao pedido, nunca ao Pagamento.
+      const situation = orderSituation(order).key
+      if (situation === 'refunded') return { ...status('devolvido'), pedido: orderRefOf(order) }
+      if (situation === 'cancelled') return { ...status('cancelado'), pedido: orderRefOf(order) }
+      const situacao = CONFIRMATION_SITUATION[situation]
+      const resumo = await summaryOf(payload, tx, order)
+      return {
+        ...status('pago'),
+        pedido: orderRefOf(order),
+        ...(situacao ? { situacao } : {}),
+        ...(resumo ? { resumo } : {}),
+      }
     }
     case 'pending': {
       // Cartão enviado ao MP: aprovado espera o pedido, e o desafio do 3DS espera a cliente
@@ -348,17 +380,58 @@ async function closedPix(
   return compra && compra !== tx.mercadopago.reference ? { ...closed, compra } : closed
 }
 
+/** O que o estado lê do pedido: o resumo, a situação (as marcas) e a dona. */
+const ORDER_FIELDS = {
+  code: true,
+  customer: true,
+  createdAt: true,
+  amount: true,
+  items: ORDER_ITEM_FIELDS,
+  shipping: { service: true, cents: true, minDays: true, maxDays: true },
+  delivery: { city: true, state: true, recipient: true },
+  contact: { name: true },
+  status: true,
+  stockIssue: true,
+  paymentIssue: true,
+  withdrawalRequestedAt: true,
+} as const
+
+/** O pedido como `ORDER_FIELDS` o lê: um campo novo na leitura entra no tipo junto. */
+type StatusOrder = Pick<Order, 'id' | keyof typeof ORDER_FIELDS>
+
 /**
- * Resumo do pedido pago: itens (com a variação gravada), frete, desconto e total da compra
- * (`orderAmountsOf`, a mesma regra de Meus pedidos), os juros do parcelamento e o total pago com
- * eles (`paidTotalOf`, pelo total pago gravado na tentativa, como a tela do pedido), forma,
- * primeiro nome, cidade/UF, prazo e o "chega até" (`orderDeliveryOf`). Se o valor pago passa de itens + frete, o desconto fica 0 e o
- * pedido vai ao log. Pedido sem entrega, frete ou contato (anterior ao checkout), sem itens ou
- * com item sem título ou preço gravado → sem resumo (o pedido vai ao log, só com o id).
+ * A situação do pedido que a Confirmação diz (o `situacao` do `pago`), de cada uma de Meus
+ * pedidos. O devolvido inteiro e o cancelado nem chegam aqui (viram `devolvido` e `cancelado`);
+ * "Desistência recebida" segue o pedido normal.
  */
-function summaryOf(payload: Payload, tx: Transaction, order: Order): CheckoutStatus['resumo'] {
+const CONFIRMATION_SITUATION: Record<SituationKey, CheckoutSituation | null> = {
+  paid: null,
+  completed: null,
+  cancelled: null,
+  refunded: null,
+  partiallyRefunded: 'devolvido_em_parte',
+  chargedBack: 'contestado',
+  inReview: 'em_analise',
+  withdrawalRequested: null,
+}
+
+/**
+ * Resumo do pedido pago: itens (com a variação gravada e a foto do produto de agora, como a tela
+ * do pedido), subtotal, frete, desconto e total da compra (`orderAmountsOf`, a mesma regra de Meus
+ * pedidos), os juros do parcelamento e o total pago com eles (`paidTotalOf`, pelo total pago
+ * gravado na tentativa, como a tela do pedido), forma e parcelas, o serviço de entrega, o primeiro
+ * nome de quem recebe, cidade/UF, prazo e o "chega até" (`orderDeliveryOf`). Se o valor pago passa
+ * de itens + frete, o desconto fica 0 e o pedido vai ao log. Pedido sem entrega, frete ou contato
+ * (anterior ao checkout), sem itens ou com item sem título ou preço gravado → sem resumo (o pedido
+ * vai ao log, só com o id). A foto que não pôde ser lida sai, e o resumo segue sem ela.
+ */
+async function summaryOf(
+  payload: Payload,
+  tx: Transaction,
+  order: StatusOrder,
+): Promise<CheckoutStatus['resumo']> {
   const { contact, delivery } = order
-  const primeiroNome = contact?.name?.trim().split(/\s+/)[0]
+  const primeiroNome = recipientFirstName(delivery, contact)
   const days = orderDeliveryOf(order)
   const amounts = orderAmountsOf(order)
   if (!primeiroNome || !delivery?.city || !delivery.state || !days) return undefined
@@ -379,13 +452,32 @@ function summaryOf(payload: Payload, tx: Transaction, order: Order): CheckoutSta
     })
   }
   const paid = paidTotalOf(totalCents, tx.mercadopago?.paidAmount ?? null)
+  const forma = tx.mercadopago?.paymentMethodId === 'pix' ? 'pix' : 'card'
+  const parcelas = tx.mercadopago?.installments
+  const servico = order.shipping?.service
+  // O mesmo retrato de `orderAmountsOf` (as linhas na ordem gravada), com a foto de agora.
+  const photos = await safely(
+    'fotos da Confirmação',
+    () => orderItemsOf(payload, order.items ?? []),
+    (msg, fields) => payload.logger.error({ msg, ...fields }),
+  )
   return {
-    itens,
+    itens: itens.map((item, index) => {
+      const photo = photos?.[index]
+      return {
+        ...item,
+        ...(photo?.photo ? { foto: photo.photo } : {}),
+        ...(photo?.categoryIcon ? { icone: photo.categoryIcon } : {}),
+      }
+    }),
+    subtotalCents: amounts.value.itensCents,
     freteCents,
     descontoCents,
     jurosCents: paid.jurosCents,
     totalCents: paid.totalCents,
-    forma: tx.mercadopago?.paymentMethodId === 'pix' ? 'pix' : 'card',
+    forma,
+    ...(forma === 'card' && typeof parcelas === 'number' && parcelas > 1 ? { parcelas } : {}),
+    ...(servico ? { servico } : {}),
     primeiroNome,
     cidade: delivery.city,
     uf: delivery.state,

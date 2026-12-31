@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { getPayload } from 'payload'
 
+import { STOCK_ISSUE } from '@/lib/orderIssue'
 import config from '@/payload.config'
 
 import { seedCatalogFixtures } from '../helpers/catalogFixtures'
@@ -25,7 +26,10 @@ test.use({ trace: 'retain-on-first-failure' })
 
 type Account = { email: string; password: string; id: number }
 
-async function customerWithOrders(count: number): Promise<{ account: Account; codes: string[] }> {
+async function customerWithOrders(
+  count: number,
+  extra: Omit<Parameters<typeof createPaidOrder>[1], 'customer' | 'product' | 'seq'> = {},
+): Promise<{ account: Account; codes: string[] }> {
   const payload = await getPayload({ config })
   const { email, password } = await newCustomer()
   const {
@@ -45,7 +49,12 @@ async function customerWithOrders(count: number): Promise<{ account: Account; co
   const codes: string[] = []
   for (let i = 0; i < count; i++) {
     codes.unshift(
-      await createPaidOrder(payload, { customer: user!.id, product: product?.id, seq: i }),
+      await createPaidOrder(payload, {
+        ...extra,
+        customer: user!.id,
+        product: product?.id,
+        seq: i,
+      }),
     )
   }
   return { account: { email, password, id: user!.id }, codes }
@@ -82,6 +91,11 @@ test.describe('Meus pedidos', () => {
     await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText(
       codes.map((code) => `Pedido ${code}`),
     )
+    // O que foi comprado, em cada cartão; o total com o rótulo para o leitor de tela.
+    const cards = page.getByRole('main').getByRole('article')
+    await expect(cards.first()).toContainText('Vela de sete dias')
+    await expect(cards.first()).toContainText(/Total pago\s*R\$/)
+    await expect(page).toHaveTitle(/^Meus pedidos \| /)
     await expectNoAxeViolations(page)
     await expectNarrowAccessible(page)
 
@@ -106,14 +120,148 @@ test.describe('Meus pedidos', () => {
     await expectNarrowAccessible(page)
   })
 
-  test('pedido de outra conta: o mesmo 404 de um que não existe', async ({ page }) => {
+  test('pedido de outra conta: o mesmo 404 de um que não existe, dentro da conta', async ({
+    page,
+  }) => {
     const { codes } = await customerWithOrders(1)
     const { account } = await customerWithOrders(0)
     await signIn(page, account)
+    await page.setViewportSize({ width: 1440, height: 900 })
     for (const code of [codes[0], 'ZZZ-ZZZZ']) {
       const response = await page.goto(`${base}/orders/${code}`)
       expect(response?.status()).toBe(404)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pedido não encontrado')
+      // A aba diz "Meus pedidos", nunca o código que veio no endereço.
+      await expect(page).toHaveTitle(/^Meus pedidos \| /)
+      await expect(page.getByRole('navigation', { name: 'Minha conta' })).toBeVisible()
+      await expect(page.getByRole('main').getByRole('link', { name: 'Meus pedidos' })).toHaveCount(
+        2,
+      )
     }
+    await expectNoAxeViolations(page)
+  })
+
+  test('mais de 10 pedidos: a 2ª página diz qual é no título da aba', async ({ page }) => {
+    test.setTimeout(90_000)
+    const { account, codes } = await customerWithOrders(11)
+    await signIn(page, account)
+    await page.goto(`${base}/orders`)
+    await expect(page.getByText('Página 1 de 2')).toBeVisible()
+    await page
+      .getByRole('navigation', { name: 'Paginação' })
+      .getByRole('link', { name: '2' })
+      .click()
+    await expect(page).toHaveURL(`${base}/orders?pagina=2`)
+    await expect(page).toHaveTitle(/^Meus pedidos – página 2 \| /)
+    await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText([
+      `Pedido ${codes[10]}`,
+    ])
+  })
+
+  test('na tela do pedido: o menu diz "atual", só o aberto sublinhado, data e hora, e "Imprimir pedido"', async ({
+    page,
+  }) => {
+    const { account, codes } = await customerWithOrders(1)
+    await signIn(page, account)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${base}/orders/${codes[0]}`)
+    const menu = page.getByRole('navigation', { name: 'Minha conta' })
+    await expect(menu.getByRole('link', { name: 'Meus pedidos' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    const underline = (name: string) =>
+      menu.getByRole('link', { name }).evaluate((link) => getComputedStyle(link).textDecorationLine)
+    expect(await underline('Meus pedidos')).toBe('underline')
+    expect(await underline('Minha conta')).toBe('none')
+    await expect(page.getByText(/^Feito em \d{1,2} de \w+ de \d{4} às \d{2}:\d{2}$/)).toBeVisible()
+    // O nome do produto parece link sem o mouse.
+    const product = page.getByRole('region', { name: 'Itens' }).getByRole('link')
+    expect(await product.evaluate((link) => getComputedStyle(link).textDecorationLine)).toBe(
+      'underline',
+    )
+    await expect(page.getByRole('button', { name: 'Imprimir pedido' })).toBeVisible()
+  })
+
+  test('pedido sem estoque: a frase abaixo do selo; a Confirmação diz "Recebemos seu pagamento", com o nome de quem comprou', async ({
+    page,
+  }) => {
+    const payload = await getPayload({ config })
+    const { email, password } = await newCustomer()
+    const {
+      docs: [user],
+    } = await payload.find({ collection: 'users', where: { email: { equals: email } }, limit: 1 })
+    const reference = crypto.randomUUID()
+    const code = await createPaidOrder(payload, {
+      customer: user!.id,
+      reference,
+      stockIssue: STOCK_ISSUE,
+      noRecipient: true,
+    })
+    await signIn(page, { email, password, id: user!.id })
+    await page.goto(`${base}/orders/${code}`)
+    await expect(page.getByText('Em análise pela loja', { exact: true })).toBeVisible()
+    await expect(
+      page.getByText('Estamos conferindo seu pedido e vamos falar com você.'),
+    ).toBeVisible()
+    // Sem "quem recebe": o nome de quem comprou.
+    await expect(page.getByRole('region', { name: 'Entrega' })).toContainText('Para Maria da Silva')
+
+    await page.goto(`${base}/checkout/confirmacao/${reference}`)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Recebemos seu pagamento', {
+      timeout: 15_000,
+    })
+    const main = page.getByRole('main')
+    await expect(main).toContainText('Entrega para Maria — São Paulo/SP')
+    await expect(main).toContainText('Correios SEDEX')
+    // O pedido com problema não promete a chegada.
+    await expect(main).not.toContainText('chega até')
+    await expect(main.getByRole('link', { name: 'Ver meu pedido' })).toHaveAttribute(
+      'href',
+      `/orders/${code}`,
+    )
+  })
+
+  test('quem recebe é outra pessoa: o nome dela no pedido e na Confirmação; devolvido inteiro, a Confirmação leva ao pedido', async ({
+    page,
+  }) => {
+    const payload = await getPayload({ config })
+    const { email, password } = await newCustomer()
+    const {
+      docs: [user],
+    } = await payload.find({ collection: 'users', where: { email: { equals: email } }, limit: 1 })
+    const reference = crypto.randomUUID()
+    const code = await createPaidOrder(payload, { customer: user!.id, reference })
+    await signIn(page, { email, password, id: user!.id })
+    await page.goto(`${base}/orders/${code}`)
+    await expect(page.getByRole('region', { name: 'Entrega' })).toContainText('Para Ana Souza')
+
+    await page.goto(`${base}/checkout/confirmacao/${reference}`)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Pedido ${code} confirmado`, {
+      timeout: 15_000,
+    })
+    await expect(page.getByRole('main')).toContainText('Entrega para Ana — São Paulo/SP')
+
+    // O dono devolve o valor inteiro: o carrinho já foi comprado, então nada de pagar de novo.
+    await payload.update({
+      collection: 'orders',
+      where: { code: { equals: code } },
+      overrideAccess: true,
+      data: { paymentIssue: 'estornado' },
+    })
+    await page.reload()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Pagamento devolvido', {
+      timeout: 15_000,
+    })
+    const main = page.getByRole('main')
+    await expect(main).toContainText(
+      'O valor inteiro foi devolvido. No cartão, pode demorar para aparecer na fatura.',
+    )
+    await expect(main.getByRole('link', { name: 'Voltar ao pagamento' })).toHaveCount(0)
+    await expect(main.getByRole('link', { name: 'Voltar à loja' })).toBeVisible()
+    await main.getByRole('link', { name: 'Ver meu pedido' }).click()
+    await expect(page).toHaveURL(`${base}/orders/${code}`)
+    await expect(page.getByText('Pagamento devolvido', { exact: true })).toBeVisible()
   })
 
   test('sem login: "Entrar", que volta à mesma página da lista', async ({ page }) => {
@@ -160,6 +308,13 @@ test.describe('Meus pedidos', () => {
     for (const link of await back.all()) await expect(link).toBeHidden()
     await expect(page.getByRole('region', { name: 'Itens' })).toBeVisible()
     await expect(page.getByRole('region', { name: 'Resumo' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Imprimir pedido' })).toBeHidden()
+    // No papel, quem vendeu: a linha legal do rodapé, que na tela não aparece.
+    const legal = page.locator('[data-imprimir-pedido] [data-slot="legal-line"]')
+    await expect(legal).toBeVisible()
+    await expect(legal).toContainText(/© \d{4} /)
+    await page.emulateMedia({ media: 'screen' })
+    await expect(legal).toBeHidden()
   })
 
   test('desistir da compra: pergunta, motivo, confirmação com a hora, e a situação muda; axe, toque e largura', async ({

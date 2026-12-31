@@ -7,6 +7,7 @@ import {
   type CheckoutContact,
   type CheckoutDelivery,
   type CheckoutPrevious,
+  isCheckoutSituation,
   type CheckoutStatus,
 } from '@/lib/checkout/contract'
 import { isRefusalKind, type RefusalKind } from '@/lib/checkout/cardMessages'
@@ -17,7 +18,9 @@ import {
   PAYMENT_DEADLINE_MS,
 } from '@/lib/checkout/deadline'
 import { NO_CLIENT_IP, TOO_MANY_REQUESTS } from '@/lib/rateLimit/messages'
-import type { ShippingServiceKey } from '@/lib/shipping/services'
+import { isShippingService, type ShippingServiceKey } from '@/lib/shipping/services'
+import { isIconName } from '@/components/ui/icon'
+import type { StoreImageData } from '@/lib/imageUsages'
 
 import { daysOf, type ShippingDays } from './paymentRefusal'
 
@@ -363,6 +366,12 @@ type Summary = NonNullable<CheckoutStatus['resumo']>
 /** Um dia `YYYY-MM-DD` (o "chega até"). */
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
+/** A foto do item: só a do Cloudinary, com o texto alternativo (`photoOf`); torta → `undefined`. */
+function readPhoto(value: unknown): StoreImageData | undefined {
+  if (!isObject(value) || !isText(value.publicId) || typeof value.alt !== 'string') return undefined
+  return { publicId: value.publicId, alt: value.alt }
+}
+
 /** O resumo do pedido pago, só com os campos e tipos do contrato; qualquer um torto → `undefined`. */
 function readSummary(value: unknown): Summary | undefined {
   if (!isObject(value) || !Array.isArray(value.itens)) return undefined
@@ -373,13 +382,21 @@ function readSummary(value: unknown): Summary | undefined {
     if (typeof title !== 'string' || !isCount(quantity, 1) || !isCount(unitCents, 0)) {
       return undefined
     }
-    // A variação é opcional: torta, sai só ela (o item fica).
-    itens.push({ title, ...(isText(variante) ? { variante } : {}), quantity, unitCents })
+    // A variação, a foto e o desenho são opcionais: tortos, saem só eles (o item fica).
+    const foto = readPhoto(item.foto)
+    itens.push({
+      title,
+      ...(isText(variante) ? { variante } : {}),
+      quantity,
+      unitCents,
+      ...(foto ? { foto } : {}),
+      ...(isIconName(item.icone) ? { icone: item.icone } : {}),
+    })
   }
-  const { freteCents, descontoCents, jurosCents, totalCents, forma, primeiroNome, cidade, uf } =
-    value
-  const { prazoMin, prazoMax, chegaAte } = value
+  const { subtotalCents, freteCents, descontoCents, jurosCents, totalCents, forma } = value
+  const { primeiroNome, cidade, uf, prazoMin, prazoMax, chegaAte, parcelas, servico } = value
   if (
+    !isCount(subtotalCents, 0) ||
     !isCount(freteCents, 0) ||
     !isCount(descontoCents, 0) ||
     !isCount(jurosCents, 0) ||
@@ -397,11 +414,15 @@ function readSummary(value: unknown): Summary | undefined {
   }
   return {
     itens,
+    subtotalCents,
     freteCents,
     descontoCents,
     jurosCents,
     totalCents,
     forma,
+    // As parcelas, só do cartão em 2x ou mais; o serviço, só um da loja: tortos, saem só eles.
+    ...(forma === 'card' && isCount(parcelas, 2) ? { parcelas } : {}),
+    ...(isShippingService(servico) ? { servico } : {}),
     primeiroNome,
     cidade,
     uf,
@@ -470,6 +491,10 @@ export async function fetchCheckoutStatus(
     status: {
       estado: data.estado as CheckoutStatus['estado'],
       ...(isText(pedido) ? { pedido } : {}),
+      // A situação do pedido com problema, só no pago, como o contrato diz.
+      ...(data.estado === 'pago' && isCheckoutSituation(data.situacao)
+        ? { situacao: data.situacao }
+        : {}),
       ...(isRefusalKind(recusa) ? { recusa } : {}),
       ...(forma === 'pix' || forma === 'card' ? { forma } : {}),
       ...(pix ? { pix } : {}),

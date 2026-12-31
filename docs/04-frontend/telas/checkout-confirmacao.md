@@ -1,7 +1,7 @@
 # Tela: Confirmação do checkout
 
 > Objetivo: regras da Confirmação (`/checkout/confirmacao/<referência>`): os estados, a espera e a limpeza do carrinho pago. · Ler antes de: mexer na Confirmação, na espera pelo pagamento ou no que tira o carrinho pago do navegador. · Fonte de verdade de: a tela de Confirmação (Checkout 11 a 13).
-> Conferido contra o código em: 2026-12-26, commit c11f37b2.
+> Conferido contra o código em: 2026-12-31, commit 2c3401b.
 
 O que vale em todas as telas (moldura, foco): [checkout](checkout.md). Código: `ConfirmationView` em `src/components/Checkout/` e `src/components/Checkout/forgetPurchasedCart.ts`.
 
@@ -15,23 +15,30 @@ O que vale em todas as telas (moldura, foco): [checkout](checkout.md). Código: 
 
 ### Checkout 11: estados
 
-`ConfirmationView`: o estado vem da `GET /checkout/estado` (a tela nunca confirma um pagamento). Esqueleto até o 1º estado; depois, um `h1` por estado, com o ícone num quadro redondo:
+`ConfirmationView`: o estado vem da `GET /checkout/estado` (a tela nunca confirma um pagamento). Esqueleto até o 1º estado; depois, um `h1` por estado, com o ícone num quadro redondo. O leitor de tela ouve o título e o texto abaixo dele: no 1º estado, pela região viva; a cada mudança, o foco vai ao título e a região viva diz o texto. O código Pix que chega na mesma tela também é anunciado ("Aguardando o pagamento do Pix").
+
+A compra deste carrinho já paga por outro caminho (o servidor manda a `compra` junto do `cancelado` ou do `expirado`: outra tentativa virou pedido): a tela abre a Confirmação dela numa carga nova, e nunca o "pague de novo". Se a página nova não vem em 30 s, "Não foi possível consultar o pedido agora.".
 
 - **"Confirmando seu pagamento…"**.
 - **"Aguardando o pagamento do Pix"** (texto do dono, 17/12/2026): com um Pix pendente (o servidor traz o `pix` no `aguardando`, sempre com o valor; sem valor gravado, nenhum QR). É para quem abriu a Confirmação no celular ou de novo, depois de fechar a página (D-0069).
-  - Traz o código para pagar dali: "Pix de R$ X" e "Entrega para <primeiro nome> — <cidade>/<UF>" (decisão do dono: nada mais da cliente) e o mesmo bloco do Pagamento (`PixResult`: copia e cola, "Copiar código", o QR "QR Code do Pix de R$ X" e só o "Vale até HH:MM (horário de Brasília)": a duração cheia enganaria numa página aberta depois), sem mexer no foco.
+  - Traz o código para pagar dali: "Pix de R$ X" e "Entrega para <primeiro nome> — <cidade>/<UF>" (o de quem recebe; sem ele, o de quem comprou; decisão do dono: nada mais da cliente) e o mesmo bloco do Pagamento (`PixResult`: copia e cola, "Copiar código", o QR "QR Code do Pix de R$ X" e só o "Vale até HH:MM (horário de Brasília)": a duração cheia enganaria numa página aberta depois), sem mexer no foco.
   - Só antes da validade, pelo relógio do aparelho. Na validade, o QR sai com "Este código Pix venceu." anunciado (o foco que estava nele vai ao título), e o título volta a "Confirmando seu pagamento…".
   - Vencido, cancelado (um Pix novo do mesmo carrinho cancela este), recusado ou pago, o estado muda e o QR sai. Uma resposta sem o `pix` (o Mercado Pago ainda não lido) não tira o QR válido. A leitura que falha ou ainda está no ar é "sem resposta" (503, P-2487): o QR fica, e a espera segue; sem resposta até o fim dela, "Esta página parou de se atualizar sozinha." (com nada mostrado antes, "Não foi possível consultar o pedido agora.").
 - **"Pedido N confirmado"**, com "Anote o número do pedido para falar com a loja.". N é o código do pedido, como "7K4-P2Q9", nunca o número do banco; só um pedido anterior ao código, nos bancos de dev, mostra o número.
-  - O "Resumo do pedido" pago: itens, com a variação gravada na compra abaixo do nome, Subtotal, Entrega, "Desconto Pix" quando houve, "Juros do parcelamento" quando houve (o cartão parcelado com juros do Mercado Pago; o texto e a regra da tela do pedido, `paidTotalOf`), "Total pago" (o que a cliente pagou, com os juros), forma, "Entrega para <primeiro nome> — <cidade>/<UF>", "N a M dias úteis após a confirmação" e "chega até …".
+  - O "Resumo do pedido" pago: itens, com a miniatura (`OrderThumb`, a da tela do pedido: decorativa; sem foto, o desenho da categoria) e a variação gravada na compra abaixo do nome, Subtotal (pronto do servidor), Entrega, "Desconto Pix" quando houve (no cartão, "Desconto"), "Juros do parcelamento" quando houve (o cartão parcelado com juros do Mercado Pago; o texto e a regra da tela do pedido, `paidTotalOf`), "Total pago" (o que a cliente pagou, com os juros), forma ("Pix", "Cartão de crédito", "Cartão de crédito em Nx"), "Entrega para <primeiro nome> — <cidade>/<UF>" (quem recebe; sem ele, quem comprou), o serviço ("Correios PAC", "Correios SEDEX"), "N a M dias úteis após a confirmação" e "chega até …". Os rótulos são os da tela do pedido (`ORDERS_COPY.detail`).
+  - O pedido com problema mostra a situação real, como Meus pedidos (`situacao` no `pago`, lida por `orderSituation`), sem o "chega até":
+    - sem estoque ou pago em dobro ("Em análise pela loja"): "Recebemos seu pagamento", com "Estamos conferindo seu pedido e vamos falar com você.", cor de aviso (texto do dono, 31/12/2026);
+    - parte devolvida ou contestado: "Pedido N confirmado", com a cor de aviso, e o "Ver meu pedido", onde está o contato da loja;
+    - devolvido inteiro: "Pagamento devolvido" (abaixo);
+    - cancelado: "Pagamento cancelado" (abaixo).
   - O resumo não aparece quando o pedido não traz entrega, frete ou contato, não tem itens ou tem item sem título ou preço gravado.
-  - "Ver meu pedido" (secundário, link comum para `/orders/<código>`: a conta é da zona rígida da CSP; só no pago e com o número do pedido: o código, ou o número do banco no pedido anterior ao código; D-0056) e "Voltar à loja".
+  - "Ver meu pedido" (secundário, link comum para `/orders/<código>`: a conta é da zona rígida da CSP; só no pago, no devolvido inteiro e no cancelado, com o número do pedido: o código, ou o número do banco no pedido anterior ao código; D-0056) e "Voltar à loja".
 - **"Pagamento em análise"**, com "O Mercado Pago está analisando o pagamento. Quando ele responder, o resultado aparece nesta página.".
 - **"Gerando seu código Pix…"**, com "Assim que ele ficar pronto, aparece aqui para você pagar." (`gerando`, o Pix criado sem código, P-1106; sem botão, a espera continua e o QR entra quando chega).
 - **"Estamos conferindo seu pagamento"**, com "Não pague de novo. Se precisar, fale com a gente pelos contatos no fim da página." (`conferindo`: o carrinho já comprado por outra tentativa, o pagamento com problema, ou outra tentativa do carrinho com dinheiro recebido sem pedido; sem botão de pagar, a espera continua). No Pix e no desafio do Cartão, o `conferindo` leva à Confirmação, como o `pago`. Textos do dono (17/12/2026).
 - **"Pagamento não aprovado"**: o motivo do cartão, só para a tentativa de cartão, que o servidor indica em `forma`; no Pix, sem motivo ou nos dois motivos cujo texto é do painel do Cartão (parcelas e pagamento duplicado), "Você pode tentar de novo com Pix ou com outro cartão.". Com "Voltar ao pagamento".
-- **"Código Pix vencido"** ("Este código Pix venceu. Gere um novo para pagar.") e **"Pagamento cancelado"** ("Este pagamento foi cancelado. Escolha como pagar para tentar de novo."), com "Voltar ao pagamento".
-- **"Pagamento devolvido"**: "O valor inteiro deste pagamento foi devolvido. No cartão, pode demorar para aparecer na fatura. Se ainda quiser comprar, escolha como pagar.", com "Voltar ao pagamento" (`devolvido`; texto do dono, 26/12/2026). Só na tentativa que não virou pedido: o pedido pago e depois reembolsado segue "Pedido N confirmado" aqui, e a devolução aparece em Meus pedidos. No Pix e no desafio do Cartão, leva à Confirmação, como o `conferindo`.
+- **"Código Pix vencido"** ("Este código Pix venceu. Gere um novo para pagar.") e **"Pagamento cancelado"** ("Este pagamento foi cancelado. Escolha como pagar para tentar de novo."), com "Voltar ao pagamento". O pedido pago e depois cancelado (a situação "Cancelado" de Meus pedidos) vem com o código: o mesmo título, a frase da tela do pedido ("Este pedido foi cancelado. Se o valor ainda não voltou para você, fale com a gente."), "Ver meu pedido" e "Voltar à loja", e o carrinho comprado sai do navegador, como no devolvido abaixo.
+- **"Pagamento devolvido"**: "O valor inteiro deste pagamento foi devolvido. No cartão, pode demorar para aparecer na fatura. Se ainda quiser comprar, escolha como pagar.", com "Voltar ao pagamento" (`devolvido`; texto do dono, 26/12/2026). O pedido pago e depois devolvido inteiro (a situação "Pagamento devolvido" de Meus pedidos, decisão do dono de 31/12/2026) vem com o código: o mesmo título, a frase da tela do pedido ("O valor inteiro foi devolvido. No cartão, pode demorar para aparecer na fatura."), "Ver meu pedido" e "Voltar à loja", e o carrinho comprado sai do navegador, como no `pago` (Checkout 13); nunca o convite a pagar de novo, porque o carrinho já foi comprado. No Pix e no desafio do Cartão, leva à Confirmação, como o `conferindo`.
 - **"Pagamento não concluído"** (a tentativa fechada sem nada no Mercado Pago): "Não encontramos cobrança deste pagamento. Você pode tentar de novo com o cartão ou pagar com Pix.", cor de aviso, a espera continua, com "Voltar ao pagamento".
 - **"Pedido não encontrado"** (referência desconhecida ou de outra conta), com "Confira se o endereço desta página está completo." e "Voltar à loja".
 
@@ -46,7 +53,7 @@ O que vale em todas as telas (moldura, foco): [checkout](checkout.md). Código: 
 
 ### Checkout 13: a limpeza do carrinho pago
 
-**Quando sai.** O carrinho comprado sai do navegador **só em `pago`** (`forgetPurchasedCart`), nunca em `em_analise` (a análise pode terminar em recusa, e o cliente volta ao Pagamento com o carrinho), e **só se o carrinho do navegador é o comprado** (`purchasedAt`, lido de novo ao ver o `pago`): o link da Confirmação aberto noutro aparelho, ou reaberto com um carrinho novo, não mexe no carrinho de lá. O que acontece com ele nas outras telas: [carrinho já comprado](carrinho.md#carrinho-já-comprado).
+**Quando sai.** O carrinho comprado sai do navegador **só em `pago`** e no `devolvido` e no `cancelado` que trazem o código do pedido (`forgetPurchasedCart`, `isPurchased`), nunca em `em_analise` (a análise pode terminar em recusa, e o cliente volta ao Pagamento com o carrinho), e **só se o carrinho do navegador é o comprado** (`purchasedAt`, lido de novo ao ver o `pago`): o link da Confirmação aberto noutro aparelho, ou reaberto com um carrinho novo, não mexe no carrinho de lá. O que acontece com ele nas outras telas: [carrinho já comprado](carrinho.md#carrinho-já-comprado).
 
 **O que acontece, em ordem:**
 
