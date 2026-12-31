@@ -103,6 +103,9 @@ test.describe('Meus pedidos', () => {
     await page.getByRole('link', { name: `Ver pedido ${codes[0]}` }).click()
     await expect(page).toHaveURL(`${base}/orders/${codes[0]}`)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Pedido ${codes[0]}`)
+    // O título da aba lê o pedido (`generateMetadata`), e o Next o manda depois da tela (streaming
+    // metadata): o axe só confere depois que ele chega.
+    await expect(page).toHaveTitle(new RegExp(`^Pedido ${codes[0]} \\| `))
     const items = page.getByRole('region', { name: 'Itens' })
     await expect(items.getByRole('link', { name: 'Vela de sete dias' })).toHaveAttribute(
       'href',
