@@ -13,11 +13,11 @@
 
 ## Resumo
 
-Contado em 30/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois da 1ª venda e 16 riscos aceitos. As etapas 11 e 11.1 (checkout) não têm nenhuma aberta: o que sobrou delas está na etapa que resolve.
+Contado em 31/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois da 1ª venda e 16 riscos aceitos. As etapas 11 e 11.1 (checkout) não têm nenhuma aberta: o que sobrou delas está na etapa que resolve.
 
 | Etapa | Abertas | Bloqueiam o lançamento |
 | --- | --- | --- |
-| 11.2 — Acertos | 67 | P-1740, P-2441 |
+| 11.2 — Acertos | 69 | P-1740, P-2441 |
 | 12 — E-mails de pedido | 6 | P-1204, P-1220 |
 | 13 — Conta do cliente | 16 | P-1302, P-1182 |
 | 14 — Admin: pedidos, estoque, clientes | 20 | P-1418, P-1419 |
@@ -34,7 +34,7 @@ Contado em 30/12/2026. Fora da conta, no fim deste arquivo: 1 item para depois d
 | 25 — Lançamento | 4 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **282** | **56 itens** |
+| **Total em aberto** | **284** | **56 itens** |
 
 ## 11.2 — Acertos
 
@@ -101,6 +101,8 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 | P-2459 | Comentários e um teste que não dizem a verdade inteira, em arquivos de pagamento e de acesso (ficaram fora do ramo para o código não mudar depois do `/pronto`): (1) `wanted`, no `Shortage`, é a quantidade da linha do pedido, e o comentário diz "do item"; (2) o comentário de `already-settled` diz "nada novo a gravar", e um ramo grava; (3) o comentário da contagem `paymentAlert` cita 2 usos, e são 3 (`previousAttempts.ts`); (4) o teste "as regras de quem lê e muda são as da loja" não prova `orders.update` nem `transactions.read`: o plugin já devolve a mesma função nos dois | `src/payments/mercadopago/settle.ts`, `src/lib/rateLimit/index.ts`, `tests/int/order-internals.int.spec.ts` | revisão da etapa 11, pedido e estoque: `/pronto` no PC (29/12/2026) |
 | P-2460 | O alerta do pedido no painel diz "A cliente pagou" no "sem estoque" e "O cliente pagou" no pagamento em dobro. Texto do dono: escolher um e acertar os dois, com o e-mail. Junto: o texto do "sem estoque" manda somar, no item que faltou, as unidades achadas, mas a marca também nasce do item ou da variação apagados de vez, que não existem mais no painel para ajustar; falta o que fazer nesses 2 casos | `src/components/admin/StockIssueAlert.tsx`, `OWNER_ALERTS` em `src/payments/jobs/ownerAlert.ts` | revisão da etapa 11, pedido e estoque: `/pronto` no PC (29/12/2026) |
 | P-2473 | O aviso por e-mail ao dono vai numa mensagem só para todos os admins: se um endereço for recusado, pode ser que nenhum receba, e a marca do painel não acende. E a marca apaga no primeiro envio que dá certo, mesmo que outros tenham falhado antes. Lido no código; falta conferir na documentação do Resend se um endereço ruim derruba a mensagem inteira | `src/lib/email.ts`, `src/lib/emailHealth.ts` | revisão do item 3 da etapa 11 (29/12/2026) |
+| P-2496 | **Decisão do dono:** o Melhor Envio que recusa a cotação por dado inválido (HTTP 422, como um CEP de origem que ele não aceita) só vai ao log: a cliente lê "tente de novo" e o dono não é avisado. As causas que avisam hoje (D-0105) são o token recusado, o CEP de origem vazio no painel, o limite de cotações da conta e o item sem peso ou medidas. Decidir se o 422 entra nelas, com o mesmo teto de 1 aviso por dia | `src/lib/shipping/melhorEnvio.ts` (o 422 vira `unavailable`), `src/lib/shipping/alarm.ts` | `/pronto` do item 3 da revisão da etapa 11 (29/12/2026) |
+| P-2497 | **Conferir no PC:** no cartão, o `payer` da order leva o nome de quem compra com o CPF do titular, que pode ser outra pessoa. A documentação do Mercado Pago manda o nome e o CPF do titular no token do cartão e o `payer` com os dados de quem compra, sem dizer se misturar atrapalha a aprovação. Perguntar ao suporte técnico do Mercado Pago (ou ao especialista dele, que só existe no PC) antes de mudar; ficou como está por escolha do Claude a pedido do dono (30/12/2026) | `src/payments/mercadopago/initiate/orderBody.ts` | pergunta 3 do item 5 da revisão da etapa 11 (30/12/2026) |
 | P-2474 | Entrega: a forma de envio escolhida e ainda não enviada não volta depois de recarregar a página; e os itens mudados em outra aba usam o frete antigo por um instante (o Pagamento pede a confirmação). Sem prejuízo: o servidor cota de novo ao cobrar | `src/components/Checkout/DeliveryForm/deliveryDraft.ts`, `src/components/Checkout/DeliveryForm/useShippingChoice.ts` | revisão do item 3 da etapa 11 (29/12/2026) |
 | P-2479 | Reorganizar a tela da Entrega: 903 linhas num arquivo, e o endereço à vista depende de vários estados soltos. Mudança de forma é tarefa própria, com OK do dono (`.claude/rules/codigo.md`), sem mudar o comportamento nem os testes | `src/components/Checkout/DeliveryForm/index.tsx` | revisão do item 3 da etapa 11 (29/12/2026) |
 | P-2480 | O nome de quem compra não passa pela limpeza de caracteres invisíveis (largura zero, direção do texto) que o endereço já tem. Decidir se a regra do nome ganha a mesma limpeza, na Entrega e na conta | `src/lib/nameRule.ts`, `src/lib/checkout/contract.ts` | revisão do item 3 da etapa 11 (29/12/2026) |
@@ -375,7 +377,7 @@ Começa por abrir a porta: tirar a senha da P-2320. Estas pedem a loja aberta ou
 | ID | O que falta | Onde | Origem |
 | --- | --- | --- | --- |
 | P-2501 | Google Search Console: cadastrar a loja e mandar o `sitemap.xml` (P-1801), só depois de abrir a porta (P-2320) | — | escopo 34; revisão geral (23/12/2026) |
-| P-1701 | Conferir os números de `LIMITS` com tráfego real (muitas clientes atrás do mesmo IP da operadora). Os que já se sabe apertados mudam antes, na P-2078. O limite por IP já vale no código nas rotas públicas, no login, no cadastro, no "esqueci a senha", no contato, no carrinho e na leitura e na escrita da `/api`; o cabeçalho do IP na hospedagem é a P-2306 | `src/lib/rateLimit/index.ts` | decisão do dono (07/12/2026) e etapas 7, 9, 10, 11 |
+| P-1701 | Conferir os números de `LIMITS` com tráfego real (muitas clientes atrás do mesmo IP da operadora). Os que já se sabia apertados mudaram na P-2078 (29/12/2026). O limite por IP já vale no código nas rotas públicas, no login, no cadastro, no "esqueci a senha", no contato, no carrinho e na leitura e na escrita da `/api`; o cabeçalho do IP na hospedagem é a P-2306 | `src/lib/rateLimit/index.ts` | decisão do dono (07/12/2026) e etapas 7, 9, 10, 11 |
 | P-1904 | "Serviço indisponível no momento" do Melhor Envio conta como recusa e vira "Não entregamos neste CEP pelos Correios.", no carrinho e na Entrega (no Pagamento, o serviço escolhido que veio com aviso já volta à Entrega com "Não conseguimos confirmar esta forma de envio agora."): decidir a mensagem com os motivos reais do log, que desde 29/12/2026 guarda toda recusa. Junto: com o ViaCEP sem o CEP e todos os serviços com aviso, a tela diz "CEP não encontrado. Confira os números.", mesmo sem saber se o CEP existe | `NO_DELIVERY` em `src/lib/shipping/messages.ts` | revisão final da etapa 10 |
 | P-1212 | Acompanhar quantos Pix nascem sem código e quanto o código leva para chegar: o log "Código Pix chegou" já leva os segundos (`recordPixCode` em `settle.ts`); falta o painel ou alerta que conte (Sentry/PostHog). Com a taxa alta, rever a espera de ~90 s (decisão B do dono) | `src/payments/mercadopago/settle.ts`, `src/components/Checkout/PixPanel.tsx` | revisão de 20/12/2026 |
 

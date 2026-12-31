@@ -232,7 +232,7 @@ Pix e Cartão: invisível. Se a Cloudflare pede o clique, o desafio aparece pert
 
 Resumo do que está acima. Em cor de sucesso, só o cartão aprovado. Em cor de aviso fica o que não é recusa: a tentativa em conferência, a sem notícia, a sem cobrança e o fim de uma tentativa anterior ao clique; o resto é cor de erro, como toda mensagem que fica ao lado do Brick ou do "Gerar código Pix" pronto para outra tentativa. O foco vai à mensagem que responde a um clique (Checkout 14).
 
-No Pix, a recusa só leva o foco se ele estava no painel do Pix ou em lugar nenhum (o corpo da página, ou o título da tela, que a loja foca ao chegar, fora do Tab). Com o foco noutro lugar (a escolha da forma, o resumo), ele fica onde está, e a mensagem é anunciada uma vez (pergunta 3 do dono; WCAG 3.2.2 na volta pelas setas da escolha).
+No Pix, a recusa só leva o foco se ele estava no painel do Pix ou em lugar nenhum (o corpo da página, ou o título da tela, que a loja foca ao chegar, fora do Tab). Com o foco noutro lugar (a escolha da forma, o resumo), ele fica onde está, e a mensagem é anunciada uma vez (D-0109; WCAG 3.2.2 na volta pelas setas da escolha).
 
 | Situação | Texto | Cor | Botão no Pix | Botão no Cartão |
 | --- | --- | --- | --- | --- |
