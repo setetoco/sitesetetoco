@@ -11,6 +11,9 @@ import './index.scss'
 
 const baseClass = 'before-dashboard'
 const TITLE_ID = 'painel-boas-vindas'
+/** Texto do dono (01/01/2027). */
+const UNREAD_ALERTS_NOTICE =
+  'Não foi possível ler os avisos por e-mail que não saíram. Recarregue a página.'
 
 /**
  * Boas-vindas do painel. O botão de dados de exemplo apaga tudo e recria o
@@ -18,18 +21,22 @@ const TITLE_ID = 'painel-boas-vindas'
  *
  * No topo, o que não pode depender de e-mail: o último envio que falhou (`emailHealth`, some
  * quando outro sai) e os avisos que a fila desistiu de mandar (`failedAlerts`, ficam até o dono
- * resolver cada um).
+ * resolver cada um; sem conseguir ler, a frase que diz isso).
  */
 export const BeforeDashboard = async ({ payload }: { payload: Payload }) => {
   const [emailsFailing, unsent] = await Promise.all([emailFailing(payload), failedAlerts(payload)])
   return (
     <div className={baseClass}>
       {emailsFailing ? <Banner type="error">{EMAIL_FAILURE_NOTICE}</Banner> : null}
-      <FailedAlerts
-        alerts={unsent}
-        endpoint={`${payload.config.routes.api}/avisos-por-email`}
-        afterId={TITLE_ID}
-      />
+      {unsent.ok ? (
+        <FailedAlerts
+          alerts={unsent.alerts}
+          endpoint={`${payload.config.routes.api}/avisos-por-email`}
+          afterId={TITLE_ID}
+        />
+      ) : (
+        <Banner type="error">{UNREAD_ALERTS_NOTICE}</Banner>
+      )}
       <Banner className={`${baseClass}__banner`} type="success">
         <h4 id={TITLE_ID} tabIndex={-1}>
           Bem-vindo ao painel da loja

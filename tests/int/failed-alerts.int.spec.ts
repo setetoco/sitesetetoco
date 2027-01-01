@@ -105,6 +105,13 @@ const resolve = (id: number | string, token: string | null, headers: Record<stri
     }),
   })
 
+/** A lista lida do banco (a leitura que falhou é provada à parte). */
+const openAlerts = async () => {
+  const result = await failedAlerts(payload)
+  if (!result.ok) throw new Error('a lista não foi lida')
+  return result.alerts
+}
+
 describe('a corrente inteira: o Resend fora enquanto a cliente desiste', () => {
   test('a confirmação e o aviso ao dono falham de vez: o painel mostra uma linha só, mesmo com o Resend de volta', async () => {
     const order = await withdrawnOrder()
@@ -123,7 +130,7 @@ describe('a corrente inteira: o Resend fora enquanto a cliente desiste', () => {
     expect((await payload.count({ collection: 'payload-jobs' })).totalDocs).toBe(2)
     // O Resend voltou e outro e-mail saiu: o painel continua dizendo o que não chegou.
     send.mockResolvedValue(undefined as never)
-    const alerts = await failedAlerts(payload)
+    const alerts = await openAlerts()
     expect(alerts).toEqual([
       {
         id: expect.any(Number),
@@ -140,7 +147,7 @@ describe('a corrente inteira: o Resend fora enquanto a cliente desiste', () => {
     ])
     // Um "Já resolvi" cobre os 2.
     expect((await resolve(alerts[0]!.id, admin)).status).toBe(200)
-    expect(await failedAlerts(payload)).toEqual([])
+    expect(await openAlerts()).toEqual([])
   })
 })
 
@@ -148,7 +155,7 @@ describe('a lista do painel', () => {
   test('o assunto, os links e o pagamento de cada aviso, do mais novo ao mais antigo', async () => {
     const first = await failedJob({ kind: 'aprovado-sem-pedido', transaction: 52, payment: 'ORD9' })
     const second = await failedJob({ kind: 'produto-sem-medidas', product: 12 })
-    expect(await failedAlerts(payload)).toMatchObject([
+    expect(await openAlerts()).toMatchObject([
       {
         id: second,
         subject: 'Produto sem peso ou medidas',
@@ -171,16 +178,13 @@ describe('a lista do painel', () => {
       { data: { error: { name: 'Error', message: 'x', cancelled: true } } },
     )
     await failedJob({ kind: 'contestado', order: 1 }, { data: { taskSlug: 'outrosPix' } })
-    expect(await failedAlerts(payload)).toEqual([])
+    expect(await openAlerts()).toEqual([])
   })
 
   test('um tipo que a loja não conhece mais aparece pelo nome, sem derrubar a lista', async () => {
     await failedJob({ kind: 'contestado' }, { data: { input: { kind: 'aviso-antigo' } } })
     await failedJob({ kind: 'contestado' }, { data: { input: { kind: 'toString' } } })
-    expect((await failedAlerts(payload)).map(({ subject }) => subject)).toEqual([
-      'ToString',
-      'Aviso-antigo',
-    ])
+    expect((await openAlerts()).map(({ subject }) => subject)).toEqual(['ToString', 'Aviso-antigo'])
   })
 
   test('sem conseguir ler os pedidos: o aviso aparece do mesmo jeito, só com o número', async () => {
@@ -192,7 +196,7 @@ describe('a lista do painel', () => {
       args.collection === 'orders'
         ? Promise.reject(Object.assign(new Error('select segredo'), { code: '57P01' }))
         : find(args)) as never)
-    const [line] = await failedAlerts(payload)
+    const [line] = await openAlerts()
     expect(line?.links.map(({ label }) => label)).toEqual([`Pedido nº ${mine.id}`])
     expect(error).toHaveBeenCalledWith({
       msg: 'Painel: falha ao ler o código dos pedidos dos avisos que não saíram',
@@ -201,12 +205,12 @@ describe('a lista do painel', () => {
     })
   })
 
-  test('sem conseguir ler o banco: nenhuma linha, e o log diz, sem a mensagem do banco', async () => {
+  test('sem conseguir ler o banco: responde que não leu (e não "nenhum"), e o log diz, sem a mensagem do banco', async () => {
     const error = vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
     vi.spyOn(payload, 'find').mockRejectedValue(
       Object.assign(new Error('select segredo'), { code: '57P01' }),
     )
-    expect(await failedAlerts(payload)).toEqual([])
+    expect(await failedAlerts(payload)).toEqual({ ok: false })
     expect(error).toHaveBeenCalledWith({
       msg: 'Painel: falha ao ler os avisos por e-mail que não saíram',
       errorName: 'Error',
@@ -225,13 +229,13 @@ describe('"Já resolvi" (POST /api/avisos-por-email/:id/resolvido)', () => {
       expect(await res.json()).toEqual({ ok: true })
       expect(res.headers.get('Cache-Control')).toBe('no-store')
     }
-    expect((await failedAlerts(payload)).map(({ id }) => id)).toEqual([other])
+    expect((await openAlerts()).map(({ id }) => id)).toEqual([other])
     expect(await payload.findByID({ collection: 'payload-jobs', id: one })).toMatchObject({
       hasError: true,
     })
     // A limpeza de hora em hora não traz o aviso de volta.
     await clearExpiredLimits(payload)
-    expect((await failedAlerts(payload)).map(({ id }) => id)).toEqual([other])
+    expect((await openAlerts()).map(({ id }) => id)).toEqual([other])
   })
 
   test('sem conta, a cliente e outro site: 403, e o aviso fica', async () => {
@@ -239,7 +243,7 @@ describe('"Já resolvi" (POST /api/avisos-por-email/:id/resolvido)', () => {
     expect((await resolve(id, null)).status).toBe(403)
     expect((await resolve(id, customer)).status).toBe(403)
     expect((await resolve(id, admin, { 'Sec-Fetch-Site': 'cross-site' })).status).toBe(403)
-    expect(await failedAlerts(payload)).toHaveLength(1)
+    expect(await openAlerts()).toHaveLength(1)
   })
 
   test('id torto, tarefa que não existe, que ainda tenta ou que não é e-mail: 404', async () => {

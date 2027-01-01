@@ -48,7 +48,7 @@ const FAILED: Where = {
 const wasCancelled = ({ error }: Job): boolean =>
   typeof error === 'object' && error !== null && 'cancelled' in error && error.cancelled === true
 
-/** O que a tarefa leva. Gravado pela loja; conferido porque a versão que o gravou pode ser outra. */
+/** O que a tarefa leva. Gravado só pela loja; pode faltar campo se outra versão dela o gravou. */
 function inputOf({ input }: Job): Partial<OwnerAlertInput> {
   return typeof input === 'object' && input !== null && !Array.isArray(input) ? input : {}
 }
@@ -95,11 +95,14 @@ async function orderCodes(payload: Payload, jobs: Job[]): Promise<Map<number, st
   }
 }
 
+export type FailedAlertsResult = { ok: true; alerts: FailedAlert[] } | { ok: false }
+
 /**
  * Os avisos que não saíram e o dono ainda não resolveu, do mais novo ao mais antigo. Sem conseguir
- * ler: nenhum, e o log (o painel inteiro não pode cair por isto).
+ * ler: `ok: false` e o log. O painel inteiro não cai por isto, mas diz que não leu: "nenhum" esconderia
+ * um aviso de dinheiro.
  */
-export async function failedAlerts(payload: Payload): Promise<FailedAlert[]> {
+export async function failedAlerts(payload: Payload): Promise<FailedAlertsResult> {
   try {
     const { docs } = await payload.find({
       collection: 'payload-jobs',
@@ -120,7 +123,7 @@ export async function failedAlerts(payload: Payload): Promise<FailedAlert[]> {
     const resolved = await markedKeys(payload, 'alertResolved', [...byKey.keys()])
     const open = [...byKey].filter(([key]) => !resolved.has(key)).map(([, job]) => job)
     const codes = await orderCodes(payload, open)
-    return open.reverse().map((job) => {
+    const alerts = open.reverse().map((job) => {
       const input = inputOf(job)
       const code = input.order === undefined ? null : (codes.get(input.order) ?? null)
       return {
@@ -131,12 +134,13 @@ export async function failedAlerts(payload: Payload): Promise<FailedAlert[]> {
         payment: input.payment ? paymentLine(input.payment) : null,
       }
     })
+    return { ok: true, alerts }
   } catch (error) {
     payload.logger.error({
       msg: 'Painel: falha ao ler os avisos por e-mail que não saíram',
       ...safeErrorFields(error),
     })
-    return []
+    return { ok: false }
   }
 }
 

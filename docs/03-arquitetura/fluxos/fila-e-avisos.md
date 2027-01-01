@@ -148,7 +148,7 @@ A tarefa `avisoAoDono` ou `confirmarDesistencia` que falhou de vez fica no banco
 - A confirmação da desistência e o aviso ao dono de que ela não chegou são uma linha só por pedido.
 - A tarefa que o dono cancelou não aparece.
 - "Já resolvi" (`POST /api/avisos-por-email/:id/resolvido`, só do admin) grava a marca `alertResolved` na tabela dos limites, por 10 anos. Só esconde a linha: a tarefa e o erro ficam no banco. Trocar o `PAYLOAD_SECRET` desfaz as marcas, e os avisos já resolvidos voltam à lista.
-- Sem conseguir ler o banco, o painel abre sem a lista, e o log diz.
+- Sem conseguir ler o banco, o painel abre com a frase "Não foi possível ler os avisos por e-mail que não saíram. Recarregue a página." no lugar da lista, e o log diz.
 
 ### A contestação ou o estorno lido sem o detalhe
 

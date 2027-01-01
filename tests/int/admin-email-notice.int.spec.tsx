@@ -16,7 +16,9 @@ vi.mock('@/lib/emailHealth', async (importOriginal) => ({
   emailFailing: health.failing,
 }))
 
-const queue = vi.hoisted(() => ({ failed: vi.fn<(payload: unknown) => Promise<unknown[]>>() }))
+const queue = vi.hoisted(() => ({
+  failed: vi.fn<(payload: unknown) => Promise<unknown>>(),
+}))
 vi.mock('@/payments/jobs/failedAlerts', () => ({ failedAlerts: queue.failed }))
 
 vi.mock('@payloadcms/ui', () => ({
@@ -31,7 +33,7 @@ const payload = {
   logger: {},
   config: { routes: { api: '/api' } },
 } as unknown as Payload
-beforeEach(() => queue.failed.mockResolvedValue([]))
+beforeEach(() => queue.failed.mockResolvedValue({ ok: true, alerts: [] }))
 afterEach(() => {
   cleanup()
   health.failing.mockReset()
@@ -57,15 +59,18 @@ describe('aviso de e-mail que não saiu, no topo do painel', () => {
   // A1 do item 7: a marca apaga no envio seguinte que dá certo; o que não chegou continua à vista.
   test('sem a marca, mas com um aviso que não saiu: a lista aparece, lida da loja deste painel', async () => {
     health.failing.mockResolvedValue(false)
-    queue.failed.mockResolvedValue([
-      {
-        id: 5,
-        subject: 'Pagamento contestado',
-        when: '01/01/2027 às 01:12',
-        links: [],
-        payment: null,
-      },
-    ])
+    queue.failed.mockResolvedValue({
+      ok: true,
+      alerts: [
+        {
+          id: 5,
+          subject: 'Pagamento contestado',
+          when: '01/01/2027 às 01:12',
+          links: [],
+          payment: null,
+        },
+      ],
+    })
     render(await BeforeDashboard({ payload }))
     expect(screen.getByText('Pagamento contestado')).toBeTruthy()
     expect(queue.failed).toHaveBeenCalledWith(payload)
@@ -74,6 +79,22 @@ describe('aviso de e-mail que não saiu, no topo do painel', () => {
       id: 'painel-boas-vindas',
       tabIndex: -1,
     })
+  })
+
+  // A falha na leitura não pode parecer "nada falhou": a lista é o aviso que não depende de e-mail.
+  test('sem conseguir ler os avisos que não saíram: a frase do dono; lidos e sem nenhum: nada', async () => {
+    health.failing.mockResolvedValue(false)
+    queue.failed.mockResolvedValue({ ok: false })
+    const { unmount } = render(await BeforeDashboard({ payload }))
+    const notice = screen.getByText(
+      'Não foi possível ler os avisos por e-mail que não saíram. Recarregue a página.',
+    )
+    expect(notice.closest('[data-type]')?.getAttribute('data-type')).toBe('error')
+    expect(screen.getByText('Bem-vindo ao painel da loja')).toBeTruthy()
+    unmount()
+    queue.failed.mockResolvedValue({ ok: true, alerts: [] })
+    render(await BeforeDashboard({ payload }))
+    expect(screen.queryByText(/Não foi possível ler/)).toBeNull()
   })
 
   test('o convite para ver a loja fala da cliente', async () => {
