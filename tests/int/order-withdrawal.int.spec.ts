@@ -339,6 +339,34 @@ describe('estorno e desistência ao mesmo tempo', () => {
     expect(row?.withdrawalRequestedAt ?? null).toBeNull()
   })
 
+  // B9 do item 7: sem prazo, a cliente ficaria parada até a hospedagem cortar a rota (120 s).
+  test('a linha presa além do prazo: 503 com "tente de novo", nada gravado; solta, a desistência vale', async () => {
+    const { user, token } = await account()
+    const mine = await order(user)
+    const holder = await createLocalReq({}, payload)
+    await initTransaction(holder)
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await payload.db.updateOne({
+        collection: 'orders',
+        where: { id: { equals: mine.id } },
+        data: { status: 'completed' },
+        req: holder,
+      })
+      // A linha só é solta depois desta resposta: sem o prazo, o teste ficaria preso aqui.
+      const res = await post({ pedido: mine.code }, token)
+      expect(res.status).toBe(503)
+      expect(await res.json()).toEqual({ error: ACCOUNT_MESSAGES.unavailable })
+      expect(log.mock.calls[0]?.[1]).toMatchObject({ code: '57014' })
+    } finally {
+      await commitTransaction(holder)
+    }
+    expect((await stored(mine.id))?.withdrawalRequestedAt ?? null).toBeNull()
+    expect(await jobsOf(mine.id)).toHaveLength(0)
+    expect((await post({ pedido: mine.code }, token)).status).toBe(200)
+    expect(await jobsOf(mine.id)).toHaveLength(2)
+  })
+
   test('o estorno que chega depois não apaga a desistência (e a situação mostra o estorno)', async () => {
     const { user } = await account()
     const mine = await order(user)
@@ -369,7 +397,7 @@ describe('os e-mails', () => {
     const mine = await order(user)
     const { result } = await requestWithdrawal(payload, user.id, mine.code!)
     const send = vi.spyOn(payload, 'sendEmail').mockResolvedValue(undefined as never)
-    await sendCustomerWithdrawal(await createLocalReq({}, payload), { order: mine.id })
+    await sendCustomerWithdrawal(await createLocalReq({}, payload), { order: mine.id }, 1)
     expect(send).toHaveBeenCalledTimes(1)
     const message = send.mock.calls[0]![0] as { to: string; subject: string; text: string }
     expect(message.to).toBe(user.email)
@@ -377,7 +405,7 @@ describe('os e-mails', () => {
     expect(message.subject).toContain(mine.code)
     expect(message.text).toMatch(
       new RegExp(
-        `pedido ${mine.code} em \\d{2}/\\d{2}/\\d{4} às \\d{2}:\\d{2} \\(horário de Brasília\\)`,
+        `pedido ${mine.code} em \\d{1,2} de [a-zç]+ de \\d{4} às \\d{2}:\\d{2} \\(horário de Brasília\\)`,
       ),
     )
     expect(message.text).toMatch(new RegExp(`http\\S+/orders/${mine.code}`))
@@ -385,12 +413,28 @@ describe('os e-mails', () => {
     expect(result).toMatchObject({ status: 'done' })
   })
 
+  test('a nova tentativa da fila leva a mesma chave anti-repetição (B1), sem o endereço nela', async () => {
+    const { user } = await account()
+    const mine = await order(user)
+    await requestWithdrawal(payload, user.id, mine.code!)
+    const send = vi.spyOn(payload, 'sendEmail').mockResolvedValue(undefined as never)
+    for (const job of [7, 7, 8]) {
+      await sendCustomerWithdrawal(await createLocalReq({}, payload), { order: mine.id }, job)
+    }
+    const [first, retry, other] = send.mock.calls.map(
+      ([message]) => (message as { headers: Record<string, string> }).headers['Idempotency-Key'],
+    )
+    expect(first).toMatch(/^confirmarDesistencia\/7\/[0-9a-f]{64}$/)
+    expect(retry).toBe(first)
+    expect(other).not.toBe(first)
+  })
+
   test('sem a desistência gravada: falha (a fila tenta de novo), nada enviado', async () => {
     const { user } = await account()
     const mine = await order(user)
     const send = vi.spyOn(payload, 'sendEmail').mockResolvedValue(undefined as never)
     await expect(
-      sendCustomerWithdrawal(await createLocalReq({}, payload), { order: mine.id }),
+      sendCustomerWithdrawal(await createLocalReq({}, payload), { order: mine.id }, 1),
     ).rejects.toThrow('Desistência: pedido sem a desistência gravada')
     expect(send).not.toHaveBeenCalled()
   })

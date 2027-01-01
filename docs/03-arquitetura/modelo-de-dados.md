@@ -13,7 +13,7 @@ Mudou coleção, global, campo, bloco, plugin ou tarefa da fila: rodar `pnpm gen
 | Plugin de e-commerce, com mudanças da loja | `products`, `variants`, `variantTypes`, `variantOptions`, `carts`, `orders`, `transactions`, `addresses` | O plugin cria; as mudanças estão em `ecommercePlugin` em `src/plugins/index.ts`, em `src/collections/Products/index.ts` e também em `src/collections/Carts/`, `src/collections/Addresses.ts`, `src/fields/` e `src/lib/order/` |
 | Plugin de busca | `search` (o índice) | `productSearchPlugin` em `src/plugins/search.ts` |
 | Plugin de formulários | `forms`, `form-submissions` | `formBuilderPlugin` em `src/plugins/index.ts` |
-| Do Payload | `payload-jobs`, `payload-kv`, `payload-locked-documents`, `payload-preferences`, `payload-migrations` | Internas. `payload-jobs` é a fila do pagamento (`src/payments/jobs/`). As travas de edição (`payload-locked-documents`) e as preferências do painel (`payload-preferences`) são só do admin (`src/access/adminOnlyDocumentLocks.ts`, `src/access/adminOnlyPreferences.ts`) |
+| Do Payload | `payload-jobs`, `payload-kv`, `payload-locked-documents`, `payload-preferences`, `payload-migrations` | Internas. `payload-jobs` é a fila do pagamento (`src/payments/jobs/`), fechada pela API (`src/access/closedJobs.ts`). As travas de edição (`payload-locked-documents`) e as preferências do painel (`payload-preferences`) são só do admin (`src/access/adminOnlyDocumentLocks.ts`, `src/access/adminOnlyPreferences.ts`) |
 
 Globais: `header`, `footer`, `catalog` e `shipping`, em `src/globals/`; e `payload-jobs-stats` (a agenda da fila), do Payload.
 
@@ -89,5 +89,5 @@ O seed (`src/endpoints/seed/index.ts`: a rota `/next/seed` do dev e o `test:net`
 | --- | --- |
 | Adaptador Postgres e a extensão `pg_trgm` | `db` em `src/payload.config.ts` |
 | Índice de trigramas do texto da busca | `searchTextIndex` em `src/plugins/search.ts` |
-| Tabela `rate_limits` (contadores dos limites por IP, conta e e-mail, marcas de "uma vez só", como `paymentAlert` e `shippingAlarm`, e os contadores dos e-mails da loja (`emailsDay`, `emailDayAlert`, `emailFailure`); fora das coleções) | `rateLimitTable` em `src/lib/rateLimit/table.ts`, ligada no `beforeSchemaInit` do `db` |
+| Tabela `rate_limits` (contadores dos limites por IP, conta e e-mail, marcas de "uma vez só", como `paymentAlert`, `shippingAlarm` e `alertResolved`, e os contadores dos e-mails da loja (`emailsDay`, `emailDayAlert`, `emailFailure`); fora das coleções) | `rateLimitTable` em `src/lib/rateLimit/table.ts`, ligada no `beforeSchemaInit` do `db` |
 | Migrações | Ainda não há: o esquema é empurrado no desenvolvimento. Etapa 16 ([pendências](../02-planejamento/pendencias.md)) |

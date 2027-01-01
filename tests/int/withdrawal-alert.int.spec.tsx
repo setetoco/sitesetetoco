@@ -8,7 +8,11 @@ import { WithdrawalAlert } from '@/components/admin/WithdrawalAlert'
 const fields = vi.hoisted(() => ({ values: {} as Record<string, string | null | undefined> }))
 vi.mock('@payloadcms/ui', () => ({
   useField: ({ path }: { path: string }) => ({ value: fields.values[path] }),
-  Banner: ({ children }: { children: React.ReactNode }) => <div role="alert">{children}</div>,
+  Banner: ({ children, type }: { children: React.ReactNode; type: string }) => (
+    <div role="alert" data-type={type}>
+      {children}
+    </div>
+  ),
 }))
 afterEach(cleanup)
 
@@ -24,14 +28,12 @@ describe('alerta da desistência no pedido', () => {
       withdrawalRequestedAt: '2026-12-15T14:32:00.000Z',
       withdrawalReason: 'comprei-errado',
     })
-    const text = screen.getByRole('alert').textContent
-    expect(text).toMatch(
-      /em 15\/12\/2026 às 11:32 \(horário de Brasília\), motivo: "Comprei o item errado"\./,
+    const alert = screen.getByRole('alert')
+    // Amarelo: pede ação do dono, sem o vermelho do dinheiro perdido.
+    expect(alert.dataset.type).toBe('warning')
+    expect(alert.textContent).toBe(
+      'Desistência: a cliente desistiu da compra pela loja em 15/12/2026 às 11:32 (horário de Brasília), motivo: "Comprei o item errado". Se ainda não enviou o pedido, não envie: reembolse o valor inteiro no painel do Mercado Pago. Se já enviou, confira se está dentro dos 7 dias a partir do recebimento, combine a devolução com ela (o frete da volta é da loja) e reembolse no painel do Mercado Pago. O estoque não volta sozinho: ajuste quando o produto voltar.',
     )
-    expect(text).toMatch(/7 dias a partir do recebimento/)
-    expect(text).toMatch(/frete da volta é da loja/)
-    expect(text).toMatch(/reembolse no painel do Mercado Pago/)
-    expect(text).toMatch(/estoque não volta sozinho/)
   })
 
   test('sem motivo: diz que não deu', () => {

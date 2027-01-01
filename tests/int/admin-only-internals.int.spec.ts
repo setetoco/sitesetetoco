@@ -1,7 +1,8 @@
 // @vitest-environment node
-import { Forbidden, getPayload, type Payload } from 'payload'
+import { Forbidden, getPayload, type Payload, type SanitizedConfig } from 'payload'
 import { beforeAll, describe, expect, test } from 'vitest'
 
+import { closedJobs } from '@/access/closedJobs'
 import type { User } from '@/payload-types'
 import config from '@/payload.config'
 
@@ -89,6 +90,38 @@ describe('agenda da fila (`payload-jobs-stats`): só o admin', () => {
     await expect(
       payload.findGlobal({ slug, overrideAccess: false, user: admin }),
     ).resolves.toBeTruthy()
+  })
+})
+
+// As tarefas mandam e-mail e conferem pagamento. Hoje o Payload já as fecha por padrão; a regra da
+// loja vale também se uma versão nova dele mudar isso.
+describe('tarefas da fila (`payload-jobs`): ninguém pela API, nem o admin', () => {
+  const KINDS = ['create', 'read', 'update', 'delete'] as const
+
+  test('a regra fecha as 4 operações, mesmo que o Payload as abra', async () => {
+    const access = Object.fromEntries(KINDS.map((kind) => [kind, () => true]))
+    const open = { collections: [{ slug: 'payload-jobs', access }] }
+    const [jobs] = closedJobs(open as unknown as SanitizedConfig).collections
+    for (const kind of KINDS) expect(await jobs!.access[kind]({} as never), kind).toBe(false)
+  })
+
+  test('sem a coleção (o Payload mudou), a loja não sobe', () => {
+    expect(() => closedJobs({ collections: [] } as unknown as SanitizedConfig)).toThrow(
+      'payload-jobs',
+    )
+  })
+
+  test('na loja: cliente, visitante e admin não leem, não criam, não mudam nem apagam', async () => {
+    const payload = await getPayload({ config })
+    const collection = 'payload-jobs'
+    const where = { id: { exists: true } }
+    for (const user of [asUser(['customer']), null, asUser(['admin'])]) {
+      const as = { collection, overrideAccess: false, user } as const
+      await expect(payload.find({ ...as, limit: 1 })).rejects.toBeInstanceOf(Forbidden)
+      await expect(payload.create({ ...as, data: {} })).rejects.toBeInstanceOf(Forbidden)
+      await expect(payload.update({ ...as, where, data: {} })).rejects.toBeInstanceOf(Forbidden)
+      await expect(payload.delete({ ...as, where })).rejects.toBeInstanceOf(Forbidden)
+    }
   })
 })
 

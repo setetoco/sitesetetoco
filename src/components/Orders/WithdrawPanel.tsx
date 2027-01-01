@@ -1,6 +1,5 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
 import { useEffect, useId, useRef, useState } from 'react'
 
 import { AccountStatus } from '@/components/Account/parts'
@@ -8,7 +7,6 @@ import { postAccount } from '@/components/Account/accountApi'
 import { Button } from '@/components/ui/button'
 import { WITHDRAWAL_MESSAGES } from '@/lib/order/withdrawalMessages'
 import { WITHDRAWAL_REASONS, type WithdrawalReason } from '@/lib/order/withdrawalReasons'
-import { withdrawalDateTime } from '@/lib/order/withdrawalTime'
 
 import { ORDERS_COPY } from './copy'
 
@@ -21,8 +19,12 @@ const RADIO =
 type Props = {
   /** O código do pedido (o endereço da tela). */
   orderRef: string
-  /** A desistência já gravada (data e hora do servidor), ou `null`. */
-  received: string | null
+  /** Gravada: a data e a hora do servidor. */
+  onDone: (at: string) => void
+  /** A situação do pedido não deixa mais (409), com a frase da recusa. */
+  onRefused: (message: string) => void
+  /** A sessão venceu (401). */
+  onSignedOut: () => void
 }
 
 /** "Prefiro não dizer" (o padrão) e a lista curta: o motivo é opcional e sempre dá para voltar atrás. */
@@ -38,50 +40,27 @@ const readReceived = (body: unknown) => {
 }
 
 /**
- * Desistir da compra pela loja (P-1185; Decreto 7.962, art. 5º): o pedido inteiro, com
- * confirmação antes ("Quer mesmo…?") e o motivo opcional (decisão 3). A confirmação na hora vem do
- * servidor (a data e a hora gravadas); o e-mail sai pela fila. Depois, a página é lida de novo
- * (`router.refresh`): a situação muda, e este bloco fica no mesmo lugar, com a confirmação e o
- * foco nela.
+ * Desistir da compra pela loja (P-1185; Decreto 7.962, art. 5º): o pedido inteiro, com confirmação
+ * antes ("Quer mesmo…?") e o motivo opcional (decisão 3). A resposta que muda a seção (gravada,
+ * recusada) é mostrada por ela (`WithdrawSection`); a falha que deixa tentar de novo fica aqui.
  */
-export function WithdrawPanel({ orderRef, received }: Props) {
-  const router = useRouter()
+export function WithdrawPanel({ orderRef, onDone, onRefused, onSignedOut }: Props) {
   const uid = useId()
   const [step, setStep] = useState<'idle' | 'confirming'>('idle')
   const [reason, setReason] = useState<WithdrawalReason | null>(null)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
-  const [doneAt, setDoneAt] = useState<string | null>(null)
   const confirmTitle = useRef<HTMLHeadingElement>(null)
   const openButton = useRef<HTMLButtonElement>(null)
-  const done = useRef<HTMLDivElement>(null)
-  const moved = useRef<'confirm' | 'back' | 'done' | null>(null)
-
-  const at = doneAt ?? received
+  /** O passo que já está na tela: só a troca dele move o foco, nunca a abertura da página. */
+  const shownStep = useRef(step)
 
   useEffect(() => {
-    const target = moved.current
-    moved.current = null
-    if (target === 'confirm') confirmTitle.current?.focus()
-    if (target === 'back') openButton.current?.focus()
-    if (target === 'done') done.current?.focus()
-  }, [step, at])
-
-  if (at) {
-    return (
-      <div
-        ref={done}
-        tabIndex={-1}
-        role="status"
-        className="flex flex-col gap-1 rounded-controle border border-borda-padrao bg-superficie-elevada p-4 text-sm"
-      >
-        <p className="font-semiforte text-texto-primario">
-          {COPY.received(withdrawalDateTime(at))}
-        </p>
-        <p className="text-texto-secundario">{COPY.receivedEmail}</p>
-      </div>
-    )
-  }
+    if (shownStep.current === step) return
+    shownStep.current = step
+    if (step === 'confirming') confirmTitle.current?.focus()
+    else openButton.current?.focus()
+  }, [step])
 
   if (step === 'idle') {
     return (
@@ -92,10 +71,7 @@ export function WithdrawPanel({ orderRef, received }: Props) {
           type="button"
           variant="secondary"
           size="md"
-          onClick={() => {
-            moved.current = 'confirm'
-            setStep('confirming')
-          }}
+          onClick={() => setStep('confirming')}
         >
           {COPY.open}
         </Button>
@@ -114,16 +90,10 @@ export function WithdrawPanel({ orderRef, received }: Props) {
       { read: readReceived, refused: WITHDRAWAL_MESSAGES.refused },
     )
     setSending(false)
-    if (!outcome.ok) {
-      setError(outcome.message)
-      // A situação mudou (estorno, contestação): a página lida de novo mostra o contato ou a
-      // desistência que já estava.
-      if (outcome.status === 409) router.refresh()
-      return
-    }
-    moved.current = 'done'
-    setDoneAt(outcome.data)
-    router.refresh()
+    if (outcome.ok) return onDone(outcome.data)
+    if (outcome.status === 409) return onRefused(outcome.message)
+    setError(outcome.message)
+    if (outcome.status === 401) onSignedOut()
   }
 
   return (
@@ -137,7 +107,9 @@ export function WithdrawPanel({ orderRef, received }: Props) {
         >
           {COPY.confirmTitle}
         </h3>
-        <p className="text-sm text-texto-secundario">{COPY.confirmText}</p>
+        <p id={`${uid}-efeito`} className="text-sm text-texto-secundario">
+          {COPY.confirmText}
+        </p>
       </div>
       <fieldset className="flex flex-col">
         <legend className="mb-1 text-sm font-semiforte text-texto-primario">
@@ -160,9 +132,15 @@ export function WithdrawPanel({ orderRef, received }: Props) {
           </label>
         ))}
       </fieldset>
-      <AccountStatus message={error} />
+      <AccountStatus message={error} pending={sending} />
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" variant="primary" size="md" pending={sending}>
+        <Button
+          type="submit"
+          variant="primary"
+          size="md"
+          pending={sending}
+          aria-describedby={`${uid}-efeito`}
+        >
           {COPY.confirm}
         </Button>
         <Button
@@ -170,7 +148,6 @@ export function WithdrawPanel({ orderRef, received }: Props) {
           variant="secondary"
           size="md"
           onClick={() => {
-            moved.current = 'back'
             setError('')
             setStep('idle')
           }}

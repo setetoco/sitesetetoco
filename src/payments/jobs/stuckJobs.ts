@@ -36,7 +36,7 @@ type TaskStatus = NonNullable<OnFailArgs['taskStatus']>
  * de onde o Payload conta as tentativas: a próxima falha comum conta as solturas também. Na
  * última tentativa, fecha com erro e roda o `onFail` da tarefa (o mesmo aviso da falha comum).
  * As tarefas da fila podem rodar de novo sem estrago (cancelar um Pix já cancelado, reler um
- * pagamento); o aviso ao dono pode sair duas vezes, se a queda foi depois do envio.
+ * pagamento, mandar um e-mail com a mesma chave anti-repetição, que vale 24 horas).
  */
 export async function releaseStuckJobs(req: PayloadRequest, now = Date.now()): Promise<void> {
   const { docs } = await req.payload.find({

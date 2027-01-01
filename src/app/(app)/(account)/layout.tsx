@@ -6,6 +6,7 @@ import configPromise from '@payload-config'
 import { getPayload } from 'payload'
 import { AccountNav } from '@/components/AccountNav'
 import { NOINDEX } from '@/lib/catalog/pageSetup'
+import { PageOwner } from '@/providers/Auth/PageOwner'
 
 /** Conta e pedidos: páginas pessoais, fora do Google (vale para todas as filhas). */
 export const metadata: Metadata = { robots: NOINDEX }
@@ -17,6 +18,9 @@ export default async function AccountLayout({ children }: { children: ReactNode 
 
   return (
     <div>
+      {/* Também aqui, além das páginas: o pedido não encontrado não passa por elas. Antes delas: a
+          tela da página, montada depois, é a que vale. */}
+      {user && <PageOwner account={user.id} />}
       {/* Sem aviso tirado do endereço da página: na conta, só a loja escreve avisos (P-1302). */}
       <div className="container mt-8 pb-8 flex flex-col gap-6 md:mt-16 md:flex-row md:gap-8">
         {/* No celular, o menu da conta numa fileira acima do conteúdo; a partir de `md`, ao lado. */}

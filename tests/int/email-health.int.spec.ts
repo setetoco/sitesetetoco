@@ -4,11 +4,11 @@ import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { emailAdapter } from '@/lib/email'
+import { marksEmailFailure } from '@/lib/emailFailure'
 import {
   EMAIL_ALERT_AT,
   EMAIL_FAILURE_NOTICE,
   emailFailing,
-  marksEmailFailure,
   noteEmailFailure,
   noteEmailSent,
   resendDay,
@@ -173,7 +173,7 @@ describe('o aviso ao dono', () => {
       },
     })
     const send = vi.spyOn(payload, 'sendEmail').mockResolvedValue(undefined as never)
-    await sendOwnerAlert(await createLocalReq({}, payload), { kind: 'emails-perto-do-limite' })
+    await sendOwnerAlert(await createLocalReq({}, payload), { kind: 'emails-perto-do-limite' }, 1)
     const message = send.mock.calls[0]![0] as { subject: string; text: string }
     expect(message.subject).toBe('Loja 7 Toco: e-mails da loja perto do limite do dia')
     expect(message.text).toBe(

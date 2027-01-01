@@ -51,7 +51,6 @@ O patch vale só para a versão exata. Ao trocar a versão do plugin, refazer as
 | `@payloadcms/plugin-search` | Índice de busca dos produtos |
 | `@payloadcms/plugin-seo` | Campos de SEO |
 | `@payloadcms/plugin-form-builder` | Formulários do CMS (bloco Form do template) |
-| `@payloadcms/email-resend` | Envio do e-mail pelo Resend, só com `fetch` (sem dependência além do `payload`), na versão do Payload ([Resend](../06-integracoes/resend.md)) |
 | `@payloadcms/admin-bar`, `@payloadcms/live-preview-react` | Barra do admin e pré-visualização ao vivo (template) |
 | `@jhb.software/payload-cloudinary-plugin`, `@payloadcms/plugin-cloud-storage` | Mídia no Cloudinary (o segundo é exigido pelo primeiro) |
 | `next-cloudinary` | Foto da loja, pelo `StoreImage` (exceções em [guardas](../07-qualidade/guardas.md), "Imports proibidos") |

@@ -25,5 +25,5 @@ const WHAT_TO_DO: Record<string, string> = {
   [STOCK_ISSUE]:
     'A cliente pagou, mas faltou estoque de algum item quando o pagamento foi aprovado. Nenhum item deste pedido foi baixado do estoque. Se não tiver como enviar, reembolse no painel do Mercado Pago. Se for enviar, tire do estoque as unidades de cada item, em "Ajustar estoque". No item que faltou, some antes as unidades que você achou.',
   [DOUBLE_PAYMENT]:
-    'O cliente pagou duas vezes pelo mesmo carrinho e este pedido não baixou estoque. Faça o reembolso deste pagamento pelo painel do Mercado Pago.',
+    'A cliente pagou duas vezes pelo mesmo carrinho e este pedido não baixou estoque. Faça o reembolso deste pagamento pelo painel do Mercado Pago.',
 }

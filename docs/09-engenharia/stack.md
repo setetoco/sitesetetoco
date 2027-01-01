@@ -32,7 +32,7 @@ Ferramenta nova ou troca de ferramenta: proposta com motivo, alternativas e impa
 | Contraste e marca | Scripts próprios `pnpm contrast` e `pnpm brand` | — | Em uso | [guardas](../07-qualidade/guardas.md), [logo](../04-frontend/logo.md) |
 | Fontes | `pyftsubset` (fonttools) por `uvx`, uso único; fora do `package.json` | 4.68.0 | Usado na etapa 8 | `src/fonts/FONTES.md` |
 | Webhook no dev | Túnel `cloudflared` | — | Em uso | [desenvolvimento local](../08-operacao/desenvolvimento-local.md) |
-| E-mails | Resend, pelo `@payloadcms/email-resend` | 3.97.0 | Em uso: os e-mails da conta, a confirmação da desistência e os avisos ao dono (a lista está em Resend). Domínio e chave de produção no lançamento (P-1201) | [Resend](../06-integracoes/resend.md) |
+| E-mails | Resend, pela API dele, só com `fetch` (`src/lib/email.ts`) | — | Em uso: os e-mails da conta, a confirmação da desistência e os avisos ao dono (a lista está em Resend). Domínio e chave de produção no lançamento (P-1201) | [Resend](../06-integracoes/resend.md) |
 | E-mails de pedido | React Email | — | Etapa 12 | [roadmap](../02-planejamento/roadmap.md) |
 | CI | GitHub Actions (`.github/workflows/ci.yml` e `internet.yml`) | — | Em uso: a bateria do `check:full` em várias máquinas (`test:int` em 4, e2e em 6, perf com o build; `test:net` e `test:sandbox` à parte); a `main` só aceita commit com a "CI completa" verde (P-2001) | [testes](../07-qualidade/testes.md) |
 | Atualização de dependências | Dependabot ou Renovate | — | Proposta ([ADR 0003](../10-decisoes/adr/0003-atualizacao-de-dependencias.md)) | — |

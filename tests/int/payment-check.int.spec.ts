@@ -4,6 +4,7 @@ import { createLocalReq, getPayload, type Payload } from 'payload'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { PAYMENT_CHECK_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
+import { isReleasedMoney } from '@/lib/checkout/purchase'
 import { paymentCheckTask, runPaymentCheck } from '@/payments/jobs/paymentCheck'
 import { releaseStuckJobs } from '@/payments/jobs/stuckJobs'
 import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
@@ -882,16 +883,135 @@ describe('tentativa encerrada sem pedido (7 dias)', () => {
     expect((await reload(tx.id)).paymentIssue).toBe('aprovado sem pedido')
     expect(await queuedOwnerAlerts(payload)).toEqual([])
   })
+})
 
-  test('já marcada: não é lida de novo', async () => {
-    const { tx, paymentId } = await attempt({ status: 'cancelled' })
+// P-2081: o dono reembolsa no Mercado Pago e o aviso dele se perde; a conta da cliente ficava presa.
+describe('marcada com dinheiro sem pedido, à espera do reembolso (120 dias)', () => {
+  const DAY = 24 * 60
+  async function held(
+    status: Transaction['status'],
+    {
+      issue = 'aprovado sem pedido',
+      detail = 'accredited',
+      ...opts
+    }: {
+      issue?: 'aprovado sem pedido' | 'valor diferente'
+      detail?: string | null
+      paymentId?: null
+    } = {},
+  ) {
+    const a = await attempt({ status, card: true, ...opts })
     await payload.update({
       collection: 'transactions',
-      id: tx.id,
-      data: { paymentIssue: 'aprovado sem pedido' },
+      id: a.tx.id,
+      data: { paymentIssue: issue, mercadopago: { ...a.tx.mercadopago, statusDetail: detail } },
     })
-    await check(tx, 60)
-    expect(reads).not.toContain(paymentId)
+    return a
+  }
+
+  test.each(['failed', 'cancelled', 'expired', 'refunded'] as const)(
+    '%s, reembolsada no Mercado Pago sem o aviso chegar: a loja lê, e a tentativa não segura mais a cliente',
+    async (status) => {
+      const { tx, paymentId, payment } = await held(status)
+      payments.set(paymentId!, payment({ status: 'refunded', status_detail: 'refunded' }))
+      await check(tx, 60 * DAY)
+      expect(reads).toEqual([paymentId])
+      const after = await reload(tx.id)
+      expect(after).toMatchObject({ status, mercadopago: { statusDetail: 'refunded' } })
+      expect(isReleasedMoney(after)).toBe(true)
+      // Como no aviso do Mercado Pago: o dono fica sabendo do estorno, uma vez.
+      expect(await queuedOwnerAlerts(payload)).toEqual([
+        { kind: 'estorno-sem-pedido', transaction: tx.id, payment: paymentId },
+      ])
+      // Resolvida: não é mais lida.
+      await check(tx, 60 * DAY + 10)
+      expect(reads).toEqual([paymentId])
+    },
+  )
+
+  test.each([
+    ['valor diferente', { issue: 'valor diferente' }],
+    ['sem o detalhe gravado', { detail: null }],
+    ['com estorno parcial', { detail: 'partially_refunded' }],
+  ] as const)('também a marcada %s', async (_name, opts) => {
+    const { tx, paymentId, payment } = await held('expired', opts)
+    payments.set(paymentId!, payment({ status: 'refunded', status_detail: 'refunded' }))
+    await check(tx, DAY)
+    expect(reads).toEqual([paymentId])
+    expect(isReleasedMoney(await reload(tx.id))).toBe(true)
+  })
+
+  test('sem o id gravado: achada pela referência', async () => {
+    const { tx, payment } = await held('expired', { paymentId: null, issue: 'valor diferente' })
+    const refunded = payment({
+      status: 'refunded',
+      status_detail: 'refunded',
+      transaction_amount: 51,
+    })
+    payments.set(String(refunded.id), refunded)
+    found.set(tx.mercadopago!.reference!, [refunded])
+    await check(tx, DAY)
+    expect(isReleasedMoney(await reload(tx.id))).toBe(true)
+  })
+
+  // O valor que a loja não sabia ler, depois do conserto: a compra vale, como em qualquer leitura.
+  test('"valor diferente" que agora confere: vira pedido', async () => {
+    const { tx, paymentId, payment } = await held('failed', { issue: 'valor diferente' })
+    payments.set(paymentId!, payment({ status: 'approved', status_detail: 'accredited' }))
+    await check(tx, DAY)
+    expect((await reload(tx.id)).status).toBe('succeeded')
+    expect(await ordersFor(tx.id)).toHaveLength(1)
+  })
+
+  test('ainda aprovada: nada muda, e o dono não é avisado de novo a cada rodada', async () => {
+    const error = vi.spyOn(payload.logger, 'error')
+    const { tx, paymentId, payment } = await held('cancelled')
+    payments.set(paymentId!, payment({ status: 'approved', status_detail: 'accredited' }))
+    const before = await reload(tx.id)
+    for (const minutes of [DAY, DAY + 10, DAY + 20]) await check(tx, minutes)
+    expect(reads).toEqual([paymentId, paymentId, paymentId])
+    expect(await queuedOwnerAlerts(payload)).toEqual([])
+    expect(await reload(tx.id)).toEqual(before)
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  test('mais tentativas que o teto: 5 por rodada, em rodízio, sem tirar a vez das contestadas', async () => {
+    const many = []
+    for (let i = 0; i < 6; i++) {
+      const a = await held('cancelled')
+      payments.set(a.paymentId!, a.payment({ status: 'approved', status_detail: 'accredited' }))
+      many.push(a)
+    }
+    const dispute = await held('cancelled', { detail: 'in_process' })
+    payments.set(
+      dispute.paymentId!,
+      dispute.payment({ status: 'charged_back', status_detail: 'in_process' }),
+    )
+    const all = [...many, dispute]
+    const base = Date.parse(dispute.tx.createdAt) + DAY * MIN
+    const round = async (now: number) => {
+      reads = []
+      await runPaymentCheck(await createLocalReq({}, payload), gateway(), {
+        now,
+        scope: { id: { in: all.map(({ tx }) => tx.id) } },
+      })
+      return reads
+    }
+    // 2 páginas: a volta do relógio que lê a 1ª, e a seguinte.
+    const start = base - (base % (20 * MIN))
+    const first = await round(start)
+    const second = await round(start + 10 * MIN)
+    const heldIds = many.map(({ paymentId }) => paymentId)
+    expect(first.filter((id) => heldIds.includes(id))).toHaveLength(5)
+    expect(first).toContain(dispute.paymentId)
+    expect(second).toContain(dispute.paymentId)
+    expect(new Set([...first, ...second])).toEqual(new Set(all.map(({ paymentId }) => paymentId)))
+  })
+
+  test('criada há mais de 120 dias: não é lida', async () => {
+    const { tx } = await held('expired')
+    await check(tx, 121 * DAY)
+    expect(reads).toEqual([])
   })
 })
 
@@ -907,9 +1027,9 @@ describe('tentativa fechada como estornada, sem pedido (120 dias)', () => {
       paymentIssue: 'aprovado sem pedido',
     })
     expect(await ordersFor(tx.id)).toHaveLength(0)
-    // Marcada, sai da conferência: a rodada seguinte nem a lê.
+    // Marcada, segue lida, à espera do reembolso, sem outro aviso.
     await check(tx, 119 * DAY + 10)
-    expect(reads).toEqual([paymentId])
+    expect(reads).toEqual([paymentId, paymentId])
     expect(await queuedOwnerAlerts(payload)).toEqual([
       { kind: 'aprovado-sem-pedido', transaction: tx.id, payment: paymentId },
     ])
@@ -1040,8 +1160,8 @@ describe('marcada e contestada (120 dias)', () => {
           payment: paymentId,
         },
       ])
-      // Marcada e aprovada, já avisada: não é relida.
-      expect(reads).toEqual([paymentId])
+      // Marcada e aprovada, já avisada: segue lida, à espera do reembolso, sem outro aviso.
+      expect(reads).toEqual([paymentId, paymentId])
     },
   )
 

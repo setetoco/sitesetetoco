@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import type { Payload } from 'payload'
 import type React from 'react'
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { BeforeDashboard } from '@/components/BeforeDashboard'
 import { EMAIL_FAILURE_NOTICE } from '@/lib/emailHealth'
@@ -16,14 +16,22 @@ vi.mock('@/lib/emailHealth', async (importOriginal) => ({
   emailFailing: health.failing,
 }))
 
+const queue = vi.hoisted(() => ({ failed: vi.fn<(payload: unknown) => Promise<unknown[]>>() }))
+vi.mock('@/payments/jobs/failedAlerts', () => ({ failedAlerts: queue.failed }))
+
 vi.mock('@payloadcms/ui', () => ({
+  Button: ({ children }: { children: React.ReactNode }) => <button>{children}</button>,
   Banner: ({ children, type }: { children: React.ReactNode; type: string }) => (
     <div data-type={type}>{children}</div>
   ),
 }))
 vi.mock('@/components/BeforeDashboard/SeedButton', () => ({ SeedButton: () => null }))
 
-const payload = { logger: {} } as unknown as Payload
+const payload = {
+  logger: {},
+  config: { routes: { api: '/api' } },
+} as unknown as Payload
+beforeEach(() => queue.failed.mockResolvedValue([]))
 afterEach(() => {
   cleanup()
   health.failing.mockReset()
@@ -45,5 +53,32 @@ describe('aviso de e-mail que não saiu, no topo do painel', () => {
     render(await BeforeDashboard({ payload }))
     expect(screen.queryByText(EMAIL_FAILURE_NOTICE)).toBeNull()
     expect(screen.getByText('Bem-vindo ao painel da loja')).toBeTruthy()
+  })
+  // A1 do item 7: a marca apaga no envio seguinte que dá certo; o que não chegou continua à vista.
+  test('sem a marca, mas com um aviso que não saiu: a lista aparece, lida da loja deste painel', async () => {
+    health.failing.mockResolvedValue(false)
+    queue.failed.mockResolvedValue([
+      {
+        id: 5,
+        subject: 'Pagamento contestado',
+        when: '01/01/2027 às 01:12',
+        links: [],
+        payment: null,
+      },
+    ])
+    render(await BeforeDashboard({ payload }))
+    expect(screen.getByText('Pagamento contestado')).toBeTruthy()
+    expect(queue.failed).toHaveBeenCalledWith(payload)
+    // O foco, depois do último "Já resolvi", tem onde parar.
+    expect(screen.getByText('Bem-vindo ao painel da loja')).toMatchObject({
+      id: 'painel-boas-vindas',
+      tabIndex: -1,
+    })
+  })
+
+  test('o convite para ver a loja fala da cliente', async () => {
+    health.failing.mockResolvedValue(false)
+    render(await BeforeDashboard({ payload }))
+    expect(screen.getByText(/Veja a loja como a cliente vê:/)).toBeTruthy()
   })
 })

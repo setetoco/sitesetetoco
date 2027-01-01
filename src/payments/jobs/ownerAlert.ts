@@ -1,9 +1,13 @@
-import type { PayloadRequest, TaskConfig } from 'payload'
+import type { Payload, PayloadRequest, TaskConfig } from 'payload'
 
 import { brand } from '@/lib/brand'
+import { marksEmailFailure } from '@/lib/emailFailure'
+import { sendOnceHeaders } from '@/lib/emailOnce'
+import type { AlertLink } from '@/lib/failedAlert'
 import { formatBRL } from '@/lib/locale'
-import { CHECKED_MONEY_ADVICE, HELD_MONEY_ADVICE } from '@/lib/orderIssue'
+import { CHECKED_MONEY_ADVICE, HELD_MONEY_ADVICE, WITHDRAWAL_ADVICE } from '@/lib/orderIssue'
 import { safeErrorFields } from '@/lib/safeErrorFields'
+import type { Order } from '@/payload-types'
 
 import { OWNER_ALERT_TASK, PAYMENT_QUEUE } from './names'
 import { markPaymentWork } from './queued'
@@ -99,11 +103,11 @@ export const OWNER_ALERTS = {
   },
   desistencia: {
     subject: 'cliente desistiu da compra',
-    body: 'Uma cliente pediu, pela loja, a desistência de um pedido (direito de arrependimento). A loja manda a ela a confirmação por e-mail. Confira se está dentro dos 7 dias a partir do recebimento, combine a devolução com ela (o frete da volta é da loja) e reembolse no painel do Mercado Pago. O estoque não volta sozinho: ajuste quando o produto voltar.',
+    body: `Uma cliente pediu, pela loja, a desistência de um pedido (direito de arrependimento). A loja manda a ela a confirmação por e-mail. ${WITHDRAWAL_ADVICE}`,
   },
   'desistencia-sem-email': {
     subject: 'confirmação da desistência não chegou à cliente',
-    body: 'A loja não conseguiu enviar à cliente, depois de várias tentativas, o e-mail que confirma a desistência dela (a lei pede a confirmação na hora). Abra o pedido, veja a cliente e confirme a ela, por e-mail, que a desistência foi recebida, com a data e a hora do alerta no topo do pedido.',
+    body: 'A loja não conseguiu enviar à cliente, depois de várias tentativas, o e-mail que confirma a desistência dela (a lei pede a confirmação na hora). Abra o pedido e, no campo Cliente, abra a conta dela para ver o e-mail (o celular está em Contato, no pedido) e confirme a ela, por e-mail, que a desistência foi recebida, com a data e a hora do alerta no topo do pedido.',
   },
   // Textos do dono (lote da parte 6, D-0058). Os números (15, 30) são os de `LIMITS`
   // (src/lib/rateLimit/index.ts): mudou lá, mudar aqui. Os 4 saem no máximo 1 vez por hora
@@ -190,10 +194,16 @@ export type OwnerAlertInput = {
 }
 
 /**
- * Manda o e-mail a todas as contas de admin. Sem admin, ou com o envio falhando, lança: a fila
- * tenta de novo.
+ * Manda o aviso a cada conta de admin, um e-mail por conta: o endereço que o Resend recusa não
+ * derruba o aviso das outras (o log diz só o número da conta). Sem admin, sem nenhum e-mail que
+ * saiu, ou com uma falha que não é daquele endereço (sem rede, cota, Resend fora), lança: a fila
+ * tenta de novo, com a mesma chave (`job`), e quem já recebeu não recebe outro.
  */
-export async function sendOwnerAlert(req: PayloadRequest, input: OwnerAlertInput): Promise<void> {
+export async function sendOwnerAlert(
+  req: PayloadRequest,
+  input: OwnerAlertInput,
+  job: number | string,
+): Promise<void> {
   const { payload } = req
   const { docs } = await payload.find({
     collection: 'users',
@@ -204,33 +214,95 @@ export async function sendOwnerAlert(req: PayloadRequest, input: OwnerAlertInput
     overrideAccess: true,
     req,
   })
-  const to = docs.map((user) => user.email).filter((email): email is string => !!email)
-  if (to.length === 0) throw new Error('Aviso ao dono: nenhuma conta de admin')
+  const admins = docs.filter((user) => !!user.email)
+  if (admins.length === 0) throw new Error('Aviso ao dono: nenhuma conta de admin')
   const alert = OWNER_ALERTS[input.kind]
-  await payload.sendEmail({
-    to,
-    subject: `${brand.name}: ${alert.subject}`,
-    text: alertText(req, alert.body, input),
-  })
+  const subject = `${brand.name}: ${alert.subject}`
+  const text = alertText(req, alert.body, input, await orderCodeOf(req, input.order))
+  let sent = 0
+  let canPass = false
+  // Um por vez: o Resend limita os pedidos por segundo.
+  for (const { id, email: to } of admins) {
+    try {
+      const headers = sendOnceHeaders(`${OWNER_ALERT_TASK}/${job}/${id}`, { to, subject, text })
+      await payload.sendEmail({ to, subject, text, headers })
+      sent += 1
+    } catch (error) {
+      const failure = safeErrorFields(error)
+      if (marksEmailFailure(failure.code)) canPass = true
+      payload.logger.error({
+        msg: 'Aviso ao dono: o e-mail a uma conta de admin falhou',
+        kind: input.kind,
+        userID: id,
+        ...failure,
+      })
+    }
+  }
+  if (sent === 0) throw new Error('Aviso ao dono: nenhum e-mail saiu')
+  if (canPass) throw new Error('Aviso ao dono: um e-mail não saiu')
 }
 
+/** O código do pedido, o nome dele para a cliente. Sem conseguir ler: o aviso sai só com o número. */
+async function orderCodeOf(req: PayloadRequest, id: number | undefined): Promise<string | null> {
+  if (id === undefined) return null
+  try {
+    const order = await req.payload.db.findOne<Pick<Order, 'id' | 'code'>>({
+      collection: 'orders',
+      where: { id: { equals: id } },
+      select: { code: true },
+      req,
+    })
+    return order?.code ?? null
+  } catch (error) {
+    req.payload.logger.error({
+      msg: 'Aviso ao dono: falha ao ler o código do pedido',
+      order: id,
+      ...safeErrorFields(error),
+    })
+    return null
+  }
+}
+
+/** O que o aviso aponta no painel: o e-mail e a lista dos que não saíram (`failedAlerts`). */
+export function alertLinks(
+  { config }: Payload,
+  input: Omit<OwnerAlertInput, 'kind'>,
+  orderCode: string | null,
+): AlertLink[] {
+  const link = (label: string, collection: string, id: number | undefined): AlertLink[] =>
+    id === undefined
+      ? []
+      : [
+          {
+            label,
+            url: `${config.serverURL}${config.routes.admin}/collections/${collection}/${id}`,
+          },
+        ]
+  const order = orderCode ? `Pedido ${orderCode} (nº ${input.order})` : `Pedido nº ${input.order}`
+  return [
+    ...link(`Produto nº ${input.product}`, 'products', input.product),
+    ...link(`Variação nº ${input.variant}`, 'variants', input.variant),
+    ...link(order, 'orders', input.order),
+    ...link(`Tentativa nº ${input.transaction}`, 'transactions', input.transaction),
+    ...link(`Carrinho nº ${input.cart}`, 'carts', input.cart),
+  ]
+}
+
+/** O id do pagamento no Mercado Pago, no e-mail e na lista do painel. */
+export const paymentLine = (payment: string): string => `Pagamento no Mercado Pago: ${payment}`
+
 /** O texto do e-mail: o que houve, os links do painel e o id do pagamento no MP. */
-function alertText(req: PayloadRequest, body: string, input: OwnerAlertInput): string {
-  const { serverURL, routes } = req.payload.config
-  const link = (collection: string, id: number) =>
-    `${serverURL}${routes.admin}/collections/${collection}/${id}`
+function alertText(
+  req: PayloadRequest,
+  body: string,
+  input: OwnerAlertInput,
+  orderCode: string | null,
+): string {
   // O número que o texto cita: o da variação, se o aviso é dela; senão, o do produto.
   const cited = input.variant ?? input.product
   const lines = [
-    input.product !== undefined &&
-      `Produto nº ${input.product}: ${link('products', input.product)}`,
-    input.variant !== undefined &&
-      `Variação nº ${input.variant}: ${link('variants', input.variant)}`,
-    input.order !== undefined && `Pedido nº ${input.order}: ${link('orders', input.order)}`,
-    input.transaction !== undefined &&
-      `Tentativa nº ${input.transaction}: ${link('transactions', input.transaction)}`,
-    input.cart !== undefined && `Carrinho nº ${input.cart}: ${link('carts', input.cart)}`,
-    input.payment && `Pagamento no Mercado Pago: ${input.payment}`,
+    ...alertLinks(req.payload, input, orderCode).map(({ label, url }) => `${label}: ${url}`),
+    input.payment && paymentLine(input.payment),
     input.amount !== undefined && `Valor da compra: ${formatBRL(input.amount)}`,
     input.paid !== undefined && `Total pago no Mercado Pago: ${formatBRL(input.paid)}`,
   ].filter((line): line is string => !!line)
@@ -295,8 +367,8 @@ export const ownerAlertTask: TaskConfig<typeof OWNER_ALERT_TASK> = {
   ],
   // 5 tentativas, de 1 min em diante, dobrando: cobre o Resend fora por uma meia hora.
   retries: { attempts: OWNER_ALERT_ATTEMPTS, backoff: { type: 'exponential', delay: 60_000 } },
-  handler: async ({ input, req }) => {
-    await sendOwnerAlert(req, input as OwnerAlertInput)
+  handler: async ({ input, job, req }) => {
+    await sendOwnerAlert(req, input as OwnerAlertInput, job.id)
     return { output: {} }
   },
   // A última falha: o aviso não sai. Fica o alerta no log, com os ids (o e-mail não chegou).

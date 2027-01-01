@@ -105,13 +105,14 @@ const routes: [string, LimitName, Send][] = [
       }),
   ],
   // A junção do login tem o limite dela: as edições de carrinho de outras pessoas no mesmo IP
-  // (NAT da operadora) não a barram.
+  // (NAT da operadora) não a barram. Daqui, sem conta: o contador de fora
+  // (tests/int/limits-after-login.int.spec.ts prova os 2).
   [
     'POST /conta/carrinho',
     'cartJoin',
     (ip) => cartJoin.POST(json('http://localhost/conta/carrinho', ip, {})),
   ],
-  // A desistência da compra (passo 9 da parte 5): cada uma grava e manda 2 e-mails.
+  // A desistência da compra: cada uma grava e manda 2 e-mails. Sem conta, também o de fora.
   [
     'POST /conta/desistencia',
     'withdrawal',

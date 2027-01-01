@@ -9,8 +9,9 @@ import { OrderContact } from '@/components/Orders/OrderContact'
 import { OrderPrintLegal } from '@/components/Orders/OrderPrintLegal'
 import { OrderThumb } from '@/components/Orders/OrderThumb'
 import { PrintButton } from '@/components/Orders/PrintButton'
+import { ORDER_SECTION, ORDER_SECTION_TITLE } from '@/components/Orders/section'
 import { SituationBadge } from '@/components/Orders/SituationBadge'
-import { WithdrawPanel } from '@/components/Orders/WithdrawPanel'
+import { WithdrawSection } from '@/components/Orders/WithdrawSection'
 import { Price } from '@/components/store/Price'
 import { Icon } from '@/components/ui/icon'
 import { paidTotalOf } from '@/lib/order/amounts'
@@ -20,7 +21,6 @@ import { promisesArrival } from '@/lib/order/situation'
 import { arrival, deliveryRange } from '@/lib/shipping/deliveryText'
 import { shippingName } from '@/lib/shipping/services'
 import { PageOwner } from '@/providers/Auth/PageOwner'
-import { cn } from '@/utilities/cn'
 import { formatDateTime } from '@/utilities/formatDateTime'
 
 const COPY = ORDERS_COPY.detail
@@ -94,7 +94,14 @@ export default async function OrderPage({ params }: PageProps) {
         <div className="flex flex-col gap-8">
           <Summary order={order} />
           <Delivery order={order} />
-          <Withdraw order={order} />
+          {/* Desenhada em toda situação: a seção decide o que mostra, e a resposta do envio fica. A
+              desistência já gravada fica à vista também depois de um estorno: é a prova da cliente. */}
+          <WithdrawSection
+            orderRef={order.ref}
+            canWithdraw={order.situation.canWithdraw}
+            received={order.desistencia?.em ?? null}
+            contact={order.situation.showContact ? <OrderContact /> : null}
+          />
         </div>
       </div>
       <OrderPrintLegal />
@@ -102,14 +109,10 @@ export default async function OrderPage({ params }: PageProps) {
   )
 }
 
-const SECTION =
-  'flex flex-col gap-4 rounded-cartao border border-borda-padrao bg-superficie-cartao p-4 sm:p-6 print:border-0 print:p-0'
-const SECTION_TITLE = 'font-display text-lg font-semiforte leading-titulo text-texto-primario'
-
 function Items({ itens }: Pick<MyOrder, 'itens'>) {
   return (
-    <section aria-labelledby="pedido-itens" className={SECTION}>
-      <h2 id="pedido-itens" className={SECTION_TITLE}>
+    <section aria-labelledby="pedido-itens" className={ORDER_SECTION}>
+      <h2 id="pedido-itens" className={ORDER_SECTION_TITLE}>
         {COPY.itemsTitle}
       </h2>
       <ul>
@@ -164,8 +167,8 @@ function Summary({ order }: { order: MyOrder }) {
   )
   const forma = pagamento.forma ? paymentName(pagamento.forma, pagamento.parcelas) : null
   return (
-    <section aria-labelledby="pedido-resumo" className={SECTION}>
-      <h2 id="pedido-resumo" className={SECTION_TITLE}>
+    <section aria-labelledby="pedido-resumo" className={ORDER_SECTION}>
+      <h2 id="pedido-resumo" className={ORDER_SECTION_TITLE}>
         {COPY.summaryTitle}
       </h2>
       <dl className="grid gap-2 text-sm">
@@ -220,37 +223,12 @@ function Row({ term, children }: { term: string; children: ReactNode }) {
   )
 }
 
-/**
- * Desistir da compra (passo 9, P-1185): a confirmação quando já foi pedida, em qualquer situação
- * (fica na impressão: é a prova da cliente); senão, o botão quando a situação deixa (decisão 1),
- * ou o contato da loja com estorno parcial ou contestação. Nas outras (devolvido, em análise,
- * cancelado), nada.
- */
-function Withdraw({ order }: { order: MyOrder }) {
-  const { situation, desistencia } = order
-  // A desistência já gravada fica à vista também depois de um estorno: é a prova da cliente.
-  const received = desistencia?.em ?? null
-  if (!situation.canWithdraw && !received && !situation.showContact) return null
-  return (
-    <section aria-labelledby="pedido-desistir" className={cn(SECTION, !received && 'print:hidden')}>
-      <h2 id="pedido-desistir" className={SECTION_TITLE}>
-        {ORDERS_COPY.withdraw.title}
-      </h2>
-      {situation.canWithdraw || received ? (
-        <WithdrawPanel orderRef={order.ref} received={received} />
-      ) : (
-        <OrderContact />
-      )}
-    </section>
-  )
-}
-
 function Delivery({ order }: { order: MyOrder }) {
   const { entrega, frete } = order
   if (!entrega && !frete.servico && !frete.prazo) return null
   return (
-    <section aria-labelledby="pedido-entrega" className={SECTION}>
-      <h2 id="pedido-entrega" className={SECTION_TITLE}>
+    <section aria-labelledby="pedido-entrega" className={ORDER_SECTION}>
+      <h2 id="pedido-entrega" className={ORDER_SECTION_TITLE}>
         {COPY.deliveryTitle}
       </h2>
       {entrega ? (

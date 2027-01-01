@@ -78,6 +78,8 @@ export const ORDERS_COPY = {
   /** A desistência pela loja (passo 9, P-1185). */
   withdraw: {
     title: 'Desistir da compra',
+    /** O título depois da desistência (texto do dono). */
+    receivedTitle: 'Desistência da compra',
     intro:
       'Você pode desistir da compra em até 7 dias depois de receber o pedido, sem custo de devolução. Devolvemos todo o valor pago, com o frete.',
     open: 'Desistir da compra',
@@ -88,7 +90,8 @@ export const ORDERS_COPY = {
     noReason: 'Prefiro não dizer',
     confirm: 'Confirmar desistência',
     back: 'Voltar',
-    received: (when: string) => `Desistência recebida em ${when}.`,
+    /** "Desistência recebida em 15 de dezembro de 2026 às 14:32." (texto do dono). */
+    receivedOn: 'Desistência recebida em',
     receivedEmail: 'Vamos enviar a confirmação para o seu e-mail.',
     contact: 'Para desistir ou tirar dúvidas sobre este pedido, fale com a gente:',
     contactFooter:

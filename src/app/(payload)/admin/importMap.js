@@ -26,6 +26,7 @@ import { PriceCell as PriceCell_e27bf7b8cc50640dcdd584767b8eac3c } from '@payloa
 import { PriceInput as PriceInput_b91672ccd6e8b071c11142ab941fedfb } from '@payloadcms/plugin-ecommerce/rsc'
 import { HorizontalRuleFeatureClient as HorizontalRuleFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
 import { ParagraphFeatureClient as ParagraphFeatureClient_e70f5e05f09f93e00b997edb1ef0c864 } from '@payloadcms/richtext-lexical/client'
+import { IssueCell as IssueCell_a6b5a431cd12e2a406b5532fa5b7f800 } from '@/components/admin/IssueCell'
 import { StockIssueAlert as StockIssueAlert_6e21c52fd0b59fcc5a4298458f7b4896 } from '@/components/admin/StockIssueAlert'
 import { PaymentIssueAlert as PaymentIssueAlert_a5a55d8a055fddb304862e051d206479 } from '@/components/admin/PaymentIssueAlert'
 import { WithdrawalAlert as WithdrawalAlert_28582ff71d5dfcf597814fda38fbfdaa } from '@/components/admin/WithdrawalAlert'
@@ -65,6 +66,7 @@ export const importMap = {
   "@payloadcms/plugin-ecommerce/rsc#PriceInput": PriceInput_b91672ccd6e8b071c11142ab941fedfb,
   "@payloadcms/richtext-lexical/client#HorizontalRuleFeatureClient": HorizontalRuleFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
   "@payloadcms/richtext-lexical/client#ParagraphFeatureClient": ParagraphFeatureClient_e70f5e05f09f93e00b997edb1ef0c864,
+  "@/components/admin/IssueCell#IssueCell": IssueCell_a6b5a431cd12e2a406b5532fa5b7f800,
   "@/components/admin/StockIssueAlert#StockIssueAlert": StockIssueAlert_6e21c52fd0b59fcc5a4298458f7b4896,
   "@/components/admin/PaymentIssueAlert#PaymentIssueAlert": PaymentIssueAlert_a5a55d8a055fddb304862e051d206479,
   "@/components/admin/WithdrawalAlert#WithdrawalAlert": WithdrawalAlert_28582ff71d5dfcf597814fda38fbfdaa,

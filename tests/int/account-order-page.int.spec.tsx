@@ -337,23 +337,21 @@ describe('tela do pedido', () => {
       desistencia: { em: '2026-12-15T14:32:00.000Z' },
     })
     render((await open('K7P-2Q9M')) as ReactElement)
-    const section = region('Desistir da compra')
+    const section = region('Desistência da compra')
     expect(within(section).getByRole('status').textContent).toBe(
-      'Desistência recebida em 15/12/2026 às 11:32.Vamos enviar a confirmação para o seu e-mail.',
+      'Desistência recebida em 15 de dezembro de 2026 às 11:32.Vamos enviar a confirmação para o seu e-mail.',
     )
     expect(within(section).queryByRole('button')).toBeNull()
     expect(section.className).not.toContain('print:hidden')
   })
 
-  test('estorno parcial ou contestação: o contato da loja no lugar do botão', async () => {
+  test.each([
+    ['chargedBack', 'Pagamento contestado'],
+    ['inReview', 'Em análise pela loja'],
+  ] as const)('%s: o contato da loja no lugar do botão', async (key, label) => {
     state.get.mockResolvedValue({
       ...ORDER,
-      situation: {
-        key: 'chargedBack',
-        label: 'Pagamento contestado',
-        canWithdraw: false,
-        showContact: true,
-      },
+      situation: { key, label, canWithdraw: false, showContact: true },
     })
     render((await open('K7P-2Q9M')) as ReactElement)
     const section = region('Desistir da compra')
@@ -361,10 +359,9 @@ describe('tela do pedido', () => {
     expect(within(section).queryByRole('button')).toBeNull()
   })
 
-  test('devolvido, em análise ou cancelado: nada de desistir', async () => {
+  test('devolvido ou cancelado: nada de desistir', async () => {
     for (const situation of [
       { key: 'refunded', label: 'Pagamento devolvido' },
-      { key: 'inReview', label: 'Em análise pela loja' },
       { key: 'cancelled', label: 'Cancelado' },
     ] as const) {
       state.get.mockResolvedValue({
@@ -388,9 +385,9 @@ describe('tela do pedido', () => {
         desistencia: { em: '2026-12-15T14:32:00.000Z' },
       })
       render((await open('K7P-2Q9M')) as ReactElement)
-      const section = region('Desistir da compra')
+      const section = region('Desistência da compra')
       expect(within(section).getByRole('status').textContent).toContain(
-        'Desistência recebida em 15/12/2026 às 11:32.',
+        'Desistência recebida em 15 de dezembro de 2026 às 11:32.',
       )
       expect(within(section).queryByRole('button')).toBeNull()
       cleanup()

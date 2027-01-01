@@ -1,0 +1,28 @@
+@import '@payloadcms/ui/scss';
+
+.failed-alerts {
+  p {
+    margin: 0 0 base(0.5);
+  }
+
+  &__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: base(0.5);
+
+    li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: base(0.5);
+    }
+  }
+}
+
+// O `opacity` dos links do painel de boas-vindas deixaria o texto do aviso abaixo de 4,5:1.
+.dashboard .before-dashboard .failed-alerts a:hover {
+  opacity: 1;
+}

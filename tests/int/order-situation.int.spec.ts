@@ -40,14 +40,22 @@ const rows: Row[] = [
     false,
     true,
   ],
-  ['pago sem estoque', { status: 'processing', stockIssue: STOCK_ISSUE }, 'inReview', false, false],
-  ['pago em dobro', { status: 'processing', stockIssue: DOUBLE_PAYMENT }, 'inReview', false, false],
+  ['pago sem estoque', { status: 'processing', stockIssue: STOCK_ISSUE }, 'inReview', false, true],
+  ['pago em dobro', { status: 'processing', stockIssue: DOUBLE_PAYMENT }, 'inReview', false, true],
   [
     'marca interna desconhecida',
     { status: 'processing', stockIssue: 'outra' },
     'inReview',
     false,
+    true,
+  ],
+  // O andamento que a loja não conhece nunca vira "Pagamento aprovado" com o botão.
+  [
+    'andamento desconhecido',
+    { status: 'na-transportadora' as SituationInput['status'] },
+    'inReview',
     false,
+    true,
   ],
   [
     'desistência pedida',
@@ -93,7 +101,7 @@ const rows: Row[] = [
     { status: 'processing', stockIssue: STOCK_ISSUE, withdrawalRequestedAt: NOW },
     'inReview',
     false,
-    false,
+    true,
   ],
   [
     'cancelado com desistência',

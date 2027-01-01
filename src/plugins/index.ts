@@ -226,19 +226,20 @@ export const plugins: Plugin[] = [
           ...defaultCollection.admin,
           group: 'Loja',
           // A compra é sempre com conta: o pedido grava a cliente (`customer`), e o
-          // `customerEmail` do plugin fica vazio (src/payments/mercadopago/settle.ts).
+          // `customerEmail` do plugin fica vazio (src/payments/mercadopago/settle.ts) e fora do painel.
           defaultColumns: [
             'createdAt',
             'code',
             'customer',
             'amount',
             'status',
+            'withdrawalRequestedAt',
             'stockIssue',
             'paymentIssue',
-            'withdrawalRequestedAt',
           ],
-          // Sem isto a busca usa o título do plugin (`createdAt`) e o banco recusa: data não
-          // aceita busca por texto.
+          // O pedido tem um nome só: o código que a cliente vê e que vai no e-mail ao dono. O
+          // título do plugin é a data.
+          useAsTitle: 'code',
           listSearchableFields: [...(defaultCollection.admin?.listSearchableFields ?? []), 'code'],
         },
         fields: [
@@ -251,7 +252,10 @@ export const plugins: Plugin[] = [
             access: SERVER_ONLY_FIELD,
             admin: {
               readOnly: true,
-              components: { Field: '@/components/admin/StockIssueAlert#StockIssueAlert' },
+              components: {
+                Cell: '@/components/admin/IssueCell#IssueCell',
+                Field: '@/components/admin/StockIssueAlert#StockIssueAlert',
+              },
             },
           },
           // Marcado por `settlePayment` quando o Mercado Pago estorna (tudo ou parte) ou contesta
@@ -264,7 +268,10 @@ export const plugins: Plugin[] = [
             access: SERVER_ONLY_FIELD,
             admin: {
               readOnly: true,
-              components: { Field: '@/components/admin/PaymentIssueAlert#PaymentIssueAlert' },
+              components: {
+                Cell: '@/components/admin/IssueCell#IssueCell',
+                Field: '@/components/admin/PaymentIssueAlert#PaymentIssueAlert',
+              },
             },
           },
           // A desistência da compra pela loja (P-1185): gravada só por `requestWithdrawal`
@@ -307,8 +314,14 @@ export const plugins: Plugin[] = [
             },
           },
           // Nome, variação e preço da compra em cada item (src/fields/itemSnapshot.ts), copiados da transação.
-          // O `shippingAddress` do plugin fica fora do painel: o checkout grava o `delivery`.
-          ...withItemSnapshot(hidePluginField(defaultCollection.fields, 'shippingAddress')),
+          // Fora do painel, do plugin: o `shippingAddress` (o checkout grava o `delivery`) e o
+          // `customerEmail` (o e-mail da cliente está na conta dela, no campo Cliente).
+          ...withItemSnapshot(
+            hidePluginField(
+              hidePluginField(defaultCollection.fields, 'shippingAddress'),
+              'customerEmail',
+            ),
+          ),
           // Endereço, frete e contato copiados da transação por `settlePayment` (src/fields/checkoutData.ts).
           orderDeliveryFields,
           shippingChargeFields,

@@ -8,7 +8,7 @@ import {
   OWNER_ALERT_TASK,
   PAYMENT_QUEUE,
 } from '@/payments/jobs/names'
-import { CHECKED_MONEY_ADVICE, HELD_MONEY_ADVICE } from '@/lib/orderIssue'
+import { CHECKED_MONEY_ADVICE, HELD_MONEY_ADVICE, WITHDRAWAL_ADVICE } from '@/lib/orderIssue'
 import { OWNER_ALERTS, queueOwnerAlert, sendOwnerAlert } from '@/payments/jobs/ownerAlert'
 import config from '@/payload.config'
 
@@ -23,6 +23,9 @@ let payload: Payload
 const startedAt = new Date()
 const stamp = startedAt.getTime()
 const ADMIN_EMAIL = `dono-aviso-${stamp}@exemplo.com.br`
+/** A tarefa da fila que manda o aviso: entra na chave que evita o e-mail em dobro. */
+const JOB = 77
+type Sent = { to: string; subject: string; text: string; headers?: Record<string, string> }
 
 beforeAll(async () => {
   payload = await getPayload({ config })
@@ -47,15 +50,19 @@ function captureEmail() {
 describe('o e-mail do aviso', () => {
   test('pedido pago sem estoque: vai ao admin, com o que fazer e os links do painel, sem dado do cliente', async () => {
     const send = captureEmail()
-    await sendOwnerAlert(await createLocalReq({}, payload), {
-      kind: 'sem-estoque',
-      order: 41,
-      transaction: 52,
-      payment: 'ORD123',
-    })
+    await sendOwnerAlert(
+      await createLocalReq({}, payload),
+      {
+        kind: 'sem-estoque',
+        order: 41,
+        transaction: 52,
+        payment: 'ORD123',
+      },
+      JOB,
+    )
     expect(send).toHaveBeenCalledTimes(1)
-    const message = send.mock.calls[0]![0] as { to: string[]; subject: string; text: string }
-    expect(message.to).toContain(ADMIN_EMAIL)
+    const message = send.mock.calls[0]![0] as Sent
+    expect(message.to).toBe(ADMIN_EMAIL)
     expect(message.subject).toBe(`Loja 7 Toco: ${OWNER_ALERTS['sem-estoque'].subject}`)
     expect(message.text).toContain(OWNER_ALERTS['sem-estoque'].body)
     // O texto do dono, inteiro: o mesmo que o alerta do pedido diz no painel.
@@ -70,12 +77,16 @@ describe('o e-mail do aviso', () => {
 
   test('total pago diferente: o e-mail traz o valor da compra e o total pago, em reais', async () => {
     const send = captureEmail()
-    await sendOwnerAlert(await createLocalReq({}, payload), {
-      kind: 'total-pago-diferente',
-      order: 41,
-      amount: 5780,
-      paid: 5781,
-    })
+    await sendOwnerAlert(
+      await createLocalReq({}, payload),
+      {
+        kind: 'total-pago-diferente',
+        order: 41,
+        amount: 5780,
+        paid: 5781,
+      },
+      JOB,
+    )
     const { text } = send.mock.calls[0]![0] as { text: string }
     expect(text).toMatch(/Valor da compra: R\$\s57,80\n/u)
     expect(text).toMatch(/Total pago no Mercado Pago: R\$\s57,81\n/u)
@@ -83,7 +94,7 @@ describe('o e-mail do aviso', () => {
 
   test('aviso sem número: o texto e a assinatura, sem linhas em branco sobrando', async () => {
     const send = captureEmail()
-    await sendOwnerAlert(await createLocalReq({}, payload), { kind: 'sem-ip' })
+    await sendOwnerAlert(await createLocalReq({}, payload), { kind: 'sem-ip' }, JOB)
     const { text } = send.mock.calls[0]![0] as { text: string }
     expect(text).toBe(`${OWNER_ALERTS['sem-ip'].body}\n\nAviso automático da Loja 7 Toco.`)
   })
@@ -145,13 +156,17 @@ describe('o e-mail do aviso', () => {
   // Texto do dono (29/12/2026). O assunto não é o do "aprovado sem pedido", que manda reembolsar.
   test('pedido não criado: manda esperar e conferir, com a tentativa e o pagamento, sem dado da cliente', async () => {
     const send = captureEmail()
-    await sendOwnerAlert(await createLocalReq({}, payload), {
-      kind: 'pedido-nao-criado',
-      transaction: 52,
-      payment: 'ORD123',
-    })
-    const message = send.mock.calls[0]![0] as { to: string[]; subject: string; text: string }
-    expect(message.to).toContain(ADMIN_EMAIL)
+    await sendOwnerAlert(
+      await createLocalReq({}, payload),
+      {
+        kind: 'pedido-nao-criado',
+        transaction: 52,
+        payment: 'ORD123',
+      },
+      JOB,
+    )
+    const message = send.mock.calls[0]![0] as Sent
+    expect(message.to).toBe(ADMIN_EMAIL)
     expect(message.subject).toBe(
       'Loja 7 Toco: a loja não conseguiu criar o pedido de um pagamento aprovado',
     )
@@ -210,10 +225,14 @@ describe('o e-mail do aviso', () => {
 
   test('produto sem medidas: o e-mail diz o número do produto e leva ao painel dele', async () => {
     const send = captureEmail()
-    await sendOwnerAlert(await createLocalReq({}, payload), {
-      kind: 'produto-sem-medidas',
-      product: 12,
-    })
+    await sendOwnerAlert(
+      await createLocalReq({}, payload),
+      {
+        kind: 'produto-sem-medidas',
+        product: 12,
+      },
+      JOB,
+    )
     const { subject, text } = send.mock.calls[0]![0] as { subject: string; text: string }
     expect(subject).toBe('Loja 7 Toco: produto sem peso ou medidas')
     expect(text).toMatch(/^O produto nº 12 está publicado sem peso ou medidas\. /)
@@ -223,11 +242,15 @@ describe('o e-mail do aviso', () => {
 
   test('variação sem medidas: o número da variação no texto, e os links dela e do produto', async () => {
     const send = captureEmail()
-    await sendOwnerAlert(await createLocalReq({}, payload), {
-      kind: 'variacao-sem-medidas',
-      product: 12,
-      variant: 34,
-    })
+    await sendOwnerAlert(
+      await createLocalReq({}, payload),
+      {
+        kind: 'variacao-sem-medidas',
+        product: 12,
+        variant: 34,
+      },
+      JOB,
+    )
     const { text } = send.mock.calls[0]![0] as { text: string }
     expect(text).toMatch(/^A variação nº 34 está publicada sem peso ou medidas\. /)
     expect(text).toMatch(/\nProduto nº 12: http\S+\/admin\/collections\/products\/12\n/)
@@ -240,6 +263,16 @@ describe('o e-mail do aviso', () => {
       const marked = kind === 'produto-sem-medidas' || kind === 'variacao-sem-medidas'
       expect(body.includes('{numero}')).toBe(marked)
     }
+  })
+
+  // Texto do dono (item 7): não enviar o pedido que ainda não saiu.
+  test('desistência: diz para não enviar, e o que fazer se já enviou', () => {
+    expect(WITHDRAWAL_ADVICE).toBe(
+      'Se ainda não enviou o pedido, não envie: reembolse o valor inteiro no painel do Mercado Pago. Se já enviou, confira se está dentro dos 7 dias a partir do recebimento, combine a devolução com ela (o frete da volta é da loja) e reembolse no painel do Mercado Pago. O estoque não volta sozinho: ajuste quando o produto voltar.',
+    )
+    expect(OWNER_ALERTS.desistencia.body).toBe(
+      `Uma cliente pediu, pela loja, a desistência de um pedido (direito de arrependimento). A loja manda a ela a confirmação por e-mail. ${WITHDRAWAL_ADVICE}`,
+    )
   })
 
   test.each(Object.keys(OWNER_ALERTS))('cada aviso tem assunto e texto (%s)', (kind) => {
@@ -256,9 +289,143 @@ describe('o e-mail do aviso', () => {
         ? Promise.resolve({ docs: [], totalDocs: 0 } as never)
         : find(args)) as typeof find)
     await expect(
-      sendOwnerAlert(await createLocalReq({}, payload), { kind: 'contestado', order: 1 }),
+      sendOwnerAlert(await createLocalReq({}, payload), { kind: 'contestado', order: 1 }, JOB),
     ).rejects.toThrow('Aviso ao dono: nenhuma conta de admin')
     expect(send).not.toHaveBeenCalled()
+  })
+})
+
+// B2 (P-2473): um endereço recusado não derruba o aviso das outras contas.
+describe('um e-mail por conta de admin', () => {
+  const SECOND = `dono2-aviso-${stamp}@exemplo.com.br`
+  let second: number
+  beforeAll(async () => {
+    second = (
+      await payload.create({
+        collection: 'users',
+        data: { email: SECOND, password: 'senha-longa-do-dono-de-teste', roles: ['admin'] },
+      })
+    ).id
+  })
+  afterAll(async () => {
+    await payload.delete({ collection: 'users', id: second })
+  })
+  const alert = async (job = JOB) =>
+    sendOwnerAlert(await createLocalReq({}, payload), { kind: 'contestado', order: 1 }, job)
+  const sentTo = (send: ReturnType<typeof captureEmail>) =>
+    send.mock.calls.map(([message]) => (message as Sent).to)
+
+  test('cada conta recebe a sua mensagem, nunca a lista das outras', async () => {
+    const send = captureEmail()
+    await alert()
+    expect(sentTo(send).sort()).toEqual([ADMIN_EMAIL, SECOND].sort())
+  })
+
+  test.each([ADMIN_EMAIL, SECOND])(
+    'uma recusada (%s): a outra recebe, a tarefa termina, e o log diz só o número da conta',
+    async (refused) => {
+      const error = vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
+      const send = vi
+        .spyOn(payload, 'sendEmail')
+        .mockImplementation((message) =>
+          (message as Sent).to === refused
+            ? Promise.reject(Object.assign(new Error(`recusado ${refused}`), { code: 'http_422' }))
+            : Promise.resolve(undefined as never),
+        )
+      await expect(alert()).resolves.toBeUndefined()
+      expect(sentTo(send)).toHaveLength(2)
+      const logged = JSON.stringify(error.mock.calls)
+      expect(error).toHaveBeenCalledTimes(1)
+      expect(error.mock.calls[0]![0]).toMatchObject({
+        msg: 'Aviso ao dono: o e-mail a uma conta de admin falhou',
+        kind: 'contestado',
+        userID: expect.any(Number),
+        code: 'http_422',
+      })
+      expect(logged).not.toContain('@')
+    },
+  )
+
+  // A falha que passa não pode custar o aviso a uma conta: a chave evita o e-mail em dobro na outra.
+  test.each(['http_429', 'http_503', 'sem_resposta', undefined])(
+    'uma falhou por causa que passa (%s): a outra recebe, e a fila tenta de novo',
+    async (code) => {
+      vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
+      const send = vi
+        .spyOn(payload, 'sendEmail')
+        .mockImplementation((message) =>
+          (message as Sent).to === ADMIN_EMAIL
+            ? Promise.reject(Object.assign(new Error('falhou'), { code }))
+            : Promise.resolve(undefined as never),
+        )
+      await expect(alert()).rejects.toThrow('Aviso ao dono: um e-mail não saiu')
+      expect(sentTo(send).sort()).toEqual([ADMIN_EMAIL, SECOND].sort())
+    },
+  )
+
+  test('todas recusadas: falha, e a fila tenta de novo', async () => {
+    vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
+    const send = vi.spyOn(payload, 'sendEmail').mockRejectedValue(new Error('Resend fora'))
+    await expect(alert()).rejects.toThrow('Aviso ao dono: nenhum e-mail saiu')
+    expect(send).toHaveBeenCalledTimes(2)
+  })
+
+  // B1: a nova tentativa da fila leva a mesma chave, e o Resend não entrega de novo.
+  test('a chave anti-repetição: a mesma na nova tentativa, outra por conta e por tarefa', async () => {
+    const send = captureEmail()
+    await alert(77)
+    await alert(77)
+    await alert(78)
+    const keys = send.mock.calls.map(([message]) => {
+      const { to, headers } = message as Sent
+      return { to, key: headers?.['Idempotency-Key'] }
+    })
+    expect(keys.every(({ key }) => !!key && key.length <= 256 && !key.includes('@'))).toBe(true)
+    const of = (to: string) => keys.filter((sent) => sent.to === to).map(({ key }) => key)
+    for (const to of [ADMIN_EMAIL, SECOND]) {
+      const [first, retry, other] = of(to)
+      expect(retry).toBe(first)
+      expect(other).not.toBe(first)
+    }
+    expect(of(ADMIN_EMAIL)[0]).not.toBe(of(SECOND)[0])
+  })
+})
+
+// B3 (texto 2 do item 7): o dono e a cliente chamam o pedido pelo mesmo nome.
+describe('o nome do pedido no aviso', () => {
+  const orderLine = (send: ReturnType<typeof captureEmail>) =>
+    (send.mock.calls[0]![0] as Sent).text.split('\n').find((line) => line.startsWith('Pedido '))
+
+  test('com o código do pedido, o mesmo da cliente, e o número', async () => {
+    const order = await payload.create({
+      collection: 'orders',
+      data: { items: [], amount: 1000, currency: 'BRL', status: 'processing' } as never,
+      context: { disableRevalidate: true },
+    })
+    const send = captureEmail()
+    await sendOwnerAlert(
+      await createLocalReq({}, payload),
+      { kind: 'contestado', order: order.id },
+      JOB,
+    )
+    expect(order.code).toMatch(/^[A-Z0-9]{3}-[A-Z0-9]{4}$/)
+    expect(orderLine(send)).toMatch(
+      new RegExp(
+        `^Pedido ${order.code} \\(nº ${order.id}\\): http\\S+/admin/collections/orders/${order.id}$`,
+      ),
+    )
+  })
+
+  test('sem conseguir ler o código: o e-mail sai como antes, só com o número', async () => {
+    vi.spyOn(payload.logger, 'error').mockImplementation(() => undefined)
+    const findOne = payload.db.findOne.bind(payload.db)
+    vi.spyOn(payload.db, 'findOne').mockImplementation(((args: Parameters<typeof findOne>[0]) =>
+      args.collection === 'orders'
+        ? Promise.reject(new Error('banco fora'))
+        : findOne(args)) as typeof findOne)
+    const send = captureEmail()
+    await sendOwnerAlert(await createLocalReq({}, payload), { kind: 'contestado', order: 41 }, JOB)
+    expect(orderLine(send)).toMatch(/^Pedido nº 41: http/)
   })
 })
 
@@ -376,6 +543,8 @@ describe('a fila desiste de confirmar a desistência à cliente (Decreto 7.962, 
   test('o aviso diz o que fazer: confirmar à cliente por fora', () => {
     const { subject, body } = OWNER_ALERTS['desistencia-sem-email']
     expect(subject).toBe('confirmação da desistência não chegou à cliente')
-    expect(body).toMatch(/confirme a ela, por e-mail, que a desistência foi recebida/)
+    expect(body).toBe(
+      'A loja não conseguiu enviar à cliente, depois de várias tentativas, o e-mail que confirma a desistência dela (a lei pede a confirmação na hora). Abra o pedido e, no campo Cliente, abra a conta dela para ver o e-mail (o celular está em Contato, no pedido) e confirme a ela, por e-mail, que a desistência foi recebida, com a data e a hora do alerta no topo do pedido.',
+    )
   })
 })

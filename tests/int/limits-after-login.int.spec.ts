@@ -8,6 +8,8 @@ import * as previous from '@/app/(app)/checkout/anterior/route'
 import * as status from '@/app/(app)/checkout/estado/route'
 import * as pixOpen from '@/app/(app)/checkout/pix-aberto/route'
 import * as attempt from '@/app/(app)/checkout/tentativa/route'
+import * as cartJoinRoute from '@/app/(app)/conta/carrinho/route'
+import * as withdrawalRoute from '@/app/(app)/conta/desistencia/route'
 import * as signupRoute from '@/app/(app)/conta/cadastro/route'
 import * as codeRoute from '@/app/(app)/conta/codigo/route'
 import * as emailRoute from '@/app/(app)/conta/email/route'
@@ -362,6 +364,41 @@ describe('conta: o limite da cliente conta depois do anti-robô', () => {
 })
 
 describe('conta logada: o limite conta depois do login', () => {
+  // A3 do item 7: 10 pedidos sem conta no mesmo IP da operadora barravam a desistência da cliente.
+  describe.each([
+    { path: '/conta/desistencia', limit: 'withdrawal', route: withdrawalRoute.POST, foreign: 403 },
+    // A junção do carrinho pede o segredo dele: o pedido de outro site não muda nada sem ele.
+    { path: '/conta/carrinho', limit: 'cartJoin', route: cartJoinRoute.POST, foreign: null },
+  ] as const)('POST $path', ({ path, limit, route, foreign }) => {
+    const send = (ip: string, who: Who) => route(post(path, ip, who))
+
+    test('sem conta: 401 no contador de fora, sem gastar a vez da cliente; cheio, 429 só para ele', async () => {
+      const ip = freshIp()
+      await almostFull(limit, ip)
+      for (let i = 0; i < 3; i++) expect((await send(ip, 'sem conta')).status).toBe(401)
+      // A cliente passa da porta: o corpo vazio é dela (400), e a vez dela acaba aí.
+      expect((await send(ip, 'cliente')).status).toBe(400)
+      expect((await send(ip, 'cliente')).status).toBe(429)
+      await spend(limit, ip, OUTSIDE)
+      expect((await send(ip, 'sem conta')).status).toBe(429)
+    })
+
+    if (foreign) {
+      test('de outro site, mesmo com o login: 403 no contador de fora', async () => {
+        const ip = freshIp()
+        await almostFull(limit, ip)
+        for (let i = 0; i < 3; i++) expect((await send(ip, 'outro site')).status).toBe(foreign)
+        expect((await send(ip, 'cliente')).status).toBe(400)
+      })
+    }
+
+    test('sem conta, o corpo nem é lido', async () => {
+      const request = post(path, freshIp(), 'sem conta')
+      expect((await route(request)).status).toBe(401)
+      expect(request.bodyUsed).toBe(false)
+    })
+  })
+
   test('troca do e-mail: sem conta, só o contador de fora; o da cliente fica livre', async () => {
     const ip = freshIp()
     await spend('emailChange', ip, OUTSIDE)

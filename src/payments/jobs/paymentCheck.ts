@@ -50,23 +50,25 @@ const CHECK_UNANSWERED_AFTER_MS = PAYMENT.pixExpirationMinutes * MIN + PIX_EXPIR
 const CHECK_EVERY_MS = 10 * MIN
 
 /** Tentativas lidas por rodada, no máximo, em cada grupo: as rodadas seguintes pegam o resto, em rodízio. */
-const PER_RUN = { open: 25, closed: 10, refunded: 5, paid: 15 } as const
+const PER_RUN = { open: 25, closed: 10, refunded: 5, held: 5, paid: 15 } as const
 
 /** Tentativa encerrada sem pedido: relida por esse tempo, para pegar a aprovação tardia. */
 const RECHECK_CLOSED_MS = 7 * 24 * 60 * MIN
 
 /**
- * Tentativa fechada como estornada ou contestada, sem pedido: relida por esse tempo, porque uma
- * contestação leva semanas e pode voltar a aprovada (dinheiro sem pedido).
+ * Tentativa fechada como estornada ou contestada, sem pedido, ou com a marca de dinheiro: relida por
+ * esse tempo, porque uma contestação leva semanas e pode voltar a aprovada (dinheiro sem pedido), e
+ * o aviso do reembolso que o dono fez no Mercado Pago pode se perder.
  */
 const RECHECK_REFUNDED_MS = 120 * 24 * 60 * MIN
 
 /**
- * Os detalhes gravados da que tem marca de dinheiro e não está em disputa: aprovada, também com
- * estorno parcial (o dono já foi avisado), ou reembolsada inteira. Com qualquer outro, também um
- * que a loja não conhece, está.
+ * Os detalhes gravados da que tem marca de dinheiro e o dinheiro ainda está com a loja: aprovada,
+ * também com estorno parcial. O dono já foi avisado e ainda não reembolsou tudo.
  */
-const NOT_IN_DISPUTE = ['accredited', 'approved', 'partially_refunded', REFUNDED_DETAIL]
+const HELD_DETAILS = ['accredited', 'approved', 'partially_refunded']
+/** Com qualquer detalhe fora destes, também um que a loja não conhece, a marcada está em disputa. */
+const NOT_IN_DISPUTE = [...HELD_DETAILS, REFUNDED_DETAIL]
 
 /** Tentativa com pedido: relida por esse tempo, para pegar estorno e contestação (D-0038). */
 const RECHECK_PAID_MS = 120 * 24 * 60 * MIN
@@ -130,6 +132,8 @@ const CARD_UNCHECKED =
  * - estornadas ou contestadas sem pedido, criadas nos últimos 120 dias: a que volta a aprovada
  *   ganha a mesma marca, e a contestação que anda avisa o dono; também a marcada que a cliente
  *   contestou, que está liberada e, aprovada de novo, volta a barrar;
+ * - marcadas com dinheiro sem pedido, criadas nos últimos 120 dias: o reembolso libera a conta da
+ *   cliente, também sem o aviso do MP (P-2081);
  * - pagas, criadas nos últimos 120 dias: o estorno e a contestação marcam o pedido (D-0038).
  * As abertas primeiro: são as que seguram a cliente. A falha de uma tentativa vai ao log, só com
  * o id, e não para as outras: a rodada seguinte tenta de novo. `now`: o relógio das idades;
@@ -144,6 +148,8 @@ export async function runPaymentCheck(
   const started = Date.now()
   let checked = 0
   let failed = 0
+  // A tentativa que a leitura muda de grupo (a contestada que volta a aprovada) não é lida 2 vezes.
+  const seen = new Set<number>()
   for (const group of GROUPS) {
     const where = scope ? { and: [group.where(now), scope] } : group.where(now)
     const attempts = await rotatingPage(req, where, PER_RUN[group.name], now)
@@ -153,6 +159,8 @@ export async function runPaymentCheck(
         req.payload.logger.warn({ msg: OUT_OF_TIME, group: group.name, checked, failed })
         return { checked, failed }
       }
+      if (seen.has(tx.id)) continue
+      seen.add(tx.id)
       checked++
       try {
         await checkAttempt(req, client, tx, now)
@@ -218,8 +226,8 @@ const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = 
     }),
   },
   {
-    // A com marca de dinheiro só é relida
-    // enquanto contestada: a cliente pode comprar, e a que volta a aprovada tem de barrar e avisar.
+    // A com marca de dinheiro, aqui só a contestada: a cliente pode comprar, e a que volta a
+    // aprovada tem de barrar e avisar.
     name: 'refunded',
     where: (now): Where => ({
       and: [
@@ -236,6 +244,26 @@ const GROUPS: { name: keyof typeof PER_RUN; where: (now: number) => Where }[] = 
             },
           ],
         },
+        { paymentMethod: { equals: 'mercadopago' } },
+        { createdAt: { greater_than: before(now, RECHECK_REFUNDED_MS) } },
+      ],
+    }),
+  },
+  {
+    // O dinheiro sem pedido que ainda está com a loja, à espera do reembolso. Com teto próprio: não
+    // tira a vez das contestadas. Sem o detalhe gravado, também: o `not_in` de cima não pega o vazio.
+    name: 'held',
+    where: (now): Where => ({
+      and: [
+        { status: { in: CLOSED } },
+        moneyIssue,
+        {
+          or: [
+            { 'mercadopago.statusDetail': { exists: false } },
+            { 'mercadopago.statusDetail': { in: HELD_DETAILS } },
+          ],
+        },
+        { 'mercadopago.reference': { exists: true } },
         { paymentMethod: { equals: 'mercadopago' } },
         { createdAt: { greater_than: before(now, RECHECK_REFUNDED_MS) } },
       ],

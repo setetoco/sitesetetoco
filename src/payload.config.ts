@@ -22,6 +22,7 @@ import { fileURLToPath } from 'url'
 import { adminOnlyDocumentLocks } from '@/access/adminOnlyDocumentLocks'
 import { adminOnlyJobStats } from '@/access/adminOnlyJobStats'
 import { adminOnlyPreferences } from '@/access/adminOnlyPreferences'
+import { closedJobs } from '@/access/closedJobs'
 import { Categories } from '@/collections/Categories'
 import { Materials } from '@/collections/Materials'
 import { Media } from '@/collections/Media'
@@ -42,6 +43,7 @@ import { capRestReads } from '@/lib/http/readCaps'
 import { TIME_ZONE } from '@/lib/locale'
 import { rateLimitTable } from '@/lib/rateLimit/table'
 import { paymentJobs } from '@/payments/jobs'
+import { failedAlertEndpoints } from '@/payments/jobs/failedAlerts'
 import { getServerSideURL } from '@/utilities/getURL'
 import { plugins } from './plugins'
 import { searchTextIndex } from './plugins/search'
@@ -129,6 +131,8 @@ export default buildConfig({
       ]
     },
   }),
+  // O "Já resolvi" dos avisos por e-mail que não saíram (src/components/BeforeDashboard/).
+  endpoints: failedAlertEndpoints,
   // Resend em produção; nos testes e sem a chave, nunca envia (src/lib/email.ts, P-1201).
   email: emailAdapter(),
   globals: [Header, Footer, Catalog, Shipping],
@@ -155,6 +159,7 @@ export default buildConfig({
 })
   .then(adminOnlyDocumentLocks)
   .then(adminOnlyJobStats)
+  .then(closedJobs)
   .then(adminOnlyPreferences)
   // Por último: o teto das leituras e o erro limpo valem também para o que os plugins e o Payload
   // criaram.

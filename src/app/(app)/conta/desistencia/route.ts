@@ -1,18 +1,14 @@
-import configPromise from '@payload-config'
-import { getPayload } from 'payload'
 import { z } from 'zod'
 
 import { checkRole } from '@/access/utilities'
 import { ACCOUNT_MESSAGES, accountBody, accountFail } from '@/lib/auth/accountRoute'
-import { fromForeignSite } from '@/lib/http/foreignSite'
 import { requestWithdrawal } from '@/lib/order/withdrawal'
 import { WITHDRAWAL_MESSAGES } from '@/lib/order/withdrawalMessages'
 import { WITHDRAWAL_REASONS, type WithdrawalReason } from '@/lib/order/withdrawalReasons'
-import { limitRoute } from '@/lib/rateLimit/route'
+import { signedInGate } from '@/lib/rateLimit/route'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { kickPaymentQueue } from '@/payments/jobs/kick'
 import { queuedPaymentWork } from '@/payments/jobs/queued'
-import { signedInUser } from '@/lib/auth/signedInUser'
 
 /**
  * Tempo máximo na hospedagem (P-1140): o de todas as rotas do checkout e da conta, que falam com o
@@ -28,7 +24,8 @@ export const maxDuration = 120
  * - 400: corpo fora do formato; 401: sem login; 403: de outro site (D-0052, `fromForeignSite`).
  * - 404: pedido que não existe, de outra conta, ou conta que não compra (a mesma resposta).
  * - 409: a situação não deixa (estorno, contestação, problema interno, cancelado): a tela mostra
- *   o contato. 429: limite por IP. 503: falha do banco ou da fila (nada gravado).
+ *   o contato. 429: limite por IP, contado só depois do login (`signedInGate`). 503: falha do banco
+ *   ou da fila (nada gravado).
  */
 const reasons = Object.keys(WITHDRAWAL_REASONS) as [WithdrawalReason, ...WithdrawalReason[]]
 const schema = z.object({
@@ -39,22 +36,14 @@ const schema = z.object({
 const noStore = { 'Cache-Control': 'no-store' }
 
 export async function POST(request: Request): Promise<Response> {
-  const limited = await limitRoute('withdrawal', request)
-  if (limited) return limited
-  let payload
   try {
-    payload = await getPayload({ config: configPromise })
-  } catch (error) {
-    console.error('Desistência: falha ao abrir o Payload', safeErrorFields(error))
-    return accountFail(503, ACCOUNT_MESSAGES.unavailable)
-  }
-  if (fromForeignSite(payload, request)) return accountFail(403, ACCOUNT_MESSAGES.invalid)
-  const body = await accountBody(request, schema)
-  if (!body) return accountFail(400, ACCOUNT_MESSAGES.invalid)
-  try {
-    // Lança com o banco fora (503 abaixo): o `auth` do Payload, sozinho, diria "sem login".
-    const user = await signedInUser(payload, request.headers)
-    if (!user) return accountFail(401, ACCOUNT_MESSAGES.login)
+    const gate = await signedInGate(request, { ip: 'withdrawal', foreignSite: true }, (status) =>
+      accountFail(status, status === 401 ? ACCOUNT_MESSAGES.login : ACCOUNT_MESSAGES.invalid),
+    )
+    if (!gate.ok) return gate.response
+    const { payload, user } = gate
+    const body = await accountBody(request, schema)
+    if (!body) return accountFail(400, ACCOUNT_MESSAGES.invalid)
     if (!checkRole(['customer'], user)) return accountFail(404, WITHDRAWAL_MESSAGES.notFound)
     const { result, req } = await requestWithdrawal(
       payload,

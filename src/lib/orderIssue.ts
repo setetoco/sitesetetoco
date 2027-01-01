@@ -82,3 +82,10 @@ export const REFUNDED_DETAIL = 'refunded'
  * documentação dele descreve de formas contrárias. Um detalhe fora desta lista não libera nada.
  */
 export const DISPUTE_DETAILS: readonly string[] = ['in_process', 'settled', 'reimbursed']
+
+/**
+ * O que o dono faz com a desistência da cliente: o final do alerta do painel e do e-mail dele. O
+ * pedido que ainda não saiu não sai. Texto do dono (01/01/2027).
+ */
+export const WITHDRAWAL_ADVICE =
+  'Se ainda não enviou o pedido, não envie: reembolse o valor inteiro no painel do Mercado Pago. Se já enviou, confira se está dentro dos 7 dias a partir do recebimento, combine a devolução com ela (o frete da volta é da loja) e reembolse no painel do Mercado Pago. O estoque não volta sozinho: ajuste quando o produto voltar.'

@@ -63,6 +63,12 @@ const READ_INTERVAL_MS = 10_000
  */
 const READING_MAX_MS = 120_000
 
+/**
+ * As tentativas pagas sem o pedido que este servidor já pôs no log: a tela aberta pergunta a cada
+ * poucos segundos, e o mesmo erro se repetiria a cada resposta.
+ */
+const loggedWithoutOrder = new Set<number>()
+
 /** O QR lido no MP: o código, a imagem e a validade (o resto vem da tentativa). */
 type PixRead = Pick<NonNullable<CheckoutStatus['pix']>, 'qrCode' | 'qrCodeBase64' | 'expiresAt'>
 
@@ -287,12 +293,15 @@ async function statusOf(
       if (!order) {
         // O dinheiro entrou, e o pedido não existe mais: apagado do banco, a ligação some junto (a
         // falha do banco sobe, e a rota responde 503). A tela segue esperando, e o log diz qual
-        // tentativa.
-        payload.logger.error({
-          msg: 'Estado da compra: tentativa paga sem o pedido',
-          transactionID: tx.id,
-          ...(orderID !== undefined ? { orderID } : {}),
-        })
+        // tentativa, uma vez.
+        if (!loggedWithoutOrder.has(tx.id)) {
+          loggedWithoutOrder.add(tx.id)
+          payload.logger.error({
+            msg: 'Estado da compra: tentativa paga sem o pedido',
+            transactionID: tx.id,
+            ...(orderID !== undefined ? { orderID } : {}),
+          })
+        }
         return status('aguardando')
       }
       // Defesa: a compra de outra conta, ou de uma apagada, nunca aparece.

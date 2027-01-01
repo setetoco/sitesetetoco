@@ -1,3 +1,4 @@
+import { type PostgresAdapter, sql } from '@payloadcms/db-postgres'
 import { commitTransaction, createLocalReq, initTransaction, killTransaction } from 'payload'
 import type { Payload, PayloadRequest, Where } from 'payload'
 
@@ -35,6 +36,24 @@ export type WithdrawalResult =
   /** O pedido existe, mas a situação não deixa (estorno, contestação, problema interno, cancelado). */
   | { status: 'refused' }
 
+/**
+ * Quanto a desistência espera a linha do pedido, se outra gravação a segura (um estorno chegando, o
+ * dono salvando o pedido). Passou: o erro sobe, a rota responde 503 "tente de novo", e repetir é
+ * seguro.
+ */
+const ORDER_LOCK_WAIT_MS = 3_000
+
+/**
+ * Muda o prazo de cada consulta, só dentro da transação do `req`. Não o `lock_timeout`: ele recomeça
+ * a cada um que prende a linha na nossa frente.
+ */
+async function setWaitLimit(req: PayloadRequest, value: number | 'default'): Promise<void> {
+  const adapter = req.payload.db as unknown as PostgresAdapter
+  const session = req.transactionID ? adapter.sessions?.[await req.transactionID] : undefined
+  if (!session) throw new Error('Desistência sem transação do banco')
+  await session.db.execute(sql.raw(`set local statement_timeout to ${value}`))
+}
+
 type Written = Pick<Order, 'id' | 'code' | 'withdrawalRequestedAt'>
 
 /**
@@ -66,6 +85,7 @@ export async function requestWithdrawal(
   const shouldCommit = await initTransaction(req)
   let written: Written | null
   try {
+    await setWaitLimit(req, ORDER_LOCK_WAIT_MS)
     written = (await payload.db.updateOne({
       collection: 'orders',
       where: { and: [...mine, ...WITHDRAWABLE] },
@@ -78,6 +98,7 @@ export async function requestWithdrawal(
       options: { atomic: true },
       req,
     })) as Written | null
+    await setWaitLimit(req, 'default')
     if (written) {
       await queueOwnerAlert(req, { kind: 'desistencia', order: written.id })
       await payload.jobs.queue({

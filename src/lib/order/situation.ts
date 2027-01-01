@@ -26,7 +26,7 @@ export type Situation = {
   label: string
   /** O botão "Desistir da compra" aparece (decisão 1). */
   canWithdraw: boolean
-  /** A tela mostra o contato da loja no lugar do botão (estorno parcial, contestação). */
+  /** A tela mostra o contato da loja no lugar do botão (estorno parcial, contestação, em análise). */
   showContact: boolean
 }
 
@@ -70,10 +70,12 @@ const situation = (
  * 1. dinheiro devolvido inteiro (só a marca, lida no Mercado Pago, D-0100): nada a fazer;
  * 2. contestação e estorno parcial: sem o botão, com o contato (decisão 1);
  * 3. problema interno (pago sem estoque, em dobro): "Em análise pela loja", sem o botão
- *    (decisão 6); o termo interno nunca chega à cliente;
+ *    (decisão 6), com o contato; o termo interno nunca chega à cliente;
  * 4. desistência já pedida: sem o botão (repetir mostra a mesma confirmação);
  * 5. cancelado (e o andamento `refunded` sem a marca: ninguém disse que o dinheiro voltou);
- * 6. pago ou concluído: o botão aparece; o prazo da lei o dono confere (decisão 1).
+ * 6. pago ou concluído: o botão aparece; o prazo da lei o dono confere (decisão 1);
+ * 7. andamento que a loja não conhece: o mais seguro, "Em análise pela loja".
+ * A gravação da desistência usa a mesma regra (`WITHDRAWABLE` em `withdrawal.ts`).
  */
 export function orderSituation(order: SituationInput): Situation {
   if (order.paymentIssue === PAYMENT_ISSUES.refunded) return situation('refunded')
@@ -84,11 +86,24 @@ export function orderSituation(order: SituationInput): Situation {
     return situation('partiallyRefunded', { showContact: true })
   }
   // Qualquer marca de problema interno (`STOCK_ISSUE`, `DOUBLE_PAYMENT` ou outra que venha).
-  if (order.stockIssue) {
-    return situation('inReview')
-  }
+  if (order.stockIssue) return situation('inReview', { showContact: true })
   if (order.withdrawalRequestedAt) return situation('withdrawalRequested')
-  if (order.status === 'cancelled' || order.status === 'refunded') return situation('cancelled')
-  if (order.status === 'completed') return situation('completed', { canWithdraw: true })
-  return situation('paid', { canWithdraw: true })
+  const { status } = order
+  switch (status) {
+    case 'cancelled':
+    case 'refunded':
+      return situation('cancelled')
+    case 'completed':
+      return situation('completed', { canWithdraw: true })
+    case 'processing':
+    case null:
+    case undefined:
+      return situation('paid', { canWithdraw: true })
+    default: {
+      // Andamento novo no banco sem linha aqui reprova o `tsc`.
+      const unknown: never = status
+      void unknown
+      return situation('inReview', { showContact: true })
+    }
+  }
 }

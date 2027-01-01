@@ -27,10 +27,11 @@ const MINUTE = 60
  * lugar só. Leitura que a tela repete sozinha (estado da compra a cada 5 s, "Conferir" a
  * cada 2 s) tem folga para várias abas e para muitos clientes atrás do mesmo IP da operadora.
  *
- * Cadastro, "esqueci a senha", reenvio, código, troca do e-mail, pagamento e as rotas do checkout
- * (D-0098, P-2078): o limite da cliente conta só depois do login ou do anti-robô. O pedido que
- * chega sem conta, de outro site ou sem passar no anti-robô gasta outro contador do mesmo limite
- * (`OUTSIDE`, com o maior número da rota), e nunca a vez da cliente no mesmo IP.
+ * Cadastro, "esqueci a senha", reenvio, código, troca do e-mail, pagamento, desistência, junção do
+ * carrinho e as rotas do checkout (D-0098, P-2078): o limite da cliente conta só depois do login ou
+ * do anti-robô. O pedido que chega sem conta, de outro site ou sem passar no anti-robô gasta outro
+ * contador do mesmo limite (`OUTSIDE`, com o maior número da rota), e nunca a vez da cliente no
+ * mesmo IP.
  */
 export const LIMITS = {
   login: { points: 10, duration: 15 * MINUTE },
@@ -134,6 +135,10 @@ export const LIMITS = {
   // máximo 1 vez por dia (a chave é a causa e, no item sem medidas, o produto ou a variação).
   // Por dia, e não por hora: o plano do Resend manda 100 e-mails por dia.
   shippingAlarm: { points: 1, duration: 24 * 60 * MINUTE },
+  // Não é limite de pedidos: o "Já resolvi" do dono num aviso por e-mail que não saiu
+  // (`src/payments/jobs/failedAlerts.ts`; a chave é o pedido da desistência ou a tarefa da fila).
+  // 10 anos: a falha fica no banco, e o aviso resolvido não pode voltar ao painel.
+  alertResolved: { points: 1, duration: 10 * 365 * 24 * 60 * MINUTE },
 } as const satisfies Record<string, { points: number; duration: number }>
 
 export type LimitName = keyof typeof LIMITS
@@ -148,7 +153,8 @@ export const OUTSIDE = 'fora'
  * O resumo de cada chave (decisão 5 da parte 6, LGPD): a tabela guarda o nome do limite e um
  * HMAC da chave (o IP, o e-mail, a conta), com um segredo derivado do segredo da loja
  * (`PAYLOAD_SECRET`). Sem o segredo, quem lê o banco não refaz o IP nem o e-mail testando os
- * possíveis. Trocar o segredo zera os contadores (só isso).
+ * possíveis. Trocar o segredo zera os contadores, e os avisos já
+ * resolvidos voltam ao painel (`alertResolved`); nada mais.
  */
 const keySecrets = new Map<string, Buffer>()
 function keySecret(payload: Payload): Buffer {
@@ -497,6 +503,26 @@ export async function markState(
   const row = rows[0] as { expire: number | string } | undefined
   if (!row) return 'none'
   return Number(row.expire) === expire ? 'same' : 'other'
+}
+
+/** Quais das `keys` têm a marca de `firstInWindow` na janela do limite `name`. */
+export async function markedKeys(
+  payload: Payload,
+  name: LimitName,
+  keys: string[],
+): Promise<Set<string>> {
+  const byStored = new Map(keys.map((key) => [storedKey(payload, name, key), key]))
+  if (byStored.size === 0) return new Set()
+  const adapter = payload.db as unknown as PostgresAdapter
+  const table = sql.identifier(RATE_LIMIT_TABLE)
+  const list = sql.join(
+    [...byStored.keys()].map((key) => sql`${key}`),
+    sql`, `,
+  )
+  const { rows } = await adapter.drizzle.execute(
+    sql`select key from ${table} where key in (${list}) and expire >= ${Date.now()}`,
+  )
+  return new Set(rows.flatMap((row) => byStored.get((row as { key: string }).key) ?? []))
 }
 
 /** Apaga a marca de `firstInWindow`: a próxima vez de `key` conta como a 1ª. */

@@ -19,11 +19,11 @@ import {
  */
 const MESSAGE: Record<string, string> = {
   [PAYMENT_ISSUES.refunded]:
-    'Atenção: pagamento estornado. O valor inteiro foi devolvido ao cliente no Mercado Pago. Não envie o pedido; se já enviou, confira no painel do Mercado Pago. O estoque não voltou sozinho.',
+    'Atenção: pagamento estornado. O valor inteiro foi devolvido à cliente no Mercado Pago. Não envie o pedido; se já enviou, confira no painel do Mercado Pago. O estoque não voltou sozinho.',
   [PAYMENT_ISSUES.partiallyRefunded]:
-    'Atenção: pagamento com estorno parcial. Parte do valor foi devolvida ao cliente no Mercado Pago. Confira no painel do Mercado Pago o que foi devolvido antes de enviar.',
+    'Atenção: pagamento com estorno parcial. Parte do valor foi devolvida à cliente no Mercado Pago. Confira no painel do Mercado Pago o que foi devolvido antes de enviar.',
   [PAYMENT_ISSUES.chargedBack]:
-    'Atenção: pagamento contestado. O cliente contestou o pagamento no cartão. Não envie o pedido até conferir a contestação no painel do Mercado Pago.',
+    'Atenção: pagamento contestado. A cliente contestou o pagamento no cartão. Não envie o pedido até conferir a contestação no painel do Mercado Pago.',
   [ATTEMPT_ISSUES.approvedWithoutOrder]: `Atenção: pagamento aprovado sem pedido. O Mercado Pago aprovou esta tentativa depois de ela ter sido encerrada, ou devolveu parte do valor antes de a loja criar o pedido. Confira no painel do Mercado Pago. ${HELD_MONEY_ADVICE}`,
   // A mesma frase do aviso por e-mail (`cartao-em-analise`, D-0107).
   [ATTEMPT_ISSUES.longReview]:

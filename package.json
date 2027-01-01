@@ -33,7 +33,6 @@
     "@jhb.software/payload-cloudinary-plugin": "0.5.0",
     "@payloadcms/admin-bar": "3.97.0",
     "@payloadcms/db-postgres": "3.97.0",
-    "@payloadcms/email-resend": "3.97.0",
     "@payloadcms/live-preview-react": "3.97.0",
     "@payloadcms/next": "3.97.0",
     "@payloadcms/plugin-cloud-storage": "3.97.0",

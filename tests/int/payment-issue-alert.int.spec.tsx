@@ -63,7 +63,7 @@ describe('alerta de problema no pagamento do pedido', () => {
   test('contestado: não enviar até conferir a contestação', () => {
     renderAlert(PAYMENT_ISSUES.chargedBack)
     const text = screen.getByRole('alert').textContent
-    expect(text).toMatch(/^Atenção: pagamento contestado\. O cliente contestou/)
+    expect(text).toMatch(/^Atenção: pagamento contestado\. A cliente contestou/)
     expect(text).toMatch(/Não envie o pedido até conferir a contestação/)
   })
 

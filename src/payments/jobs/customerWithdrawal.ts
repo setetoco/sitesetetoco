@@ -1,8 +1,9 @@
 import { createLocalReq, type PayloadRequest, type TaskConfig } from 'payload'
 
 import { brand } from '@/lib/brand'
+import { longDateTime } from '@/lib/dateTimeText'
+import { sendOnceHeaders } from '@/lib/emailOnce'
 import { orderRefOf } from '@/lib/order/ref'
-import { withdrawalDateTime } from '@/lib/order/withdrawalTime'
 import type { Order, User } from '@/payload-types'
 
 import { CUSTOMER_WITHDRAWAL_TASK } from './names'
@@ -24,7 +25,7 @@ export const CUSTOMER_WITHDRAWAL_EMAIL = {
     [
       'Olá,',
       '',
-      `Recebemos a sua desistência do pedido ${ref} em ${withdrawalDateTime(at)} (horário de Brasília).`,
+      `Recebemos a sua desistência do pedido ${ref} em ${longDateTime(at)} (horário de Brasília).`,
       '',
       'Vamos responder por este e-mail para combinar a devolução. Se a desistência estiver dentro dos 7 dias do recebimento do pedido, devolvemos todo o valor pago, com o frete, pelo mesmo meio de pagamento.',
       '',
@@ -38,11 +39,13 @@ export const CUSTOMER_WITHDRAWAL_EMAIL = {
 
 /**
  * Manda a confirmação. Sem a desistência gravada, ou sem a conta da cliente, lança: a fila tenta
- * de novo e, no fim, o log avisa (sem o endereço).
+ * de novo, com a mesma chave (`job`: a cliente não recebe 2 confirmações), e, no fim, o log avisa
+ * (sem o endereço).
  */
 export async function sendCustomerWithdrawal(
   req: PayloadRequest,
   input: CustomerWithdrawalInput,
+  job: number | string,
 ): Promise<void> {
   const { payload } = req
   const order = (await payload.db.findOne({
@@ -62,11 +65,13 @@ export async function sendCustomerWithdrawal(
   if (!user?.email) throw new Error('Desistência: conta da cliente sem e-mail')
   const ref = orderRefOf(order)
   const link = `${payload.config.serverURL}/orders/${encodeURIComponent(ref)}`
-  await payload.sendEmail({
+  const message = {
     to: user.email,
     subject: CUSTOMER_WITHDRAWAL_EMAIL.subject(ref),
     text: CUSTOMER_WITHDRAWAL_EMAIL.body(ref, order.withdrawalRequestedAt, link),
-  })
+  }
+  const headers = sendOnceHeaders(`${CUSTOMER_WITHDRAWAL_TASK}/${job}`, message)
+  await payload.sendEmail({ ...message, headers })
 }
 
 /** Tentativas da fila depois da 1ª. */
@@ -78,12 +83,14 @@ export const customerWithdrawalTask: TaskConfig<typeof CUSTOMER_WITHDRAWAL_TASK>
   inputSchema: [{ name: 'order', type: 'number', required: true }],
   // Como o aviso ao dono: de 1 min em diante, dobrando; cobre o Resend fora por uma meia hora.
   retries: { attempts: ATTEMPTS, backoff: { type: 'exponential', delay: 60_000 } },
-  handler: async ({ input, req }) => {
-    await sendCustomerWithdrawal(req, input as CustomerWithdrawalInput)
+  handler: async ({ input, job, req }) => {
+    await sendCustomerWithdrawal(req, input as CustomerWithdrawalInput, job.id)
     return { output: {} }
   },
   // A última falha: a cliente ficou sem a confirmação que a lei pede. O log avisa e o aviso ao
-  // dono entra na fila (com um `req` novo, como em `outrosPix`), só com o número do pedido.
+  // dono entra na fila, só com o número do pedido. Com um `req` novo, como em `outrosPix`: o aviso
+  // fica fora da transação de quem encerra a tarefa presa (stuckJobs.ts), para uma falha do banco
+  // ali não o apagar. O preço: se ela repetir, o dono pode receber 2.
   onFail: async ({ input, req, taskStatus }) => {
     if ((taskStatus?.totalTried ?? 0) < ATTEMPTS) return
     const { order } = input as CustomerWithdrawalInput

@@ -203,10 +203,29 @@ describe('pedidos no painel: a lista', () => {
       'customer',
       'amount',
       'status',
+      // Logo depois do andamento: na última coluna, a desistência ficava fora da tela em 1440 px.
+      'withdrawalRequestedAt',
       'stockIssue',
       'paymentIssue',
-      'withdrawalRequestedAt',
     ])
+    // Sem problema, a célula fica em branco (o Payload escreveria "<Nenhum(a) …>").
+    for (const name of ['stockIssue', 'paymentIssue']) {
+      const field = orders.fields.find((f) => 'name' in f && f.name === name)
+      expect(field?.admin?.components, name).toMatchObject({
+        Cell: '@/components/admin/IssueCell#IssueCell',
+      })
+    }
+  })
+
+  test('o título do pedido é o código que a cliente vê, não a data', async () => {
+    const orders = (await config).collections.find((c) => c.slug === 'orders')!
+    expect(orders.admin.useAsTitle).toBe('code')
+  })
+
+  test('o "Email do cliente" do plugin, sempre vazio, fica fora do painel', async () => {
+    const orders = (await config).collections.find((c) => c.slug === 'orders')!
+    const field = orders.flattenedFields.find((f) => f.name === 'customerEmail')
+    expect(field?.admin).toMatchObject({ hidden: true })
   })
 
   test('a busca da lista acha o pedido pelo código, inteiro ou em parte, sem ligar para maiúsculas', async () => {

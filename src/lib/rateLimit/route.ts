@@ -51,8 +51,8 @@ export type SignedInGate =
   { ok: true; payload: Payload; user: User } | { ok: false; response: Response }
 
 /**
- * A porta das rotas que só a dona logada usa (checkout e troca de e-mail; P-2078, D-0098), antes
- * de ler o corpo:
+ * A porta das rotas que só a dona logada usa (checkout, troca de e-mail, desistência e junção
+ * do carrinho; P-2078, D-0098), antes de ler o corpo:
  * 1. de outro site (`foreignSite`, nas rotas que gravam só com o cookie) → `fail(403)`;
  * 2. sem login → `fail(401)`; os 2 gastam só o contador de fora do limite `ip`;
  * 3. com login, o limite `ip` da cliente e, se houver, o `account`, pela conta.

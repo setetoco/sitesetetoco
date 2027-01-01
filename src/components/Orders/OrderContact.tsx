@@ -9,8 +9,8 @@ const COPY = ORDERS_COPY.withdraw
 const filled = (value: string | null | undefined) => value?.trim() || null
 
 /**
- * O contato da loja no pedido que não se desiste pela loja (estorno parcial, contestação:
- * decisão 1): o e-mail e o telefone da linha legal do rodapé (global `footer`), com a mesma regra
+ * O contato da loja no pedido que não se desiste pela loja (estorno parcial, contestação, em
+ * análise: decisão 1): o e-mail e o telefone da linha legal do rodapé (global `footer`), com a mesma regra
  * do exemplo (somem em produção). Sem eles, aponta o rodapé.
  */
 export async function OrderContact() {

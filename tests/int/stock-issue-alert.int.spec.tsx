@@ -35,10 +35,10 @@ describe('alerta de problema no pedido', () => {
     )
   })
 
-  test('pagamento em dobro: diz que o cliente pagou 2× o mesmo carrinho, sem falar de estoque em falta', () => {
+  test('pagamento em dobro: diz que a cliente pagou 2× o mesmo carrinho, sem falar de estoque em falta', () => {
     renderAlert(DOUBLE_PAYMENT)
     const text = screen.getByRole('alert').textContent
-    expect(text).toMatch(/^Atenção: pagamento em dobro — reembolsar\. O cliente pagou/)
+    expect(text).toMatch(/^Atenção: pagamento em dobro — reembolsar\. A cliente pagou/)
     expect(text).toMatch(/duas vezes/)
     expect(text).not.toMatch(/faltou estoque/)
     expect(text).toMatch(/reembolso deste pagamento pelo painel do Mercado Pago/)

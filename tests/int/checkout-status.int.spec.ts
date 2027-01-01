@@ -396,7 +396,7 @@ describe('estado a partir da transação e do pedido', () => {
     ['tentativa recusada sem o meio gravado', 'recusado', { status: 'failed', paymentId: null }],
     ['Pix vencido', 'expirado', { status: 'expired', statusDetail: 'expired' }],
     ['Pix cancelado', 'cancelado', { status: 'cancelled', statusDetail: 'by_collector' }],
-    // Estorno é da etapa 15; até lá, reembolsado não é mais pago.
+    // A tentativa devolvida, sem pedido nem marca de dinheiro, não é mais paga.
     ['pagamento reembolsado', 'cancelado', { status: 'refunded' }],
   ])('%s → %s (sem ler o MP)', async (_, estado, opts) => {
     const { reference } = await attempt(opts)
@@ -881,14 +881,15 @@ describe('estado a partir da transação e do pedido', () => {
     },
   )
 
-  // A tentativa paga aponta um pedido que a leitura não trouxe: a tela segue esperando, e o dono
-  // fica sabendo (o dinheiro entrou).
-  test('o pedido da tentativa paga foi apagado do banco → aguardando, e o erro no log só com o id da tentativa', async () => {
+  // A tentativa paga aponta um pedido que a leitura não trouxe: a tela segue esperando, e o log diz
+  // (o dinheiro entrou), uma vez: a tela aberta pergunta a cada poucos segundos.
+  test('o pedido da tentativa paga foi apagado do banco → aguardando, e um erro só no log, com o id da tentativa', async () => {
     const a = await attempt()
     const orderID = await paid(a)
     await payload.db.deleteOne({ collection: 'orders', where: { id: { equals: orderID } } })
     const log = vi.spyOn(payload.logger, 'error')
     try {
+      expect(await status(a.reference)).toEqual({ estado: 'aguardando' })
       expect(await status(a.reference)).toEqual({ estado: 'aguardando' })
       expect(log.mock.calls).toEqual([[{ msg: expect.any(String), transactionID: a.tx.id }]])
     } finally {

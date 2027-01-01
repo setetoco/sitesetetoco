@@ -24,6 +24,7 @@ vi.mock('next/navigation', () => ({
 }))
 
 const { default: AccountLayout } = await import('@/app/(app)/(account)/layout')
+const { pageOwner } = await import('@/providers/Auth/PageOwner')
 
 const layout = async () =>
   render((await AccountLayout({ children: <h1>Meus pedidos</h1> })) as ReactElement)
@@ -45,10 +46,13 @@ describe('moldura da conta', () => {
   test('com login, o menu da conta (fileira no celular e coluna ao lado); sem login, nenhum', async () => {
     await layout()
     expect(screen.getAllByRole('navigation', { name: 'Minha conta' })).toHaveLength(2)
+    // De quem é a tela, também no pedido não encontrado, que não passa pela página.
+    expect(pageOwner()).toBe(42)
     cleanup()
     state.user = null
     await layout()
     expect(screen.queryByRole('navigation')).toBeNull()
+    expect(pageOwner()).toBeUndefined()
     state.user = { id: 42 }
   })
 })

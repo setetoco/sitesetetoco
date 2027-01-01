@@ -357,10 +357,11 @@ A cliente nunca recebe as marcas (`stockIssue`, `paymentIssue`). A situação qu
 | --- | --- |
 | 1. Dinheiro devolvido inteiro: só pela marca `estornado`, nunca pelo andamento (D-0100) | Não |
 | 2. Contestação e estorno parcial | Não; no lugar, o contato da loja |
-| 3. Problema interno ("Em análise pela loja", D-0055) | Não |
+| 3. Problema interno ("Em análise pela loja", D-0055) | Não; no lugar, o contato da loja (D-0113) |
 | 4. Desistência já pedida | Não |
 | 5. Cancelado | Não |
 | 6. Pago ou concluído | Sim |
+| 7. Andamento que a loja não conhece: "Em análise pela loja" | Não; no lugar, o contato da loja |
 
 ### Leitura dos pedidos da conta
 
@@ -376,11 +377,11 @@ A Confirmação mostra o mesmo código (`pedido` do estado da compra) e a varia�
 
 ## Desistência da compra pela loja
 
-A cliente desiste pela própria loja, na tela do pedido (P-1185; Decreto 7.962/2013, art. 5º, §§ 1º e 4º), do pedido inteiro, com o motivo opcional (D-0055). O botão aparece quando a situação deixa (`canWithdraw`: pago ou concluído, sem estorno, contestação, problema interno nem desistência); o prazo da lei (7 dias do recebimento) o dono confere, porque a loja não grava a data da entrega. Com estorno parcial ou contestação, a tela mostra o contato da loja no lugar do botão.
+A cliente desiste pela própria loja, na tela do pedido (P-1185; Decreto 7.962/2013, art. 5º, §§ 1º e 4º), do pedido inteiro, com o motivo opcional (D-0055). O botão aparece quando a situação deixa (`canWithdraw`: pago ou concluído, sem estorno, contestação, problema interno nem desistência); o prazo da lei (7 dias do recebimento) o dono confere, porque a loja não grava a data da entrega. Com estorno parcial, contestação ou em análise, a tela mostra o contato da loja no lugar do botão.
 
 A rota `POST /conta/desistencia` ([rotas e API](../../05-backend/rotas-e-api.md)) chama `requestWithdrawal` (`src/lib/order/withdrawal.ts`), que numa transação:
 
-1. grava `withdrawalRequestedAt` (a data e a hora do servidor) e `withdrawalReason` numa instrução só, com a mesma regra do botão escrita como condição do banco: dois cliques gravam uma desistência só, e um estorno gravado antes (mesmo no mesmo instante: o Postgres confere a linha de novo depois da trava) a barra. O teste compara as duas regras em toda combinação de andamento e marcas de problema; a desistência repetida tem teste próprio;
+1. grava `withdrawalRequestedAt` (a data e a hora do servidor) e `withdrawalReason` numa instrução só, com a mesma regra do botão escrita como condição do banco: dois cliques gravam uma desistência só, e um estorno gravado antes (mesmo no mesmo instante: o Postgres confere a linha de novo depois da trava) a barra. O teste compara as duas regras em toda combinação de andamento e marcas de problema; a desistência repetida tem teste próprio. Se outra gravação segura a linha do pedido, espera no máximo 3 s: depois, 503, e repetir é seguro;
 2. põe na fila o aviso ao dono (`desistencia`) e a confirmação por e-mail à cliente (`confirmarDesistencia`), que levam só o número do pedido. Se a fila falha, nada é gravado.
 
 - **Repetir** devolve a mesma confirmação, sem e-mail novo, também depois de um estorno.
@@ -389,6 +390,7 @@ A rota `POST /conta/desistencia` ([rotas e API](../../05-backend/rotas-e-api.md)
 - **Salvar o pedido no painel** também não a apaga: o `keepServerMarks` trava a linha e lê de novo as marcas do servidor antes de gravar.
 - **A promessa de devolver o valor com o frete** vale dentro dos 7 dias do recebimento (o texto da tela e do e-mail diz assim).
 - **O estoque** não volta sozinho, e o reembolso é no painel do Mercado Pago até a etapa 15 (D-0038).
+- **O que o dono faz** (`WITHDRAWAL_ADVICE` em `src/lib/orderIssue.ts`, no alerta do pedido e no e-mail): o pedido que ainda não saiu não sai, e o valor inteiro é reembolsado sem esperar; o que já saiu, só depois de combinar a devolução (D-0113).
 
 ## Proteções contra cobrança em dobro
 

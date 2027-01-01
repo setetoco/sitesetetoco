@@ -11,6 +11,7 @@ import {
   QUIET_EMAIL_ADAPTER,
   RESEND_TEST_FROM,
 } from '@/lib/email'
+import { sendOnceHeaders } from '@/lib/emailOnce'
 
 /**
  * E-mail da loja (P-1201): Resend em produção, com chave e remetente obrigatórios; fora dela,
@@ -73,7 +74,7 @@ describe('qual adaptador cada ambiente usa', () => {
 
   test('em produção, com os dois: Resend, do remetente, com o nome da marca', () => {
     const { adapter } = start(PROD)
-    expect(adapter.name).toBe('resend-rest')
+    expect(adapter.name).toBe('resend')
     expect(adapter.defaultFromAddress).toBe(FROM)
     expect(adapter.defaultFromName).toBe(brand.name)
   })
@@ -92,7 +93,7 @@ describe('qual adaptador cada ambiente usa', () => {
 
   test('fora de produção com a chave: Resend, do remetente de teste dele ou do EMAIL_FROM', () => {
     const dev = start({ NODE_ENV: 'development', RESEND_API_KEY: KEY }).adapter
-    expect(dev.name).toBe('resend-rest')
+    expect(dev.name).toBe('resend')
     expect(dev.defaultFromAddress).toBe(RESEND_TEST_FROM)
     const own = start({ NODE_ENV: 'development', RESEND_API_KEY: KEY, EMAIL_FROM: FROM }).adapter
     expect(own.defaultFromAddress).toBe(FROM)
@@ -136,7 +137,78 @@ describe('o envio pelo Resend', () => {
     const [url, init] = fetchSpy.mock.calls[0]!
     expect(url).toBe('https://api.resend.com/emails')
     expect((init?.headers as Record<string, string>).Authorization).toBe(`Bearer ${KEY}`)
-    expect(JSON.parse(String(init?.body)).from).toBe(`${brand.name} <${FROM}>`)
+    expect(JSON.parse(String(init?.body))).toEqual({
+      from: `${brand.name} <${FROM}>`,
+      to: CLIENT,
+      subject: 'Pedido #12',
+      html: `<p>${CLIENT}</p>`,
+    })
+    expect(Object.keys(init?.headers as object).sort()).toEqual(['Authorization', 'Content-Type'])
+  })
+
+  // As formas de endereço que o Payload aceita (as do nodemailer), no corpo que o Resend lê.
+  test('endereços com nome e em lista; cópia, resposta e texto puro', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.json({ id: 'email-1' }, { status: 200 }))
+    const { adapter } = start(PROD)
+    await adapter.sendEmail({
+      from: { name: 'Painel', address: 'painel@loja-exemplo.com.br' },
+      to: [{ name: 'Ana', address: 'ana@exemplo.com' }, 'bia@exemplo.com'],
+      cc: 'copia@exemplo.com',
+      bcc: { name: '', address: 'oculta@exemplo.com' },
+      replyTo: 'resposta@exemplo.com',
+      subject: 'Oi',
+      text: 'texto',
+    })
+    expect(JSON.parse(String(fetchSpy.mock.calls[0]![1]?.body))).toEqual({
+      from: 'Painel <painel@loja-exemplo.com.br>',
+      to: ['ana@exemplo.com', 'bia@exemplo.com'],
+      cc: 'copia@exemplo.com',
+      bcc: ['oculta@exemplo.com'],
+      reply_to: 'resposta@exemplo.com',
+      subject: 'Oi',
+      text: 'texto',
+    })
+  })
+
+  // B1 do item 7: a chave vai no cabeçalho do pedido ao Resend, nunca dentro do e-mail.
+  test('a chave anti-repetição vai no cabeçalho do pedido, e não no e-mail', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(Response.json({ id: 'email-1' }, { status: 200 }))
+    const { adapter } = start(PROD)
+    await adapter.sendEmail({ ...message, headers: sendOnceHeaders('tarefa/1', message) })
+    const init = fetchSpy.mock.calls[0]![1]!
+    expect((init.headers as Record<string, string>)['Idempotency-Key']).toMatch(
+      /^tarefa\/1\/[0-9a-f]{64}$/,
+    )
+    expect(JSON.parse(String(init.body))).not.toHaveProperty('headers')
+  })
+
+  test.each([
+    ['anexo', { attachments: [{ filename: 'a.pdf', content: 'x' }] }],
+    ['outro cabeçalho', { headers: { 'X-Outro': '1' } }],
+    ['sem destinatário', { to: undefined }],
+  ])('o que a loja não manda (%s): erro, e nada vai à rede', async (_name, extra) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const { adapter } = start(PROD)
+    await expect(adapter.sendEmail({ ...message, ...extra })).rejects.toThrow(/^E-mail: /)
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ['200 sem o id do envio', Response.json({}, { status: 200 }), 'http_200'],
+    ['200 que não é JSON', new Response('<html>ok</html>', { status: 200 }), 'http_200'],
+    ['recusa em HTML', new Response(`<p>${CLIENT}</p>`, { status: 502 }), 'http_502'],
+    ['corpo vazio', new Response(null, { status: 500 }), 'http_500'],
+  ])('resposta torta (%s) é falha, com o status no código', async (_name, response, code) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(response)
+    const { adapter } = start(PROD)
+    const error = await adapter.sendEmail(message).catch((err: unknown) => err)
+    expect(error).toMatchObject({ name: 'CleanError', originalName: 'ResendError', code })
+    expect((error as Error).message).not.toContain(CLIENT)
+    expect(health.sent).not.toHaveBeenCalled()
   })
 
   test('recusa do Resend: erro limpo (sem a mensagem dele, sem status público) com o status como código', async () => {
@@ -160,7 +232,11 @@ describe('o envio pelo Resend', () => {
     // Sem `status`: o Payload trata como 500 e não mostra a mensagem a quem pediu.
     expect((error as { status?: unknown }).status).toBeUndefined()
     expect((error as { cause?: unknown }).cause).toBeUndefined()
-    expect(error).toMatchObject({ name: 'CleanError', originalName: 'APIError', code: 'http_403' })
+    expect(error).toMatchObject({
+      name: 'CleanError',
+      originalName: 'ResendError',
+      code: 'http_403',
+    })
   })
 
   // P-2469: a chave que não é uma chave válida responde 400, o mesmo status de um pedido torto.
@@ -176,7 +252,7 @@ describe('o envio pelo Resend', () => {
       const error = await adapter.sendEmail(message).catch((err: unknown) => err)
       expect(error).toMatchObject({
         name: 'CleanError',
-        originalName: 'APIError',
+        originalName: 'ResendError',
         code: 'chave_invalida',
       })
       expect(
@@ -264,12 +340,23 @@ describe('o envio pelo Resend', () => {
 
     test('o Resend que não responde no prazo: erro limpo "sem_resposta", marcado, e o envio não fica preso', async () => {
       vi.useFakeTimers()
-      vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise<Response>(() => {}))
+      // Como o `fetch` de verdade: só solta quem espera se o pedido for cancelado.
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(
+          (_url, init) =>
+            new Promise<Response>((_, reject) =>
+              init?.signal?.addEventListener('abort', () =>
+                reject(new DOMException('This operation was aborted', 'AbortError')),
+              ),
+            ),
+        )
       const { adapter } = start(PROD)
       const outcome = adapter.sendEmail(message).catch((err: unknown) => err)
       await vi.advanceTimersByTimeAsync(EMAIL_SEND_TIMEOUT_MS - 1)
       expect(health.failed).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(1)
+      expect(fetchSpy.mock.calls[0]![1]?.signal?.aborted).toBe(true)
       expect(await outcome).toMatchObject({ name: 'CleanError', code: 'sem_resposta' })
       expect(health.failed.mock.calls[0]![1]).toBe('sem_resposta')
       expect(health.sent).not.toHaveBeenCalled()

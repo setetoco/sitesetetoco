@@ -1,7 +1,7 @@
 # Telas da conta: entrar, Minha conta, Meus pedidos e o pedido
 
 > Objetivo: regras das telas da conta: entrar, criar conta, senha, Minha conta, Meus pedidos e o pedido, com a desistência. · Ler antes de: mexer em `/login`, `/create-account`, `/forgot-password`, `/reset-password`, `/logout`, `/account`, `/orders`, `src/components/Account/` ou `src/components/Orders/`. · Fonte de verdade de: as telas da conta e de pedido da cliente.
-> Conferido contra o código em: 2026-12-31, commit 2c3401b.
+> Conferido contra o código em: 2027-01-01, commit e36dae17.
 
 Textos em `src/components/Orders/copy.ts` (D-0056) e, nas telas de entrar e da conta, no topo de cada formulário (D-0052).
 
@@ -50,7 +50,7 @@ Uma regra só, no servidor (`orderSituation`, `src/lib/order/situation.ts`; a or
 | --- | --- | --- |
 | "Pagamento aprovado", "Concluído" | verde | sim |
 | "Desistência recebida" | amarelo | não (a confirmação fica) |
-| "Em análise pela loja" (pago sem estoque ou em dobro, D-0055) | amarelo | não |
+| "Em análise pela loja" (pago sem estoque ou em dobro, D-0055, ou num andamento que a loja não conhece) | amarelo | não: o contato da loja (D-0113) |
 | "Parte do pagamento devolvida", "Pagamento contestado" | amarelo | não: o contato da loja |
 | "Pagamento devolvido", "Cancelado" | neutro | não |
 
@@ -66,13 +66,13 @@ Uma regra só, no servidor (`orderSituation`, `src/lib/order/situation.ts`; a or
 
 ## Desistir da compra (P-1185)
 
-Na coluna da direita, depois da Entrega (seção "Desistir da compra"). O fluxo no servidor: [pedido e pagamento](../../03-arquitetura/fluxos/pedido-e-pagamento.md), "Desistência da compra pela loja".
+Na coluna da direita, depois da Entrega (`WithdrawSection`): "Desistir da compra" e, depois da desistência, "Desistência da compra". A página desenha a seção em toda situação, e ela some quando não tem nada a mostrar: assim, a resposta do envio fica à vista depois da nova leitura da página. O fluxo no servidor: [pedido e pagamento](../../03-arquitetura/fluxos/pedido-e-pagamento.md), "Desistência da compra pela loja".
 
 1. Com o botão (D-0055): o texto do direito ("Você pode desistir da compra em até 7 dias depois de receber o pedido, sem custo de devolução. Devolvemos todo o valor pago, com o frete.") e "Desistir da compra" (secundário). Some na impressão.
-2. O botão abre a pergunta no lugar (`WithdrawPanel`), com o foco nela: "Quer mesmo desistir deste pedido?", o que acontece (pedido inteiro, respondemos por e-mail, a devolução do valor dentro dos 7 dias), o motivo opcional ("Prefiro não dizer", o padrão, e a lista de `src/lib/order/withdrawalReasons.ts`; rádios com a linha de 44 px), "Confirmar desistência" e "Voltar" (o foco volta ao botão, nada é enviado).
-3. Confirmar: um envio só (o botão fica ocupado). Deu certo: "Desistência recebida em <data> às <hora>." com a hora gravada pelo servidor (nunca a do aparelho) e "Vamos enviar a confirmação para o seu e-mail.", com o foco nela; a página é lida de novo e a situação muda. Recusa: a mensagem no formulário (409: "Não é possível desistir deste pedido por aqui. Fale com a gente pelos contatos no fim da página.", e a página é lida de novo com a situação de agora; 429, 503, sem internet: as mensagens da conta).
+2. O botão abre a pergunta no lugar (`WithdrawPanel`), com o foco nela: "Quer mesmo desistir deste pedido?", o que acontece (pedido inteiro, respondemos por e-mail, a devolução do valor dentro dos 7 dias), o motivo opcional ("Prefiro não dizer", o padrão, e a lista de `src/lib/order/withdrawalReasons.ts`; rádios com a linha de 44 px), "Confirmar desistência" (o leitor de tela ouve junto o que acontece) e "Voltar" (o foco volta ao botão, nada é enviado).
+3. Confirmar: um envio só (o botão fica ocupado, e a região viva diz "Enviando…"). Deu certo: "Desistência recebida em <data por extenso> às <hora>." (com a marcação de data) com a hora gravada pelo servidor (nunca a do aparelho) e "Vamos enviar a confirmação para o seu e-mail.", com o foco nela; a página é lida de novo e a situação muda. A situação mudou no meio (409): "Não é possível desistir deste pedido por aqui. Fale com a gente pelos contatos no fim da página." entra no lugar do formulário, com o foco nela, e fica depois da nova leitura da página. A sessão venceu (401): a página lida de novo leva a "Entrar", que volta a este pedido. 429, 503 e sem internet: a mensagem da conta no formulário, que segue aberto.
 4. Já pedida: só a confirmação, em qualquer situação, também depois de um estorno (é a prova da cliente), e ela fica na impressão.
-5. Com estorno parcial ou contestação: o contato da loja no lugar do botão (`OrderContact`: o e-mail, link `mailto:` de 44 px, e o telefone da linha legal do rodapé, com a regra do exemplo; sem eles, aponta os contatos do fim da página).
+5. Com estorno parcial, contestação ou em análise: o contato da loja no lugar do botão (`OrderContact`: o e-mail, link `mailto:` de 44 px, e o telefone da linha legal do rodapé, com a regra do exemplo; sem eles, aponta os contatos do fim da página).
 
 ## Caminhos até o pedido
 

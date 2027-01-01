@@ -5,13 +5,12 @@ import { useEffect, useEffectEvent } from 'react'
 import type { CheckoutPrevious } from '@/lib/checkout/contract'
 
 import { fetchPreviousAttempt } from './api'
+import { MAX_TIMEOUT_MS } from './useStatusWatch'
 
 /** A consulta do pagamento anterior: uma a cada 5 s com a aba à vista (como o `useStatusWatch`). */
 const WATCH_MS = 5_000
 /** O prazo da última consulta, na hora em que a espera acaba. */
 const LAST_CHECK_MS = 10_000
-/** O maior prazo do `setTimeout` (acima dele, dispara na hora). */
-const MAX_TIMEOUT_MS = 2 ** 31 - 1
 
 /**
  * A espera do pagamento anterior (P-1112), depois do 503 `conferindo_anterior`: pergunta à rota só

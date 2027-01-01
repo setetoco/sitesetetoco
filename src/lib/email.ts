@@ -1,9 +1,9 @@
-import { resendAdapter } from '@payloadcms/email-resend'
-import type { EmailAdapter } from 'payload'
+import type { EmailAdapter, SendEmailOptions } from 'payload'
 
 import { brand } from './brand'
 import { isStoreFromAddress } from './emailFrom'
 import { noteEmailFailure, noteEmailSent } from './emailHealth'
+import { IDEMPOTENCY_HEADER } from './emailOnce'
 import { requiredEnv, type Env } from './envKey'
 import { cleanError } from './safeErrorFields'
 
@@ -57,39 +57,40 @@ export const QUIET_EMAIL_ADAPTER: EmailAdapter = ({ payload }) => ({
 /** Quanto a loja espera a resposta do Resend a um envio. */
 export const EMAIL_SEND_TIMEOUT_MS = 10_000
 
+const RESEND_URL = 'https://api.resend.com/emails'
+
 /**
- * O adaptador oficial do Resend com a falha limpa. O dele sobe um `APIError` com a mensagem
- * do Resend (pode citar endereço) e o status dele: um 4xx viraria erro público, e a resposta
- * do "esqueci a senha" mostraria a mensagem. Sobe `cleanError`: sem `status` (o Payload
- * responde 500 sem a mensagem), com o status do Resend no código (`http_403`).
+ * O envio pela API do Resend, só com `fetch`. A falha sobe limpa (`cleanError`): a mensagem do
+ * Resend pode citar o endereço, e nem ela nem o status viram resposta a quem pediu o e-mail (o
+ * Payload responde 500 sem a mensagem); o status vai no código (`http_403`).
  *
- * O envio tem prazo (`sem_resposta`): o oficial não tem, e quem espera o e-mail ficaria preso.
- * Cada envio conta no dia do Resend, e a falha que para os e-mails da loja fica marcada para o
- * painel (`emailHealth`); nem a contagem nem a marca mudam o resultado do envio.
+ * O envio tem prazo (`sem_resposta`), e a chave anti-repetição de quem chama (`sendOnceHeaders`)
+ * vai no cabeçalho do pedido. Cada envio conta no dia do Resend, e a falha que para os e-mails da
+ * loja fica marcada para o painel (`emailHealth`); nem a contagem nem a marca mudam o resultado do
+ * envio.
  */
 function resend(apiKey: string, from: string): EmailAdapter {
-  const official = resendAdapter({ apiKey, defaultFromAddress: from, defaultFromName: brand.name })
-  return (args) => {
-    const adapter = official(args)
-    return {
-      ...adapter,
-      sendEmail: async (message) => {
-        let sent: unknown
-        try {
-          sent = await withDeadline(adapter.sendEmail(message))
-        } catch (error) {
-          const clean = cleanError('E-mail: o envio pelo Resend falhou', failure(error))
-          await quietly(() => noteEmailFailure(args.payload, (clean as { code?: string }).code))
-          throw clean
-        }
-        await quietly(() => noteEmailSent(args.payload, recipientCount(message)))
-        return sent
-      },
-    }
-  }
+  return ({ payload }) => ({
+    name: 'resend',
+    defaultFromAddress: from,
+    defaultFromName: brand.name,
+    sendEmail: async (message) => {
+      // Mensagem que a loja não sabe mandar: erro de programação, antes da rede e da marca.
+      const request = resendRequest(message, `${brand.name} <${from}>`)
+      let sent: unknown
+      try {
+        sent = await postToResend(apiKey, request)
+      } catch (error) {
+        const clean = cleanError('E-mail: o envio pelo Resend falhou', error)
+        await quietly(() => noteEmailFailure(payload, (clean as { code?: string }).code))
+        throw clean
+      }
+      await quietly(() => noteEmailSent(payload, recipientCount(message)))
+      return sent
+    },
+  })
 }
 
-const quiet = () => undefined
 // A contagem e a marca já não lançam (`emailHealth`); aqui, a garantia de que nunca mudam o envio.
 const quietly = async (work: () => Promise<void>): Promise<void> => {
   try {
@@ -99,21 +100,77 @@ const quietly = async (work: () => Promise<void>): Promise<void> => {
   }
 }
 
+type ResendRequest = { headers: Record<string, string>; body: string }
+
+/** A mensagem do Payload no formato do Resend. O que a loja não manda (anexo) lança, sem sumir. */
+function resendRequest(message: SendEmailOptions, defaultFrom: string): ResendRequest {
+  const { from, to, cc, bcc, replyTo, subject, html, text, attachments, headers } = message
+  if (attachments?.length) throw new Error('E-mail: a loja não manda anexo')
+  const { [IDEMPOTENCY_HEADER]: key, ...others } = (headers ?? {}) as Record<string, unknown>
+  if (Object.keys(others).length > 0 || (key !== undefined && typeof key !== 'string')) {
+    throw new Error('E-mail: a loja só manda o cabeçalho da chave anti-repetição')
+  }
+  if (recipientCount({ to }) === 0) throw new Error('E-mail: sem destinatário')
+  return {
+    headers: key ? { [IDEMPOTENCY_HEADER]: key } : {},
+    // O campo que falta não vai (o `JSON.stringify` tira o `undefined`).
+    body: JSON.stringify({
+      from: typeof from === 'object' ? `${from.name} <${from.address}>` : from || defaultFrom,
+      to: addresses(to),
+      cc: addresses(cc),
+      bcc: addresses(bcc),
+      reply_to: addresses(replyTo),
+      subject: subject ?? '',
+      html: html?.toString(),
+      text: text?.toString(),
+    }),
+  }
+}
+
+/** Só os endereços, sem o nome: o texto como veio, ou a lista. */
+function addresses(value: SendEmailOptions['to']): string | string[] | undefined {
+  if (!value || typeof value === 'string') return value || undefined
+  return [value].flat().map((item) => (typeof item === 'string' ? item : item.address))
+}
+
 /**
- * O envio, ou a falha `sem_resposta` passado o prazo. O pedido ao Resend segue sozinho (o
- * adaptador oficial não aceita cancelar) e pode ainda entregar: quem chama trata como falha.
+ * Manda e devolve a resposta do Resend (`{ id }`). Passado o prazo, cancela e falha como
+ * `sem_resposta`: o Resend pode ter aceitado e ainda entregar. A nova tentativa com a mesma chave
+ * não sai em dobro.
  */
-function withDeadline<T>(send: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(Object.assign(new Error(), { name: 'TimeoutError', code: 'sem_resposta' })),
-      EMAIL_SEND_TIMEOUT_MS,
-    )
-  })
-  // A resposta que chega depois do prazo não tem mais quem a espere.
-  send.catch(quiet)
-  return Promise.race([send, late]).finally(() => clearTimeout(timer))
+async function postToResend(apiKey: string, { headers, body }: ResendRequest): Promise<unknown> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), EMAIL_SEND_TIMEOUT_MS)
+  try {
+    const response = await fetch(RESEND_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        ...headers,
+      },
+      body,
+      signal: controller.signal,
+    })
+    const data = parsed(await response.text())
+    if (response.ok && typeof data.id === 'string') return data
+    throw Object.assign(new Error(), { name: 'ResendError', code: failureCode(response, data) })
+  } catch (error) {
+    if (!controller.signal.aborted) throw error
+    throw Object.assign(new Error(), { name: 'TimeoutError', code: 'sem_resposta' })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** O corpo da resposta, ou vazio se não é um objeto JSON (página de erro, corpo vazio). */
+function parsed(text: string): Record<string, unknown> {
+  try {
+    const data: unknown = JSON.parse(text)
+    return typeof data === 'object' && data !== null ? (data as Record<string, unknown>) : {}
+  } catch {
+    return {}
+  }
 }
 
 /** Quantos endereços recebem a mensagem (para, cópia e cópia oculta): o Resend conta cada um. */
@@ -127,28 +184,19 @@ function recipientCount(message: object): number {
   return count(to) + count(cc) + count(bcc)
 }
 
-/**
- * A mensagem que o adaptador oficial monta quando o Resend diz que a chave não é uma chave válida
- * (colada errada ou cortada). Ele responde 400, o status de um pedido torto, ou 401: só a frase
- * separa. Inteira e exata: outra frase que só a contenha não casa. Se o Resend mudar a frase, o
- * caso volta a ser um `http_400` (não marca): o teste do adaptador fixa a de hoje.
- */
-const INVALID_KEY = /^Error sending email: \d{3} validation_error - API key is invalid$/
-
 /** O código da falha quando a chave do Resend não vale (`marksEmailFailure` marca). */
 const INVALID_KEY_CODE = 'chave_invalida'
 
 /**
- * O erro do Resend como `cleanError` lê: o status dele vira o código, e a chave inválida tem o
- * dela. A mensagem do Resend só é lida aqui, para decidir: nunca é guardada nem vai ao log.
+ * O código da falha: o status da resposta, ou o da chave inválida (colada errada ou cortada). Ela
+ * responde 400, o status de um pedido torto, ou 401: só o nome e a frase inteira do Resend separam.
+ * Se ele mudar a frase, o caso volta a ser um `http_400` (não marca): o teste do adaptador fixa a de
+ * hoje. A mensagem do Resend só é lida aqui, para decidir: nunca é guardada nem vai ao log.
  */
-function failure(error: unknown): unknown {
-  const { name, status, message } = (error ?? {}) as {
-    name?: unknown
-    status?: unknown
-    message?: unknown
-  }
-  if (typeof status !== 'number') return error
-  const invalidKey = typeof message === 'string' && INVALID_KEY.test(message)
-  return { name, code: invalidKey ? INVALID_KEY_CODE : `http_${status}` }
+function failureCode({ status }: Response, { name, message }: Record<string, unknown>): string {
+  const invalidKey =
+    (status === 400 || status === 401) &&
+    name === 'validation_error' &&
+    message === 'API key is invalid'
+  return invalidKey ? INVALID_KEY_CODE : `http_${status}`
 }

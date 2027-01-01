@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { getPayload } from 'payload'
 
-import { STOCK_ISSUE } from '@/lib/orderIssue'
+import { WITHDRAWAL_MESSAGES } from '@/lib/order/withdrawalMessages'
+import { PAYMENT_ISSUES, STOCK_ISSUE } from '@/lib/orderIssue'
 import config from '@/payload.config'
 
 import { seedCatalogFixtures } from '../helpers/catalogFixtures'
@@ -327,6 +328,8 @@ test.describe('Meus pedidos', () => {
     await signIn(page, account)
     await page.goto(`${base}/orders/${codes[0]}`)
     const section = page.getByRole('region', { name: 'Desistir da compra' })
+    // Depois da desistência, o título da seção muda.
+    const received = page.getByRole('region', { name: 'Desistência da compra' })
     await section.getByRole('button', { name: 'Desistir da compra' }).click()
     await expect(
       section.getByRole('heading', { name: 'Quer mesmo desistir deste pedido?' }),
@@ -335,14 +338,78 @@ test.describe('Meus pedidos', () => {
     await expectNarrowAccessible(page)
     await page.setViewportSize({ width: 1280, height: 900 })
     await section.getByRole('button', { name: 'Confirmar desistência' }).click()
-    const done = section.getByRole('status')
-    await expect(done).toContainText(/Desistência recebida em \d{2}\/\d{2}\/\d{4} às \d{2}:\d{2}\./)
+    const done = received.getByRole('status')
+    await expect(done).toContainText(
+      /Desistência recebida em \d{1,2} de [a-zç]+ de \d{4} às \d{2}:\d{2}\./,
+    )
     await expect(done).toBeFocused()
-    // A página lida de novo: a situação do pedido mudou, e recarregar mostra a mesma confirmação.
+    // A página lida de novo: a situação do pedido mudou, o foco ficou, e recarregar mostra a mesma
+    // confirmação.
     await expect(page.getByText('Desistência recebida', { exact: true })).toBeVisible()
+    await expect(done).toBeFocused()
     await page.reload()
-    await expect(section.getByRole('status')).toContainText('Desistência recebida em')
+    await expect(received.getByRole('status')).toContainText('Desistência recebida em')
+    await expect(received.getByRole('button')).toHaveCount(0)
+    await expectNarrowAccessible(page)
+  })
+
+  test('pedido em análise: o contato da loja no lugar do botão', async ({ page }) => {
+    const { account, codes } = await customerWithOrders(1, { stockIssue: STOCK_ISSUE })
+    await signIn(page, account)
+    await page.goto(`${base}/orders/${codes[0]}`)
+    const section = page.getByRole('region', { name: 'Desistir da compra' })
+    await expect(section).toContainText('fale com a gente')
     await expect(section.getByRole('button')).toHaveCount(0)
     await expectNarrowAccessible(page)
+  })
+
+  // O pedido muda com a pergunta aberta. Contestado, a página lida de novo traz o contato; devolvido,
+  // a seção ficaria vazia e sumiria: nos dois, a frase da recusa fica, com o foco nela.
+  for (const [issue, badge, contact] of [
+    [PAYMENT_ISSUES.chargedBack, 'Pagamento contestado', true],
+    [PAYMENT_ISSUES.refunded, 'Pagamento devolvido', false],
+  ] as const) {
+    test(`a situação muda na hora de confirmar (${issue}): a recusa fica à vista, com o foco`, async ({
+      page,
+    }) => {
+      const { account, codes } = await customerWithOrders(1)
+      await signIn(page, account)
+      await page.goto(`${base}/orders/${codes[0]}`)
+      const section = page.getByRole('region', { name: 'Desistir da compra' })
+      await section.getByRole('button', { name: 'Desistir da compra' }).click()
+      const payload = await getPayload({ config })
+      await payload.update({
+        collection: 'orders',
+        where: { code: { equals: codes[0] } },
+        data: { paymentIssue: issue },
+        overrideAccess: true,
+      })
+      await section.getByRole('button', { name: 'Confirmar desistência' }).click()
+      await expect(page.getByText(badge, { exact: true })).toBeVisible()
+      const notice = section.getByRole('status')
+      await expect(notice).toHaveText(WITHDRAWAL_MESSAGES.refused)
+      await expect(notice).toBeFocused()
+      await expect(section.getByRole('button')).toHaveCount(0)
+      await expect(section.getByText(/^Para desistir ou tirar dúvidas/)).toHaveCount(
+        contact ? 1 : 0,
+      )
+      await expectNarrowAccessible(page)
+    })
+  }
+
+  test('sessão vencida na hora de confirmar: vai a "Entrar", que volta a este pedido', async ({
+    page,
+  }) => {
+    const { account, codes } = await customerWithOrders(1)
+    await signIn(page, account)
+    await page.goto(`${base}/orders/${codes[0]}`)
+    const section = page.getByRole('region', { name: 'Desistir da compra' })
+    await section.getByRole('button', { name: 'Desistir da compra' }).click()
+    await page.context().clearCookies()
+    await section.getByRole('button', { name: 'Confirmar desistência' }).click()
+    await expect(page).toHaveURL(
+      `${base}/login?redirect=${encodeURIComponent(`/orders/${codes[0]}`)}`,
+    )
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Entrar')
   })
 })

@@ -1,7 +1,7 @@
 # Fluxo: fila do pagamento e avisos ao dono
 
 > Objetivo: mostrar o trabalho que continua depois da resposta: outros Pix, conferência periódica, tarefas presas e avisos por e-mail. · Ler antes de: mexer em `src/payments/jobs/`, no cancelamento de Pix pela fila ou num alerta de dinheiro. · Fonte de verdade de: a fila do pagamento, a conferência periódica e a lista de avisos ao dono.
-> Conferido contra o código em: 2026-12-26, commit c11f37b2.
+> Conferido contra o código em: 2027-01-01, commit e36dae17.
 
 A fila (`pagamentos`, nos Jobs do Payload, `src/payments/jobs/index.ts`) não cria caminho novo de cobrança nem de pedido: ela lê o Mercado Pago (MP) e aplica o que ele diz pelo mesmo `settlePayment` de [pedido e pagamento](pedido-e-pagamento.md), "Quem liquida".
 
@@ -27,8 +27,8 @@ Os arquivos ficam em `src/payments/jobs/`.
 | Tarefa | Faz | Quando | Se falhar |
 | --- | --- | --- | --- |
 | `outrosPix` (`otherPixTask.ts`) | Cancela no MP os outros Pix do carrinho pago ([abaixo](#outros-pix-do-carrinho-pago)) | Ao liquidar um aprovado; ao descartar um Pix que não foi cancelado na hora (ainda sendo gerado, o cancelamento ou a leitura antes dele que falhou, ou o teto de tempo da rota passado no meio) | Tenta mais 5 vezes, com espera crescente a partir de 30 s (cobre uns 15 min). Na última, o aviso `pix-aberto` ou `pix-antigo-aberto` |
-| `avisoAoDono` (`ownerAlert.ts`) | O e-mail de alerta às contas de admin ([abaixo](#aviso-ao-dono-por-e-mail)) | Junto do que causou o aviso | Tenta mais 5 vezes, a partir de 1 min (uma meia hora). Na última, alerta no log |
-| `confirmarDesistencia` (`customerWithdrawal.ts`) | O e-mail que confirma à cliente a desistência da compra | Junto da desistência | Tenta mais 5 vezes, a partir de 1 min. Na última, o aviso `desistencia-sem-email` |
+| `avisoAoDono` (`ownerAlert.ts`) | O e-mail de alerta às contas de admin ([abaixo](#aviso-ao-dono-por-e-mail)) | Junto do que causou o aviso | Tenta mais 5 vezes, a partir de 1 min (uma meia hora). Na última, alerta no log e a linha no [painel](#o-e-mail-que-não-saiu-aparece-no-painel) |
+| `confirmarDesistencia` (`customerWithdrawal.ts`) | O e-mail que confirma à cliente a desistência da compra | Junto da desistência | Tenta mais 5 vezes, a partir de 1 min. Na última, o aviso `desistencia-sem-email` e a linha no [painel](#o-e-mail-que-não-saiu-aparece-no-painel) |
 | `conferirPagamentos` (`paymentCheck.ts`) | A [conferência periódica](#conferência-periódica) | A cada 10 min | Não tenta de novo: a rodada seguinte vem em 10 min |
 | `limparLimites` (`limitsCleanup.ts`) | Apaga as linhas vencidas da tabela dos limites | A cada hora | Não tenta de novo: a rodada seguinte vem em 1 h |
 
@@ -48,7 +48,7 @@ Tarefa em `processing` há mais de 15 min (o processo caiu no meio) é solta par
 - Na última tentativa, a soltura fecha a tarefa com erro e roda o aviso final dela (`onFail`), como a falha comum. A conferência periódica e a limpeza dos limites, sem novas tentativas, fecham na 1ª.
 - Duas solturas ao mesmo tempo contam uma vez (a troca de `processing` é atômica).
 
-A agenda (`payload-jobs-stats`, global do Payload) é só do admin (`adminOnlyJobStats`).
+A agenda (`payload-jobs-stats`, global do Payload) é só do admin (`adminOnlyJobStats`), e as tarefas (`payload-jobs`) ninguém lê nem grava pela API (`closedJobs`).
 
 ## Outros Pix do carrinho pago
 
@@ -75,6 +75,7 @@ A tarefa `conferirPagamentos` roda a cada 10 min (D-0037, P-1121; `runPaymentChe
 | Abertas sem id | `pending`, mais velhas que a validade do Pix e a folga |
 | Encerradas | `failed`, `cancelled`, `expired` sem marca (ou só com `análise longa`, P-1160), mudadas nos últimos 7 dias, com id ou "não encontradas" |
 | Estornadas | `refunded` sem pedido e sem marca (ou só com `análise longa`), criadas nos últimos 120 dias, com id: a contestação leva semanas. Também a encerrada com marca de dinheiro que a cliente contestou, com ou sem o id, em qualquer situação da disputa |
+| Com dinheiro sem pedido | Encerrada com marca de dinheiro que ainda está com a loja (aprovada, com estorno parcial ou sem o detalhe gravado), criada nos últimos 120 dias, com ou sem o id (P-2081) |
 | Pagas | `succeeded` dos últimos 120 dias |
 
 | Grupo | Caso | O que acontece |
@@ -95,17 +96,24 @@ A tarefa `conferirPagamentos` roda a cada 10 min (D-0037, P-1121; `runPaymentChe
 | Encerradas | Aprovada depois, com o valor certo | A `cancelled` ou `expired` ganha a marca `aprovado sem pedido` e o aviso ao dono; a `failed` e a não encontrada que aparece aprovada viram pedido (o `approve` toma a `failed` sem pedido) |
 | Estornadas | Aprovada depois | A marca `aprovado sem pedido` e o aviso ao dono, sem pedido |
 | Estornadas | Contestação com detalhe novo | O aviso `estorno-sem-pedido`, uma vez por detalhe (a leitura sem o detalhe: [abaixo](#a-contestação-ou-o-estorno-lido-sem-o-detalhe)) |
+| Com dinheiro sem pedido | Reembolsada inteira no MP (o aviso dele se perdeu) | O detalhe é gravado, e a conta da cliente volta a comprar. Com o id gravado, o dono recebe o `estorno-sem-pedido`, como no aviso do MP |
+| Com dinheiro sem pedido | Agora confere (o valor que a loja não sabia ler, depois do conserto) | Vira pedido, com baixa de estoque, como em qualquer leitura de um pagamento aprovado |
+| Com dinheiro sem pedido | Contestada pela cliente | O detalhe é gravado e o dono é avisado (`estorno-sem-pedido`); daí em diante, ela é lida com as estornadas |
 | Pagas | Estorno ou contestação | Marcam o pedido e avisam o dono (D-0038) |
 | Pagas | Com a marca `valor diferente` de outro pagamento da mesma compra | A marca sai quando todos os outros voltaram inteiros |
 
 - O meio (cartão ou Pix) é o da leitura ou, sem ele, o gravado na tentativa: a order do Pix sendo gerado pode vir sem o meio.
 - A API de Orders só cancela a order `created` ou `action_required` (documentação, 11/12/2026): o pedido de cancelar o cartão em análise costuma ser recusado, e aí só fica o aviso ao dono.
-- Por rodada, no máximo 25 abertas (com e sem id), 10 encerradas, 5 estornadas e 15 pagas (`PER_RUN`), nessa ordem, e 2 min de leituras. Com mais, cada rodada lê uma página, em rodízio. A rodada que para pelo tempo vai ao log (nível aviso), com o grupo em que parou e quantas leu (P-2083).
+- Por rodada, no máximo 25 abertas (com e sem id), 10 encerradas, 5 estornadas, 5 com dinheiro sem pedido e 15 pagas (`PER_RUN`), nessa ordem, e 2 min de leituras. Uma tentativa é lida no máximo uma vez por rodada, mesmo que a leitura a mude de grupo. Com mais, cada rodada lê uma página, em rodízio. A rodada que para pelo tempo vai ao log (nível aviso), com o grupo em que parou e quantas leu (P-2083).
 - A falha de uma tentativa vai ao log, só com o id, e não para as outras.
 
 ## Aviso ao dono por e-mail
 
-O alerta que pede ação do dono (de dinheiro, e o do frete que parou) vai também por e-mail a todas as contas de admin, pela tarefa `avisoAoDono` (D-0045). O e-mail diz o que houve e o que fazer, com os números e links do painel (pedido, tentativa, carrinho, produto, variação) e o id do pagamento no MP; nunca dado do cliente. Sem admin, ou com o Resend fora, a fila tenta de novo; na última falha, o alerta "o aviso ao dono por e-mail falhou de vez" vai ao log.
+O alerta que pede ação do dono (de dinheiro, e o do frete que parou) vai também por e-mail a todas as contas de admin, pela tarefa `avisoAoDono` (D-0045). O e-mail diz o que houve e o que fazer, com os links do painel (o pedido pelo código e o número, a tentativa, o carrinho, o produto, a variação) e o id do pagamento no MP; nunca dado do cliente.
+
+- **Um envio por conta de admin:** o endereço recusado não derruba o aviso das outras. O envio que falha vai ao log com o número da conta. A falha que pode passar (sem rede, cota, Resend fora) faz a tarefa tentar de novo: quem já recebeu não recebe outro, pela chave anti-repetição, e o aviso que segue sem chegar a uma conta fica no painel. Endereço recusado (400, 422) só faz a tarefa falhar se nenhum envio deu certo.
+- **Sem repetir:** a nova tentativa leva a mesma chave ao Resend, que por 24 h não entrega de novo o que já aceitou ([Resend](../../06-integracoes/resend.md)). Vale também para a confirmação da desistência.
+- **Sem admin, ou com o Resend fora,** a fila tenta de novo; na última falha, o alerta "o aviso ao dono por e-mail falhou de vez" vai ao log, e o aviso aparece no [painel](#o-e-mail-que-não-saiu-aparece-no-painel).
 
 | Aviso (`OWNER_ALERTS`) | Quando |
 | --- | --- |
@@ -133,6 +141,15 @@ O alerta que pede ação do dono (de dinheiro, e o do frete que parou) vai tamb�
 | `pix-aberto` | A fila desistiu de cancelar os outros Pix do carrinho pago (a 1ª e 5 novas tentativas falharam, P-1157) |
 | `pix-antigo-aberto` | A fila desistiu de cancelar o Pix antigo de um checkout mudado (a tarefa com `only`); o carrinho não foi pago |
 
+### O e-mail que não saiu aparece no painel
+
+A tarefa `avisoAoDono` ou `confirmarDesistencia` que falhou de vez fica no banco com o erro, e o topo do Painel de Controle a mostra, sem depender de e-mail (D-0113; `failedAlerts` em `src/payments/jobs/failedAlerts.ts`): o assunto, a data, os links e o id do pagamento, com o botão "Já resolvi".
+
+- A confirmação da desistência e o aviso ao dono de que ela não chegou são uma linha só por pedido.
+- A tarefa que o dono cancelou não aparece.
+- "Já resolvi" (`POST /api/avisos-por-email/:id/resolvido`, só do admin) grava a marca `alertResolved` na tabela dos limites, por 10 anos. Só esconde a linha: a tarefa e o erro ficam no banco. Trocar o `PAYLOAD_SECRET` desfaz as marcas, e os avisos já resolvidos voltam à lista.
+- Sem conseguir ler o banco, o painel abre sem a lista, e o log diz.
+
 ### A contestação ou o estorno lido sem o detalhe
 
 O Mercado Pago pode mandar o detalhe (`status_detail`) numa leitura e não na seguinte (`applyIssue` em `src/payments/mercadopago/settle.ts`):
@@ -146,7 +163,7 @@ O aviso entra na mesma transação do que o causou (o pedido, a marca, o detalhe
 
 Ficam fora da transação, e a falha ao enfileirar só vai ao log, com os ids:
 
-- os 3 da fila que desistiu: `pix-aberto`, `pix-antigo-aberto` e `desistencia-sem-email`;
+- os 3 da fila que desistiu: `pix-aberto`, `pix-antigo-aberto` e `desistencia-sem-email` (se a falha acontece ao encerrar uma tarefa presa e o banco falha logo depois, o dono pode receber 2);
 - os 5 que saem no máximo 1 vez por hora: `mp-conta`, `recusas-loja`, `sem-ip`, `limites-na-memoria` e `senhas-erradas`;
 - os que saem 1 vez por dia: `emails-perto-do-limite` e os 5 do frete (`frete-token`, `frete-sem-origem`, `frete-limite`, `produto-sem-medidas` e `variacao-sem-medidas`), que nunca mudam a resposta da cotação;
 - o do estorno de uma tentativa achada agora pela referência.
@@ -171,7 +188,7 @@ Ficam de fora: a liquidação dentro da transação de quem chama (só o log; qu
 O que o aviso não garante:
 
 - A releitura não vê a liquidação de outro que ainda não gravou: o e-mail pode sair logo antes de o pedido nascer. O texto manda olhar o painel primeiro.
-- A contagem fica mesmo se o e-mail nunca sair (o Resend fora por mais tempo que as novas tentativas da fila): sobra o alerta "o aviso ao dono por e-mail falhou de vez" no log, e esse pagamento não avisa de novo por 30 dias (P-2442).
+- A contagem fica mesmo se o e-mail nunca sair (o Resend fora por mais tempo que as novas tentativas da fila): sobram o alerta no log e a linha no [painel](#o-e-mail-que-não-saiu-aparece-no-painel), e esse pagamento não avisa de novo por 30 dias (P-2442).
 - A falha que dura mais de 30 dias avisa de novo.
 - A loja não tenta para sempre: a tentativa recusada (`failed`) cujo pagamento foi aprovado depois só é relida pela conferência periódica por 7 dias depois da última gravação dela (`RECHECK_CLOSED_MS` em `src/payments/jobs/paymentCheck.ts`). Passado isso, só um aviso novo do Mercado Pago a faz ler de novo. A tentativa aberta (`pending`) segue lida sem prazo.
 - Se o commit valeu e só a resposta dele se perdeu, o pedido existe e o log diz "falha ao criar o pedido" (P-2456): por isso o e-mail manda olhar o painel primeiro.

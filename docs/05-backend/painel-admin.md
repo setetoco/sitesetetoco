@@ -1,7 +1,7 @@
 # Painel do dono (admin)
 
 > Objetivo: mostrar como o painel do Payload está arrumado para o dono e o que a loja mudou nele. · Ler antes de: mexer em grupo, rótulo, componente do painel ou texto que o dono lê. · Fonte de verdade de: o mapa do painel; as tarefas do dono estão em [jornadas](../01-produto/jornadas.md).
-> Conferido contra o código em: 2026-12-26, commit 11ec8230.
+> Conferido contra o código em: 2027-01-01, commit e36dae17.
 
 Endereço: `/admin` (`src/app/(payload)/admin/`). Só entra quem tem o papel `admin` (`access.admin` em `src/collections/Users/index.ts`); o cliente entra pela página de login da loja.
 
@@ -42,12 +42,13 @@ Variações, tipos e opções ficam fora do menu lateral (o plugin põe `group: 
 | "Esqueci a senha" | `/admin/forgot`: leva à tela da loja (`/forgot-password`), que passa pelo anti-robô | `src/components/admin/ForgotPasswordView.tsx` |
 | Boas-vindas e botão de dados de exemplo | Painel inicial; o botão só fora de produção | `src/components/BeforeDashboard/index.tsx` (botão chama `POST /next/seed`) |
 | Aviso de e-mail que não saiu | No topo do painel inicial, enquanto um envio da loja falhou e nenhum deu certo depois ([Resend](../06-integracoes/resend.md)) | `src/components/BeforeDashboard/index.tsx`, com `emailFailing` de `src/lib/emailHealth.ts` |
+| Avisos por e-mail que não saíram | No topo do painel inicial, uma linha por aviso da fila que falhou de vez, até o dono apertar "Já resolvi" ([fila e avisos](../03-arquitetura/fluxos/fila-e-avisos.md#o-e-mail-que-não-saiu-aparece-no-painel)) | `src/components/BeforeDashboard/FailedAlerts/index.tsx`, com `failedAlerts` de `src/payments/jobs/failedAlerts.ts` |
 | Alerta de problema no pedido | Topo do pedido com `STOCK_ISSUE` ou `DOUBLE_PAYMENT` | `src/components/admin/StockIssueAlert.tsx` |
 | Alerta de problema no pagamento | Topo do pedido estornado, estornado em parte ou contestado no Mercado Pago (`PAYMENT_ISSUES`), e da tentativa com `ATTEMPT_ISSUES`: aprovada no MP sem pedido, com valor diferente, em análise longa (cartão há mais de 48 h que o MP não deixou cancelar, D-0107: a cliente já pode pagar de novo; Pix há mais de 24 h), ou com o cartão parado (aberto há mais de 1 h, que a loja não conseguiu cancelar ou conferir); os dois últimos, só enquanto a tentativa está pendente. O de dinheiro sem pedido tem um texto próprio enquanto a cliente contesta o pagamento, e some com o reembolso inteiro ou quando a tentativa vira pedido, menos o "valor diferente" de outro pagamento da mesma compra, que fica até a loja tirar a marca. O do valor diferente manda reembolsar só depois de conferir, porque pode ser o valor que a loja não leu de uma venda certa (texto do dono, 31/12/2026). Na tentativa, o alerta deveria ficar no topo; pela ordem dos campos, hoje vem depois da entrega, do frete e do contato (P-1423) | `src/components/admin/PaymentIssueAlert.tsx` |
-| Alerta de desistência | Topo do pedido de que a cliente desistiu pela loja (`withdrawalRequestedAt`, P-1185): quando, o motivo e o que fazer (prazo, devolução, reembolso no MP, estoque); a data também é coluna da lista e filtro | `src/components/admin/WithdrawalAlert.tsx` |
+| Alerta de desistência | Topo do pedido de que a cliente desistiu pela loja (`withdrawalRequestedAt`, P-1185): em amarelo, quando, o motivo e o que fazer (não enviar o que não saiu, prazo, devolução, reembolso no MP, estoque); a data também é coluna da lista, logo depois do andamento, e filtro | `src/components/admin/WithdrawalAlert.tsx` |
 | Estoque com "Ajustar estoque" | Produto e variação: o estoque real (salvar nunca o muda) e o ajuste +/− com motivo, que grava o histórico (sem a confirmação da loja, o estoque é lido de novo para conferir antes de repetir); fora da edição em massa (D-0055) | `src/components/admin/StockField.tsx`, `src/fields/stockField.ts` |
 | Histórico do pagamento | Dentro da tentativa: cada mudança, da mais nova para a mais velha (junção `history`, só o admin; P-1130) | `src/plugins/index.ts` |
-| Colunas do código e da cliente | Lista dos pedidos: o código que a cliente vê (`code`), que também é o campo da busca, e a conta (`customer`), no lugar do e-mail de convidado, sempre vazio | `src/plugins/index.ts` |
+| Código e cliente do pedido | O código que a cliente vê (`code`) é o título do pedido, uma coluna da lista e o campo da busca. A conta (`customer`) é a outra coluna; o e-mail de convidado do plugin, sempre vazio, fica fora do painel. Sem problema, as colunas de problema ficam em branco (`src/components/admin/IssueCell.tsx`) | `src/plugins/index.ts` |
 | Datas de criação e mudança | Listas e topo de todo documento das coleções à vista no painel (os globais, não) | `src/components/admin/AdminDates.tsx`, ligado por `adminDatesPlugin` |
 
 ## O que o dono configura
