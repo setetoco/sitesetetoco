@@ -883,22 +883,15 @@ describe('estado a partir da transação e do pedido', () => {
 
   // A tentativa paga aponta um pedido que a leitura não trouxe: a tela segue esperando, e o dono
   // fica sabendo (o dinheiro entrou).
-  test('o pedido da tentativa paga não pôde ser lido → aguardando, e o erro no log só com o id do pedido', async () => {
+  test('o pedido da tentativa paga foi apagado do banco → aguardando, e o erro no log só com o id da tentativa', async () => {
     const a = await attempt()
     const orderID = await paid(a)
-    const findByID = payload.findByID.bind(payload)
-    const spy = vi
-      .spyOn(payload, 'findByID')
-      .mockImplementation(((args: { collection: string }) =>
-        args.collection === 'orders'
-          ? Promise.resolve(null)
-          : findByID(args as never)) as typeof payload.findByID)
+    await payload.db.deleteOne({ collection: 'orders', where: { id: { equals: orderID } } })
     const log = vi.spyOn(payload.logger, 'error')
     try {
       expect(await status(a.reference)).toEqual({ estado: 'aguardando' })
-      expect(log.mock.calls).toEqual([[{ msg: expect.any(String), orderID }]])
+      expect(log.mock.calls).toEqual([[{ msg: expect.any(String), transactionID: a.tx.id }]])
     } finally {
-      spy.mockRestore()
       log.mockRestore()
     }
   })

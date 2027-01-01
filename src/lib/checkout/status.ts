@@ -285,14 +285,14 @@ async function statusOf(
               select: ORDER_FIELDS,
             })
       if (!order) {
-        // O dinheiro entrou, e o pedido ligado não existe mais (a falha do banco sobe, e a rota
-        // responde 503): a tela segue esperando, e o log diz qual pedido.
-        if (orderID !== undefined) {
-          payload.logger.error({
-            msg: 'Estado da compra: tentativa paga com o pedido que não pôde ser lido',
-            orderID,
-          })
-        }
+        // O dinheiro entrou, e o pedido não existe mais: apagado do banco, a ligação some junto (a
+        // falha do banco sobe, e a rota responde 503). A tela segue esperando, e o log diz qual
+        // tentativa.
+        payload.logger.error({
+          msg: 'Estado da compra: tentativa paga sem o pedido',
+          transactionID: tx.id,
+          ...(orderID !== undefined ? { orderID } : {}),
+        })
         return status('aguardando')
       }
       // Defesa: a compra de outra conta, ou de uma apagada, nunca aparece.
@@ -484,7 +484,7 @@ async function summaryOf(
   const amounts = orderAmountsOf(order)
   if (!primeiroNome || !delivery?.city || !delivery.state || !days) {
     payload.logger.warn({
-      msg: 'Estado da compra: pedido sem o nome, a cidade ou o prazo da entrega, resumo não mostrado',
+      msg: 'Estado da compra: pedido sem o nome, a cidade, a UF ou o prazo da entrega, resumo não mostrado',
       orderID: order.id,
     })
     return undefined

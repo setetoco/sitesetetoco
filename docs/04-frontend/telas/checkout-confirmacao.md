@@ -28,7 +28,8 @@ A compra deste carrinho já paga por outro caminho (o servidor manda a `compra` 
   - O "Resumo do pedido" pago: itens, com a miniatura (`OrderThumb`, a da tela do pedido: decorativa; sem foto, o desenho da categoria) e a variação gravada na compra abaixo do nome, Subtotal (pronto do servidor), Entrega, "Desconto Pix" quando houve (no cartão, "Desconto"), "Juros do parcelamento" quando houve (o cartão parcelado com juros do Mercado Pago; o texto e a regra da tela do pedido, `paidTotalOf`), "Total pago" (o que a cliente pagou, com os juros), forma ("Pix", "Cartão de crédito", "Cartão de crédito em Nx"), "Entrega para <primeiro nome> — <cidade>/<UF>" (quem recebe; sem ele, quem comprou), o serviço ("Correios PAC", "Correios SEDEX"), "N a M dias úteis após a confirmação" e "chega até …". Os rótulos são os da tela do pedido (`ORDERS_COPY.detail`).
   - O pedido com problema mostra a situação real, como Meus pedidos (`situacao` no `pago`, lida por `orderSituation`), sem o "chega até":
     - sem estoque ou pago em dobro ("Em análise pela loja"): "Recebemos seu pagamento", com "Estamos conferindo seu pedido e vamos falar com você.", cor de aviso (texto do dono, 31/12/2026);
-    - parte devolvida, contestado ou desistência pedida: "Pedido N confirmado", com a cor de aviso, e o "Ver meu pedido", onde está o contato da loja;
+    - parte devolvida ou contestado: "Pedido N confirmado", com a cor de aviso, e o "Ver meu pedido", onde está o contato da loja;
+    - desistência pedida: o mesmo, e o "Ver meu pedido" mostra a desistência recebida;
     - situação que a tela não conhece (o servidor mais novo que ela): como "em análise", nunca o pedido normal;
     - devolvido inteiro: "Pagamento devolvido" (abaixo);
     - cancelado: "Pagamento cancelado" (abaixo).
