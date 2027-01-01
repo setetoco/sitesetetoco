@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import type { EmailAdapter, SendEmailOptions } from 'payload'
 
 import { brand } from './brand'
@@ -26,7 +28,7 @@ export function emailAdapter(env: Env = process.env): EmailAdapter {
   if (env.NODE_ENV === 'production') {
     const apiKey = requiredEnv(env, 'RESEND_API_KEY')
     // Toda chave do Resend começa com `re_`: a colada errada para a subida, antes de a primeira
-    // cliente ficar sem o código da conta (a cortada no fim, só o envio acusa: `INVALID_KEY`).
+    // cliente ficar sem o código da conta (a cortada no fim, só o envio acusa: `INVALID_KEY_CODE`).
     if (!apiKey.startsWith(RESEND_KEY_PREFIX)) {
       throw new Error(
         `RESEND_API_KEY não parece uma chave do Resend (elas começam com "${RESEND_KEY_PREFIX}"). Confira se foi colada inteira.`,
@@ -111,21 +113,22 @@ function resendRequest(message: SendEmailOptions, defaultFrom: string): ResendRe
     throw new Error('E-mail: a loja só manda o cabeçalho da chave anti-repetição')
   }
   if (recipientCount({ to }) === 0) throw new Error('E-mail: sem destinatário')
-  return {
-    headers: key ? { [IDEMPOTENCY_HEADER]: key } : {},
-    // O campo que falta não vai (o `JSON.stringify` tira o `undefined`).
-    body: JSON.stringify({
-      from: typeof from === 'object' ? `${from.name} <${from.address}>` : from || defaultFrom,
-      to: addresses(to),
-      cc: addresses(cc),
-      bcc: addresses(bcc),
-      reply_to: addresses(replyTo),
-      subject: subject ?? '',
-      html: html?.toString(),
-      text: text?.toString(),
-    }),
-  }
+  // O campo que falta não vai (o `JSON.stringify` tira o `undefined`).
+  const body = JSON.stringify({
+    from: typeof from === 'object' ? `${from.name} <${from.address}>` : from || defaultFrom,
+    to: addresses(to),
+    cc: addresses(cc),
+    bcc: addresses(bcc),
+    reply_to: addresses(replyTo),
+    subject: subject ?? '',
+    html: html?.toString(),
+    text: text?.toString(),
+  })
+  // O Resend recusa a mesma chave com outro corpo (409): o resumo do corpo entra nela.
+  return { headers: key ? { [IDEMPOTENCY_HEADER]: `${key}/${digestOf(body)}` } : {}, body }
 }
+
+const digestOf = (body: string): string => createHash('sha256').update(body).digest('hex')
 
 /** Só os endereços, sem o nome: o texto como veio, ou a lista. */
 function addresses(value: SendEmailOptions['to']): string | string[] | undefined {

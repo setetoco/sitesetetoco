@@ -70,7 +70,7 @@ export async function sendCustomerWithdrawal(
     subject: CUSTOMER_WITHDRAWAL_EMAIL.subject(ref),
     text: CUSTOMER_WITHDRAWAL_EMAIL.body(ref, order.withdrawalRequestedAt, link),
   }
-  const headers = sendOnceHeaders(`${CUSTOMER_WITHDRAWAL_TASK}/${job}`, message)
+  const headers = sendOnceHeaders(`${CUSTOMER_WITHDRAWAL_TASK}/${job}`)
   await payload.sendEmail({ ...message, headers })
 }
 

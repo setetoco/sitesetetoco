@@ -1,6 +1,16 @@
 // @vitest-environment node
 import { createLocalReq, getPayload, type Payload } from 'payload'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vitest'
 
 import {
   CUSTOMER_WITHDRAWAL_TASK,
@@ -20,6 +30,7 @@ import { clearPaymentJobs, queuedOwnerAlerts } from '../helpers/paymentQueue'
  * pagamento). Só ids e links do painel, nunca dado do cliente.
  */
 let payload: Payload
+let realFind: Payload['find']
 const startedAt = new Date()
 const stamp = startedAt.getTime()
 const ADMIN_EMAIL = `dono-aviso-${stamp}@exemplo.com.br`
@@ -29,6 +40,7 @@ type Sent = { to: string; subject: string; text: string; headers?: Record<string
 
 beforeAll(async () => {
   payload = await getPayload({ config })
+  realFind = payload.find.bind(payload)
   await payload.create({
     collection: 'users',
     data: { email: ADMIN_EMAIL, password: 'senha-longa-do-dono-de-teste', roles: ['admin'] },
@@ -40,6 +52,15 @@ afterAll(async () => {
 })
 
 beforeEach(() => clearPaymentJobs(payload))
+// O aviso vai a todo admin do banco. Aqui, só às contas deste arquivo: o admin que sobrou de uma
+// rodada interrompida não entra na conta.
+beforeEach(() => {
+  const ours = { email: { like: `-aviso-${stamp}@` } }
+  vi.spyOn(payload, 'find').mockImplementation(((args: Parameters<Payload['find']>[0]) =>
+    realFind(
+      args.collection === 'users' ? { ...args, where: { and: [args.where ?? {}, ours] } } : args,
+    )) as Payload['find'])
+})
 afterEach(() => vi.restoreAllMocks())
 
 /** O e-mail que o aviso mandou (o adaptador dos testes não envia nada). */
@@ -283,11 +304,10 @@ describe('o e-mail do aviso', () => {
 
   test('sem conta de admin: falha (a fila tenta de novo), nada enviado', async () => {
     const send = captureEmail()
-    const find = payload.find.bind(payload)
-    vi.spyOn(payload, 'find').mockImplementation(((args: Parameters<typeof find>[0]) =>
+    vi.spyOn(payload, 'find').mockImplementation(((args: Parameters<Payload['find']>[0]) =>
       args.collection === 'users'
         ? Promise.resolve({ docs: [], totalDocs: 0 } as never)
-        : find(args)) as typeof find)
+        : realFind(args)) as Payload['find'])
     await expect(
       sendOwnerAlert(await createLocalReq({}, payload), { kind: 'contestado', order: 1 }, JOB),
     ).rejects.toThrow('Aviso ao dono: nenhuma conta de admin')
@@ -315,7 +335,18 @@ describe('um e-mail por conta de admin', () => {
   const sentTo = (send: ReturnType<typeof captureEmail>) =>
     send.mock.calls.map(([message]) => (message as Sent).to)
 
-  test('cada conta recebe a sua mensagem, nunca a lista das outras', async () => {
+  test('cada conta de admin recebe a sua mensagem, nunca a lista das outras; a cliente, nenhuma', async () => {
+    const customer = await payload.create({
+      collection: 'users',
+      data: {
+        email: `cliente-aviso-${stamp}@exemplo.com.br`,
+        password: 'senha-longa-da-cliente-de-teste',
+        roles: ['customer'],
+      },
+    })
+    onTestFinished(async () => {
+      await payload.delete({ collection: 'users', id: customer.id })
+    })
     const send = captureEmail()
     await alert()
     expect(sentTo(send).sort()).toEqual([ADMIN_EMAIL, SECOND].sort())
@@ -380,7 +411,8 @@ describe('um e-mail por conta de admin', () => {
       const { to, headers } = message as Sent
       return { to, key: headers?.['Idempotency-Key'] }
     })
-    expect(keys.every(({ key }) => !!key && key.length <= 256 && !key.includes('@'))).toBe(true)
+    // O Resend aceita até 256, e o adaptador ainda junta a barra e o resumo (65).
+    expect(keys.every(({ key }) => !!key && key.length <= 191 && !key.includes('@'))).toBe(true)
     const of = (to: string) => keys.filter((sent) => sent.to === to).map(({ key }) => key)
     for (const to of [ADMIN_EMAIL, SECOND]) {
       const [first, retry, other] = of(to)

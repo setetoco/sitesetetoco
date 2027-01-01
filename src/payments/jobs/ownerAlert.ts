@@ -197,7 +197,9 @@ export type OwnerAlertInput = {
  * Manda o aviso a cada conta de admin, um e-mail por conta: o endereço que o Resend recusa não
  * derruba o aviso das outras (o log diz só o número da conta). Sem admin, sem nenhum e-mail que
  * saiu, ou com uma falha que não é daquele endereço (sem rede, cota, Resend fora), lança: a fila
- * tenta de novo, com a mesma chave (`job`), e quem já recebeu não recebe outro.
+ * tenta de novo, com a mesma chave (`job`), e quem já recebeu não recebe outro (só se o
+ * e-mail mudou entre as tentativas: o código do pedido que não deu para ler numa delas, ou o
+ * remetente).
  */
 export async function sendOwnerAlert(
   req: PayloadRequest,
@@ -220,16 +222,17 @@ export async function sendOwnerAlert(
   const subject = `${brand.name}: ${alert.subject}`
   const text = alertText(req, alert.body, input, await orderCodeOf(req, input.order))
   let sent = 0
-  let canPass = false
+  /** Uma falha que pode não se repetir na próxima tentativa. */
+  let transient = false
   // Um por vez: o Resend limita os pedidos por segundo.
   for (const { id, email: to } of admins) {
     try {
-      const headers = sendOnceHeaders(`${OWNER_ALERT_TASK}/${job}/${id}`, { to, subject, text })
+      const headers = sendOnceHeaders(`${OWNER_ALERT_TASK}/${job}/${id}`)
       await payload.sendEmail({ to, subject, text, headers })
       sent += 1
     } catch (error) {
       const failure = safeErrorFields(error)
-      if (marksEmailFailure(failure.code)) canPass = true
+      if (marksEmailFailure(failure.code)) transient = true
       payload.logger.error({
         msg: 'Aviso ao dono: o e-mail a uma conta de admin falhou',
         kind: input.kind,
@@ -239,7 +242,7 @@ export async function sendOwnerAlert(
     }
   }
   if (sent === 0) throw new Error('Aviso ao dono: nenhum e-mail saiu')
-  if (canPass) throw new Error('Aviso ao dono: um e-mail não saiu')
+  if (transient) throw new Error('Aviso ao dono: um e-mail não saiu')
 }
 
 /** O código do pedido, o nome dele para a cliente. Sem conseguir ler: o aviso sai só com o número. */

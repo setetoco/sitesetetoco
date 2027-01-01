@@ -178,12 +178,35 @@ describe('o envio pelo Resend', () => {
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(Response.json({ id: 'email-1' }, { status: 200 }))
     const { adapter } = start(PROD)
-    await adapter.sendEmail({ ...message, headers: sendOnceHeaders('tarefa/1', message) })
+    await adapter.sendEmail({ ...message, headers: sendOnceHeaders('tarefa/1') })
     const init = fetchSpy.mock.calls[0]![1]!
     expect((init.headers as Record<string, string>)['Idempotency-Key']).toMatch(
       /^tarefa\/1\/[0-9a-f]{64}$/,
     )
     expect(JSON.parse(String(init.body))).not.toHaveProperty('headers')
+  })
+
+  // A mesma chave com outro corpo é recusada (409): qualquer parte do e-mail que muda troca a chave.
+  test('o mesmo e-mail repete a chave; outro texto, destinatário ou remetente a troca', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => Response.json({ id: 'email-1' }, { status: 200 }))
+    const headers = sendOnceHeaders('tarefa/1')
+    const send = async (extra: object, env = PROD) => {
+      await start(env).adapter.sendEmail({ ...message, ...extra, headers })
+      const init = fetchSpy.mock.lastCall![1]!
+      return (init.headers as Record<string, string>)['Idempotency-Key']
+    }
+    const first = await send({})
+    expect(await send({})).toBe(first)
+    const others = [
+      await send({ html: '<p>Outro</p>' }),
+      await send({ text: 'Outro' }),
+      await send({ subject: 'Outro' }),
+      await send({ to: 'outra@exemplo.com' }),
+      await send({}, { ...PROD, EMAIL_FROM: 'outro@loja-exemplo.com.br' }),
+    ]
+    expect(new Set([first, ...others]).size).toBe(6)
   })
 
   test.each([

@@ -424,7 +424,7 @@ describe('os e-mails', () => {
     const [first, retry, other] = send.mock.calls.map(
       ([message]) => (message as { headers: Record<string, string> }).headers['Idempotency-Key'],
     )
-    expect(first).toMatch(/^confirmarDesistencia\/7\/[0-9a-f]{64}$/)
+    expect(first).toBe('confirmarDesistencia/7')
     expect(retry).toBe(first)
     expect(other).not.toBe(first)
   })
