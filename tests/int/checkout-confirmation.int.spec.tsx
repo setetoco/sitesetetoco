@@ -340,7 +340,7 @@ describe('Confirmação — cada estado', () => {
     expect(calls()).toBe(1)
   })
 
-  test.each(['devolvido_em_parte', 'contestado'] as const)(
+  test.each(['devolvido_em_parte', 'contestado', 'desistencia'] as const)(
     'pedido %s → "Pedido N confirmado", sem a data de chegada, com "Ver meu pedido" (onde está o contato)',
     async (situacao) => {
       answer({ ...PAGO, situacao })
@@ -1364,8 +1364,7 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
 
   // Na rede lenta, a cliente sai pelo "Continuar comprando" (ou pelo logo, ou por "Voltar à
   // loja") enquanto a tela ainda lê o carrinho: a recarga da limpeza não pode vencer o clique e
-  // trazê-la de volta à Confirmação. Ela abre a página pedida; se a saída parou (a cliente parou
-  // a carga, ou o endereço não abriu página), também é a carga nova, e não a Confirmação.
+  // trazê-la de volta à Confirmação. Ela abre a página pedida.
   test.each([
     ['"Continuar comprando"', openCatalogFresh, '/shop'],
     ['o logo', openShopFresh, '/'],
@@ -1395,6 +1394,52 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
       expect(replace).toHaveBeenCalledExactlyOnceWith(destination)
     },
   )
+
+  // A cliente parou a carga que o clique pediu (o navegador avisa pelo `navigateerror`) e ficou
+  // na Confirmação: o pago que chega depois mostra a Confirmação, não a página que ela desistiu
+  // de abrir.
+  test('a cliente parou a carga do clique e ficou → a recarga da limpeza volta a ser a da Confirmação', async () => {
+    const assign = vi.fn<(url: string) => void>()
+    const { href, pathname, search, hash } = new URL(`http://localhost:3000${PATH}`)
+    vi.stubGlobal('location', { href, pathname, search, hash, replace, assign })
+    const navigation = new EventTarget()
+    vi.stubGlobal('navigation', navigation)
+    openCatalogFresh({
+      preventDefault: () => {},
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      altKey: false,
+    })
+    navigation.dispatchEvent(new Event('navigateerror'))
+    answer(PAGO)
+    await renderWithState()
+    expect(replace).toHaveBeenCalledExactlyOnceWith(PATH)
+  })
+
+  // O 2º clique corta a carga do 1º, e o navegador avisa o corte pelo mesmo `navigateerror`, já
+  // dentro do `location.assign` (visto no Chromium): ela continua saindo, agora pelo 2º.
+  test('dois cliques na rede lenta (o 2º corta a carga do 1º) → a recarga da limpeza é a do 2º', async () => {
+    const navigation = new EventTarget()
+    vi.stubGlobal('navigation', navigation)
+    const assign = vi.fn<(url: string) => void>(() => {
+      if (assign.mock.calls.length === 2) navigation.dispatchEvent(new Event('navigateerror'))
+    })
+    const { href, pathname, search, hash } = new URL(`http://localhost:3000${PATH}`)
+    vi.stubGlobal('location', { href, pathname, search, hash, replace, assign })
+    const click = {
+      preventDefault: () => {},
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      altKey: false,
+    }
+    openCatalogFresh(click)
+    openShopFresh(click)
+    answer(PAGO)
+    await renderWithState()
+    expect(replace).toHaveBeenCalledExactlyOnceWith('/')
+  })
 
   test('a página saiu e voltou do histórico (a mesma, guardada pelo navegador) → a recarga da limpeza volta a valer', async () => {
     const assign = vi.fn<(url: string) => void>()

@@ -705,8 +705,39 @@ describe('estado a partir da transação e do pedido', () => {
       const { resumo } = fields(await status(a.reference))
       expect(resumo?.itens).toEqual([{ title: 'Vela de sete dias', quantity: 2, unitCents: 5000 }])
       expect(log.mock.calls).toEqual([
-        [{ msg: expect.any(String), errorName: 'Error', code: '57P01' }],
+        [
+          {
+            msg: expect.any(String),
+            orderID: expect.any(Number),
+            errorName: 'Error',
+            code: '57P01',
+          },
+        ],
       ])
+    } finally {
+      spy.mockRestore()
+      log.mockRestore()
+    }
+  })
+
+  // Um bloco opcional não segura a resposta do pago: a leitura das fotos que não volta a tempo
+  // fica de fora, e o log diz qual pedido.
+  test('a leitura das fotos não volta → o resumo sai sem elas no prazo, e o aviso no log só com o id do pedido', async () => {
+    const a = await attempt()
+    const orderID = await paid(a)
+    const find = payload.find.bind(payload)
+    const spy = vi
+      .spyOn(payload, 'find')
+      .mockImplementation(((args: { collection: string }) =>
+        args.collection === 'products'
+          ? new Promise(() => {})
+          : find(args as never)) as typeof payload.find)
+    const log = vi.spyOn(payload.logger, 'warn')
+    try {
+      expect(fields(await status(a.reference)).resumo?.itens).toEqual([
+        { title: 'Vela de sete dias', quantity: 2, unitCents: 5000 },
+      ])
+      expect(log.mock.calls).toEqual([[{ msg: expect.any(String), orderID }]])
     } finally {
       spy.mockRestore()
       log.mockRestore()
@@ -719,6 +750,7 @@ describe('estado a partir da transação e do pedido', () => {
     ['pago em dobro', { stockIssue: 'pagamento em dobro — reembolsar' }, 'em_analise'],
     ['devolvido em parte', { paymentIssue: 'estorno parcial' }, 'devolvido_em_parte'],
     ['contestado', { paymentIssue: 'contestado' }, 'contestado'],
+    ['com desistência', { withdrawalRequestedAt: '2026-12-20T12:00:00.000Z' }, 'desistencia'],
   ] as const)('pedido %s → pago, com a situação %s e o resumo', async (_, marks, situacao) => {
     const a = await attempt()
     const orderID = await paid(a)
@@ -735,17 +767,9 @@ describe('estado a partir da transação e do pedido', () => {
     })
   })
 
-  test.each([
-    ['pedido normal', {}],
-    ['desistência pedida', { withdrawalRequestedAt: new Date().toISOString() }],
-  ])('%s → pago, sem situação', async (_, marks) => {
+  test('pedido normal → pago, sem situação', async () => {
     const a = await attempt()
-    const orderID = await paid(a)
-    await payload.db.updateOne({
-      collection: 'orders',
-      where: { id: { equals: orderID } },
-      data: marks,
-    })
+    await paid(a)
     expect(fields(await status(a.reference))).not.toHaveProperty('situacao')
   })
 
@@ -821,19 +845,62 @@ describe('estado a partir da transação e do pedido', () => {
     ])
   })
 
-  test('pedido sem o valor do frete → pago, sem resumo', async () => {
+  // O resumo que some sempre deixa o aviso: sem ele, ninguém saberia por que a Confirmação
+  // mostra só o título.
+  test.each([
+    ['sem o valor do frete', 'shipping'],
+    ['sem a cidade da entrega', 'delivery'],
+  ] as const)(
+    'pedido %s → pago, sem resumo, e o aviso no log só com o id do pedido',
+    async (_, part) => {
+      const a = await attempt()
+      const orderID = await paid(a)
+      const { shipping, delivery } = await payload.findByID({
+        collection: 'orders',
+        id: orderID,
+        depth: 0,
+      })
+      await payload.update({
+        collection: 'orders',
+        id: orderID,
+        data:
+          part === 'shipping'
+            ? { shipping: { ...shipping, cents: null } }
+            : { delivery: { ...delivery, city: null } },
+      })
+      const log = vi.spyOn(payload.logger, 'warn')
+      try {
+        expect(await status(a.reference)).toEqual({
+          estado: 'pago',
+          pedido: await codeOf(orderID),
+        })
+        expect(log.mock.calls).toEqual([[{ msg: expect.any(String), orderID }]])
+      } finally {
+        log.mockRestore()
+      }
+    },
+  )
+
+  // A tentativa paga aponta um pedido que a leitura não trouxe: a tela segue esperando, e o dono
+  // fica sabendo (o dinheiro entrou).
+  test('o pedido da tentativa paga não pôde ser lido → aguardando, e o erro no log só com o id do pedido', async () => {
     const a = await attempt()
     const orderID = await paid(a)
-    const { shipping } = await payload.findByID({ collection: 'orders', id: orderID, depth: 0 })
-    await payload.update({
-      collection: 'orders',
-      id: orderID,
-      data: { shipping: { ...shipping, cents: null } },
-    })
-    expect(await status(a.reference)).toEqual({
-      estado: 'pago',
-      pedido: await codeOf(orderID),
-    })
+    const findByID = payload.findByID.bind(payload)
+    const spy = vi
+      .spyOn(payload, 'findByID')
+      .mockImplementation(((args: { collection: string }) =>
+        args.collection === 'orders'
+          ? Promise.resolve(null)
+          : findByID(args as never)) as typeof payload.findByID)
+    const log = vi.spyOn(payload.logger, 'error')
+    try {
+      expect(await status(a.reference)).toEqual({ estado: 'aguardando' })
+      expect(log.mock.calls).toEqual([[{ msg: expect.any(String), orderID }]])
+    } finally {
+      spy.mockRestore()
+      log.mockRestore()
+    }
   })
 
   test('pedido sem nenhum item → pago, sem resumo, e o aviso no log só com o id do pedido', async () => {

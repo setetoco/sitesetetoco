@@ -1018,10 +1018,19 @@ describe('fetchCheckoutStatus', () => {
     })
   })
 
-  test('situação fora do pago, ou fora da lista, sai; parcelas, serviço, foto e desenho tortos saem sozinhos', async () => {
+  // A situação que a tela não conhece (o servidor mais novo que ela) cai no caso mais seguro: a
+  // loja confere o pedido, sem a promessa da chegada; nunca o pedido normal.
+  test('situação fora do pago sai; fora da lista, vira "em análise"; parcelas, serviço, foto e desenho tortos saem sozinhos', async () => {
     const item = { title: 'Vela de 7 dias', quantity: 2, unitCents: 3000 }
     json({ estado: 'conferindo', situacao: 'em_analise' })
     expect(await fetchCheckoutStatus(REF)).toEqual({ ok: true, status: { estado: 'conferindo' } })
+    for (const situacao of ['', 7, false]) {
+      json({ estado: 'pago', situacao })
+      expect(await fetchCheckoutStatus(REF)).toEqual({
+        ok: true,
+        status: { estado: 'pago', situacao: 'em_analise' },
+      })
+    }
     json({
       estado: 'pago',
       situacao: 'estornado',
@@ -1037,7 +1046,11 @@ describe('fetchCheckoutStatus', () => {
     })
     expect(await fetchCheckoutStatus(REF)).toEqual({
       ok: true,
-      status: { estado: 'pago', resumo: { ...resumo, itens: [item, item] } },
+      status: {
+        estado: 'pago',
+        situacao: 'em_analise',
+        resumo: { ...resumo, itens: [item, item] },
+      },
     })
     json({ estado: 'pago', resumo: { ...resumo, forma: 'card', parcelas: 1 } })
     expect(await fetchCheckoutStatus(REF)).toEqual({

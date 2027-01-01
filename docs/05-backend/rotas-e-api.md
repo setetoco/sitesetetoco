@@ -61,7 +61,7 @@ O servidor ainda responde (além dos redirecionamentos de `redirects.ts` e do de
 | Estado | Quer dizer |
 | --- | --- |
 | `aguardando` | Pagamento ainda sem resposta final (ou aprovado com o pedido ainda nascendo); no Pix, traz o QR |
-| `pago` | Pedido criado; traz `pedido` e, quando há, o `resumo`. O pedido com um problema que Meus pedidos mostra (sem estoque ou pago em dobro, parte devolvida, contestado) traz `situacao` (`em_analise`, `devolvido_em_parte`, `contestado`), pela mesma regra (`orderSituation`) |
+| `pago` | Pedido criado; traz `pedido` e, quando há, o `resumo`. O pedido com um problema que Meus pedidos mostra (sem estoque ou pago em dobro, parte devolvida, contestado, desistência pedida) traz `situacao` (`em_analise`, `devolvido_em_parte`, `contestado`, `desistencia`), pela mesma regra (`orderSituation`). A tela lê a `situacao` que não conhece como `em_analise` |
 | `em_analise` | Cartão em análise no Mercado Pago, ou o Pix que a última leitura do Mercado Pago achou em análise (sem o código) |
 | `recusado` | Recusado; `forma` e `recusa` (a categoria do motivo, `REFUSAL_KINDS` em `src/lib/checkout/cardMessages.ts`) escolhem a mensagem. O `status_detail` cru nunca sai do servidor (P-1132) |
 | `expirado` | Pix vencido. Se o carrinho já foi comprado por outra tentativa da mesma conta, traz `compra`, a referência dela (`purchaseReference`), e a tela abre a Confirmação dela |

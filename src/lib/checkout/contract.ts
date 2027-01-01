@@ -126,7 +126,12 @@ export type CheckoutShipping = {
 }
 
 /** O problema do pedido pago que a Confirmação mostra (`CheckoutStatus['situacao']`). */
-const CHECKOUT_SITUATIONS = ['em_analise', 'devolvido_em_parte', 'contestado'] as const
+const CHECKOUT_SITUATIONS = [
+  'em_analise',
+  'devolvido_em_parte',
+  'contestado',
+  'desistencia',
+] as const
 export type CheckoutSituation = (typeof CHECKOUT_SITUATIONS)[number]
 
 export const isCheckoutSituation = (value: unknown): value is CheckoutSituation =>
@@ -175,8 +180,9 @@ export type CheckoutStatus = {
   pedido?: string
   /**
    * Só no `pago` cujo pedido tem um problema que Meus pedidos mostra (`orderSituation`): sem
-   * estoque ou pago em dobro (`em_analise`, "Em análise pela loja"), parte devolvida ou contestado.
-   * A Confirmação não promete a chegada; sem o campo, o pedido segue normal.
+   * estoque ou pago em dobro (`em_analise`, "Em análise pela loja"), parte devolvida, contestado
+   * ou desistência já pedida. A Confirmação não promete a chegada; sem o campo, o pedido segue
+   * normal.
    */
   situacao?: CheckoutSituation
   /**

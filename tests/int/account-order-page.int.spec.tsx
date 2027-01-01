@@ -229,6 +229,30 @@ describe('tela do pedido', () => {
     expect(text()).not.toMatch(/Estamos conferindo|foi devolvido|foi cancelado/)
   })
 
+  // A data de chegada é promessa: só no pedido que segue normal; o prazo do serviço fica.
+  test.each([
+    ['paid', 'Pagamento aprovado', true],
+    ['completed', 'Concluído', true],
+    ['inReview', 'Em análise pela loja', false],
+    ['refunded', 'Pagamento devolvido', false],
+    ['cancelled', 'Cancelado', false],
+    ['partiallyRefunded', 'Parte do pagamento devolvida', false],
+    ['chargedBack', 'Pagamento contestado', false],
+    ['withdrawalRequested', 'Desistência recebida', false],
+  ] as const)(
+    '%s: "chega até" só no pedido que segue normal (%s → %s)',
+    async (key, label, arrives) => {
+      state.get.mockResolvedValue({
+        ...ORDER,
+        situation: { key, label, canWithdraw: false, showContact: false },
+      })
+      render((await open('K7P-2Q9M')) as ReactElement)
+      const delivery = screen.getByRole('region', { name: 'Entrega' })
+      expect(delivery.textContent).toContain('após a confirmação')
+      expect(delivery.textContent?.includes('chega até')).toBe(arrives)
+    },
+  )
+
   test('cartão em 3x: a forma diz as parcelas; sem desconto, sem a linha dele', async () => {
     state.get.mockResolvedValue({
       ...ORDER,

@@ -244,8 +244,8 @@ function screenOf(shown: CheckoutStatus | 'lost'): Screen {
           'Pedido confirmado'
         ),
         lead: pedido ? NOTE : null,
-        // Parte devolvida ou contestado: o pedido existe, mas não é o selo de tudo certo (a cor
-        // de Meus pedidos para as duas situações).
+        // Parte devolvida, contestado ou desistência: o pedido existe, mas não é o selo de tudo
+        // certo (a cor de Meus pedidos para essas situações).
         icon: shown.situacao ? 'info' : 'check',
         tone: shown.situacao ? 'aviso' : 'sucesso',
         next: 'shop',
@@ -464,7 +464,8 @@ function ConfirmationSkeleton() {
  * `cancelado` ou do `expirado`): a tela abre a Confirmação dela numa carga nova, e nunca o
  * "pague de novo".
  *
- * No `pago` (nunca em `em_analise`: ver `isPurchased`), o carrinho comprado sai do navegador
+ * No `pago`, e no `devolvido` e no `cancelado` de um pedido (nunca em `em_analise`: ver
+ * `isPurchased`), o carrinho comprado sai do navegador
  * (`forgetPurchasedCart`), e só ele: o carrinho do navegador que não foi comprado (o link
  * aberto noutro aparelho, ou esta tela reaberta com um carrinho novo) fica, com o estado do
  * checkout. Quem diz é o `purchasedAt` do carrinho do plugin; o que está em memória pode

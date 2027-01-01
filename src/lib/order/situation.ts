@@ -42,6 +42,17 @@ const SITUATION_LABELS: Record<SituationKey, string> = {
   withdrawalRequested: 'Desistência recebida',
 }
 
+/**
+ * A data de chegada é promessa: só o pedido que segue normal a mostra, na tela do pedido e na
+ * Confirmação. Com problema (em análise, devolvido, contestado, cancelado, desistência), ninguém
+ * sabe se ele vai chegar; a situação nova também fica sem a data até entrar aqui.
+ */
+const ARRIVING = ['paid', 'completed'] as const
+export type ArrivingKey = (typeof ARRIVING)[number]
+
+export const promisesArrival = (key: SituationKey): key is ArrivingKey =>
+  (ARRIVING as readonly SituationKey[]).includes(key)
+
 const situation = (
   key: SituationKey,
   flags: { canWithdraw?: boolean; showContact?: boolean } = {},

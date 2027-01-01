@@ -13,7 +13,12 @@ import { REFUNDED_DETAIL } from '@/lib/orderIssue'
 import { orderAmountsOf, orderDeliveryOf, paidTotalOf } from '@/lib/order/amounts'
 import { ORDER_ITEM_FIELDS, orderItemsOf } from '@/lib/order/read'
 import { orderRefOf } from '@/lib/order/ref'
-import { orderSituation, type SituationKey } from '@/lib/order/situation'
+import {
+  type ArrivingKey,
+  orderSituation,
+  promisesArrival,
+  type SituationKey,
+} from '@/lib/order/situation'
 import { idOf } from '@/lib/product/stock'
 import { safeErrorFields } from '@/lib/safeErrorFields'
 import { safely } from '@/lib/safely'
@@ -279,7 +284,17 @@ async function statusOf(
               overrideAccess: true,
               select: ORDER_FIELDS,
             })
-      if (!order) return status('aguardando')
+      if (!order) {
+        // O dinheiro entrou, e o pedido ligado não existe mais (a falha do banco sobe, e a rota
+        // responde 503): a tela segue esperando, e o log diz qual pedido.
+        if (orderID !== undefined) {
+          payload.logger.error({
+            msg: 'Estado da compra: tentativa paga com o pedido que não pôde ser lido',
+            orderID,
+          })
+        }
+        return status('aguardando')
+      }
       // Defesa: a compra de outra conta, ou de uma apagada, nunca aparece.
       const owner = idOf(order.customer)
       if (owner !== idOf(tx.customer)) return status('conferindo')
@@ -290,7 +305,7 @@ async function statusOf(
       const situation = orderSituation(order).key
       if (situation === 'refunded') return { ...status('devolvido'), pedido: orderRefOf(order) }
       if (situation === 'cancelled') return { ...status('cancelado'), pedido: orderRefOf(order) }
-      const situacao = CONFIRMATION_SITUATION[situation]
+      const situacao = promisesArrival(situation) ? null : CONFIRMATION_SITUATION[situation]
       const resumo = await summaryOf(payload, tx, order)
       return {
         ...status('pago'),
@@ -400,19 +415,52 @@ const ORDER_FIELDS = {
 type StatusOrder = Pick<Order, 'id' | keyof typeof ORDER_FIELDS>
 
 /**
- * A situação do pedido que a Confirmação diz (o `situacao` do `pago`), de cada uma de Meus
- * pedidos. O devolvido inteiro e o cancelado nem chegam aqui (viram `devolvido` e `cancelado`);
- * "Desistência recebida" segue o pedido normal.
+ * A situação do pedido com problema que a Confirmação diz (o `situacao` do `pago`, sem a data de
+ * chegada), de cada uma de Meus pedidos. O pedido que segue normal não tem (`promisesArrival`), e o
+ * devolvido inteiro e o cancelado viram `devolvido` e `cancelado`. Com a desistência pedida, o
+ * pedido não vai mais chegar: fica como o contestado.
  */
-const CONFIRMATION_SITUATION: Record<SituationKey, CheckoutSituation | null> = {
-  paid: null,
-  completed: null,
-  cancelled: null,
-  refunded: null,
+const CONFIRMATION_SITUATION: Record<
+  Exclude<SituationKey, ArrivingKey | 'refunded' | 'cancelled'>,
+  CheckoutSituation
+> = {
   partiallyRefunded: 'devolvido_em_parte',
   chargedBack: 'contestado',
   inReview: 'em_analise',
-  withdrawalRequested: null,
+  withdrawalRequested: 'desistencia',
+}
+
+/**
+ * Quanto a resposta do pago espera as fotos do resumo: são um bloco opcional, e a leitura que não
+ * volta (o banco preso) seguraria a resposta inteira até o prazo da tela. Folga para a leitura
+ * normal, de milissegundos.
+ */
+const SUMMARY_PHOTOS_WAIT_MS = 2_000
+
+/**
+ * As fotos e os desenhos de agora dos itens do pedido (`orderItemsOf`), ou `null`: a leitura
+ * falhou ou passou do prazo (`SUMMARY_PHOTOS_WAIT_MS`), e o log diz qual pedido.
+ */
+async function photosOf(
+  payload: Payload,
+  order: StatusOrder,
+): Promise<Awaited<ReturnType<typeof orderItemsOf>> | null> {
+  const read = safely(
+    'fotos da Confirmação',
+    () => orderItemsOf(payload, order.items ?? []),
+    (msg, fields) => payload.logger.error({ msg, orderID: order.id, ...fields }),
+  )
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<'late'>((resolve) => {
+    timer = setTimeout(() => resolve('late'), SUMMARY_PHOTOS_WAIT_MS)
+  })
+  const photos = await Promise.race([read, late]).finally(() => clearTimeout(timer))
+  if (photos !== 'late') return photos
+  payload.logger.warn({
+    msg: 'Estado da compra: as fotos do resumo passaram do prazo, resumo sem elas',
+    orderID: order.id,
+  })
+  return null
 }
 
 /**
@@ -423,7 +471,7 @@ const CONFIRMATION_SITUATION: Record<SituationKey, CheckoutSituation | null> = {
  * nome de quem recebe, cidade/UF, prazo e o "chega até" (`orderDeliveryOf`). Se o valor pago passa
  * de itens + frete, o desconto fica 0 e o pedido vai ao log. Pedido sem entrega, frete ou contato
  * (anterior ao checkout), sem itens ou com item sem título ou preço gravado → sem resumo (o pedido
- * vai ao log, só com o id). A foto que não pôde ser lida sai, e o resumo segue sem ela.
+ * vai ao log, só com o id). A foto que não pôde ser lida a tempo sai, e o resumo segue sem ela.
  */
 async function summaryOf(
   payload: Payload,
@@ -434,14 +482,21 @@ async function summaryOf(
   const primeiroNome = recipientFirstName(delivery, contact)
   const days = orderDeliveryOf(order)
   const amounts = orderAmountsOf(order)
-  if (!primeiroNome || !delivery?.city || !delivery.state || !days) return undefined
+  if (!primeiroNome || !delivery?.city || !delivery.state || !days) {
+    payload.logger.warn({
+      msg: 'Estado da compra: pedido sem o nome, a cidade ou o prazo da entrega, resumo não mostrado',
+      orderID: order.id,
+    })
+    return undefined
+  }
   if (!amounts.ok) {
-    if (amounts.reason === 'badItems') {
-      payload.logger.warn({
-        msg: 'Estado da compra: pedido sem itens ou com item sem título ou preço gravado, resumo não mostrado',
-        orderID: order.id,
-      })
-    }
+    payload.logger.warn({
+      msg:
+        amounts.reason === 'badItems'
+          ? 'Estado da compra: pedido sem itens ou com item sem título ou preço gravado, resumo não mostrado'
+          : 'Estado da compra: pedido sem o valor do frete ou o total gravado, resumo não mostrado',
+      orderID: order.id,
+    })
     return undefined
   }
   const { itens, freteCents, descontoCents, totalCents, overpaid } = amounts.value
@@ -456,11 +511,7 @@ async function summaryOf(
   const parcelas = tx.mercadopago?.installments
   const servico = order.shipping?.service
   // O mesmo retrato de `orderAmountsOf` (as linhas na ordem gravada), com a foto de agora.
-  const photos = await safely(
-    'fotos da Confirmação',
-    () => orderItemsOf(payload, order.items ?? []),
-    (msg, fields) => payload.logger.error({ msg, ...fields }),
-  )
+  const photos = await photosOf(payload, order)
   return {
     itens: itens.map((item, index) => {
       const photo = photos?.[index]

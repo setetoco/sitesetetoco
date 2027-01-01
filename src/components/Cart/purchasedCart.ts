@@ -48,16 +48,29 @@ export const samePage = () => location.pathname + location.search
 
 /**
  * A página que a cliente já pediu numa carga nova (`openFresh`, `openLinkFresh`) e ainda não abriu
- * (a rede lenta, ou a carga parada por ela). Volta a `null` quando esta página sai: guardada pelo
- * navegador e aberta de novo pelo histórico, ela não está mais saindo.
+ * (a rede lenta). Volta a `null` quando esta página sai (guardada pelo navegador e aberta de novo
+ * pelo histórico, ela não está mais saindo) e quando a carga do último clique falha sem sair dela:
+ * a cliente parou a carga, ou o endereço não abriu página. Esse aviso (`navigateerror`) só vem onde
+ * o navegador tem a Navigation API; sem ela, a carga nova segue a página pedida.
  */
 let leavingTo: string | null = null
+/** Quantos cliques de saída: só o aviso do último vale. */
+let leaves = 0
 
-function markLeaving(url: string) {
-  if (leavingTo === null) {
-    window.addEventListener('pagehide', () => (leavingTo = null), { once: true })
-  }
+/** Abre `url` numa carga nova e guarda a saída (`leavingTo`). */
+function leave(url: string) {
+  const turn = ++leaves
   leavingTo = url
+  location.assign(url)
+  // Depois do `assign`: o clique novo corta a carga do anterior, e o navegador avisa o corte pelo
+  // mesmo `navigateerror`, dentro do `assign`. A cliente continua saindo, pelo clique novo.
+  const stay = () => {
+    if (turn === leaves) leavingTo = null
+  }
+  window.addEventListener('pagehide', stay, { once: true })
+  if (typeof navigation !== 'undefined') {
+    navigation.addEventListener('navigateerror', stay, { once: true })
+  }
 }
 
 /**
@@ -67,7 +80,7 @@ function markLeaving(url: string) {
  * página sair regravaria as chaves: elas saem de novo ao sair (também só se forem as dele).
  *
  * Com a cliente já saindo por um clique, a carga nova é a da página que ela pediu: a recarga desta
- * venceria o clique e a traria de volta à Confirmação. Assim também se a carga dela parou.
+ * venceria o clique e a traria de volta à Confirmação.
  */
 export function loadWithoutCart(url: string, cartID: Cart['id']) {
   window.addEventListener('pagehide', () => removeCartKeys(cartID), { once: true })
@@ -145,9 +158,8 @@ const openFresh = (url: string) => (event: LinkClick) => {
   // Com tecla de atalho o clique é do navegador (aba ou janela nova, já uma carga nova).
   if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
   event.preventDefault()
-  markLeaving(url)
   // Carga nova de propósito: o roteador manteria o carrinho da memória.
-  location.assign(url)
+  leave(url)
 }
 
 /**
@@ -195,7 +207,5 @@ export function openLinkFresh(event: LinkClick & { button: number; target: Event
   // A âncora na mesma página (também o `#` vazio, que o `url.hash` não mostra) não sai dela.
   if (anchor.href.includes('#') && path === `${location.pathname}${location.search}`) return
   event.preventDefault()
-  markLeaving(`${path}${url.hash}`)
-  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a carga nova é de propósito (o roteador manteria o carrinho da memória)
-  location.assign(`${path}${url.hash}`)
+  leave(`${path}${url.hash}`)
 }

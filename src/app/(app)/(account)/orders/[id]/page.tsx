@@ -16,6 +16,7 @@ import { Icon } from '@/components/ui/icon'
 import { paidTotalOf } from '@/lib/order/amounts'
 import { getMyOrder, type MyOrder } from '@/lib/order/read'
 import { parseOrderRef } from '@/lib/order/ref'
+import { promisesArrival } from '@/lib/order/situation'
 import { arrival, deliveryRange } from '@/lib/shipping/deliveryText'
 import { shippingName } from '@/lib/shipping/services'
 import { PageOwner } from '@/providers/Auth/PageOwner'
@@ -281,10 +282,12 @@ function Delivery({ order }: { order: MyOrder }) {
             {frete.prazo ? (
               <>
                 <p>{COPY.range(deliveryRange(frete.prazo.prazoMin, frete.prazo.prazoMax))}</p>
-                <p className="font-medio text-destaque-texto">
-                  {COPY.arrival}{' '}
-                  <span className="whitespace-nowrap">{arrival(frete.prazo.chegaAte)}</span>
-                </p>
+                {promisesArrival(order.situation.key) ? (
+                  <p className="font-medio text-destaque-texto">
+                    {COPY.arrival}{' '}
+                    <span className="whitespace-nowrap">{arrival(frete.prazo.chegaAte)}</span>
+                  </p>
+                ) : null}
               </>
             ) : null}
           </div>

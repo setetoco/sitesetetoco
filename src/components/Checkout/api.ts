@@ -491,9 +491,11 @@ export async function fetchCheckoutStatus(
     status: {
       estado: data.estado as CheckoutStatus['estado'],
       ...(isText(pedido) ? { pedido } : {}),
-      // A situação do pedido com problema, só no pago, como o contrato diz.
-      ...(data.estado === 'pago' && isCheckoutSituation(data.situacao)
-        ? { situacao: data.situacao }
+      // A situação do pedido com problema, só no pago, como o contrato diz. A que esta tela não
+      // conhece (servidor mais novo que ela) cai no caso mais seguro: a loja confere o pedido, sem
+      // a promessa da chegada.
+      ...(data.estado === 'pago' && data.situacao != null
+        ? { situacao: isCheckoutSituation(data.situacao) ? data.situacao : 'em_analise' }
         : {}),
       ...(isRefusalKind(recusa) ? { recusa } : {}),
       ...(forma === 'pix' || forma === 'card' ? { forma } : {}),
