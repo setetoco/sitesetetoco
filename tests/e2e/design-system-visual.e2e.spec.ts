@@ -19,6 +19,8 @@ import { STORE_URL } from '../helpers/storeUrl'
  * na rodada inteira, este spec parte do mesmo estado: apaga e regrava o cache.
  */
 const url = `${STORE_URL}/design-system`
+/** O ano das fotos de referência. O do rodapé muda sozinho, e a foto reprovaria a cada virada. */
+const PHOTO_YEAR = '2026'
 const stylePath = path.join(import.meta.dirname, 'screenshot.css')
 
 test.beforeAll(async ({ request }) => {
@@ -41,6 +43,18 @@ async function ready(page: Page) {
   expect(await page.evaluate(() => document.fonts.status)).toBe('loaded')
   await expect(page.locator('img').filter({ visible: true })).not.toHaveCount(0)
   await page.mouse.move(0, 0) // nenhum hover
+  await freezeYear(page)
+}
+
+/** Troca o ano do "© {ano}" do rodapé pelo da referência, no pedaço de texto dele. */
+async function freezeYear(page: Page) {
+  const copyright = page.locator('[data-slot="legal-line"]').getByText(/^© \d{4} /)
+  await copyright.evaluate((element, year) => {
+    for (const node of element.childNodes) {
+      if (node instanceof Text && /^\d{4}$/.test(node.data)) node.data = year
+    }
+  }, PHOTO_YEAR)
+  await expect(copyright).toHaveText(new RegExp(`^© ${PHOTO_YEAR} `))
 }
 
 for (const { width, height } of [
