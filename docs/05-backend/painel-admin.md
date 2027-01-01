@@ -49,7 +49,7 @@ Variações, tipos e opções ficam fora do menu lateral (o plugin põe `group: 
 | Estoque com "Ajustar estoque" | Produto e variação: o estoque real (salvar nunca o muda) e o ajuste +/− com motivo, que grava o histórico (sem a confirmação da loja, o estoque é lido de novo para conferir antes de repetir); fora da edição em massa (D-0055) | `src/components/admin/StockField.tsx`, `src/fields/stockField.ts` |
 | Histórico do pagamento | Dentro da tentativa: cada mudança, da mais nova para a mais velha (junção `history`, só o admin; P-1130) | `src/plugins/index.ts` |
 | Código e cliente do pedido | O código que a cliente vê (`code`) é o título do pedido, uma coluna da lista e o campo da busca. A conta (`customer`) é a outra coluna; o e-mail de convidado do plugin, sempre vazio, fica fora do painel. Sem problema, as colunas de problema ficam em branco (`src/components/admin/IssueCell.tsx`) | `src/plugins/index.ts` |
-| Datas de criação e mudança | Listas e topo de todo documento das coleções à vista no painel (os globais, não) | `src/components/admin/AdminDates.tsx`, ligado por `adminDatesPlugin` |
+| Datas de criação e mudança | Listas e topo de todo documento das coleções à vista no painel (os globais, não). Na 1ª coluna (pedidos, transações, históricos), a data é o link que abre o registro | `src/components/admin/AdminDates.tsx`, ligado por `adminDatesPlugin` |
 
 ## O que o dono configura
 

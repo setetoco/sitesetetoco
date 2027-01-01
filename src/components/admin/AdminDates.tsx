@@ -1,6 +1,8 @@
 'use client'
 
-import { useDocumentInfo } from '@payloadcms/ui'
+import { Link, useConfig, useDocumentInfo, useListDrawerContext } from '@payloadcms/ui'
+import type { DefaultCellComponentProps } from 'payload'
+import { formatAdminURL } from 'payload/shared'
 
 import { formatDateTime } from '@/utilities/formatDateTime'
 
@@ -18,8 +20,29 @@ const format = (date: string) =>
   }).replace(', ', ' ')
 
 /** Só apresentação: o dateTime conserva o instante UTC recebido do Payload. */
-export function AdminDateCell({ cellData }: { cellData?: string | null }) {
-  return cellData ? <time dateTime={cellData}>{format(cellData)}</time> : null
+const AdminDate = ({ value }: { value?: string | null }) =>
+  value ? <time dateTime={value}>{format(value)}</time> : null
+
+/**
+ * A data na lista. Na 1ª coluna à vista (`link`), é ela que abre o registro, como a célula do
+ * Payload. Na janela de escolher um registro, não: o link tiraria o dono da tela aberta.
+ */
+export function AdminDateCell(props: DefaultCellComponentProps) {
+  const { cellData, collectionSlug, link, linkURL, rowData, viewType } = props
+  const { config } = useConfig()
+  const { drawerSlug } = useListDrawerContext()
+  const date = <AdminDate value={cellData} />
+  if (!cellData || !link || drawerSlug) return date
+  const path =
+    `/collections/${collectionSlug}${viewType === 'trash' ? '/trash' : ''}/${encodeURIComponent(String(rowData.id))}` as const
+  return (
+    <Link
+      href={linkURL || formatAdminURL({ adminRoute: config.routes.admin, path })}
+      prefetch={false}
+    >
+      {date}
+    </Link>
+  )
 }
 
 export function AdminTimestamps() {
@@ -30,10 +53,10 @@ export function AdminTimestamps() {
   return (
     <div className="store-admin-timestamps">
       <span>
-        {isTrashed ? 'Excluído em' : 'Atualizado em'}: <AdminDateCell cellData={data.updatedAt} />
+        {isTrashed ? 'Excluído em' : 'Atualizado em'}: <AdminDate value={data.updatedAt} />
       </span>
       <span>
-        Criado em: <AdminDateCell cellData={data.createdAt} />
+        Criado em: <AdminDate value={data.createdAt} />
       </span>
       <small>Horário de São Paulo</small>
     </div>

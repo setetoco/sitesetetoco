@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react'
-import type { Config } from 'payload'
+import type { Config, DefaultCellComponentProps } from 'payload'
+import type React from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { AdminDateCell, AdminTimestamps } from '@/components/admin/AdminDates'
@@ -13,8 +14,28 @@ const { documentInfo } = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('@payloadcms/ui', () => ({ useDocumentInfo: () => documentInfo }))
-afterEach(cleanup)
+/** Dentro da janela de escolher um registro, o Payload diz qual é ela. */
+const drawer = vi.hoisted((): { drawerSlug?: string } => ({}))
+vi.mock('@payloadcms/ui', () => ({
+  useDocumentInfo: () => documentInfo,
+  useConfig: () => ({ config: { routes: { admin: '/admin' } } }),
+  useListDrawerContext: () => drawer,
+  Link: ({ prefetch: _prefetch, ...props }: React.ComponentProps<'a'> & { prefetch?: boolean }) => (
+    <a {...props} />
+  ),
+}))
+afterEach(() => {
+  cleanup()
+  delete drawer.drawerSlug
+})
+
+const cell = (props: Partial<DefaultCellComponentProps> = {}) =>
+  ({
+    cellData: documentInfo.data.createdAt,
+    collectionSlug: 'orders',
+    rowData: { id: 41 },
+    ...props,
+  }) as DefaultCellComponentProps
 
 describe('datas do painel no fuso da loja', () => {
   test('metadados mostram São Paulo e preservam o instante UTC', () => {
@@ -29,13 +50,39 @@ describe('datas do painel no fuso da loja', () => {
   })
 
   test('célula usa o mesmo fuso dos metadados', () => {
-    render(<AdminDateCell cellData={documentInfo.data.createdAt} />)
+    render(<AdminDateCell {...cell()} />)
     expect(screen.getByText('02/11/2026 23:00')).toBeTruthy()
   })
 
   test('célula vazia não inventa uma data', () => {
-    const { container } = render(<AdminDateCell cellData={null} />)
+    const { container } = render(<AdminDateCell {...cell({ cellData: null })} />)
     expect(container.textContent).toBe('')
+  })
+
+  // Em pedidos, transações e histórico de pagamento, a data é a 1ª coluna: sem o link, nada na
+  // lista abria o registro.
+  test('na 1ª coluna, a data é o link do registro; nas outras, só o texto', () => {
+    render(<AdminDateCell {...cell({ link: true })} />)
+    const link = screen.getByRole('link', { name: '02/11/2026 23:00' })
+    expect(link.getAttribute('href')).toBe('/admin/collections/orders/41')
+    cleanup()
+    render(<AdminDateCell {...cell({ link: false })} />)
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+
+  test.each([
+    ['na lixeira', { viewType: 'trash' }, '/admin/collections/orders/trash/41'],
+    ['com o endereço que a coleção escolheu', { linkURL: '/outro' }, '/outro'],
+  ] as const)('o link %s', (_name, props, href) => {
+    render(<AdminDateCell {...cell({ link: true, ...props })} />)
+    expect(screen.getByRole('link').getAttribute('href')).toBe(href)
+  })
+
+  test('na janela de escolher um registro: sem link, que tiraria o dono da tela aberta', () => {
+    drawer.drawerSlug = 'escolher-pedido'
+    render(<AdminDateCell {...cell({ link: true })} />)
+    expect(screen.queryByRole('link')).toBeNull()
+    expect(screen.getByText('02/11/2026 23:00')).toBeTruthy()
   })
 
   test('a personalização alcança coleções de plugins, sem alterar valores ou criar colunas de fuso', () => {
