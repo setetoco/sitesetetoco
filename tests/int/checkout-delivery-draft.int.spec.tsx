@@ -490,8 +490,8 @@ describe('DeliveryForm: rascunho da Entrega (auditoria 2.8)', () => {
     expect(field('Comece pelo CEP').value.replace(/\D/g, '')).toBe('0131')
     expectVisible(field('Comece pelo CEP'))
     typeCep('01310100')
-    await revealed()
-    expect(field('Rua / Avenida').value).toBe('Avenida Paulista')
+    // O endereço do rascunho já deixa a rua à vista: a espera é pela resposta do CEP novo.
+    await waitFor(() => expect(field('Rua / Avenida').value).toBe('Avenida Paulista'))
   })
 
   test('o carrinho cotou outro CEP depois do rascunho: vale o CEP novo do carrinho, sem o endereço do antigo', () => {

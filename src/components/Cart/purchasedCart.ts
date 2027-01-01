@@ -79,12 +79,15 @@ function leave(url: string) {
  * chaves quando o id dele muda, começa sem ele. A leitura do carrinho que chegar antes de a
  * página sair regravaria as chaves: elas saem de novo ao sair (também só se forem as dele).
  *
- * Com a cliente já saindo por um clique, a carga nova é a da página que ela pediu: a recarga desta
- * venceria o clique e a traria de volta à Confirmação.
+ * Com a cliente já saindo por um clique, a carga nova é a da página que ela pediu (a recarga desta
+ * venceria o clique e a traria de volta à Confirmação), numa entrada nova do histórico, como o
+ * clique: o "Voltar" traz esta página.
  */
 export function loadWithoutCart(url: string, cartID: Cart['id']) {
   window.addEventListener('pagehide', () => removeCartKeys(cartID), { once: true })
-  location.replace(leavingTo ?? url)
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a carga nova é de propósito (o roteador manteria o carrinho da memória)
+  if (leavingTo !== null) location.assign(leavingTo)
+  else location.replace(url)
 }
 
 /** O aviso do carrinho já comprado: o mesmo texto do servidor (`PURCHASED`, `amount.ts`). */

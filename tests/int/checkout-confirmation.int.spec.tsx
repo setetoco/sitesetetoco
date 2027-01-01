@@ -1391,7 +1391,9 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
       await act(async () => respond({ ...BOUGHT }))
       await settle()
       expect(savedKeys()).toEqual([null, null])
-      expect(replace).toHaveBeenCalledExactlyOnceWith(destination)
+      // Numa entrada nova do histórico, como o clique: o "Voltar" traz a Confirmação.
+      expect(assign.mock.calls).toEqual([[destination], [destination]])
+      expect(replace).not.toHaveBeenCalled()
     },
   )
 
@@ -1438,7 +1440,8 @@ describe('Confirmação — o carrinho comprado sai só do navegador (Tarefa 18B
     openShopFresh(click)
     answer(PAGO)
     await renderWithState()
-    expect(replace).toHaveBeenCalledExactlyOnceWith('/')
+    expect(assign).toHaveBeenLastCalledWith('/')
+    expect(replace).not.toHaveBeenCalled()
   })
 
   test('a página saiu e voltou do histórico (a mesma, guardada pelo navegador) → a recarga da limpeza volta a valer', async () => {
