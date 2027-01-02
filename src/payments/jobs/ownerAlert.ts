@@ -197,9 +197,9 @@ export type OwnerAlertInput = {
  * Manda o aviso a cada conta de admin, um e-mail por conta: o endereço que o Resend recusa não
  * derruba o aviso das outras (o log diz só o número da conta). Sem admin, sem nenhum e-mail que
  * saiu, ou com uma falha que não é daquele endereço (sem rede, cota, Resend fora), lança: a fila
- * tenta de novo, com a mesma chave (`job`), e quem já recebeu não recebe outro (só se o
- * e-mail mudou entre as tentativas: o código do pedido que não deu para ler numa delas, ou o
- * remetente).
+ * tenta de novo, com a mesma chave (`job`), e quem já recebeu não recebe outro. Exceção: se o
+ * e-mail mudou entre as tentativas (o endereço, o remetente, ou o código do pedido que não deu para
+ * ler numa delas), ele sai de novo.
  */
 export async function sendOwnerAlert(
   req: PayloadRequest,

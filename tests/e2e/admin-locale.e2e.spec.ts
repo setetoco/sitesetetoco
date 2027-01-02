@@ -5,6 +5,10 @@ import config from '../../src/payload.config.js'
 import { login } from '../helpers/login'
 import { STORE_URL } from '../helpers/storeUrl'
 
+// A 1ª tentativa que falha guarda a gravação: a repetição de um teste instável passa, e a falha
+// some sem prova (P-2506). No topo: a gravação vale para o processo inteiro.
+test.use({ trace: 'retain-on-first-failure' })
+
 const adminUser = {
   email: 'e2e-locale-admin@example.com',
   password: 'e2e-locale-admin',
