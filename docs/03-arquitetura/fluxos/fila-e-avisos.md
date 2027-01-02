@@ -1,7 +1,7 @@
 # Fluxo: fila do pagamento e avisos ao dono
 
 > Objetivo: mostrar o trabalho que continua depois da resposta: outros Pix, conferência periódica, tarefas presas e avisos por e-mail. · Ler antes de: mexer em `src/payments/jobs/`, no cancelamento de Pix pela fila ou num alerta de dinheiro. · Fonte de verdade de: a fila do pagamento, a conferência periódica e a lista de avisos ao dono.
-> Conferido contra o código em: 2027-01-01, commit e36dae17.
+> Conferido contra o código em: 2027-01-02, commit 75e893d.
 
 A fila (`pagamentos`, nos Jobs do Payload, `src/payments/jobs/index.ts`) não cria caminho novo de cobrança nem de pedido: ela lê o Mercado Pago (MP) e aplica o que ele diz pelo mesmo `settlePayment` de [pedido e pagamento](pedido-e-pagamento.md), "Quem liquida".
 
@@ -10,14 +10,20 @@ flowchart LR
   aprovado[Pagamento liquidado] -->|na mesma transação| fila[(Fila do pagamento)]
   desistencia[Desistência da cliente] -->|na mesma transação| fila
   relogio[A cada minuto: autoRun ou agendador] --> fila
+  webhook[Aviso opcional do Mercado Pago] -->|antes do 200| fila
   resposta[Depois da resposta: kickPaymentQueue] -->|só as tarefas curtas| fila
   fila --> outros[outrosPix: cancela os outros Pix]
   fila --> aviso[avisoAoDono: e-mail ao dono]
   fila --> confirma[confirmarDesistencia: e-mail à cliente]
+  fila --> fraude[alertaDeFraude: marca o pedido]
+  fila --> contesta[avisoDeContestacao: lê os casos]
   fila --> confere[conferirPagamentos: relê o Mercado Pago]
   fila --> limpa[limparLimites: apaga contadores vencidos]
   outros -->|desistiu| aviso
   confere -->|marca de dinheiro| aviso
+  fraude --> aviso
+  contesta --> aviso
+  webhook -->|reclamação| aviso
 ```
 
 ## As tarefas
@@ -34,13 +40,13 @@ Os arquivos ficam em `src/payments/jobs/`.
 | `conferirPagamentos` (`paymentCheck.ts`) | A [conferência periódica](#conferência-periódica) | A cada 10 min | Não tenta de novo: a rodada seguinte vem em 10 min |
 | `limparLimites` (`limitsCleanup.ts`) | Apaga as linhas vencidas da tabela dos limites | A cada hora | Não tenta de novo: a rodada seguinte vem em 1 h |
 
-Uma tarefa por chave de cada vez (`enableConcurrencyControl`): `outrosPix`, por carrinho; as duas periódicas, uma no total.
+Uma tarefa por chave de cada vez (`enableConcurrencyControl`): `outrosPix`, por carrinho; `avisoDeContestacao`, por order (quase sempre: quem garante é a contagem dos casos); as duas periódicas, uma no total.
 
 ## Quem roda a fila
 
 - **`autoRun`:** a cada minuto, no servidor que fica de pé, mas só depois do 1º pedido à `/api` ou ao painel naquele processo. Por isso não basta sozinho na loja no ar. Nunca nos testes, nem no servidor do e2e e do perf (`PAYMENT_QUEUE_AUTORUN_OFF`, em [ambiente](../../08-operacao/ambiente.md)).
 - **A rota `/api/payload-jobs/run?queue=pagamentos`:** o agendador da hospedagem a chama com o `CRON_SECRET` (P-1156). Quem mais pode: [controle de acesso](../controle-de-acesso.md).
-- **`kickPaymentQueue`:** o webhook, o estado da compra, o pagamento anterior (`/checkout/anterior`), o `initiate` e a desistência (`/conta/desistencia`) respondem e adiantam a fila depois da resposta, sempre que puseram trabalho nela (`queuedPaymentWork`). A exceção: no webhook e no estado da compra, a liquidação que falha não a adianta ([pedido que a loja não consegue criar](#pedido-que-a-loja-não-consegue-criar)). Os avisos de no máximo 1 por hora e os de 1 por dia não a adiantam: esperam o agendador. É o `after` do Next, e é só pressa: roda só as tarefas curtas (`outrosPix`, `avisoAoDono` e `confirmarDesistencia`), nunca a conferência periódica.
+- **`kickPaymentQueue`:** o webhook, o estado da compra, o pagamento anterior (`/checkout/anterior`), o `initiate` e a desistência (`/conta/desistencia`) respondem e adiantam a fila depois da resposta, sempre que puseram trabalho nela (`queuedPaymentWork`). A exceção: no webhook e no estado da compra, a liquidação que falha não a adianta ([pedido que a loja não consegue criar](#pedido-que-a-loja-não-consegue-criar)). Os avisos de no máximo 1 por hora e os de 1 por dia não a adiantam: esperam o agendador. É o `after` do Next, e é só pressa: roda só as tarefas curtas (`outrosPix`, `avisoAoDono`, `confirmarDesistencia`, `avisoDeContestacao` e `alertaDeFraude`), nunca a conferência periódica.
 
 ## Tarefa presa
 
@@ -75,8 +81,8 @@ A tarefa `conferirPagamentos` roda a cada 10 min (D-0037, P-1121; `runPaymentChe
 | --- | --- |
 | Abertas com id | `pending`, criadas há mais de 10 min |
 | Abertas sem id | `pending`, mais velhas que a validade do Pix e a folga |
-| Encerradas | `failed`, `cancelled`, `expired` sem marca (ou só com `análise longa`, P-1160), mudadas nos últimos 7 dias, com id ou "não encontradas" |
-| Estornadas | `refunded` sem pedido e sem marca (ou só com `análise longa`), criadas nos últimos 120 dias, com id: a contestação leva semanas. Também a encerrada com marca de dinheiro que a cliente contestou, com ou sem o id, em qualquer situação da disputa |
+| Encerradas | `failed`, `cancelled`, `expired` sem marca (ou só com `análise longa` ou `cartão parado`, P-1160), mudadas nos últimos 7 dias, com id ou "não encontradas" |
+| Estornadas | `refunded` sem pedido e sem marca (ou só com `análise longa` ou `cartão parado`), criadas nos últimos 120 dias, com id: a contestação leva semanas. Também a encerrada com marca de dinheiro que a cliente contestou, com ou sem o id, em qualquer situação da disputa |
 | Com dinheiro sem pedido | Encerrada com marca de dinheiro que ainda está com a loja (aprovada, com estorno parcial ou sem o detalhe gravado), criada nos últimos 120 dias, com ou sem o id (P-2081) |
 | Pagas | `succeeded` dos últimos 120 dias |
 
@@ -175,12 +181,12 @@ O aviso entra na mesma transação do que o causou (o pedido, a marca, o detalhe
 
 Ficam fora da transação, e a falha ao enfileirar só vai ao log, com os ids:
 
-- os 3 da fila que desistiu: `pix-aberto`, `pix-antigo-aberto` e `desistencia-sem-email` (se a falha acontece ao encerrar uma tarefa presa e o banco falha logo depois, o dono pode receber 2);
+- os da fila que desistiu: `pix-aberto`, `pix-antigo-aberto`, `desistencia-sem-email` e `alerta-de-fraude-sem-pedido` (se a falha acontece ao encerrar uma tarefa presa e o banco falha logo depois, o dono pode receber 2);
 - os 5 que saem no máximo 1 vez por hora: `mp-conta`, `recusas-loja`, `sem-ip`, `limites-na-memoria` e `senhas-erradas`;
 - os que saem 1 vez por dia: `emails-perto-do-limite` e os 5 do frete (`frete-token`, `frete-sem-origem`, `frete-limite`, `produto-sem-medidas` e `variacao-sem-medidas`), que nunca mudam a resposta da cotação;
 - o do estorno de uma tentativa achada agora pela referência.
 
-O `pedido-nao-criado` é o único que entra depois de o que o causou ser desfeito: numa transação própria, com a contagem dele.
+O `pedido-nao-criado` e o `contestacao-sem-prazo` entram depois de o que os causou ser desfeito: numa transação própria, com a contagem de cada um.
 
 ### Aprovado sem tentativa na loja
 

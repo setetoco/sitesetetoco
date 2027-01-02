@@ -1,7 +1,7 @@
 # Fluxo: pedido e pagamento
 
 > Objetivo: mostrar como uma compra vira cobrança no Mercado Pago e depois pedido. · Ler antes de: mexer em qualquer arquivo de pagamento (lista abaixo), no checkout ou no carrinho. · Fonte de verdade de: o desenho do fluxo; a regra de verdade é o código citado.
-> Conferido contra o código em: 2026-12-26, commit c11f37b2.
+> Conferido contra o código em: 2027-01-02, commit 75e893d.
 
 ## Regras que nunca mudam
 
@@ -24,10 +24,12 @@ Mexer em qualquer um destes é mudança de pagamento, com as revisões do [Pront
 | `src/payments/mercadopago/initiate/` | Partes do `initiate`: entrada (`input.ts`), conta e criação da tentativa (`attempt.ts`), tentativas anteriores e cancelamento de Pix (`previousAttempts.ts`), corpo da order no Mercado Pago (`orderBody.ts`), o Pix criado num carrinho comprado durante a criação (`purchasedPix.ts`), as peças da resposta (`response.ts`). A regra de "o MP recusou e nada foi cobrado" (`mercadoPagoRejected`) fica no `client.ts`, junto do contrato do `createPayment` |
 | `src/payments/mercadopago/settle.ts` | Liquida: aprovado vira pedido; recusado ou vencido fecha a tentativa |
 | `src/payments/mercadopago/otherPix.ts` | Depois de qualquer liquidação que cria pedido, cancela no Mercado Pago os outros Pix abertos do carrinho; também o Pix ainda sem código de um checkout que mudou ([fila e avisos](fila-e-avisos.md#outros-pix-do-carrinho-pago)) |
-| `src/payments/jobs/` | Fila do pagamento: outros Pix, avisos ao dono, confirmação da desistência, conferência periódica e limpeza dos limites; a soltura das tarefas presas (`stuckJobs.ts`); a contagem das tentativas e o nível do log de cada uma (`tries.ts`). Fluxo: [fila e avisos](fila-e-avisos.md) |
+| `src/payments/jobs/` | Fila do pagamento: outros Pix, avisos ao dono, confirmação da desistência, alerta de fraude (`fraudAlert.ts`), contestação (`chargebackNotice.ts`), conferência periódica e limpeza dos limites; a soltura das tarefas presas (`stuckJobs.ts`); a contagem das tentativas e o nível do log de cada uma (`tries.ts`). Fluxo: [fila e avisos](fila-e-avisos.md) |
 | `src/payments/mercadopago/byReference.ts` | Tentativa sem id do pagamento: busca no Mercado Pago pela referência (estado da compra e conferência periódica) |
 | `src/payments/mercadopago/history.ts`, `src/collections/PaymentEvents.ts` | Histórico do pagamento: um evento por mudança da tentativa, e a coleção `paymentEvents` |
 | `src/payments/mercadopago/webhook.ts` | `POST /api/payments/mercadopago/webhooks` |
+| `src/payments/mercadopago/notice.ts`, `src/payments/mercadopago/orderNotice.ts` | O que o aviso pede: o tipo e os números (o `ORD…` do endereço, que é o assinado, vale antes do do corpo) e a leitura da order avisada, aplicada à tentativa, pelo webhook e pela fila |
+| `src/payments/mercadopago/disputes.ts` | As leituras fora da API de Orders: o pagamento do alerta de fraude e o caso da contestação, com o resultado do caso (`outcomeOf`) |
 | `src/payments/mercadopago/client.ts`, `src/payments/mercadopago/orderMapping.ts` | Cliente da API de Orders e a tradução de/para ela |
 | `src/payments/mercadopago/account.ts`, `src/payments/mercadopago/unavailable.ts` | Na loja no ar, confere a conta dona do token antes de cobrar; o 503 do pagamento indisponível |
 | `src/payments/mercadopago/amount.ts` | Valor dos produtos e do total |
@@ -37,7 +39,7 @@ Mexer em qualquer um destes é mudança de pagamento, com as revisões do [Pront
 | `src/lib/payment.ts` | Desconto do Pix, parcelas, validade do Pix |
 | `src/app/(app)/checkout/` | As páginas do checkout (Entrega, Pagamento, Confirmação) e as rotas `estado`, `pix-aberto`, `tentativa` e `anterior` |
 | `src/plugins/index.ts` | Campos e hooks das coleções `carts`, `transactions` e `orders` |
-| `src/lib/order/ownerEdits.ts`, `src/lib/order/checkDeliveryEdit.ts` | O que o dono muda à mão no pedido (D-0100), e a conferência do endereço corrigido |
+| `src/lib/order/ownerEdits.ts`, `src/lib/order/checkDeliveryEdit.ts`, `src/lib/order/releaseFraudAlert.ts` | O que o dono muda à mão no pedido (D-0100), a conferência do endereço corrigido e a liberação do alerta de fraude |
 | `src/collections/Carts/` | Trava, segredo e guardas do carrinho |
 | `src/fields/cartServerFields.ts`, `src/fields/checkoutData.ts` | Quem grava a dona e a data da compra do carrinho; contato, entrega e frete do pedido e da tentativa |
 | `src/lib/productPrice.ts`, `src/lib/orderIssue.ts` | Preço que pode ser vendido; as marcas de problema do pedido e da tentativa |
@@ -208,11 +210,12 @@ O Mercado Pago aprovou e a loja não criou pedido: a tentativa ganha a marca `pa
 | `aprovado sem pedido` | A tentativa estava cancelada, vencida ou fechada como estornada; ou, em qualquer status, sem pedido, foi aprovada já com estorno parcial | `conferindo` ("Estamos conferindo seu pagamento"), nunca "vencido", "cancelado" nem "recusado" |
 | `valor diferente` | O valor ou a moeda não batem | O mesmo |
 | `análise longa` | Cartão ou Pix em análise há tempo demais ([conferência periódica](fila-e-avisos.md#conferência-periódica)) | Nada muda: a encerrada só com ela mostra o fim que teve, como qualquer encerrada |
+| `cartão parado` | Cartão aberto há mais de 1 h que a conferência periódica não conseguiu cancelar nem conferir | O mesmo da `análise longa` |
 
-- As duas primeiras são marcas de dinheiro e tomam o lugar da `análise longa`, que não é (P-1160); nunca o contrário.
+- As duas primeiras são marcas de dinheiro e tomam o lugar da `análise longa` e do `cartão parado`, que não são (P-1160); nunca o contrário.
 - A marca é gravada numa troca só, com o evento do histórico. O alerta no log e o aviso ao dono saem só quando ela é gravada: o mesmo aviso do MP de novo não repete. A já marcada, reembolsada ou contestada, que volta a aprovada avisa de novo.
 - A de dinheiro grava junto o detalhe da aprovação (`mercadopago.statusDetail`).
-- Ela aparece no topo da tentativa no painel (`PaymentIssueAlert`; pela ordem dos campos, hoje depois da entrega, do frete e do contato: P-1423), até o reembolso inteiro ou a tentativa virar pedido (a `análise longa`, só enquanto a tentativa está pendente); depois fica só como registro. Reembolsada inteira, a tela da compra diz "Pagamento devolvido" (`devolvido`).
+- Ela aparece no topo da tentativa no painel (`PaymentIssueAlert`; pela ordem dos campos, hoje depois da entrega, do frete e do contato: P-1423), até o reembolso inteiro ou a tentativa virar pedido (a `análise longa` e o `cartão parado`, só enquanto a tentativa está pendente); depois fica só como registro. Reembolsada inteira, a tela da compra diz "Pagamento devolvido" (`devolvido`).
 - Com mais de um pagamento na mesma compra, o alerta fica até todos estarem resolvidos. Se um deles vira o pedido, a marca `valor diferente` do outro continua à vista, também o contestado, até ele voltar inteiro (`clearExtraMoney`, no aviso do MP e na conferência periódica).
 
 ### O que a aprovação grava
@@ -225,10 +228,10 @@ Cada mudança da tentativa grava um evento em `paymentEvents`, só de acréscimo
 
 | Quem muda | Como o evento sai |
 | --- | --- |
-| Gravação direta no banco (liquidação, fechamento, resposta do MP, busca pela referência) | `writeAttempt` em `src/payments/mercadopago/history.ts`, usado por `updatePending`, `closeNotFound`, `recoverByReference`, `approve`, `applyIssue`, `markAttempt`, `confirmReleased`, `clearExtraMoney` e `recordPixCode` (o código do Pix criado sem ele chegou: o detalhe novo, uma vez, e o log "Código Pix chegou" com os segundos desde a criação, P-1106) |
+| Gravação direta no banco (liquidação, fechamento, resposta do MP, busca pela referência) | `writeAttempt` em `src/payments/mercadopago/history.ts`, usado por `updatePending`, `closeNotFound`, `recoverByReference`, `approve`, `applyIssue`, `markAttempt`, `confirmReleased`, `clearExtraMoney`, `applyFraudAlert` (a marca `fraudAlertAt`), `followCases` (os casos da contestação) e `recordPixCode` (o código do Pix criado sem ele chegou: o detalhe novo, uma vez, e o log "Código Pix chegou" com os segundos desde a criação, P-1106) |
 | Criação pelo `initiate` | Hook `recordTransactionChange` da coleção `transactions`; salvar sem mudar nada não grava |
 
-A origem vem de `req.context` e cada entrada a marca (`PAYMENT_SOURCES` em `history.ts`): `pagamento` (`initiate`), `webhook`, `estado` (`/checkout/estado` e `/checkout/anterior`), `pix-aberto`, `fila` (os outros Pix) e `conferencia` (a conferência periódica). Sem marca, vale `sistema` (seed, script). O `painel` só existe em evento antigo: pelo painel, a tentativa não muda mais (D-0100). Só o admin lê; ninguém cria, muda nem apaga pela API. Tentativa com histórico não pode ser apagada (`refuseDeleteWithHistory`). No painel, o histórico aparece dentro da tentativa ("Histórico do pagamento", mais novo primeiro): a junção `history` da coleção `transactions` (`src/plugins/index.ts`), só do admin pela regra do campo e pela leitura de `paymentEvents`, que o Payload confere também na junção. Ela é só leitura e não conta como campo mudado no evento.
+A origem vem de `req.context` e cada entrada a marca (`PAYMENT_SOURCES` em `history.ts`): `pagamento` (`initiate`), `webhook`, `estado` (`/checkout/estado` e `/checkout/anterior`), `pix-aberto`, `fila` (os outros Pix, o alerta de fraude e a contestação) e `conferencia` (a conferência periódica). Sem marca, vale `sistema` (seed, script). O `painel` só existe em evento antigo: pelo painel, a tentativa não muda mais (D-0100). Só o admin lê; ninguém cria, muda nem apaga pela API. Tentativa com histórico não pode ser apagada (`refuseDeleteWithHistory`). No painel, o histórico aparece dentro da tentativa ("Histórico do pagamento", mais novo primeiro): a junção `history` da coleção `transactions` (`src/plugins/index.ts`), só do admin pela regra do campo e pela leitura de `paymentEvents`, que o Payload confere também na junção. Ela é só leitura e não conta como campo mudado no evento.
 
 ## Quem liquida
 
@@ -236,12 +239,13 @@ A origem vem de `req.context` e cada entrada a marca (`PAYMENT_SOURCES` em `hist
 
 | Quem | Quando | Onde |
 | --- | --- | --- |
-| Webhook | O Mercado Pago avisa uma order | `webhookEndpoint` em `src/payments/mercadopago/webhook.ts` |
+| Webhook | O Mercado Pago avisa uma order | `webhookEndpoint` em `src/payments/mercadopago/webhook.ts`, por `applyOrderNotice` em `src/payments/mercadopago/orderNotice.ts` |
+| Contestação | A tarefa `avisoDeContestacao` lê a order contestada antes dos casos | `runChargebackNotice` em `src/payments/jobs/chargebackNotice.ts`, pelo mesmo `applyOrderNotice` |
 | Estado da compra | A tela consulta uma tentativa `pending` sem notícia há mais de 10 s (no máximo 1 leitura a cada 10 s por referência, contada na memória de cada servidor, P-2304). O Pix com o id gravado cuja leitura falhou (Mercado Pago fora, a loja não aplicou o que leu, ou o id leva a um pagamento de outra referência) responde 503 até a próxima, e também enquanto a leitura de outra consulta está no ar (ela segura a vez até acabar, até 120 s): "não sei" nunca vira `aguardando`, que no fim da folga seria "venceu" para quem pagou no último minuto. O cartão enviado e a tentativa sem id seguem o banco. O meio que a leitura não traz é o gravado na tentativa | `checkoutStatusReader` em `src/lib/checkout/status.ts` |
 | Novo pagamento do mesmo carrinho | Antes de cobrar de novo | `settlePreviousAttempts` em `src/payments/mercadopago/initiate/previousAttempts.ts` |
 | Pagamento anterior | A tela pergunta depois do 503 `conferindo_anterior`; só o aprovado lido (no máximo 1 leitura a cada 10 s por carrinho) | `checkPreviousAttempts` em `src/payments/mercadopago/initiate/previousAttempts.ts`, pela rota `/checkout/anterior` |
 | Cancelamento de Pix | A resposta do cancelamento é aplicada; o Pix pago no mesmo instante vira pedido | `cancelPix`, chamado pelo `initiate` (também em `cancelPurchasedPix`), por `/checkout/pix-aberto`, pela fila e pela conferência periódica |
-| Cancelamento do desafio do 3DS | Um pagamento novo do mesmo carrinho cancela antes o desafio aberto; concluído no meio, vira pedido | `cancelChallenge` em `src/payments/mercadopago/initiate/previousAttempts.ts` |
+| Cancelamento do desafio do 3DS | Um pagamento novo do mesmo carrinho cancela antes o desafio aberto; concluído no meio, vira pedido | `cancelOpenCard` em `src/payments/mercadopago/initiate/previousAttempts.ts` |
 | Outros Pix do carrinho pago | A fila lê o outro Pix e ele já mudou (pago, vencido, em análise) | `cancelOtherPix` em `src/payments/mercadopago/otherPix.ts` |
 | Busca pela referência | A criação não teve resposta e não há id gravado | `recoverByReference` dentro de `settlePayment`; e a busca de `settleByReference` (`src/payments/mercadopago/byReference.ts`, do estado da compra e da conferência) e de `settlePreviousAttempts` e `checkPreviousAttempts` (`settleFound`) |
 | Conferência periódica | A cada 10 min, pela [fila](fila-e-avisos.md#conferência-periódica) | `runPaymentCheck` em `src/payments/jobs/paymentCheck.ts` |
@@ -320,6 +324,10 @@ O Mercado Pago estorna (tudo ou parte) ou contesta um pagamento depois do pedido
 
 **A marca que vence** (C4 da lista dos avisos, D-0115): `estornado`, depois `contestado`, depois `estorno parcial`. A leitura de uma marca mais fraca que chega depois não troca a mais forte. Depois de `estornado`, não grava nem avisa nada. Depois de `contestado`, o estorno parcial é dinheiro novo saindo: a loja grava o detalhe dele (`partially_refunded`) e o dono recebe o e-mail do estorno parcial, com a marca `contestado`. A leitura mais velha que a que gravou o detalhe (a `last_updated_date` da order, guardada em `mercadopago.issueReadAt` na mesma troca condicional) não grava nada. A troca de uma marca por outra deixa um evento no histórico da tentativa (`order.paymentIssue`).
 
+**Reembolso inteiro** é só a order `refunded` sem nenhuma marca de parcial. Todo o resto é "aprovado com estorno parcial" (`refundedInPart` em `src/payments/mercadopago/orderMapping.ts`): o dinheiro que sobrou segue com a loja, o alerta fica no painel e nenhum outro Pix nem cartão sai para o mesmo carrinho. As formas em que o Mercado Pago o diz: [Mercado Pago](../../06-integracoes/mercado-pago.md#reembolso-parcial-e-inteiro).
+
+A marca aparece no topo do pedido no painel (`src/components/admin/PaymentIssueAlert.tsx`), e o dono recebe o [aviso por e-mail](fila-e-avisos.md#aviso-ao-dono-por-e-mail) uma vez por leitura nova. Meus pedidos e a tela do pedido mostram a situação ("Pagamento devolvido", "Parte do pagamento devolvida", "Pagamento contestado"), e a Confirmação do checkout diz a mesma, pela mesma regra (`orderSituation`): o pedido devolvido inteiro é "Pagamento devolvido"; o devolvido em parte e o contestado seguem "pago", sem a data de chegada ([Confirmação](../../04-frontend/telas/checkout-confirmacao.md)).
+
 ### Contestação até o fim
 
 A order contestada traz os casos (`transactions.chargebacks[].case_id`). A tarefa `avisoDeContestacao` lê cada um em `GET /v1/chargebacks/{id}`, por `fetch` direto, com prazo, Zod e o `X-Caller-Id` da conta (`src/payments/mercadopago/disputes.ts`; o SDK 3.7.0 não o manda). Ela entra na fila pelo aviso "Contestações" e sempre que a loja grava uma contestação num pedido pago por outro caminho. Por caso, a tentativa guarda (`chargebackCases`): o número, o prazo das provas, a situação da documentação e o resultado; o pedido guarda o resultado de todos (`chargebackOutcome`: um perdido basta; aberto enquanto algum estiver; senão, ganho). A gravação vale só sobre a contagem lida (`chargebackCasesRevision`): duas leituras ao mesmo tempo não perdem caso nem mandam o prazo em dobro, e a que perdeu tenta de novo. Um caso decidido não volta a aberto.
@@ -333,7 +341,7 @@ A order contestada traz os casos (`transactions.chargebacks[].case_id`). A taref
 
 ### Alerta de fraude
 
-O aviso "Alertas de fraude" (D-0115, decisão 1a): nada automático muda cobrança, estoque ou situação da tentativa (D-0100). A tarefa `alertaDeFraude` lê o pagamento do alerta em `GET /v1/payments/{id}` e só confia na referência que a API devolve: a tentativa com ela (uma só) e o pedido dela ganham `fraudAlertAt`, e o dono recebe `alerta-de-fraude`. A tentativa ainda pendente guarda a marca, e o `approve` a copia para o pedido que nasce, da linha travada. Sem achar, o e-mail `alerta-de-fraude-sem-pedido`, com os números. Outro alerta para o mesmo pagamento não troca a marca nem a liberação, mas manda `alerta-de-fraude-de-novo` ("não envie") ou, se o dono já liberou o pedido, `alerta-de-fraude-depois-de-liberar` (conferir de novo antes de enviar). Cada e-mail sai uma vez por alerta, também quando a fila repete a tarefa. O pedido com o alerta mostra "Alerta de fraude: não envie" no topo e na lista, a cliente vê "Em análise pela loja" com o contato, e a desistência pela loja fica fechada.
+O aviso "Alertas de fraude" (D-0115, decisão 1a): nada automático muda cobrança, estoque ou situação da tentativa (D-0100). A tarefa `alertaDeFraude` lê o pagamento do alerta em `GET /v1/payments/{id}` e só confia na referência que a API devolve: a tentativa com ela (uma só) e o pedido dela ganham `fraudAlertAt`, e o dono recebe `alerta-de-fraude`. A tentativa ainda pendente guarda a marca, e o `approve` a copia para o pedido que nasce, da linha travada. Sem achar, o e-mail `alerta-de-fraude-sem-pedido`, com os números. Outro alerta para o mesmo pagamento não troca a marca nem a liberação, mas manda `alerta-de-fraude-de-novo` ("não envie") ou, se o dono já liberou o pedido, `alerta-de-fraude-depois-de-liberar` (conferir de novo antes de enviar). Cada e-mail sai uma vez por alerta, também quando a fila repete a tarefa. O pedido com o alerta mostra "Alerta de fraude: não envie" no topo e "Não envie" na lista, a cliente vê "Em análise pela loja" com o contato, e a desistência pela loja fica fechada.
 
 O dono confere no Mercado Pago: fraude, reembolsa lá; compra boa, marca "Conferi a compra: liberar o pedido", e a loja grava a data e a conta uma vez, com a marca do alerta como registro. A ligação do número do alerta com o pagamento da order não se confirmou no Mercado Pago de teste (a order de teste fica em `processing` e não aparece em `/v1/payments`, 02/01/2027): sem ligação, vale o e-mail com os números. A documentação não diz qual número vem no alerta de uma compra pela API de Orders: a 1ª compra real confere (P-2434).
 
@@ -341,13 +349,9 @@ O dono confere no Mercado Pago: fraude, reembolsa lá; compra boa, marca "Confer
 
 O aviso "Reclamações": o e-mail `reclamacao` ao dono, com o número e o prazo de 3 dias úteis para responder no painel do Mercado Pago. A loja não lê a API de reclamações e não grava nada (decisão 4a).
 
-**Reembolso inteiro** é só a order `refunded` sem nenhuma marca de parcial. Todo o resto é "aprovado com estorno parcial" (`refundedInPart` em `src/payments/mercadopago/orderMapping.ts`): o dinheiro que sobrou segue com a loja, o alerta fica no painel e nenhum outro Pix nem cartão sai para o mesmo carrinho. As formas em que o Mercado Pago o diz: [Mercado Pago](../../06-integracoes/mercado-pago.md#reembolso-parcial-e-inteiro).
-
-A marca aparece no topo do pedido no painel (`src/components/admin/PaymentIssueAlert.tsx`), e o dono recebe o [aviso por e-mail](fila-e-avisos.md#aviso-ao-dono-por-e-mail) uma vez por leitura nova. Meus pedidos e a tela do pedido mostram a situação ("Pagamento devolvido", "Parte do pagamento devolvida", "Pagamento contestado"), e a Confirmação do checkout diz a mesma, pela mesma regra (`orderSituation`): o pedido devolvido inteiro é "Pagamento devolvido"; o devolvido em parte e o contestado seguem "pago", sem a data de chegada ([Confirmação](../../04-frontend/telas/checkout-confirmacao.md)).
-
 ## O que o dono muda à mão
 
-Só o andamento do pedido (processando, concluído ou cancelado) e o endereço de entrega (D-0100). O resto é da loja, no painel e na API:
+Só o andamento do pedido (processando, concluído ou cancelado), o endereço de entrega (D-0100) e a liberação do alerta de fraude (D-0115). O resto é da loja, no painel e na API:
 
 | O quê | Trava |
 | --- | --- |
@@ -401,7 +405,7 @@ A Confirmação mostra o mesmo código (`pedido` do estado da compra) e a varia�
 
 ## Desistência da compra pela loja
 
-A cliente desiste pela própria loja, na tela do pedido (P-1185; Decreto 7.962/2013, art. 5º, §§ 1º e 4º), do pedido inteiro, com o motivo opcional (D-0055). O botão aparece quando a situação deixa (`canWithdraw`: pago ou concluído, sem estorno, contestação, problema interno nem desistência); o prazo da lei (7 dias do recebimento) o dono confere, porque a loja não grava a data da entrega. Com estorno parcial, contestação ou em análise, a tela mostra o contato da loja no lugar do botão.
+A cliente desiste pela própria loja, na tela do pedido (P-1185; Decreto 7.962/2013, art. 5º, §§ 1º e 4º), do pedido inteiro, com o motivo opcional (D-0055). O botão aparece quando a situação deixa (`canWithdraw`: pago ou concluído, sem estorno, contestação, alerta de fraude não liberado, problema interno nem desistência); o prazo da lei (7 dias do recebimento) o dono confere, porque a loja não grava a data da entrega. Com estorno parcial, contestação ou em análise, a tela mostra o contato da loja no lugar do botão.
 
 A rota `POST /conta/desistencia` ([rotas e API](../../05-backend/rotas-e-api.md)) chama `requestWithdrawal` (`src/lib/order/withdrawal.ts`), que numa transação:
 

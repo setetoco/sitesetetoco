@@ -1,7 +1,7 @@
 # Telas da conta: entrar, Minha conta, Meus pedidos e o pedido
 
 > Objetivo: regras das telas da conta: entrar, criar conta, senha, Minha conta, Meus pedidos e o pedido, com a desistência. · Ler antes de: mexer em `/login`, `/create-account`, `/forgot-password`, `/reset-password`, `/logout`, `/account`, `/orders`, `src/components/Account/` ou `src/components/Orders/`. · Fonte de verdade de: as telas da conta e de pedido da cliente.
-> Conferido contra o código em: 2027-01-01, commit e36dae17.
+> Conferido contra o código em: 2027-01-02, commit 75e893d.
 
 Textos em `src/components/Orders/copy.ts` (D-0056) e, nas telas de entrar e da conta, no topo de cada formulário (D-0052).
 
