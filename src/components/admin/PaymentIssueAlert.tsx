@@ -23,7 +23,7 @@ const MESSAGE: Record<string, string> = {
   [PAYMENT_ISSUES.partiallyRefunded]:
     'Atenção: pagamento com estorno parcial. Parte do valor foi devolvida à cliente no Mercado Pago. Confira no painel do Mercado Pago o que foi devolvido antes de enviar.',
   [PAYMENT_ISSUES.chargedBack]:
-    'Atenção: pagamento contestado. A cliente contestou o pagamento no cartão. Não envie o pedido até conferir a contestação no painel do Mercado Pago.',
+    'Atenção: pagamento contestado no Mercado Pago. Não envie o pedido até conferir a contestação no painel do Mercado Pago.',
   [ATTEMPT_ISSUES.approvedWithoutOrder]: `Atenção: pagamento aprovado sem pedido. O Mercado Pago aprovou esta tentativa depois de ela ter sido encerrada, ou devolveu parte do valor antes de a loja criar o pedido. Confira no painel do Mercado Pago. ${HELD_MONEY_ADVICE}`,
   // A mesma frase do aviso por e-mail (`cartao-em-analise`, D-0107).
   [ATTEMPT_ISSUES.longReview]:
@@ -45,9 +45,9 @@ const DISPUTED =
  * cliente, o vermelho fica. Rascunhos para o dono aprovar (decisão 5 da lista dos avisos).
  */
 const CHARGEBACK_WON =
-  'Contestação resolvida a favor da loja: o Mercado Pago manteve o pagamento. Confira no painel do Mercado Pago antes de enviar o pedido.'
+  'Contestação resolvida a favor da loja. Confira no painel do Mercado Pago se o valor está na conta da loja. Se ainda não enviou o pedido, envie só depois dessa conferência.'
 const CHARGEBACK_LOST =
-  'Atenção: contestação resolvida a favor da cliente. O Mercado Pago devolveu o dinheiro a ela. Não envie o pedido; se já enviou, confira no painel do Mercado Pago. O estoque não voltou sozinho.'
+  'Atenção: contestação resolvida contra a loja. O Mercado Pago desconta o valor da conta da loja. Não envie o pedido. Se já enviou, confira no painel do Mercado Pago o que foi descontado. O estoque não volta sozinho: se o pedido não vai sair, devolva as unidades em "Ajustar estoque".'
 
 /** O Pix em análise há mais de 24 h (item 2.9): a mesma marca, com o texto do dono. */
 const PIX_LONG_REVIEW =

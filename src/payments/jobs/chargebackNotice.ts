@@ -14,6 +14,7 @@ import {
   type ChargebackCase,
   type DisputesClient,
   mercadoPagoDisputes,
+  outcomeMismatch,
   outcomeOf,
 } from '@/payments/mercadopago/disputes'
 import { jobRequest, writeAttempt } from '@/payments/mercadopago/history'
@@ -120,10 +121,11 @@ function storedOf(
   caseId: string,
   kase: ChargebackCase,
   prev: StoredChargebackCase | undefined,
+  caseStatus: string | undefined,
 ): StoredChargebackCase {
   const opened = Date.parse(kase.openedAt ?? '')
   const counted = Number.isNaN(opened) ? null : new Date(opened + COUNTED_DEADLINE_MS).toISOString()
-  const read = outcomeOf(kase)
+  const read = outcomeOf(kase, caseStatus)
   const deadline = kase.deadline ?? prev?.deadline ?? counted
   return {
     caseId,
@@ -206,7 +208,7 @@ async function followCases(
   const malformed = payment.chargebacksUnread ?? 0
   if (malformed > 0) {
     logFailure(req, {
-      msg: 'Contestação: caso fora do formato na order',
+      msg: 'Contestação: caso fora do formato, ou com dois status, na order',
       paymentId,
       count: malformed,
     })
@@ -244,7 +246,16 @@ async function followCases(
   for (const { caseId, kase } of read) {
     const at = next.findIndex((c) => c.caseId === caseId)
     const prev = at >= 0 ? next[at] : undefined
-    const stored = storedOf(caseId, kase, prev)
+    const caseStatus = payment.chargebacks?.find((c) => c.caseId === caseId)?.status
+    // Fica aberto, com erro no log; o caso já decidido não volta a aberto, e não repete o erro.
+    if ((!prev || prev.outcome === 'aberta') && outcomeMismatch(kase, caseStatus)) {
+      req.payload.logger.error({
+        msg: 'Contestação: o status do caso na order não confirma o resultado da API',
+        paymentId,
+        chargebackCase: caseId,
+      })
+    }
+    const stored = storedOf(caseId, kase, prev, caseStatus)
     if (prev) next[at] = stored
     else next.push(stored)
     if (stored.outcome !== 'aberta' && stored.outcome !== prev?.outcome) {

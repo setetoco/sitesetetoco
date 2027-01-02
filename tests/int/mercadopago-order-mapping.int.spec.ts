@@ -224,11 +224,40 @@ describe('order do Mercado Pago → pagamento que a loja lê (fromOrder)', () =>
         ],
       },
     } as never)
-    expect(read.chargebacks).toEqual([{ caseId: '123456789' }, { caseId: '987654321' }])
+    // O status do caso na order vai junto: é ele que diz que a contestação terminou.
+    expect(read.chargebacks).toEqual([
+      { caseId: '123456789', status: 'in_process' },
+      { caseId: '987654321', status: 'settled' },
+    ])
     // Os tortos e os sem número contam, para a contestação não parecer lida inteira.
     expect(read.chargebacksUnread).toBe(3)
     expect(fromOrder(order()).chargebacks).toBeUndefined()
     expect(fromOrder(order()).chargebacksUnread).toBeUndefined()
+  })
+
+  test('o status do caso: só um texto curto passa, e o mesmo caso com outro status não conta como lido', () => {
+    const disputed = order({ status: 'charged_back', status_detail: 'in_process' })
+    const withCases = (chargebacks: unknown[]) =>
+      fromOrder({ ...disputed, transactions: { ...disputed.transactions, chargebacks } } as never)
+    expect(
+      withCases([
+        { case_id: '1', status: 'IN PROCESS' },
+        { case_id: '2', status: 'a'.repeat(41) },
+        { case_id: '3', status: 7 },
+      ]).chargebacks,
+    ).toEqual([{ caseId: '1' }, { caseId: '2' }, { caseId: '3' }])
+    // O item sem status não diz nada: vale o status do outro.
+    const filled = withCases([{ case_id: '1' }, { case_id: '1', status: 'reimbursed' }])
+    expect(filled.chargebacks).toEqual([{ caseId: '1', status: 'reimbursed' }])
+    expect(filled.chargebacksUnread).toBeUndefined()
+    // Com dois status, o caso fica sem nenhum: o 1º não pode decidir a contestação.
+    const conflict = withCases([
+      { case_id: '1', status: 'reimbursed' },
+      { case_id: '1', status: 'settled' },
+      { case_id: '1', status: 'reimbursed' },
+    ])
+    expect(conflict.chargebacks).toEqual([{ caseId: '1' }])
+    expect(conflict.chargebacksUnread).toBe(2)
   })
 
   test('sem o detalhe do pagamento, vale o da order', () => {

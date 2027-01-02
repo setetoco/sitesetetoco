@@ -88,7 +88,7 @@ export const DISPUTE_DETAILS: readonly string[] = ['in_process', 'settled', 'rei
  * Rascunho para o dono aprovar (decisão 5 da lista dos avisos).
  */
 export const CHARGEBACK_EVIDENCE_ADVICE =
-  'Mande as provas pelo painel do Mercado Pago até o prazo abaixo. O Mercado Pago aceita as provas uma vez só por caso: até 10 arquivos, com 10 MB no total.'
+  'Junte tudo e mande de uma vez, pelo painel do Mercado Pago, até o prazo abaixo: pela documentação do Mercado Pago, as provas só podem ser enviadas uma vez por contestação.'
 
 /** Acima deste valor (em centavos), a Proteção ao Vendedor pede também a nota fiscal (C3). */
 export const INVOICE_EVIDENCE_ABOVE_CENTS = 45_000

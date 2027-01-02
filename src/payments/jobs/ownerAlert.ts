@@ -53,7 +53,7 @@ export const OWNER_ALERTS = {
   },
   contestado: {
     subject: 'pagamento contestado',
-    body: 'O pagamento de um pedido foi contestado no cartão. Não envie o pedido até conferir a contestação no painel do Mercado Pago.',
+    body: 'O pagamento de um pedido foi contestado no Mercado Pago. Não envie o pedido até conferir a contestação no painel do Mercado Pago. Outro e-mail traz os detalhes (o prazo das provas ou o resultado), ou avisa se a loja não conseguir lê-los.',
   },
   // Texto do dono (24/12/2026).
   'estorno-sem-pedido': {
@@ -111,56 +111,56 @@ export const OWNER_ALERTS = {
   // O alerta de fraude com a compra achada: o pedido tem a marca "não envie" no painel, ou nasce
   // com ela, se o pagamento ainda não foi aprovado.
   'alerta-de-fraude': {
-    subject: 'ALERTA DE FRAUDE: não envie o pedido',
-    body: 'O Mercado Pago mandou um alerta de fraude para o pagamento de uma compra, e a loja marcou o pedido com "Alerta de fraude: não envie" (se o pedido ainda não existe, ele nasce com a marca). Não envie o pedido. Confira o pagamento no painel do Mercado Pago. Se for fraude, reembolse o valor inteiro lá. Se você conferir e a compra for boa, libere o pedido no painel da loja.',
+    subject: 'alerta de fraude: não envie o pedido',
+    body: 'O Mercado Pago mandou um alerta de fraude para o pagamento de uma compra. A loja marcou a compra com "Alerta de fraude: não envie": se já há pedido, ele mostra a marca no painel; se o pagamento for aprovado depois, o pedido já nasce com ela. Não envie o pedido. Confira o pagamento no painel do Mercado Pago. Se for fraude, reembolse lá o valor inteiro. Se a compra for boa, abra o pedido no painel da loja, marque "Conferi a compra: liberar o pedido" e salve.',
   },
   // Outro alerta para um pagamento que já tinha um: a marca e a liberação do dono ficam como estão.
   'alerta-de-fraude-de-novo': {
-    subject: 'ALERTA DE FRAUDE: novo alerta para o mesmo pagamento',
-    body: 'O Mercado Pago mandou outro alerta de fraude para o pagamento de uma compra que já tinha um alerta. Não envie o pedido. Confira o pagamento no painel do Mercado Pago. Se for fraude, reembolse o valor inteiro lá.',
+    subject: 'alerta de fraude: novo alerta para o mesmo pagamento',
+    body: 'O Mercado Pago mandou outro alerta de fraude para um pagamento que já tinha um. A marca "Alerta de fraude: não envie" continua. Não envie o pedido. Confira o pagamento no painel do Mercado Pago. Se for fraude, reembolse lá o valor inteiro. Se a compra for boa, abra o pedido no painel da loja, marque "Conferi a compra: liberar o pedido" e salve.',
   },
   // O dono já tinha liberado o pedido: o alerta novo pede outra conferência antes de enviar.
   'alerta-de-fraude-depois-de-liberar': {
-    subject: 'ALERTA DE FRAUDE: novo alerta para um pedido que você liberou',
-    body: 'O Mercado Pago mandou outro alerta de fraude para o pagamento de um pedido que você já tinha liberado. Se ainda não enviou, não envie antes de conferir o pagamento de novo no painel do Mercado Pago. Se já enviou, confira lá o que fazer. Se for fraude, reembolse o valor inteiro lá.',
+    subject: 'alerta de fraude: novo alerta para um pedido que você liberou',
+    body: 'O Mercado Pago mandou um novo alerta de fraude para o pagamento de um pedido que você já tinha liberado. O pedido continua liberado no painel da loja: a loja não o marca de novo. Se ainda não enviou, não envie antes de conferir o pagamento outra vez no painel do Mercado Pago. Se for fraude, reembolse lá o valor inteiro. Se já enviou, guarde o código de rastreio: ele é a prova se vier uma contestação.',
   },
   // Sem o pedido achado: o número do pagamento leva ao painel do Mercado Pago.
   'alerta-de-fraude-sem-pedido': {
-    subject: 'ALERTA DE FRAUDE: confira o pagamento',
-    body: 'O Mercado Pago mandou um alerta de fraude para um pagamento da loja, e a loja não achou o pedido dele. Procure o pagamento pelo número abaixo no painel do Mercado Pago. Se houver um pedido dele, não o envie. Se for fraude, reembolse o valor inteiro lá.',
+    subject: 'alerta de fraude: nenhum pedido marcado, confira o pagamento',
+    body: 'O Mercado Pago mandou um alerta de fraude, mas a loja não conseguiu ligá-lo a uma compra e não marcou nenhum pedido. Procure o pagamento no painel do Mercado Pago pelos números abaixo e veja de que compra ele é. Se houver um pedido dessa compra no painel da loja, não o envie: ele está sem a marca "não envie". Se for fraude, reembolse lá o valor inteiro.',
   },
   // A contestação que a loja não conseguiu ler de vez (o caso ou a order): o número vai abaixo.
   'contestacao-sem-prazo': {
     subject: 'contestação: confira o prazo das provas no painel',
-    body: 'A cliente contestou no cartão o pagamento de uma compra, e a loja não conseguiu ler no Mercado Pago o caso da contestação nem o prazo das provas. Se ainda não enviou, não envie. Abra a contestação no painel do Mercado Pago, pelo número abaixo, e mande as provas no prazo que aparece lá.',
+    body: 'O pagamento de uma compra ficou contestado no Mercado Pago, e a loja não conseguiu ler a contestação nem o prazo das provas. Pode ser uma contestação no cartão ou uma reclamação que foi para a mediação. Se ainda não enviou, não envie. Procure o pagamento no painel do Mercado Pago pelo número abaixo e veja o que é. Se houver prazo para as provas, mande-as até ele. Se um e-mail anterior já trouxe o prazo, vale aquele.',
   },
   // A contestação de outro pagamento da mesma compra, que não é o do pedido (C5): o valor vai abaixo.
   'contestacao-outro-pagamento': {
     subject: 'contestação de outro pagamento da mesma compra',
-    body: 'Uma compra teve mais de um pagamento no Mercado Pago, e a cliente contestou no cartão um deles, que não é o do pedido. Confira a contestação no painel do Mercado Pago, pelo número do pagamento abaixo. O pedido, se houver, segue valendo pelo outro pagamento.',
+    body: 'Uma compra teve mais de um pagamento no Mercado Pago, e um deles, que não é o do pedido, foi contestado no cartão. Confira a contestação no painel do Mercado Pago pelo número do pagamento abaixo; o valor desse pagamento também está abaixo. O pedido, se houver, segue valendo pelo outro pagamento.',
   },
   // A contestação de um pedido (C2, C3): no 1º dia, o prazo e o que juntar; a nota fiscal, acima do
   // valor em que a Proteção ao Vendedor a pede. As provas vão pelo painel do Mercado Pago.
   'contestacao-prazo': {
     subject: 'contestação: mande as provas no prazo',
-    body: `A cliente contestou no cartão o pagamento de um pedido. Se ainda não enviou, não envie. ${CHARGEBACK_EVIDENCE_ADVICE} Junte o código de rastreio, com a entrega, e a tela do pedido.`,
+    body: `O pagamento de um pedido foi contestado no cartão. Se ainda não enviou, não envie, e confira a contestação no painel do Mercado Pago. Se já enviou, junte as provas: o código de rastreio que mostra a entrega e uma captura de tela do pedido no painel da loja. ${CHARGEBACK_EVIDENCE_ADVICE}`,
   },
   'contestacao-prazo-nota': {
     subject: 'contestação: mande as provas no prazo',
-    body: `A cliente contestou no cartão o pagamento de um pedido. Se ainda não enviou, não envie. ${CHARGEBACK_EVIDENCE_ADVICE} Junte o código de rastreio, com a entrega, a tela do pedido e a nota fiscal (acima de R$ 450,00, a Proteção ao Vendedor pede a nota).`,
+    body: `O pagamento de um pedido foi contestado no cartão. Se ainda não enviou, não envie, e confira a contestação no painel do Mercado Pago. Se já enviou, junte as provas: o código de rastreio que mostra a entrega, uma captura de tela do pedido no painel da loja e a nota fiscal (a Proteção ao Vendedor do Mercado Pago pede a nota nas compras acima de R$ 450,00). ${CHARGEBACK_EVIDENCE_ADVICE}`,
   },
   // O fim da contestação (C2, P-2080): quem ganhou.
   'contestacao-ganha': {
     subject: 'contestação resolvida a favor da loja',
-    body: 'O Mercado Pago resolveu a favor da loja a contestação do pagamento de um pedido: o dinheiro fica com a loja. Confira no painel do Mercado Pago antes de enviar.',
+    body: 'A contestação do pagamento de um pedido terminou a favor da loja. Confira no painel do Mercado Pago se o valor está na conta da loja. Se ainda não enviou o pedido, envie só depois dessa conferência.',
   },
   'contestacao-perdida': {
-    subject: 'contestação resolvida a favor da cliente',
-    body: 'O Mercado Pago resolveu a favor da cliente a contestação do pagamento de um pedido: o dinheiro volta a ela. Não envie o pedido; se já enviou, confira no painel do Mercado Pago. O estoque não voltou sozinho.',
+    subject: 'contestação resolvida contra a loja',
+    body: 'A contestação do pagamento de um pedido terminou contra a loja: o Mercado Pago desconta o valor da conta da loja. Não envie o pedido. Se já enviou, confira no painel do Mercado Pago o que foi descontado. O estoque não volta sozinho: se o pedido não vai sair, devolva as unidades em "Ajustar estoque".',
   },
   reclamacao: {
-    subject: 'reclamação no Mercado Pago',
-    body: 'Uma compradora abriu uma reclamação no Mercado Pago. Responda no painel do Mercado Pago em até 3 dias úteis: se a reclamação não for resolvida, o Mercado Pago devolve o dinheiro a ela. Reclamação não é contestação no cartão: se vier uma contestação, a loja avisa à parte.',
+    subject: 'reclamação no Mercado Pago: responda em até 3 dias úteis',
+    body: 'Uma cliente abriu uma reclamação no Mercado Pago. A loja não sabe de qual pedido ela é: abra a reclamação no painel do Mercado Pago pelo número abaixo e responda lá em até 3 dias úteis. Se a reclamação for para a mediação do Mercado Pago, pode chegar também um e-mail de contestação do mesmo pagamento: confira no painel do Mercado Pago se é a mesma reclamação.',
   },
   desistencia: {
     subject: 'cliente desistiu da compra',
@@ -374,15 +374,15 @@ const paymentLine = (payment: string): string => `Pagamento no Mercado Pago: ${p
 export function alertNumbers(input: Partial<OwnerAlertInput>): string[] {
   return [
     input.payment && paymentLine(input.payment),
-    input.notification && `Número do alerta no Mercado Pago: ${input.notification}`,
-    input.claim && `Reclamação no Mercado Pago: ${input.claim}`,
-    input.chargebackCase && `Caso da contestação no Mercado Pago: ${input.chargebackCase}`,
+    input.notification && `Número do alerta de fraude no Mercado Pago: ${input.notification}`,
+    input.claim && `Número da reclamação no Mercado Pago: ${input.claim}`,
+    input.chargebackCase && `Número da contestação no Mercado Pago: ${input.chargebackCase}`,
     input.deadline &&
       (input.deadlineCounted
-        ? `Prazo das provas: ${numericDateTime(input.deadline)} (horário de Brasília; o Mercado Pago não informou, e a loja contou 7 dias da abertura: confira no painel)`
+        ? `Prazo das provas: ${numericDateTime(input.deadline)} (horário de Brasília). O Mercado Pago não informou o prazo: a loja contou 7 dias da abertura. Confira o prazo certo no painel do Mercado Pago.`
         : `Prazo das provas: ${numericDateTime(input.deadline)} (horário de Brasília)`),
     input.deadlineUnknown &&
-      'Prazo das provas: o Mercado Pago não informou; confira no painel do Mercado Pago',
+      'Prazo das provas: o Mercado Pago não informou. Confira o prazo no painel do Mercado Pago.',
   ].filter((line): line is string => !!line)
 }
 

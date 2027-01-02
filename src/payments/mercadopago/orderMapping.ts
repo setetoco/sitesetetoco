@@ -102,10 +102,11 @@ export type GatewayPayment = {
    */
   awaiting_code?: true
   /**
-   * Os casos de contestação da order (`transactions.chargebacks[].case_id`, C2): só o número, que
-   * a loja lê na API de contestações (`disputes.ts`). Sem caso, fica de fora.
+   * Os casos de contestação da order (`transactions.chargebacks[]`, C2): o número, que a loja lê
+   * na API de contestações (`disputes.ts`), e o status do caso na order (`in_process`, `settled`,
+   * `reimbursed`), que diz se a contestação terminou. Sem caso, fica de fora.
    */
-  chargebacks?: { caseId: string }[]
+  chargebacks?: { caseId: string; status?: string }[]
   /** Quantos itens da lista de casos vieram tortos ou sem número: a contestação não foi lida inteira. */
   chargebacksUnread?: number
 }
@@ -140,27 +141,45 @@ type OrderData = {
 
 /** Número de caso de contestação: só dígitos, como a API de contestações o pede no endereço. */
 const CASE_ID = /^\d{1,19}$/
+const CASE_STATUS = /^[a-z_]{1,40}$/
 
 /**
  * Os números dos casos de contestação, sem repetir, e quantos itens vieram tortos ou sem número: o
  * caso deles não é lido, e a contestação conta como não lida inteira (`followCases`).
  */
-function casesOf(list: unknown): { cases?: { caseId: string }[]; unread?: number } {
+function casesOf(list: unknown): {
+  cases?: { caseId: string; status?: string }[]
+  unread?: number
+} {
   if (!Array.isArray(list)) return {}
   let unread = 0
-  const ids = list.flatMap((item: unknown) => {
-    const raw =
-      typeof item === 'object' && item !== null
-        ? (item as { case_id?: unknown }).case_id
-        : undefined
+  const found = new Map<string, string | undefined>()
+  const conflicting = new Set<string>()
+  for (const item of list as unknown[]) {
+    const entry = typeof item === 'object' && item !== null ? (item as Record<string, unknown>) : {}
+    const raw = entry.case_id
     const id = typeof raw === 'number' && Number.isSafeInteger(raw) ? String(raw) : raw
-    if (typeof id === 'string' && CASE_ID.test(id)) return [id]
-    unread++
-    return []
-  })
-  const unique = [...new Set(ids)]
+    if (typeof id !== 'string' || !CASE_ID.test(id)) {
+      unread++
+      continue
+    }
+    const status =
+      typeof entry.status === 'string' && CASE_STATUS.test(entry.status) ? entry.status : undefined
+    // O mesmo caso repetido: o item sem status não diz nada; com outro status, a order se
+    // contradiz: o caso fica sem status (nunca decidido) e o item conta como não lido.
+    const known = found.get(id)
+    if (conflicting.has(id)) unread++
+    else if (known === undefined) found.set(id, status)
+    else if (status !== undefined && status !== known) {
+      conflicting.add(id)
+      unread++
+    }
+  }
+  const cases = [...found].map(([caseId, status]) =>
+    status && !conflicting.has(caseId) ? { caseId, status } : { caseId },
+  )
   return {
-    ...(unique.length > 0 ? { cases: unique.map((caseId) => ({ caseId })) } : {}),
+    ...(cases.length > 0 ? { cases } : {}),
     ...(unread > 0 ? { unread } : {}),
   }
 }

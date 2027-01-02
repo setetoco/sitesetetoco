@@ -70,7 +70,7 @@ describe('alerta de problema no pagamento do pedido', () => {
   test('contestado: não enviar até conferir a contestação', () => {
     renderAlert(PAYMENT_ISSUES.chargedBack)
     const text = screen.getByRole('alert').textContent
-    expect(text).toMatch(/^Atenção: pagamento contestado\. A cliente contestou/)
+    expect(text).toMatch(/^Atenção: pagamento contestado no Mercado Pago\. Não envie/)
     expect(text).toMatch(/Não envie o pedido até conferir a contestação/)
   })
 
@@ -82,19 +82,21 @@ describe('alerta de problema no pagamento do pedido', () => {
     expect(alert.textContent).toMatch(/^Contestação resolvida a favor da loja/)
   })
 
-  test('contestação perdida (C2): vermelho, o dinheiro voltou à cliente, não enviar', () => {
+  test('contestação perdida (C2): vermelho, o valor sai da conta da loja, não enviar', () => {
     field.outcome = 'perdida'
     renderAlert(PAYMENT_ISSUES.chargedBack)
     const alert = screen.getByRole('alert')
     expect(alert.dataset.type).toBe('error')
-    expect(alert.textContent).toMatch(/^Atenção: contestação resolvida a favor da cliente/)
+    expect(alert.textContent).toMatch(/^Atenção: contestação resolvida contra a loja/)
     expect(alert.textContent).toMatch(/Não envie o pedido/)
   })
 
   test('contestação aberta: o alerta de sempre', () => {
     field.outcome = 'aberta'
     renderAlert(PAYMENT_ISSUES.chargedBack)
-    expect(screen.getByRole('alert').textContent).toMatch(/^Atenção: pagamento contestado\./)
+    expect(screen.getByRole('alert').textContent).toMatch(
+      /^Atenção: pagamento contestado no Mercado Pago\./,
+    )
   })
 
   test('sem problema: nenhum alerta', () => {

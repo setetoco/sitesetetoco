@@ -23,7 +23,7 @@ export type ChargebackCase = {
   openedAt: string | null
   /** `pending`, `review_pending`, `valid`, `invalid`, `not_supplied`, `not_applicable`, ou outro. */
   documentationStatus: string | null
-  /** A documentação se contradiz sobre o sentido (P-2434): só vale com a documentação decidida. */
+  /** Antes do fim, diz se o dinheiro ficou congelado; no fim, quem ganhou (`outcomeOf`). */
   coverageApplied: boolean | null
 }
 
@@ -57,18 +57,28 @@ const chargebackSchema = z.object({
 const accountSchema = z.object({ id: z.number().int().positive() })
 
 /**
- * O resultado de um caso, na leitura mais segura da documentação, que se contradiz (pesquisa de
- * 02/01/2027; P-2434): enquanto a documentação está pendente ou em análise, aberta; depois,
- * `coverage_applied` verdadeiro é a favor da loja e falso, contra. Vazio, ou documentação que a
- * loja não conhece: aberta (o alerta fica).
+ * O resultado de um caso (P-2434). O fim vem do status do caso na order (`caseStatus`, de
+ * `transactions.chargebacks[].status`): `reimbursed` é a favor da loja e `settled`, contra
+ * ("Status da transação" e "Gerenciar contestações" do Checkout Pro). Revisar a documentação não é
+ * o fim: a bandeira e o banco decidem depois, em até 6 meses. Terminado, `coverage_applied` tem de
+ * dizer o mesmo ("Gerenciar contestações"; antes do fim ele diz só se o dinheiro ficou congelado).
+ * Em processo, sem status, status que a loja não conhece ou os dois sem bater: aberta (o alerta
+ * fica, e quem chama registra o desencontro).
  */
-export function outcomeOf(kase: ChargebackCase): ChargebackOutcome {
-  const decided = ['valid', 'invalid', 'not_supplied', 'not_applicable']
-  if (!decided.includes(kase.documentationStatus ?? '')) return 'aberta'
-  if (kase.coverageApplied === true) return 'ganha'
-  if (kase.coverageApplied === false) return 'perdida'
+export function outcomeOf(kase: ChargebackCase, caseStatus?: string): ChargebackOutcome {
+  if (caseStatus === 'reimbursed' && kase.coverageApplied === true) return 'ganha'
+  if (caseStatus === 'settled' && kase.coverageApplied === false) return 'perdida'
   return 'aberta'
 }
+
+/**
+ * O caso que o dono precisa conferir: o status na order saiu de `in_process` e não dá resultado,
+ * porque a API não diz o mesmo ou porque é um status que a loja não conhece.
+ */
+export const outcomeMismatch = (kase: ChargebackCase, caseStatus?: string): boolean =>
+  caseStatus !== undefined &&
+  caseStatus !== 'in_process' &&
+  outcomeOf(kase, caseStatus) === 'aberta'
 
 /** O cliente de verdade. `fetchImpl`: trocável nos testes. */
 export function mercadoPagoDisputes(fetchImpl: typeof fetch = fetch): DisputesClient {

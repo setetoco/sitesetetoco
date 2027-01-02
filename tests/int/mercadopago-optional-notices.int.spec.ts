@@ -361,14 +361,24 @@ describe('contestação até o fim (C2, C3)', () => {
   })
   const run = async (order: string) =>
     runChargebackNotice(await jobReq(), gateway(), { order }, disputes)
-  const disputed = (orderId: string, caseIds: string[] = ['111'], unread = 0) =>
+  /** A order contestada, com os casos dela: o número, ou o número e o status do caso na order. */
+  const disputed = (
+    orderId: string,
+    caseIds: (string | [string, string])[] = ['111'],
+    unread = 0,
+  ) =>
     payments.set(orderId, {
       ...payments.get(orderId),
       status: 'charged_back',
       status_detail: 'in_process',
-      chargebacks: caseIds.map((caseId) => ({ caseId })),
+      chargebacks: caseIds.map((item) =>
+        typeof item === 'string' ? { caseId: item } : { caseId: item[0], status: item[1] },
+      ),
       ...(unread ? { chargebacksUnread: unread } : {}),
     })
+  // O caso resolvido: a decisão na API de contestações e o status dele na order, que dizem o mesmo.
+  const won = () => open({ documentationStatus: 'valid', coverageApplied: true })
+  const lost = () => open({ documentationStatus: 'invalid', coverageApplied: false })
   const readTx = (id: number) =>
     payload.findByID({ collection: 'transactions', id, depth: 0, overrideAccess: true })
   const readOrder = (id: number) =>
@@ -419,16 +429,27 @@ describe('contestação até o fim (C2, C3)', () => {
   })
 
   test.each([
-    ['ganha', { documentationStatus: 'valid', coverageApplied: true }, 'contestacao-ganha'],
-    ['perdida', { documentationStatus: 'invalid', coverageApplied: false }, 'contestacao-perdida'],
+    [
+      'ganha',
+      { documentationStatus: 'valid', coverageApplied: true },
+      'reimbursed',
+      'contestacao-ganha',
+    ],
+    [
+      'perdida',
+      { documentationStatus: 'invalid', coverageApplied: false },
+      'settled',
+      'contestacao-perdida',
+    ],
   ] as const)(
     '%s: o e-mail de quem ganhou e o resultado no pedido',
-    async (outcome, change, kind) => {
+    async (outcome, change, status, kind) => {
       const orderId = nextOrder()
       const { tx, order } = await paidOrder(orderId)
       disputed(orderId)
       cases.set('111', open())
       await run(orderId)
+      disputed(orderId, [['111', status]])
       cases.set('111', open(change))
       await run(orderId)
       await run(orderId)
@@ -464,9 +485,12 @@ describe('contestação até o fim (C2, C3)', () => {
   test('dois casos, um perdido: o pedido fica "perdida" mesmo com o outro ganho', async () => {
     const orderId = nextOrder()
     const { order } = await paidOrder(orderId)
-    disputed(orderId, ['111', '222'])
-    cases.set('111', open({ documentationStatus: 'valid', coverageApplied: true }))
-    cases.set('222', open({ documentationStatus: 'invalid', coverageApplied: false }))
+    disputed(orderId, [
+      ['111', 'reimbursed'],
+      ['222', 'settled'],
+    ])
+    cases.set('111', won())
+    cases.set('222', lost())
     await run(orderId)
     expect((await readOrder(order)).chargebackOutcome).toBe('perdida')
   })
@@ -491,8 +515,8 @@ describe('contestação até o fim (C2, C3)', () => {
     const error = vi.spyOn(payload.logger, 'error')
     const orderId = nextOrder()
     const { tx, order } = await paidOrder(orderId)
-    disputed(orderId, ['111', '333'])
-    cases.set('111', open({ documentationStatus: 'valid', coverageApplied: true }))
+    disputed(orderId, [['111', 'reimbursed'], '333'])
+    cases.set('111', won())
     await expect(run(orderId)).rejects.toThrow('Contestação: caso não lido: tentar de novo')
     expect(error).toHaveBeenCalledWith({
       msg: 'Contestação: caso que o Mercado Pago não achou',
@@ -510,11 +534,11 @@ describe('contestação até o fim (C2, C3)', () => {
     const error = vi.spyOn(payload.logger, 'error')
     const orderId = nextOrder()
     const { order } = await paidOrder(orderId)
-    disputed(orderId, ['111'], 1)
-    cases.set('111', open({ documentationStatus: 'valid', coverageApplied: true }))
+    disputed(orderId, [['111', 'reimbursed']], 1)
+    cases.set('111', won())
     await expect(run(orderId)).rejects.toThrow('Contestação: caso não lido: tentar de novo')
     expect(error).toHaveBeenCalledWith({
-      msg: 'Contestação: caso fora do formato na order',
+      msg: 'Contestação: caso fora do formato, ou com dois status, na order',
       paymentId: orderId,
       count: 1,
     })
@@ -524,8 +548,8 @@ describe('contestação até o fim (C2, C3)', () => {
   test('um caso já decidido que falha numa leitura fica com o resultado dele', async () => {
     const orderId = nextOrder()
     const { order } = await paidOrder(orderId)
-    disputed(orderId)
-    cases.set('111', open({ documentationStatus: 'valid', coverageApplied: true }))
+    disputed(orderId, [['111', 'reimbursed']])
+    cases.set('111', won())
     await run(orderId)
     cases.set('111', { ok: false, reason: 'unavailable' })
     await expect(run(orderId)).rejects.toThrow('Contestação: caso não lido: tentar de novo')
@@ -536,8 +560,8 @@ describe('contestação até o fim (C2, C3)', () => {
     const error = vi.spyOn(payload.logger, 'error')
     const orderId = nextOrder()
     const { order } = await paidOrder(orderId)
-    disputed(orderId)
-    cases.set('111', open({ documentationStatus: 'valid', coverageApplied: true }))
+    disputed(orderId, [['111', 'reimbursed']])
+    cases.set('111', won())
     await run(orderId)
     cases.set('111', { ok: false, reason: 'not-found' })
     // Numa tentativa do meio da fila: sem repetir, o erro tem de sair nesta.
@@ -562,7 +586,7 @@ describe('contestação até o fim (C2, C3)', () => {
     disputed(orderId, [], 2)
     await expect(run(orderId)).rejects.toThrow('Contestação: caso não lido: tentar de novo')
     expect(error).toHaveBeenCalledWith({
-      msg: 'Contestação: caso fora do formato na order',
+      msg: 'Contestação: caso fora do formato, ou com dois status, na order',
       paymentId: orderId,
       count: 2,
     })
@@ -597,8 +621,8 @@ describe('contestação até o fim (C2, C3)', () => {
   test('o pedido segue o resultado dos casos guardados, também sem caso novo', async () => {
     const orderId = nextOrder()
     const { order } = await paidOrder(orderId)
-    disputed(orderId)
-    cases.set('111', open({ documentationStatus: 'valid', coverageApplied: true }))
+    disputed(orderId, [['111', 'reimbursed']])
+    cases.set('111', won())
     await run(orderId)
     // O pedido ficou com outro resultado (uma rodada que falhou no meio): a leitura acerta.
     await payload.db.updateOne({
@@ -645,11 +669,86 @@ describe('contestação até o fim (C2, C3)', () => {
     ])
   })
 
-  test('um caso decidido não volta a aberto por uma leitura atrasada', async () => {
+  test('documentação revisada com a contestação ainda em processo na order: segue aberta, sem e-mail de resultado', async () => {
     const orderId = nextOrder()
     const { order } = await paidOrder(orderId)
     disputed(orderId)
-    cases.set('111', open({ documentationStatus: 'valid', coverageApplied: true }))
+    cases.set('111', won())
+    await run(orderId)
+    expect((await readOrder(order)).chargebackOutcome).toBe('aberta')
+    expect((await queuedOwnerAlerts(payload)).map((a) => a.kind)).toEqual([
+      'contestado',
+      'contestacao-prazo',
+    ])
+  })
+
+  test('o resultado da API não bate com o status do caso na order: segue aberta, com erro no log', async () => {
+    const error = vi.spyOn(payload.logger, 'error')
+    const orderId = nextOrder()
+    const { order } = await paidOrder(orderId)
+    disputed(orderId, [['111', 'settled']])
+    cases.set('111', won())
+    await run(orderId)
+    expect((await readOrder(order)).chargebackOutcome).toBe('aberta')
+    expect(error).toHaveBeenCalledWith({
+      msg: 'Contestação: o status do caso na order não confirma o resultado da API',
+      paymentId: orderId,
+      chargebackCase: '111',
+    })
+  })
+
+  test('caso em processo e caso decidido na order: nenhum erro de resultado no log', async () => {
+    const error = vi.spyOn(payload.logger, 'error')
+    const orderId = nextOrder()
+    await paidOrder(orderId)
+    disputed(orderId, [
+      ['111', 'in_process'],
+      ['222', 'reimbursed'],
+    ])
+    cases.set('111', won())
+    cases.set('222', won())
+    await run(orderId)
+    expect(caseCalls).toBeGreaterThan(0)
+    expect(error).not.toHaveBeenCalledWith(
+      expect.objectContaining({ msg: expect.stringContaining('não confirma o resultado') }),
+    )
+  })
+
+  test('status na order que a loja não conhece: segue aberta, com erro no log a cada leitura', async () => {
+    const error = vi.spyOn(payload.logger, 'error')
+    const orderId = nextOrder()
+    const { order } = await paidOrder(orderId)
+    disputed(orderId, [['111', 'algo_novo']])
+    cases.set('111', won())
+    await run(orderId)
+    await run(orderId)
+    expect((await readOrder(order)).chargebackOutcome).toBe('aberta')
+    const mismatch = error.mock.calls.filter(([fields]) =>
+      JSON.stringify(fields).includes('não confirma o resultado'),
+    )
+    expect(mismatch).toHaveLength(2)
+  })
+
+  test('o caso já decidido não repete o erro de resultado no log', async () => {
+    const orderId = nextOrder()
+    const { order } = await paidOrder(orderId)
+    disputed(orderId, [['111', 'reimbursed']])
+    cases.set('111', won())
+    await run(orderId)
+    const error = vi.spyOn(payload.logger, 'error')
+    cases.set('111', open({ documentationStatus: 'valid', coverageApplied: null }))
+    await run(orderId)
+    expect((await readOrder(order)).chargebackOutcome).toBe('ganha')
+    expect(error).not.toHaveBeenCalledWith(
+      expect.objectContaining({ msg: expect.stringContaining('não confirma o resultado') }),
+    )
+  })
+
+  test('um caso decidido não volta a aberto por uma leitura atrasada', async () => {
+    const orderId = nextOrder()
+    const { order } = await paidOrder(orderId)
+    disputed(orderId, [['111', 'reimbursed']])
+    cases.set('111', won())
     await run(orderId)
     cases.set('111', open())
     await run(orderId)

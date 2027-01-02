@@ -182,9 +182,9 @@ describe('a lista do painel', () => {
       deadline: '2027-01-12T03:59:59.000Z',
     })
     expect((await openAlerts()).map((a) => a.payment)).toEqual([
-      'Pagamento no Mercado Pago: ORD9 · Caso da contestação no Mercado Pago: 111 · Prazo das provas: 12/01/2027 às 00:59 (horário de Brasília)',
-      'Pagamento no Mercado Pago: 9 · Número do alerta no Mercado Pago: 55',
-      'Reclamação no Mercado Pago: 77',
+      'Pagamento no Mercado Pago: ORD9 · Número da contestação no Mercado Pago: 111 · Prazo das provas: 12/01/2027 às 00:59 (horário de Brasília)',
+      'Pagamento no Mercado Pago: 9 · Número do alerta de fraude no Mercado Pago: 55',
+      'Número da reclamação no Mercado Pago: 77',
     ])
   })
 

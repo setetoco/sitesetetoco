@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import {
   type ChargebackCase,
   mercadoPagoDisputes,
+  outcomeMismatch,
   outcomeOf,
   resetDisputesCaller,
 } from '@/payments/mercadopago/disputes'
@@ -166,30 +167,49 @@ describe('o caso de uma contestação', () => {
   })
 })
 
-describe('o resultado de um caso (leitura mais segura, P-2434)', () => {
-  const at = (documentationStatus: string | null, coverageApplied: boolean | null) =>
-    outcomeOf({ deadline: null, openedAt: null, documentationStatus, coverageApplied })
+describe('o resultado de um caso (P-2434)', () => {
+  const kase = (documentationStatus: string | null, coverageApplied: boolean | null) => ({
+    deadline: null,
+    openedAt: null,
+    documentationStatus,
+    coverageApplied,
+  })
 
-  test.each<[string | null, boolean | null, ReturnType<typeof outcomeOf>]>([
-    ['pending', true, 'aberta'],
-    ['review_pending', false, 'aberta'],
-    [null, true, 'aberta'],
-    ['algo-novo', true, 'aberta'],
-    ['valid', true, 'ganha'],
-    ['invalid', false, 'perdida'],
-    ['not_supplied', false, 'perdida'],
-    ['valid', null, 'aberta'],
-  ])('documentação %s, cobertura %s: %s', (doc, coverage, outcome) => {
-    expect(at(doc, coverage)).toBe(outcome)
+  // O fim vem do status do caso na order; a decisão da API tem de dizer o mesmo.
+  test.each<[string | undefined, string | null, boolean | null, ReturnType<typeof outcomeOf>]>([
+    [undefined, 'valid', true, 'aberta'],
+    ['in_process', 'valid', true, 'aberta'],
+    ['in_process', 'invalid', false, 'aberta'],
+    ['reimbursed', 'valid', true, 'ganha'],
+    ['reimbursed', 'pending', true, 'ganha'],
+    ['settled', 'invalid', false, 'perdida'],
+    ['settled', 'not_supplied', false, 'perdida'],
+    ['reimbursed', 'valid', false, 'aberta'],
+    ['settled', 'valid', true, 'aberta'],
+    ['reimbursed', 'valid', null, 'aberta'],
+    ['algo-novo', 'valid', true, 'aberta'],
+  ])('caso %s na order, documentação %s, cobertura %s: %s', (status, doc, coverage, outcome) => {
+    expect(outcomeOf(kase(doc, coverage), status)).toBe(outcome)
+  })
+
+  // O que vai ao log como erro: o caso saiu de `in_process` sem dar resultado.
+  test.each<[string | undefined, boolean | null, boolean]>([
+    [undefined, true, false],
+    ['in_process', true, false],
+    ['in_process', null, false],
+    ['reimbursed', true, false],
+    ['settled', false, false],
+    ['reimbursed', false, true],
+    ['settled', true, true],
+    ['reimbursed', null, true],
+    ['algo-novo', true, true],
+  ])('caso %s na order, cobertura %s: conferir %s', (status, coverage, check) => {
+    expect(outcomeMismatch(kase('valid', coverage), status)).toBe(check)
   })
 
   test('situação que a loja não conhece nunca vira ganha', () => {
-    const unknown: ChargebackCase = {
-      deadline: null,
-      openedAt: null,
-      documentationStatus: 'x',
-      coverageApplied: true,
-    }
+    const unknown: ChargebackCase = kase('x', true)
+    expect(outcomeOf(unknown, 'x')).toBe('aberta')
     expect(outcomeOf(unknown)).toBe('aberta')
   })
 })
