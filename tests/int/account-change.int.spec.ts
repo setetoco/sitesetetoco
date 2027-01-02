@@ -414,6 +414,7 @@ describe('o que a cliente muda na própria conta (PATCH /api/users/:id)', () => 
     ['só de espaços', '   '],
     ['só com o primeiro nome', 'Maria'],
     ['com uma parte sem letra', 'Maria 2'],
+    ['com emoji', 'Ana Silva🌿'],
     ['com 81 caracteres', `Maria ${'a'.repeat(75)}`],
     ['que não é texto', null],
   ])('nome %s: recusado, e o nome da conta fica', async (_case, name) => {

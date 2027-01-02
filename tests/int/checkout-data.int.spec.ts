@@ -129,6 +129,14 @@ describe('deliverySchema e contactSchema', () => {
     expect(deliverySchema.parse({ ...delivery, street }).street).toBe(street)
   })
 
+  // O destinatário vai à etiqueta como o nome da cliente: sem emoji, solto ou colado (D-0114).
+  test.each(['Maria🌿', 'Maria 🌿', '🇧🇷 Maria'])('destinatário "%s": recusado', (recipient) => {
+    const { delivery } = checkoutData()
+    expect(issues(deliverySchema.safeParse({ ...delivery, recipient }))).toEqual({
+      recipient: 'Digite o nome sem emoji.',
+    })
+  })
+
   test('UF minúscula ou fora da lista → "Selecione."', () => {
     const { delivery } = checkoutData()
     for (const state of ['sp', 'XX']) {
@@ -180,7 +188,7 @@ describe('deliverySchema e contactSchema', () => {
   })
 
   // O nome vai ao pedido e à nota fiscal: cada parte dele tem ao menos uma letra.
-  test.each(['. .', '1 2', '😀 😀', 'Ana 2', 'Ana .', '--- ---', 'Ana 😀'])(
+  test.each(['. .', '1 2', 'Ana 2', 'Ana .', '--- ---'])(
     'nome "%s": recusado (parte sem letra)',
     (name) => {
       const { contact } = checkoutData()
@@ -189,6 +197,25 @@ describe('deliverySchema e contactSchema', () => {
       })
     },
   )
+  // Emoji, solto ou colado, não vai à etiqueta nem à nota: a frase diz o que tirar.
+  test.each([
+    ['solto', 'Ana Silva 🌿'],
+    ['colado', 'Ana Silva🌿'],
+    ['no começo', '🌿Ana Silva'],
+    ['dentro da palavra', 'An🌿a Silva'],
+    ['só emoji', '😀 😀'],
+    ['sem sobrenome', 'Ana 😀'],
+    ['com tom de pele e junção', 'Ana Silva 👩🏽‍🦱'],
+    ['só o tom de pele', 'Ana Silva🏽'],
+    ['bandeira', 'Ana Silva🇧🇷'],
+    ['de tecla', 'Ana Silva1️⃣'],
+    ['com seletor de variação', 'Ana Silva ❤️'],
+  ])('nome com emoji %s: recusado', (_case, name) => {
+    const { contact } = checkoutData()
+    expect(issues(contactSchema.safeParse({ ...contact, name }))).toEqual({
+      name: 'Digite o nome sem emoji.',
+    })
+  })
   test.each([
     "Maria D'Ávila",
     'José da Silva',
@@ -196,6 +223,8 @@ describe('deliverySchema e contactSchema', () => {
     'Zoë Ødegård',
     'João Paulo 2º',
     ' Ana  Souza ',
+    // A junção invisível (U+200D) dentro da palavra, como outras escritas a usam, não é emoji.
+    'Ana क्\u200Dष',
   ])('nome "%s": aceito', (name) => {
     const { contact } = checkoutData()
     expect(contactSchema.safeParse({ ...contact, name }).success).toBe(true)

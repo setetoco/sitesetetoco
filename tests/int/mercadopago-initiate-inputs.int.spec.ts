@@ -85,6 +85,7 @@ describe('entrada do checkout: contato, entrega, frete, Turnstile e CPF do titul
   test.each([
     ['nome vazio', withContact({ name: '' }), 'Digite seu nome e sobrenome.'],
     ['nome sem sobrenome', withContact({ name: 'Maria' }), 'Digite seu nome e sobrenome.'],
+    ['nome com emoji', withContact({ name: 'Maria Silva🌿' }), 'Digite o nome sem emoji.'],
     ['nome longo', withContact({ name: `Maria ${long(80)}` }), 'Use no máximo 80 caracteres.'],
     ['celular vazio', withContact({ phone: '' }), 'Informe o celular.'],
     [
@@ -109,6 +110,7 @@ describe('entrada do checkout: contato, entrega, frete, Turnstile e CPF do titul
     ['número vazio', withDelivery({ number: '' }), 'Obrigatório.'],
     ['número longo', withDelivery({ number: long(11) }), 'Use no máximo 10 caracteres.'],
     ['complemento longo', withDelivery({ complement: long(81) }), 'Use no máximo 80 caracteres.'],
+    ['destinatário com emoji', withDelivery({ recipient: 'Maria🌿' }), 'Digite o nome sem emoji.'],
     ['bairro vazio', withDelivery({ district: '' }), 'Digite o bairro.'],
     ['cidade vazia', withDelivery({ city: '' }), 'Digite a cidade.'],
     ['UF vazia', withDelivery({ state: '' }), 'Selecione.'],

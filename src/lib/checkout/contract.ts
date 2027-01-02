@@ -5,7 +5,7 @@ import { cepSchema, mobilePhoneSchema } from '@/lib/brFields'
 import { BR_STATES, type UfCode } from '@/lib/brStates'
 import type { RefusalKind } from '@/lib/checkout/cardMessages'
 import type { StoreImageData } from '@/lib/imageUsages'
-import { fullNameSchema } from '@/lib/nameRule'
+import { fullNameSchema, hasEmoji, NAME_EMOJI } from '@/lib/nameRule'
 import type { ShippingServiceKey } from '@/lib/shipping/services'
 
 /**
@@ -36,6 +36,15 @@ const optionalText = z
   .max(TEXT_MAX, tooLong(TEXT_MAX))
   .optional()
 
+/** Quem recebe vai à etiqueta como o nome da cliente: sem emoji, solto ou colado (D-0114). */
+const recipientText = z
+  .string()
+  .overwrite(visible)
+  .trim()
+  .max(TEXT_MAX, tooLong(TEXT_MAX))
+  .refine((value) => !hasEmoji(value), NAME_EMOJI)
+  .optional()
+
 const UFS: readonly UfCode[] = BR_STATES.map((s) => s.uf)
 
 export const deliverySchema = z.object({
@@ -47,7 +56,7 @@ export const deliverySchema = z.object({
   district: text('Digite o bairro.'),
   city: text('Digite a cidade.'),
   state: z.enum(UFS, { error: 'Selecione.' }),
-  recipient: optionalText,
+  recipient: recipientText,
   reference: optionalText,
 })
 

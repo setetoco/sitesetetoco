@@ -384,6 +384,17 @@ describe('Criar conta', () => {
     },
   )
 
+  test('nome com emoji: apontado no campo, com a frase do emoji (D-0114), e nada é mandado', async () => {
+    renderSignUp()
+    type(SIGN_UP_COPY.name, 'Ana Silva🌿')
+    type(SIGN_UP_COPY.email, 'ana@exemplo.com.br')
+    type(/^Senha/, 'senha-boa-123')
+    await click(SIGN_UP_COPY.submit)
+    expect(screen.getByLabelText(SIGN_UP_COPY.name).getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getAllByText('Digite o nome sem emoji.').length).toBeGreaterThan(0)
+    expect(sent('/conta/cadastro')).toEqual([])
+  })
+
   // A regra do e-mail da loja (`emailRule`), com a frase da Entrega: o campo é apontado, e nada
   // sai (o servidor só responderia "Confira os dados e tente de novo.").
   test.each(['maria@gmail', 'maria', 'maria@@exemplo.com'])(
