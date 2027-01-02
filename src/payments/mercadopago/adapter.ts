@@ -52,6 +52,14 @@ const group: GroupField = {
     },
     { name: 'statusDetail', type: 'text', label: 'Detalhe do status', admin: { readOnly: true } },
     {
+      // A última mudança da order lida que gravou o estorno ou a contestação (C4): a leitura mais
+      // velha que chega depois não troca o detalhe nem a marca do pedido (settle.ts).
+      name: 'issueReadAt',
+      type: 'date',
+      label: 'Leitura do estorno ou da contestação',
+      admin: { readOnly: true, date: { pickerAppearance: 'dayAndTime' } },
+    },
+    {
       // As pedidas na criação; a resposta do MP e a aprovação gravam as dele.
       name: 'installments',
       type: 'number',

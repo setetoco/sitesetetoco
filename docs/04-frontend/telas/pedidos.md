@@ -50,7 +50,7 @@ Uma regra só, no servidor (`orderSituation`, `src/lib/order/situation.ts`; a or
 | --- | --- | --- |
 | "Pagamento aprovado", "Concluído" | verde | sim |
 | "Desistência recebida" | amarelo | não (a confirmação fica) |
-| "Em análise pela loja" (pago sem estoque ou em dobro, D-0055, ou num andamento que a loja não conhece) | amarelo | não: o contato da loja (D-0113) |
+| "Em análise pela loja" (pago sem estoque ou em dobro, D-0055; com alerta de fraude do Mercado Pago ainda não liberado, D-0115; ou num andamento que a loja não conhece) | amarelo | não: o contato da loja (D-0113) |
 | "Parte do pagamento devolvida", "Pagamento contestado" | amarelo | não: o contato da loja |
 | "Pagamento devolvido", "Cancelado" | neutro | não |
 

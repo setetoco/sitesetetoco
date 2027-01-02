@@ -31,8 +31,8 @@ import { customerOnlyFieldAccess } from '@/access/customerOnlyFieldAccess'
 import { withAddressLimits } from '@/collections/Addresses'
 import { isAdmin } from '@/access/isAdmin'
 import { isDocumentOwner } from '@/access/isDocumentOwner'
-import { currenciesConfig } from '@/lib/locale'
-import { ATTEMPT_ISSUES, PAYMENT_ISSUES } from '@/lib/orderIssue'
+import { currenciesConfig, TIME_ZONE } from '@/lib/locale'
+import { ATTEMPT_ISSUES, CHARGEBACK_OUTCOMES, PAYMENT_ISSUES } from '@/lib/orderIssue'
 import {
   contactFields,
   deliveryFields,
@@ -63,6 +63,7 @@ import { limitWrites } from '@/lib/rateLimit/hooks'
 import { productHref } from '@/lib/product/href'
 import { checkDeliveryEdit } from '@/lib/order/checkDeliveryEdit'
 import { keepServerMarks } from '@/lib/order/keepServerMarks'
+import { releaseFraudAlert } from '@/lib/order/releaseFraudAlert'
 import { withOwnerEdits } from '@/lib/order/ownerEdits'
 import { WITHDRAWAL_REASONS } from '@/lib/order/withdrawalReasons'
 import { adminDatesPlugin } from './adminDates'
@@ -221,6 +222,8 @@ export const plugins: Plugin[] = [
             ...(defaultCollection.hooks?.beforeChange ?? []),
             checkDeliveryEdit,
             keepServerMarks,
+            // Depois das marcas relidas: a liberação confere o alerta gravado de verdade.
+            releaseFraudAlert,
           ],
         },
         admin: {
@@ -235,6 +238,7 @@ export const plugins: Plugin[] = [
             'amount',
             'status',
             'withdrawalRequestedAt',
+            'fraudAlertAt',
             'stockIssue',
             'paymentIssue',
           ],
@@ -273,6 +277,91 @@ export const plugins: Plugin[] = [
                 Cell: '@/components/admin/IssueCell#IssueCell',
                 Field: '@/components/admin/PaymentIssueAlert#PaymentIssueAlert',
               },
+            },
+          },
+          // O resultado das contestações do pagamento do pedido (C2, P-2080), que a fila lê na API de
+          // contestações (src/payments/jobs/chargebackNotice.ts): o alerta do topo segue ele.
+          {
+            name: 'chargebackOutcome',
+            type: 'select',
+            label: 'Resultado da contestação',
+            options: CHARGEBACK_OUTCOMES.map((value) => ({ label: value, value })),
+            access: SERVER_ONLY_FIELD,
+            admin: {
+              readOnly: true,
+              position: 'sidebar',
+              condition: (data) => !!data?.chargebackOutcome,
+            },
+          },
+          // O alerta de fraude do Mercado Pago (F4 da lista dos avisos, D-0115): gravado uma vez, só
+          // pelo servidor (src/payments/jobs/fraudAlert.ts e o `approve` de settle.ts), e nenhuma
+          // leitura de order o apaga. O alerta aparece no topo do pedido e na lista; o dono, depois
+          // de conferir a compra, o libera (src/lib/order/releaseFraudAlert.ts), e a marca fica.
+          {
+            name: 'fraudAlertAt',
+            type: 'date',
+            label: 'Alerta de fraude em',
+            index: true,
+            access: SERVER_ONLY_FIELD,
+            admin: {
+              readOnly: true,
+              date: { pickerAppearance: 'dayAndTime', displayFormat: 'dd/MM/yyyy HH:mm' },
+              components: {
+                Cell: '@/components/admin/FraudAlertCell#FraudAlertCell',
+                Field: '@/components/admin/FraudAlert#FraudAlert',
+              },
+            },
+          },
+          // A liberação do dono (decisão 2): a caixa não é gravada (virtual); quem grava a data e a
+          // conta é o servidor, uma vez só, e a caixa some depois.
+          {
+            name: 'fraudRelease',
+            type: 'checkbox',
+            label: 'Conferi a compra: liberar o pedido',
+            virtual: true,
+            access: { read: isAdmin, create: () => false, update: isAdmin },
+            admin: {
+              // Cada compra é conferida sozinha: o "Editar vários" da lista não libera em lote.
+              disableBulkEdit: true,
+              condition: (data) => !!data?.fraudAlertAt && !data?.fraudReleasedAt,
+              description:
+                'Marque só depois de conferir o pagamento no painel do Mercado Pago. A marca do alerta fica no pedido.',
+            },
+          },
+          {
+            name: 'fraudReleasedAt',
+            type: 'date',
+            label: 'Alerta de fraude liberado em',
+            access: SERVER_ONLY_FIELD,
+            // No horário de Brasília, como o alerta do topo diz, em qualquer computador. Fuso fixo
+            // e virtual, como o `publishedOn` das páginas: nenhuma coluna nova no banco.
+            timezone: {
+              defaultTimezone: TIME_ZONE,
+              supportedTimezones: [{ label: 'São Paulo', value: TIME_ZONE }],
+              override: ({ baseField }) => ({
+                ...baseField,
+                virtual: true,
+                access: SERVER_ONLY_FIELD,
+                hooks: { afterRead: [() => TIME_ZONE] },
+              }),
+            },
+            admin: {
+              readOnly: true,
+              position: 'sidebar',
+              condition: (data) => !!data?.fraudReleasedAt,
+              date: { pickerAppearance: 'dayAndTime', displayFormat: 'dd/MM/yyyy HH:mm' },
+            },
+          },
+          {
+            name: 'fraudReleasedBy',
+            type: 'relationship',
+            relationTo: 'users',
+            label: 'Alerta de fraude liberado por',
+            access: SERVER_ONLY_FIELD,
+            admin: {
+              readOnly: true,
+              position: 'sidebar',
+              condition: (data) => !!data?.fraudReleasedAt,
             },
           },
           // A desistência da compra pela loja (P-1185): gravada só por `requestWithdrawal`
@@ -432,6 +521,32 @@ export const plugins: Plugin[] = [
               readOnly: true,
               components: { Field: '@/components/admin/PaymentIssueAlert#PaymentIssueAlert' },
             },
+          },
+          // O alerta de fraude do Mercado Pago que chegou antes do pedido (F6): o `approve` o copia
+          // para o pedido que nasce, na mesma transação (src/payments/mercadopago/settle.ts).
+          {
+            name: 'fraudAlertAt',
+            type: 'date',
+            label: 'Alerta de fraude em',
+            admin: {
+              readOnly: true,
+              date: { pickerAppearance: 'dayAndTime', displayFormat: 'dd/MM/yyyy HH:mm' },
+            },
+          },
+          // Os casos de contestação do pagamento (C2), como a fila os leu na API de contestações:
+          // número, prazo das provas, situação da documentação e resultado. Só o servidor grava.
+          {
+            name: 'chargebackCases',
+            type: 'json',
+            label: 'Casos de contestação',
+            admin: { readOnly: true, condition: (data) => Array.isArray(data?.chargebackCases) },
+          },
+          // Quantas vezes os casos foram gravados: a gravação só vale sobre a contagem lida, e
+          // duas leituras ao mesmo tempo não perdem caso nem mandam o prazo em dobro.
+          {
+            name: 'chargebackCasesRevision',
+            type: 'number',
+            admin: { hidden: true },
           },
           // O histórico do pagamento (P-1130) dentro da tentativa, mais novo primeiro. Só o
           // admin: a regra do campo e a leitura de `paymentEvents`, que o Payload confere

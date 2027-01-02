@@ -19,3 +19,18 @@ export const LIMITS_CLEANUP_TASK = 'limparLimites'
 
 /** O e-mail que confirma à cliente a desistência da compra (`customerWithdrawalTask`, P-1185). */
 export const CUSTOMER_WITHDRAWAL_TASK = 'confirmarDesistencia'
+
+/**
+ * O aviso "Contestações" do Mercado Pago (`chargebackNoticeTask`): relê a order e a aplica, depois
+ * da resposta ao aviso (o Mercado Pago espera até 22 s).
+ */
+export const CHARGEBACK_NOTICE_TASK = 'avisoDeContestacao'
+
+/** O aviso "Alertas de fraude" do Mercado Pago (`fraudAlertTask`): marca o pedido e avisa o dono. */
+export const FRAUD_ALERT_TASK = 'alertaDeFraude'
+
+/**
+ * A marca no `req.context` da tarefa da contestação, que já lê os casos depois de aplicar a order:
+ * a contestação que ela grava não a põe na fila de novo (`applyIssue`).
+ */
+export const READING_CASES = 'lendoCasosDeContestacao'

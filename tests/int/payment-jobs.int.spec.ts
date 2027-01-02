@@ -5,7 +5,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { canRunJobs } from '@/payments/jobs/access'
 import { kickPaymentQueue } from '@/payments/jobs/kick'
 import {
+  CHARGEBACK_NOTICE_TASK,
   CUSTOMER_WITHDRAWAL_TASK,
+  FRAUD_ALERT_TASK,
   OTHER_PIX_TASK,
   OWNER_ALERT_TASK,
   PAYMENT_CHECK_TASK,
@@ -221,7 +223,19 @@ describe('adiantar a fila depois da resposta (kickPaymentQueue)', () => {
     expect(run).toHaveBeenCalledWith({
       queue: PAYMENT_QUEUE,
       limit: 5,
-      where: { taskSlug: { in: [OTHER_PIX_TASK, OWNER_ALERT_TASK, CUSTOMER_WITHDRAWAL_TASK] } },
+      where: {
+        taskSlug: {
+          // O alerta de fraude e a contestação também: leem o Mercado Pago logo depois da resposta, e o
+          // e-mail ao dono que elas põem na fila sai na rodada seguinte do agendador.
+          in: [
+            OTHER_PIX_TASK,
+            OWNER_ALERT_TASK,
+            CUSTOMER_WITHDRAWAL_TASK,
+            CHARGEBACK_NOTICE_TASK,
+            FRAUD_ALERT_TASK,
+          ],
+        },
+      },
     })
   })
 

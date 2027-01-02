@@ -6,8 +6,13 @@ import type { Order } from '@/payload-types'
 const SERVER_MARKS = [
   'stockIssue',
   'paymentIssue',
+  'chargebackOutcome',
   'withdrawalRequestedAt',
   'withdrawalReason',
+  // O alerta de fraude do Mercado Pago e a liberação do dono, que só `releaseFraudAlert` grava.
+  'fraudAlertAt',
+  'fraudReleasedAt',
+  'fraudReleasedBy',
   // A data da compra: o Payload aceita a que vier na API.
   'createdAt',
 ] as const satisfies readonly (keyof Order)[]

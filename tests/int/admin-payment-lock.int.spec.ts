@@ -441,7 +441,7 @@ describe('o painel mostra a mesma trava', () => {
     expect((await doc('carts', cart.id)).update).toBeFalsy()
   })
 
-  test('no pedido, só o andamento e o endereço abrem para mudar', async () => {
+  test('no pedido, só o andamento, o endereço e a liberação do alerta de fraude abrem para mudar', async () => {
     const { update, fields } = await doc('orders', order.id)
     expect(update).toBe(true)
     // As 2 datas o Payload não mostra para editar, e o servidor não aceita as que vierem.
@@ -449,7 +449,8 @@ describe('o painel mostra a mesma trava', () => {
       .filter(([name]) => name !== 'createdAt' && name !== 'updatedAt')
       .filter(([, permission]) => permission === true || permission.update)
       .map(([name]) => name)
-    expect(open.sort()).toEqual(['delivery', 'status'])
+    // Liberar o alerta de fraude não muda cobrança, tentativa nem estoque (D-0100, D-0115).
+    expect(open.sort()).toEqual(['delivery', 'fraudRelease', 'status'])
     const collection = (await config).collections.find(({ slug }) => slug === 'orders')!
     const find = (name: string) =>
       collection.flattenedFields.find((field) => field.name === name) as {

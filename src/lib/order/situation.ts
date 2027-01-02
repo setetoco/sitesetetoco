@@ -7,6 +7,13 @@ import type { Order } from '@/payload-types'
  */
 export type SituationInput = Pick<Order, 'status' | 'stockIssue' | 'paymentIssue'> & {
   withdrawalRequestedAt?: string | null
+  /**
+   * O alerta de fraude do Mercado Pago e a liberação do dono (D-0115). Opcionais porque a leitura
+   * com `select` do Payload os tipa assim mesmo quando os pede; quem lê o pedido para a situação os
+   * pede (`ORDER_FIELDS` em status.ts e read.ts, cobertos por teste).
+   */
+  fraudAlertAt?: string | null
+  fraudReleasedAt?: string | null
 }
 
 export type SituationKey =
@@ -63,22 +70,29 @@ const situation = (
   showContact: flags.showContact ?? false,
 })
 
+/** O alerta de fraude do Mercado Pago segura o pedido até o dono liberar (D-0115). */
+const fraudHeld = (order: Pick<SituationInput, 'fraudAlertAt' | 'fraudReleasedAt'>) =>
+  !!order.fraudAlertAt && !order.fraudReleasedAt
+
 /**
  * A situação do pedido, numa regra só (passo 5 da parte 5). Sai das marcas, nunca só do status
  * cru: o estorno e a contestação não mudam o status, só gravam a marca (D-0038). Da mais forte
  * para a mais fraca:
  * 1. dinheiro devolvido inteiro (só a marca, lida no Mercado Pago, D-0100): nada a fazer;
- * 2. contestação e estorno parcial: sem o botão, com o contato (decisão 1);
- * 3. problema interno (pago sem estoque, em dobro): "Em análise pela loja", sem o botão
+ * 2. alerta de fraude do Mercado Pago que o dono ainda não liberou: "Em análise pela loja", sem o
+ *    botão, com o contato (D-0115); vem antes da contestação, que costuma seguir o alerta;
+ * 3. contestação e estorno parcial: sem o botão, com o contato (decisão 1);
+ * 4. problema interno (pago sem estoque, em dobro): "Em análise pela loja", sem o botão
  *    (decisão 6), com o contato; o termo interno nunca chega à cliente;
- * 4. desistência já pedida: sem o botão (repetir mostra a mesma confirmação);
- * 5. cancelado (e o andamento `refunded` sem a marca: ninguém disse que o dinheiro voltou);
- * 6. pago ou concluído: o botão aparece; o prazo da lei o dono confere (decisão 1);
- * 7. andamento que a loja não conhece: o mais seguro, "Em análise pela loja".
+ * 5. desistência já pedida: sem o botão (repetir mostra a mesma confirmação);
+ * 6. cancelado (e o andamento `refunded` sem a marca: ninguém disse que o dinheiro voltou);
+ * 7. pago ou concluído: o botão aparece; o prazo da lei o dono confere (decisão 1);
+ * 8. andamento que a loja não conhece: o mais seguro, "Em análise pela loja".
  * A gravação da desistência usa a mesma regra (`WITHDRAWABLE` em `withdrawal.ts`).
  */
 export function orderSituation(order: SituationInput): Situation {
   if (order.paymentIssue === PAYMENT_ISSUES.refunded) return situation('refunded')
+  if (fraudHeld(order)) return situation('inReview', { showContact: true })
   if (order.paymentIssue === PAYMENT_ISSUES.chargedBack) {
     return situation('chargedBack', { showContact: true })
   }

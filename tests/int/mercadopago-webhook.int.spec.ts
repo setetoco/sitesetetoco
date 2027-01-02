@@ -313,7 +313,6 @@ describe('webhook do Mercado Pago: assinatura', () => {
     // O evento antigo, da API de Payments: a loja só ouve o `order`.
     'payment',
     'merchant_order',
-    'topic_chargebacks_wh',
   ])('notificação de outro evento (%s) → 200 e ignorada, nada lido no MP', async (type) => {
     const id = nextId()
     const { tx } = await pending(id)
@@ -2219,6 +2218,103 @@ describe('estorno, estorno parcial e contestação (P-1122, P-1505, D-0038)', ()
     expect(await orderIssue(order.id)).toBe('estornado')
   })
 
+  describe('a marca que vence e o registro da troca (C4)', () => {
+    const REFUNDED = {
+      status: 'refunded',
+      status_detail: 'refunded',
+      partially_refunded: undefined,
+    }
+    const PARTIAL = {
+      status: 'approved',
+      status_detail: 'partially_refunded',
+      partially_refunded: true,
+    }
+    const DISPUTED = {
+      status: 'charged_back',
+      status_detail: 'in_process',
+      partially_refunded: undefined,
+    }
+
+    test.each([
+      ['estornado', 'contestado', REFUNDED, DISPUTED],
+      ['estornado', 'estorno parcial', REFUNDED, PARTIAL],
+      ['contestado', 'estorno parcial', DISPUTED, PARTIAL],
+    ] as const)('%s não vira %s: a marca mais forte fica', async (strong, _weak, first, then) => {
+      const { id, order } = await paidOrder()
+      change(id, first)
+      await notify(id)
+      expect(await orderIssue(order.id)).toBe(strong)
+      change(id, then)
+      await notify(id)
+      expect(await orderIssue(order.id)).toBe(strong)
+    })
+
+    test('estorno parcial depois da contestação: a marca fica, e o estorno é guardado e avisado', async () => {
+      const { id, tx, order } = await paidOrder()
+      change(id, DISPUTED)
+      await notify(id)
+      const alerts = (await queuedOwnerAlerts(payload)).length
+      change(id, PARTIAL)
+      await notify(id)
+      expect(await orderIssue(order.id)).toBe('contestado')
+      expect((await reload(tx.id)).mercadopago?.statusDetail).toBe('partially_refunded')
+      expect((await queuedOwnerAlerts(payload)).slice(alerts)).toMatchObject([
+        { kind: 'estorno-parcial', order: order.id, transaction: tx.id },
+      ])
+    })
+
+    test('a marca mais forte gravada no meio (outra leitura): a mais fraca não a troca', async () => {
+      const { id, order } = await paidOrder()
+      change(id, REFUNDED)
+      await notify(id)
+      // Esta leitura viu o pedido antes da outra gravar o estorno.
+      const findOne = payload.db.findOne.bind(payload.db)
+      vi.spyOn(payload.db, 'findOne').mockImplementationOnce(async (args) =>
+        args.collection === 'orders'
+          ? ({ ...((await findOne(args)) as object), paymentIssue: null } as never)
+          : findOne(args),
+      )
+      change(id, DISPUTED)
+      await notify(id)
+      expect(await orderIssue(order.id)).toBe('estornado')
+    })
+
+    test('a mais forte troca a mais fraca, e a troca fica no histórico da tentativa', async () => {
+      const { id, tx, order } = await paidOrder()
+      change(id, PARTIAL)
+      await notify(id)
+      change(id, DISPUTED)
+      await notify(id)
+      expect(await orderIssue(order.id)).toBe('contestado')
+      const marks = (await eventsOf(tx.id)).filter((e) => e.changes === 'order.paymentIssue')
+      expect(marks).toHaveLength(1)
+      expect(marks[0]).toMatchObject({ mpStatus: 'charged_back', statusDetail: 'in_process' })
+    })
+
+    test('a leitura do Mercado Pago mais velha que a gravada não grava nem avisa', async () => {
+      const { id, tx, order } = await paidOrder()
+      change(id, {
+        ...DISPUTED,
+        status_detail: 'settled',
+        date_last_updated: '2027-01-05T10:00:00.000Z',
+      })
+      await notify(id)
+      const events = (await eventsOf(tx.id)).length
+      const alerts = (await queuedOwnerAlerts(payload)).length
+      // A leitura de antes (em análise), que chega atrasada.
+      change(id, { ...DISPUTED, date_last_updated: '2027-01-04T10:00:00.000Z' })
+      await notify(id)
+      expect((await reload(tx.id)).mercadopago?.statusDetail).toBe('settled')
+      expect(await eventsOf(tx.id)).toHaveLength(events)
+      expect(await queuedOwnerAlerts(payload)).toHaveLength(alerts)
+      expect(await orderIssue(order.id)).toBe('contestado')
+      // A mais nova grava.
+      change(id, { ...REFUNDED, date_last_updated: '2027-01-06T10:00:00.000Z' })
+      await notify(id)
+      expect(await orderIssue(order.id)).toBe('estornado')
+    })
+  })
+
   test.each([
     ['estornado', { status: 'refunded', status_detail: 'refunded' }],
     ['contestado', { status: 'charged_back', status_detail: 'settled' }],
@@ -2959,6 +3055,15 @@ describe('aviso ao dono por e-mail e marca na tentativa (passo 2.5: P-1129, P-11
       return { tx, settle }
     }
     const alerts = async () => (await queuedOwnerAlerts(payload)).length
+    /** A leitura dos casos de contestação na fila (C2). */
+    const caseReadings = async () =>
+      (
+        await payload.count({
+          collection: 'payload-jobs',
+          where: { taskSlug: { equals: 'avisoDeContestacao' } },
+          overrideAccess: true,
+        })
+      ).totalDocs
 
     /**
      * Segura cada gravação do detalhe na tentativa até `go` deixar: as 2 leituras já viram a
@@ -3004,7 +3109,10 @@ describe('aviso ao dono por e-mail e marca na tentativa (passo 2.5: P-1129, P-11
         await settle('in_process')
         expect(await alerts()).toBe(1)
         await settle('settled')
-        expect(await alerts()).toBe(2)
+        // Com pedido, o fim vem dos casos, que a fila lê (C2): a resolução põe a leitura na fila, sem
+        // outro "contestado". Sem pedido, o aviso dele de novo.
+        expect(await alerts()).toBe(withOrder ? 1 : 2)
+        if (withOrder) expect(await caseReadings()).toBeGreaterThanOrEqual(2)
       })
 
       test('as 2 leituras ao mesmo tempo, uma com o detalhe e outra sem: um aviso só', async () => {
@@ -3226,7 +3334,7 @@ describe('aviso ao dono por e-mail e marca na tentativa (passo 2.5: P-1129, P-11
     ])
   })
 
-  test('a contestação que anda (em análise → resolvida): o aviso ao dono de novo, a marca igual', async () => {
+  test('a contestação que anda (em análise → resolvida): um "contestado" só, a marca igual, e os casos na fila a cada passo', async () => {
     const id = nextId()
     const { tx } = await pending(id, { product: await product(5) })
     await notify(id)
@@ -3236,6 +3344,12 @@ describe('aviso ao dono por e-mail e marca na tentativa (passo 2.5: P-1129, P-11
     payments.set(id, { ...payments.get(id), status: 'charged_back', status_detail: 'settled' })
     await notify(id)
     const alert = { kind: 'contestado', order: order!.id, transaction: tx.id, payment: id }
-    expect(await queuedOwnerAlerts(payload)).toEqual([alert, alert])
+    expect(await queuedOwnerAlerts(payload)).toEqual([alert])
+    const { totalDocs } = await payload.count({
+      collection: 'payload-jobs',
+      where: { taskSlug: { equals: 'avisoDeContestacao' } },
+      overrideAccess: true,
+    })
+    expect(totalDocs).toBe(2)
   })
 })

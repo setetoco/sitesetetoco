@@ -91,11 +91,28 @@ async function recordEvent(
   })
 }
 
+/**
+ * A troca da marca do pedido da tentativa (`paymentIssue`, C4), no histórico dela: o evento com o
+ * nome do campo, como os outros. Na transação de quem chama.
+ */
+export async function recordOrderMark(
+  req: PayloadRequest,
+  tx: Transaction,
+  mpStatus?: string,
+): Promise<void> {
+  await recordEvent(req, tx, { mpStatus, changes: ['order.paymentIssue'] })
+}
+
 export type TransactionWrite = {
   status?: Transaction['status']
   order?: number
   paymentIssue?: Transaction['paymentIssue']
   mercadopago?: Partial<NonNullable<Transaction['mercadopago']>>
+  /** O alerta de fraude do Mercado Pago (`runFraudAlert`): gravado uma vez, nunca apagado. */
+  fraudAlertAt?: string
+  /** Os casos de contestação lidos na API de contestações (`followCases`, chargebackNotice.ts). */
+  chargebackCases?: Record<string, unknown>[]
+  chargebackCasesRevision?: number
 }
 
 /**

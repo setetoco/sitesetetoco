@@ -1,4 +1,4 @@
-import { createLocalReq, type Payload } from 'payload'
+import { createLocalReq, type Payload, type PayloadRequest } from 'payload'
 
 import {
   cartPurchased,
@@ -127,15 +127,16 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
       // O que o log da falha diz: o MP não respondeu, ou respondeu e a loja falhou ao aplicar (ou
       // depois de aplicar) o que leu.
       let applying = false
+      // Pedido novo (a fila cancela os outros Pix do carrinho) ou aviso ao dono, também o da
+      // contestação de outro pagamento que a busca achou (`concludeHeld`, P-2096): a fila é adiantada
+      // depois da resposta, uma vez, também quando algo falha depois de pôr o trabalho nela.
+      let req: PayloadRequest | undefined
       try {
         const mp = gateway()
-        const req = await createLocalReq({ context: sourceContext('estado') }, payload)
-        // Pedido novo (a fila cancela os outros Pix do carrinho) ou aviso ao dono: adianta a fila
-        // depois da resposta.
+        const localReq = (req = await createLocalReq({ context: sourceContext('estado') }, payload))
         const settle = async (payment: PaymentResponse) => {
           applying = true
-          await settlePayment(req, payment)
-          if (queuedPaymentWork(req)) kickPaymentQueue(payload)
+          await settlePayment(localReq, payment)
         }
         if (paymentId) {
           const payment = await mp.getPayment(paymentId)
@@ -146,7 +147,7 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
         } else {
           // Sem resposta do MP gravada: busca pela referência e aplica o que achar
           // (`settleByReference`); nada depois da espera fecha como não cobrada.
-          await settleByReference(req, mp, tx, { now: at, via: 'estado da compra', settle })
+          await settleByReference(localReq, mp, tx, { now: at, via: 'estado da compra', settle })
         }
         tx = (await findAttempt(payload, reference, customerID)) ?? tx
       } catch (error) {
@@ -165,6 +166,7 @@ export function checkoutStatusReader({ gateway, now }: StatusDeps) {
         tx = (await findAttempt(payload, reference, customerID).catch(() => undefined)) ?? tx
       } finally {
         delete last.reading
+        if (req && queuedPaymentWork(req)) kickPaymentQueue(payload)
       }
     }
     return statusOf(payload, tx, own ?? lastRead.get(reference))
@@ -418,6 +420,8 @@ const ORDER_FIELDS = {
   stockIssue: true,
   paymentIssue: true,
   withdrawalRequestedAt: true,
+  fraudAlertAt: true,
+  fraudReleasedAt: true,
 } as const
 
 /** O pedido como `ORDER_FIELDS` o lê: um campo novo na leitura entra no tipo junto. */

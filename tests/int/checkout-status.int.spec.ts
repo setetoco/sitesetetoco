@@ -751,6 +751,7 @@ describe('estado a partir da transação e do pedido', () => {
     ['devolvido em parte', { paymentIssue: 'estorno parcial' }, 'devolvido_em_parte'],
     ['contestado', { paymentIssue: 'contestado' }, 'contestado'],
     ['com desistência', { withdrawalRequestedAt: '2026-12-20T12:00:00.000Z' }, 'desistencia'],
+    ['com alerta de fraude (D-0115)', { fraudAlertAt: '2027-01-02T13:05:00.000Z' }, 'em_analise'],
   ] as const)('pedido %s → pago, com a situação %s e o resumo', async (_, marks, situacao) => {
     const a = await attempt()
     const orderID = await paid(a)
@@ -1553,6 +1554,42 @@ describe('pendente sem `paymentId` há mais de 10 s: busca o pagamento no MP pel
     const tx = () => payload.findByID({ collection: 'transactions', id: a.tx.id, depth: 0 })
     return { ...a, at, tx }
   }
+
+  test('a contestação de outro pagamento da compra achada pela busca: o aviso ao dono e a fila adiantada (P-2096)', async () => {
+    const a = await attempt({ method: 'card', paymentId: null })
+    // Já marcada pelo valor diferente: a leitura de agora só acha a contestação do outro.
+    await payload.update({
+      collection: 'transactions',
+      id: a.tx.id,
+      data: { paymentIssue: 'valor diferente' },
+    })
+    await clearPaymentJobs(payload)
+    kick.mockClear()
+    const wrong = `${a.paymentId}1`
+    const disputed = `${a.paymentId}2`
+    const list: Record<string, Partial<PaymentResponse>> = {
+      [wrong]: a.payment({
+        id: wrong,
+        status: 'approved',
+        status_detail: 'accredited',
+        transaction_amount: 1,
+      }),
+      [disputed]: a.payment({
+        id: disputed,
+        status: 'charged_back',
+        status_detail: 'in_process',
+        transaction_amount: 2,
+      }),
+    }
+    found = () => Object.values(list).map((p) => ({ id: p.id!, status: p.status! }))
+    mp = (id) => list[id]!
+    clock = a.created + 11_000
+    await status(a.reference)
+    expect(await queuedOwnerAlerts(payload)).toEqual([
+      { kind: 'contestacao-outro-pagamento', transaction: a.tx.id, payment: disputed, paid: 200 },
+    ])
+    expect(kick).toHaveBeenCalledTimes(1)
+  })
 
   test.each([
     [

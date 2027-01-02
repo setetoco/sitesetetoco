@@ -305,7 +305,7 @@ Se qualquer passo de 2 a 5 falha, a liquidação é desfeita inteira (nada de ba
 
 ## Estorno e contestação
 
-O Mercado Pago estorna (tudo ou parte) ou contesta um pagamento depois do pedido; o aviso chega pelo mesmo webhook e é lido na API, como sempre (D-0038). O evento próprio de contestação do Mercado Pago ("Contestações") ainda é ignorado: o webhook só trata o de order, e a loja percebe a contestação por ele ou pela conferência periódica (P-2080). `applyIssue` em `src/payments/mercadopago/settle.ts`:
+O Mercado Pago estorna (tudo ou parte) ou contesta um pagamento depois do pedido; o aviso chega pelo mesmo webhook e é lido na API, como sempre (D-0038). O aviso próprio "Contestações" também (D-0115): ele só traz a pista da order, que a fila relê na API (`avisoDeContestacao`). `applyIssue` em `src/payments/mercadopago/settle.ts`:
 
 | Lido no MP | Tentativa | O que acontece |
 | --- | --- | --- |
@@ -314,9 +314,30 @@ O Mercado Pago estorna (tudo ou parte) ou contesta um pagamento depois do pedido
 | Aprovado com estorno parcial | Pendente | Nunca vira pedido cheio: fica pendente, com a marca `aprovado sem pedido`, o detalhe gravado, o alerta e o aviso `estorno-sem-pedido` |
 | Qualquer um | Fechada sem pedido | O status não muda. A aprovada com estorno parcial ganha a marca `aprovado sem pedido`. O detalhe novo é gravado na tentativa, com o evento do histórico, e o dono é avisado (`estorno-sem-pedido`), uma vez por detalhe novo. |
 | Aprovado de novo (a contestação que se resolveu) | Fechada como `refunded`, sem pedido | Não vira pedido: a marca `aprovado sem pedido`, o alerta e o aviso ao dono, uma vez. |
-| Aprovado de novo (a contestação que a loja ganhou) | Paga, com pedido | Nada muda: a marca `contestado` segue no pedido, e o dono não é avisado (P-2080) |
+| Aprovado de novo (a contestação que a loja ganhou) | Paga, com pedido | A marca `contestado` segue no pedido, como registro; o fim vem dos casos ([abaixo](#contestação-até-o-fim)) |
 
-**A tentativa com marca de dinheiro e sem o id do pagamento gravado** (compra com mais de um pagamento): o reembolso inteiro e a contestação lidos nela não passam por `applyIssue` (o estorno parcial do pagamento de valor diferente passa). Quem decide é `concludeHeld` (`src/payments/mercadopago/initiate/previousAttempts.ts`), com todos os pagamentos dela lidos juntos. Todos devolvidos inteiros: grava o detalhe e libera, sem avisar o dono (foi ele que reembolsou). O pagamento de valor diferente contestado: o aviso `estorno-sem-pedido`, uma vez por pagamento; a contestação dos outros só vai ao log (P-2080). E a já marcada, devolvida ou contestada, que volta aprovada com estorno parcial avisa, pelo `applyIssue`, com o aviso do dinheiro (`aprovado-sem-pedido` ou `valor-diferente`), não com o `estorno-sem-pedido`.
+**A tentativa com marca de dinheiro e sem o id do pagamento gravado** (compra com mais de um pagamento): o reembolso inteiro e a contestação lidos nela não passam por `applyIssue` (o estorno parcial do pagamento de valor diferente passa). Quem decide é `concludeHeld` (`src/payments/mercadopago/initiate/previousAttempts.ts`), com todos os pagamentos dela lidos juntos. Todos devolvidos inteiros: grava o detalhe e libera, sem avisar o dono (foi ele que reembolsou). A contestação de outro pagamento da mesma compra, paga ou não: o aviso `contestacao-outro-pagamento`, com o valor dele, uma vez por pagamento, e a fila adiantada também pelo estado da compra (P-2096). E a já marcada, devolvida ou contestada, que volta aprovada com estorno parcial avisa, pelo `applyIssue`, com o aviso do dinheiro (`aprovado-sem-pedido` ou `valor-diferente`), não com o `estorno-sem-pedido`.
+
+**A marca que vence** (C4 da lista dos avisos, D-0115): `estornado`, depois `contestado`, depois `estorno parcial`. A leitura de uma marca mais fraca que chega depois não troca a mais forte. Depois de `estornado`, não grava nem avisa nada. Depois de `contestado`, o estorno parcial é dinheiro novo saindo: a loja grava o detalhe dele (`partially_refunded`) e o dono recebe o e-mail do estorno parcial, com a marca `contestado`. A leitura mais velha que a que gravou o detalhe (a `last_updated_date` da order, guardada em `mercadopago.issueReadAt` na mesma troca condicional) não grava nada. A troca de uma marca por outra deixa um evento no histórico da tentativa (`order.paymentIssue`).
+
+### Contestação até o fim
+
+A order contestada traz os casos (`transactions.chargebacks[].case_id`). A tarefa `avisoDeContestacao` lê cada um em `GET /v1/chargebacks/{id}`, por `fetch` direto, com prazo, Zod e o `X-Caller-Id` da conta (`src/payments/mercadopago/disputes.ts`; o SDK 3.7.0 não o manda). Ela entra na fila pelo aviso "Contestações" e sempre que a loja grava uma contestação num pedido pago por outro caminho. Por caso, a tentativa guarda (`chargebackCases`): o número, o prazo das provas, a situação da documentação e o resultado; o pedido guarda o resultado de todos (`chargebackOutcome`: um perdido basta; aberto enquanto algum estiver; senão, ganho). A gravação vale só sobre a contagem lida (`chargebackCasesRevision`): duas leituras ao mesmo tempo não perdem caso nem mandam o prazo em dobro, e a que perdeu tenta de novo. Um caso decidido não volta a aberto.
+
+- **Resultado**, pela leitura mais segura da documentação, que se contradiz (P-2434): aberta enquanto a documentação está pendente ou em análise, ou numa situação que a loja não conhece; depois, `coverage_applied` verdadeiro é a favor da loja, e falso, contra. O `status_detail` da order, sozinho, não decide.
+- **Prazo**: o da API; sem ele, 7 dias corridos da abertura (o menor publicado), e o e-mail diz que foi contado; sem o prazo nem a abertura, nenhuma data, e o e-mail manda conferir no painel.
+- **E-mails** (uma vez por caso e por resultado): no caso novo, o prazo e o que juntar (`contestacao-prazo`; acima de R$ 450,00, `contestacao-prazo-nota`, com a nota fiscal); no fim, `contestacao-ganha` ou `contestacao-perdida`. O `contestado` sai só com a marca nova.
+- **Painel**: o alerta do topo segue o resultado. Ganha: fica como registro, sem o vermelho; perdida: o vermelho, com "não envie".
+- **Caso não lido** (a API fora, um caso que a order lista e a API diz não conhecer, ou um item da lista sem número válido): o que foi lido fica guardado, erro no log, e a fila repete. O caso novo não lido deixa o pedido em aberto; o caso já guardado que falha numa leitura fica com o resultado que tinha, e a fila só repete se a API estava fora (o caso que ela deixou de achar fica como estava, com o erro no log). O pedido segue o resultado dos casos guardados também numa leitura sem caso novo. A order contestada sem caso, também repete. Na última tentativa, o dono recebe `contestacao-sem-prazo`, para conferir o prazo no painel, uma vez por order a cada 30 dias (a janela do `paymentAlert`). As provas vão pelo painel do Mercado Pago, uma vez por caso.
+- **Estorno parcial depois da contestação**: a marca de contestado fica, e o estorno é guardado no histórico e avisado (`estorno-parcial`).
+
+### Alerta de fraude
+
+O aviso "Alertas de fraude" (D-0115, decisão 1a): nada automático muda cobrança, estoque ou situação da tentativa (D-0100). A tarefa `alertaDeFraude` lê o pagamento do alerta em `GET /v1/payments/{id}` e só confia na referência que a API devolve: a tentativa com ela (uma só) e o pedido dela ganham `fraudAlertAt`, e o dono recebe `alerta-de-fraude`. A tentativa ainda pendente guarda a marca, e o `approve` a copia para o pedido que nasce, da linha travada. Sem achar, o e-mail `alerta-de-fraude-sem-pedido`, com os números. Outro alerta para o mesmo pagamento não troca a marca nem a liberação, mas manda `alerta-de-fraude-de-novo` ("não envie") ou, se o dono já liberou o pedido, `alerta-de-fraude-depois-de-liberar` (conferir de novo antes de enviar). Cada e-mail sai uma vez por alerta, também quando a fila repete a tarefa. O pedido com o alerta mostra "Alerta de fraude: não envie" no topo e na lista, a cliente vê "Em análise pela loja" com o contato, e a desistência pela loja fica fechada. O dono confere no Mercado Pago: fraude, reembolsa lá; compra boa, marca "Conferi a compra: liberar o pedido", e a loja grava a data e a conta uma vez, com a marca do alerta como registro. A ligação do número do alerta com o pagamento da order não se confirmou no Mercado Pago de teste (a order de teste fica em `processing` e não aparece em `/v1/payments`, 02/01/2027): sem ligação, vale o e-mail com os números, e a pergunta ao suporte fecha isso (P-2434).
+
+### Reclamação
+
+O aviso "Reclamações": o e-mail `reclamacao` ao dono, com o número e o prazo de 3 dias úteis para responder no painel do Mercado Pago. A loja não lê a API de reclamações e não grava nada (decisão 4a).
 
 **Reembolso inteiro** é só a order `refunded` sem nenhuma marca de parcial. Todo o resto é "aprovado com estorno parcial" (`refundedInPart` em `src/payments/mercadopago/orderMapping.ts`): o dinheiro que sobrou segue com a loja, o alerta fica no painel e nenhum outro Pix nem cartão sai para o mesmo carrinho. As formas em que o Mercado Pago o diz: [Mercado Pago](../../06-integracoes/mercado-pago.md#reembolso-parcial-e-inteiro).
 
@@ -330,7 +351,7 @@ Só o andamento do pedido (processando, concluído ou cancelado) e o endereço d
 | --- | --- |
 | Tentativa de pagamento | Ninguém cria, muda nem apaga (`access` de `transactions` em `src/plugins/index.ts`) |
 | Carrinho | O admin não cria, não muda nem apaga o de ninguém; a conta dele segue comprando na loja, no próprio carrinho (`cartWriteAccess` em `src/collections/Carts/cartWriteAccess.ts`) |
-| Pedido | Ninguém cria nem apaga; fora o andamento e o endereço, o valor gravado fica (`withOwnerEdits` em `src/lib/order/ownerEdits.ts`) |
+| Pedido | Ninguém cria nem apaga; fora o andamento, o endereço e a liberação do alerta de fraude (`releaseFraudAlert`), o valor gravado fica (`withOwnerEdits` em `src/lib/order/ownerEdits.ts`) |
 
 - **A loja segue gravando:** a liquidação, a fila, a conferência periódica e o apagar da conta usam a Local API, que não passa por essa regra.
 - **"Cancelado" é só o andamento:** a cliente lê "Cancelado" (se o pedido não tem marca mais forte: [a ordem](#situação-do-pedido-para-a-cliente)), o carrinho segue comprado e nada novo é cobrado. O dinheiro só volta pelo reembolso no Mercado Pago (a tela o lembra ao lado do campo), e só então ela lê "Pagamento devolvido".
@@ -351,17 +372,18 @@ Só o andamento do pedido (processando, concluído ou cancelado) e o endereço d
 
 ## Situação do pedido para a cliente
 
-A cliente nunca recebe as marcas (`stockIssue`, `paymentIssue`). A situação que as telas mostram sai de uma regra só, no servidor: `orderSituation` em `src/lib/order/situation.ts`. Os textos (`SITUATION_LABELS`, D-0056) estão em [pedidos](../../04-frontend/telas/pedidos.md). Da mais forte para a mais fraca:
+A cliente nunca recebe as marcas (`stockIssue`, `paymentIssue`, `fraudAlertAt`, `chargebackOutcome`). A situação que as telas mostram sai de uma regra só, no servidor: `orderSituation` em `src/lib/order/situation.ts`. Os textos (`SITUATION_LABELS`, D-0056) estão em [pedidos](../../04-frontend/telas/pedidos.md). Da mais forte para a mais fraca:
 
 | Situação | Botão de desistir |
 | --- | --- |
 | 1. Dinheiro devolvido inteiro: só pela marca `estornado`, nunca pelo andamento (D-0100) | Não |
-| 2. Contestação e estorno parcial | Não; no lugar, o contato da loja |
-| 3. Problema interno ("Em análise pela loja", D-0055) | Não; no lugar, o contato da loja (D-0113) |
-| 4. Desistência já pedida | Não |
-| 5. Cancelado | Não |
-| 6. Pago ou concluído | Sim |
-| 7. Andamento que a loja não conhece: "Em análise pela loja" | Não; no lugar, o contato da loja |
+| 2. Alerta de fraude do Mercado Pago ainda não liberado pelo dono: "Em análise pela loja" (D-0115) | Não; no lugar, o contato da loja |
+| 3. Contestação e estorno parcial | Não; no lugar, o contato da loja |
+| 4. Problema interno ("Em análise pela loja", D-0055) | Não; no lugar, o contato da loja (D-0113) |
+| 5. Desistência já pedida | Não |
+| 6. Cancelado | Não |
+| 7. Pago ou concluído | Sim |
+| 8. Andamento que a loja não conhece: "Em análise pela loja" | Não; no lugar, o contato da loja |
 
 ### Leitura dos pedidos da conta
 

@@ -11,6 +11,12 @@ export type NotifyOptions = {
   signedId?: string
   /** O que o corpo traz em `data` além do id (o MP manda o status da order; a loja não o lê). */
   data?: Record<string, unknown>
+  /** O corpo inteiro, no lugar do de uma order (os avisos opcionais trazem outro). */
+  body?: Record<string, unknown>
+  /** Sem `type` no endereço (o tipo fica só no corpo). */
+  noType?: boolean
+  /** Sem `data.id` no endereço: a assinatura sai sem a parte `id:`, como na regra do MP. */
+  noDataId?: boolean
 }
 
 /** O endereço do webhook da loja. */
@@ -30,17 +36,20 @@ export function signedNotification(
   const ts = String(opts.ts ?? Math.floor(Date.now() / 1000))
   const requestId = `req-${Math.random()}`
   // Sem id, a parte `id:` sai do texto assinado (a regra do MP, que o SDK segue).
-  const signedId = opts.signedId ?? orderId.toLowerCase()
+  const signedId = opts.noDataId ? '' : (opts.signedId ?? orderId.toLowerCase())
   const v1 = createHmac('sha256', opts.secret)
     .update(`${signedId ? `id:${signedId};` : ''}request-id:${requestId};ts:${ts};`)
     .digest('hex')
   const type = opts.type ?? 'order'
   const headers = new Headers({ 'x-request-id': requestId, 'content-type': 'application/json' })
   if (opts.signature !== null) headers.set('x-signature', opts.signature ?? `ts=${ts},v1=${v1}`)
+  const query = new URLSearchParams()
+  if (!opts.noDataId) query.set('data.id', orderId)
+  if (!opts.noType) query.set('type', type)
   return {
-    url: `${STORE_URL}${WEBHOOK_PATH}?data.id=${orderId}&type=${type}`,
+    url: `${STORE_URL}${WEBHOOK_PATH}?${query}`,
     headers,
-    body: { type, action: 'order.processed', data: { id: orderId, ...opts.data } },
+    body: opts.body ?? { type, action: 'order.processed', data: { id: orderId, ...opts.data } },
   }
 }
 

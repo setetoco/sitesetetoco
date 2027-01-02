@@ -20,10 +20,10 @@ import type { PayloadJob } from '@/payload-types'
 import { CUSTOMER_WITHDRAWAL_TASK, OWNER_ALERT_TASK, PAYMENT_QUEUE } from './names'
 import {
   alertLinks,
+  alertNumbers,
   OWNER_ALERTS,
   type OwnerAlertInput,
   type OwnerAlertKind,
-  paymentLine,
 } from './ownerAlert'
 
 /**
@@ -131,7 +131,7 @@ export async function failedAlerts(payload: Payload): Promise<FailedAlertsResult
         subject: subjectOf(job),
         when: numericDateTime(job.createdAt),
         links: alertLinks(payload, input, code),
-        payment: input.payment ? paymentLine(input.payment) : null,
+        payment: alertNumbers(input).join(' · ') || null,
       }
     })
     return { ok: true, alerts }

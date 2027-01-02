@@ -206,6 +206,31 @@ describe('order do Mercado Pago → pagamento que a loja lê (fromOrder)', () =>
     },
   )
 
+  test('os casos de contestação da order (C2): só o número do caso, conferido', () => {
+    const disputed = {
+      ...order({ status: 'charged_back', status_detail: 'in_process' }),
+    }
+    const read = fromOrder({
+      ...disputed,
+      transactions: {
+        ...disputed.transactions,
+        chargebacks: [
+          { id: 'CBK01', transaction_id: 'PAY01', case_id: '123456789', status: 'in_process' },
+          { id: 'CBK02', case_id: 987654321, status: 'settled' },
+          { id: 'CBK03', case_id: '12/../users/me' },
+          { id: 'CBK04' },
+          'torto',
+          { case_id: '123456789' },
+        ],
+      },
+    } as never)
+    expect(read.chargebacks).toEqual([{ caseId: '123456789' }, { caseId: '987654321' }])
+    // Os tortos e os sem número contam, para a contestação não parecer lida inteira.
+    expect(read.chargebacksUnread).toBe(3)
+    expect(fromOrder(order()).chargebacks).toBeUndefined()
+    expect(fromOrder(order()).chargebacksUnread).toBeUndefined()
+  })
+
   test('sem o detalhe do pagamento, vale o da order', () => {
     const payment = fromOrder(
       order({ status: 'failed', status_detail: 'failed' }, { status_detail: undefined }),

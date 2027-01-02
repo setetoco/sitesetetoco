@@ -5,7 +5,9 @@ import { isAdmin } from '@/access/isAdmin'
 import { mercadoPagoGateway } from '@/payments/mercadopago/client'
 
 import { canRunJobs } from './access'
+import { chargebackNoticeTask } from './chargebackNotice'
 import { customerWithdrawalTask } from './customerWithdrawal'
+import { fraudAlertTask } from './fraudAlert'
 import { limitsCleanupTask } from './limitsCleanup'
 import { PAYMENT_QUEUE } from './names'
 import { otherPixTask } from './otherPixTask'
@@ -30,6 +32,8 @@ export const paymentJobs: JobsConfig = {
     paymentCheckTask(mercadoPagoGateway),
     customerWithdrawalTask,
     limitsCleanupTask,
+    chargebackNoticeTask(mercadoPagoGateway),
+    fraudAlertTask(),
   ],
   // A cada minuto: agenda a conferência periódica (`paymentCheckTask`, a cada 10 min) e roda a
   // fila. Sem a fila ligada (testes, e2e, perf), nem agenda: não deixa conferência no banco.

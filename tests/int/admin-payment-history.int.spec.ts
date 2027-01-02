@@ -205,6 +205,8 @@ describe('pedidos no painel: a lista', () => {
       'status',
       // Logo depois do andamento: na última coluna, a desistência ficava fora da tela em 1440 px.
       'withdrawalRequestedAt',
+      // O "Não envie" do alerta de fraude, antes dos outros problemas (D-0115).
+      'fraudAlertAt',
       'stockIssue',
       'paymentIssue',
     ])

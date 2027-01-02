@@ -120,9 +120,14 @@ export const LIMITS = {
   otherPixQueued: { points: 1, duration: 3 * 60 * MINUTE },
   // Não é limite de pedidos: o aviso ao dono de um pagamento sem tentativa na loja (P-1159) e o
   // de um pagamento aprovado cujo pedido a loja não consegue criar saem uma vez por pagamento
-  // (`firstInWindow`; a chave é o tipo do aviso e o id do pagamento no MP). Janela longa: o mesmo
+  // (`firstInWindow`; a chave é o tipo do aviso e o id do pagamento no MP). Também os avisos
+  // opcionais do MP: o alerta de fraude e a reclamação, um por aviso. Janela longa: o mesmo
   // aviso do MP reenviado dias depois não avisa de novo; depois dela, a linha sai na limpeza.
   paymentAlert: { points: 1, duration: 30 * 24 * 60 * MINUTE },
+  // Não é limite de pedidos: a assinatura de cada aviso do Mercado Pago já recebido (o `v1`; a
+  // chave), para a mesma entrega repetida passar uma vez só (`firstInWindow`, no webhook). Duas
+  // vezes a janela de 5 min do `ts`, que vale para trás e para a frente.
+  webhookSeen: { points: 1, duration: 10 * MINUTE },
   // Não são limites de pedidos (`src/lib/emailHealth.ts`). `emailsDay`: os e-mails que a loja
   // mandou em cada dia do Resend (a chave é o dia; a linha dura 2 dias e sai na limpeza).
   // `emailDayAlert`: o aviso ao dono de que o dia está perto do teto sai 1 vez por dia (a chave é o

@@ -5,8 +5,12 @@ import { select } from 'payload/shared'
 import { isAdmin } from '@/access/isAdmin'
 import { isDocumentOwner } from '@/access/isDocumentOwner'
 
-/** O que o dono muda à mão no pedido (D-0100). O resto é da loja. */
-const OWNER_FIELDS = ['status', 'delivery']
+/**
+ * O que o dono muda à mão no pedido (D-0100): o andamento, o endereço e a liberação do alerta de
+ * fraude depois de conferir a compra (D-0115; a caixa só pede, quem grava é `releaseFraudAlert`).
+ * O resto é da loja.
+ */
+const OWNER_FIELDS = ['status', 'delivery', 'fraudRelease']
 
 /** Vazio, o pedido cancelado voltaria a dizer "Pagamento aprovado" à cliente. */
 const statusRequired: SelectFieldValidation = (value, args) =>
@@ -37,7 +41,7 @@ const ownerStatus = (field: SelectField): Field =>
 
 /**
  * O pedido no painel e na API: ninguém o cria nem o apaga, só o admin e a dona o leem, e o admin
- * muda só o andamento e o endereço de entrega. Nos outros campos, o valor gravado fica, e a tela
+ * muda só o andamento, o endereço de entrega e a liberação do alerta de fraude. Nos outros campos, o valor gravado fica, e a tela
  * os mostra só para olhar; o que nascer depois já nasce fechado. A loja (Local API, que não
  * confere acesso) segue gravando. Para na subida se o plugin mudar os 2 campos.
  */

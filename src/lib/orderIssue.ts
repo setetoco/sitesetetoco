@@ -84,6 +84,27 @@ export const REFUNDED_DETAIL = 'refunded'
 export const DISPUTE_DETAILS: readonly string[] = ['in_process', 'settled', 'reimbursed']
 
 /**
+ * Como mandar as provas de uma contestação (C3): pelo painel do Mercado Pago, uma vez só por caso.
+ * Rascunho para o dono aprovar (decisão 5 da lista dos avisos).
+ */
+export const CHARGEBACK_EVIDENCE_ADVICE =
+  'Mande as provas pelo painel do Mercado Pago até o prazo abaixo. O Mercado Pago aceita as provas uma vez só por caso: até 10 arquivos, com 10 MB no total.'
+
+/** Acima deste valor (em centavos), a Proteção ao Vendedor pede também a nota fiscal (C3). */
+export const INVOICE_EVIDENCE_ABOVE_CENTS = 45_000
+
+/** O resultado de uma contestação, como a loja o lê na API de contestações (C2, P-2434). */
+export const CHARGEBACK_OUTCOMES = ['aberta', 'ganha', 'perdida'] as const
+export type ChargebackOutcome = (typeof CHARGEBACK_OUTCOMES)[number]
+
+/**
+ * O que o dono faz com o pedido do alerta de fraude do Mercado Pago (decisão 1a da lista dos
+ * avisos, D-0115): o final do alerta do painel. Rascunho para o dono aprovar (decisão 5).
+ */
+export const FRAUD_ALERT_ADVICE =
+  'Confira o pagamento no painel do Mercado Pago. Se for fraude, reembolse o valor inteiro lá. Se você conferir e a compra for boa, marque "Conferi a compra: liberar o pedido" e salve.'
+
+/**
  * O que o dono faz com a desistência da cliente: o final do alerta do painel e do e-mail dele. O
  * pedido que ainda não saiu não sai. Texto do dono (01/01/2027).
  */

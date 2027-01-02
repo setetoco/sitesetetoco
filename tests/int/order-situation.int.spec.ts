@@ -103,6 +103,62 @@ const rows: Row[] = [
     false,
     true,
   ],
+  // O alerta de fraude do Mercado Pago (F5 e decisão 3 da lista dos avisos): "Em análise pela
+  // loja", com o contato, até o dono liberar; o dinheiro devolvido inteiro vem antes.
+  [
+    'alerta de fraude, sem liberação',
+    { status: 'processing', fraudAlertAt: NOW },
+    'inReview',
+    false,
+    true,
+  ],
+  [
+    'alerta de fraude liberado pelo dono',
+    { status: 'processing', fraudAlertAt: NOW, fraudReleasedAt: NOW },
+    'paid',
+    true,
+    false,
+  ],
+  [
+    'alerta de fraude e estorno total',
+    { status: 'processing', fraudAlertAt: NOW, paymentIssue: PAYMENT_ISSUES.refunded },
+    'refunded',
+    false,
+    false,
+  ],
+  [
+    'alerta de fraude e contestação',
+    { status: 'completed', fraudAlertAt: NOW, paymentIssue: PAYMENT_ISSUES.chargedBack },
+    'inReview',
+    false,
+    true,
+  ],
+  [
+    'alerta de fraude liberado e contestação',
+    {
+      status: 'completed',
+      fraudAlertAt: NOW,
+      fraudReleasedAt: NOW,
+      paymentIssue: PAYMENT_ISSUES.chargedBack,
+    },
+    'chargedBack',
+    false,
+    true,
+  ],
+  [
+    'alerta de fraude e desistência',
+    { status: 'processing', fraudAlertAt: NOW, withdrawalRequestedAt: NOW },
+    'inReview',
+    false,
+    true,
+  ],
+  [
+    'alerta de fraude num pedido cancelado',
+    { status: 'cancelled', fraudAlertAt: NOW },
+    'inReview',
+    false,
+    true,
+  ],
   [
     'cancelado com desistência',
     { status: 'cancelled', withdrawalRequestedAt: NOW },

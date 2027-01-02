@@ -761,12 +761,22 @@ export async function concludeHeld(
   }
 }
 
-/** A contestação de um dos pagamentos da tentativa: o aviso ao dono, um por pagamento. */
+/**
+ * A contestação de outro pagamento da mesma compra (P-2080, C5): o aviso ao dono, com o texto dele e o
+ * valor daquele pagamento, um por pagamento. Vale com a compra paga ou não.
+ */
 async function alertDispute(req: PayloadRequest, tx: Transaction, p: PaymentResponse) {
   const payment = String(p.id)
+  const reais = p.total_paid_amount ?? p.transaction_amount
+  const paid = typeof reais === 'number' ? Math.round(reais * 100) : undefined
   const first = await inTransaction(req, async () => {
     if (!(await firstInWindow(req, 'paymentAlert', `contestado:${payment}`))) return false
-    await queueOwnerAlert(req, { kind: 'estorno-sem-pedido', transaction: tx.id, payment })
+    await queueOwnerAlert(req, {
+      kind: 'contestacao-outro-pagamento',
+      transaction: tx.id,
+      payment,
+      ...(paid === undefined ? {} : { paid }),
+    })
     return true
   })
   if (first) {
@@ -834,6 +844,10 @@ export async function clearExtraMoney(
   )
   const extra = others.filter((p) => !neverCharged(p))
   if (extra.length === 0) return
+  // A compra está paga, e um dos outros pagamentos dela foi contestado: o dono fica sabendo (C5).
+  for (const p of extra) {
+    if (p.status === 'charged_back' && sameReference(tx, p)) await alertDispute(req, tx, p)
+  }
   if (!extra.every((p) => sameReference(tx, p) && refundedWhole(p))) return
   await writeAttempt(
     req,

@@ -39,6 +39,16 @@ const MESSAGE: Record<string, string> = {
 const DISPUTED =
   'Atenção: pagamento sem pedido contestado pela cliente. Ela pode comprar normalmente. Acompanhe a contestação no painel do Mercado Pago antes de reembolsar. Se o pagamento voltar a aprovado, a loja avisa você por e-mail.'
 
+/**
+ * O fim da contestação do pedido (C2, P-2080), como a fila o leu na API de contestações
+ * (`chargebackOutcome`). A favor da loja, a decisão fica como registro, sem o vermelho; a favor da
+ * cliente, o vermelho fica. Rascunhos para o dono aprovar (decisão 5 da lista dos avisos).
+ */
+const CHARGEBACK_WON =
+  'Contestação resolvida a favor da loja: o Mercado Pago manteve o pagamento. Confira no painel do Mercado Pago antes de enviar o pedido.'
+const CHARGEBACK_LOST =
+  'Atenção: contestação resolvida a favor da cliente. O Mercado Pago devolveu o dinheiro a ela. Não envie o pedido; se já enviou, confira no painel do Mercado Pago. O estoque não voltou sozinho.'
+
 /** O Pix em análise há mais de 24 h (item 2.9): a mesma marca, com o texto do dono. */
 const PIX_LONG_REVIEW =
   'Atenção: um Pix está em análise no Mercado Pago há mais de 24 horas. Confira no painel do Mercado Pago.'
@@ -60,7 +70,15 @@ export const PaymentIssueAlert: SelectFieldClientComponent = ({ path }) => {
   // pedido é de outro pagamento: o de valor errado segue com a loja, e o alerta fica até a loja tirar a
   // marca (`clearExtraMoney`).
   const { value: detail } = useField<string>({ path: 'mercadopago.statusDetail' })
+  // Só no pedido: a tentativa não tem o campo.
+  const { value: outcome } = useField<string>({ path: 'chargebackOutcome' })
   if (!value) return null
+  if (value === PAYMENT_ISSUES.chargedBack && outcome === 'ganha') {
+    return <Banner type="info">{CHARGEBACK_WON}</Banner>
+  }
+  if (value === PAYMENT_ISSUES.chargedBack && outcome === 'perdida') {
+    return <Banner type="error">{CHARGEBACK_LOST}</Banner>
+  }
   const paid = status === 'succeeded'
   const extraMoney = value === ATTEMPT_ISSUES.amountMismatch && paid
   if (isMoneyIssue(value) && !extraMoney && (detail === REFUNDED_DETAIL || paid)) return null

@@ -101,6 +101,13 @@ export type GatewayPayment = {
    * sendo gerado é `pixAwaitingCode`, com o que a tentativa gravou.
    */
   awaiting_code?: true
+  /**
+   * Os casos de contestação da order (`transactions.chargebacks[].case_id`, C2): só o número, que
+   * a loja lê na API de contestações (`disputes.ts`). Sem caso, fica de fora.
+   */
+  chargebacks?: { caseId: string }[]
+  /** Quantos itens da lista de casos vieram tortos ou sem número: a contestação não foi lida inteira. */
+  chargebacksUnread?: number
 }
 
 /** A parte de uma order que a loja lê (a resposta do Mercado Pago traz mais). */
@@ -126,6 +133,35 @@ type OrderData = {
         transaction_security?: { url?: unknown }
       }
     }>
+    /** Vem do Mercado Pago sem garantia de forma: lido item a item (`casesOf`). */
+    chargebacks?: unknown
+  }
+}
+
+/** Número de caso de contestação: só dígitos, como a API de contestações o pede no endereço. */
+const CASE_ID = /^\d{1,19}$/
+
+/**
+ * Os números dos casos de contestação, sem repetir, e quantos itens vieram tortos ou sem número: o
+ * caso deles não é lido, e a contestação conta como não lida inteira (`followCases`).
+ */
+function casesOf(list: unknown): { cases?: { caseId: string }[]; unread?: number } {
+  if (!Array.isArray(list)) return {}
+  let unread = 0
+  const ids = list.flatMap((item: unknown) => {
+    const raw =
+      typeof item === 'object' && item !== null
+        ? (item as { case_id?: unknown }).case_id
+        : undefined
+    const id = typeof raw === 'number' && Number.isSafeInteger(raw) ? String(raw) : raw
+    if (typeof id === 'string' && CASE_ID.test(id)) return [id]
+    unread++
+    return []
+  })
+  const unique = [...new Set(ids)]
+  return {
+    ...(unique.length > 0 ? { cases: unique.map((caseId) => ({ caseId })) } : {}),
+    ...(unread > 0 ? { unread } : {}),
   }
 }
 
@@ -218,6 +254,7 @@ export function fromOrder(order: OrderData): GatewayPayment {
     detail === 'in_process' &&
     (method?.id === undefined || method.id === 'pix') &&
     !(method?.qr_code && method.qr_code_base64)
+  const { cases: chargebacks, unread: chargebacksUnread } = casesOf(order.transactions?.chargebacks)
   return {
     id: order.id,
     status: timedOut ? (method?.id === 'pix' ? 'cancelled' : 'rejected') : status,
@@ -234,6 +271,8 @@ export function fromOrder(order: OrderData): GatewayPayment {
     ...(pix ? { point_of_interaction: pix } : {}),
     ...(challenge ? { challenge_url: challenge } : {}),
     ...(awaitingCode ? { awaiting_code: true as const } : {}),
+    ...(chargebacks ? { chargebacks } : {}),
+    ...(chargebacksUnread ? { chargebacksUnread } : {}),
   }
 }
 

@@ -296,6 +296,12 @@ describe('a regra da gravação é a mesma do botão', () => {
   const statuses = ['processing', 'completed', 'cancelled', 'refunded', null] as const
   const stockIssues = [null, '', 'pago sem estoque'] as const
   const paymentIssues = [null, ...Object.values(PAYMENT_ISSUES)] as const
+  // O alerta de fraude: sem ele, com ele, e com ele liberado pelo dono (F5).
+  const fraudMarks = [
+    {},
+    { fraudAlertAt: '2027-01-02T10:00:00.000Z' },
+    { fraudAlertAt: '2027-01-02T10:00:00.000Z', fraudReleasedAt: '2027-01-02T11:00:00.000Z' },
+  ] as const
 
   test('em toda combinação de status e marcas, grava só quando a situação mostra o botão', async () => {
     const owner = (await account()).user
@@ -303,12 +309,14 @@ describe('a regra da gravação é a mesma do botão', () => {
     for (const status of statuses) {
       for (const stockIssue of stockIssues) {
         for (const paymentIssue of paymentIssues) {
-          const marks = { status, stockIssue, paymentIssue }
-          const mine = await order(owner, marks)
-          const expected = orderSituation(marks).canWithdraw
-          const { result } = await requestWithdrawal(payload, owner.id, mine.code!)
-          const wrote = result.status === 'done' && result.first
-          if (wrote !== expected) mismatches.push(JSON.stringify({ ...marks, expected, wrote }))
+          for (const fraud of fraudMarks) {
+            const marks = { status, stockIssue, paymentIssue, ...fraud }
+            const mine = await order(owner, marks)
+            const expected = orderSituation(marks).canWithdraw
+            const { result } = await requestWithdrawal(payload, owner.id, mine.code!)
+            const wrote = result.status === 'done' && result.first
+            if (wrote !== expected) mismatches.push(JSON.stringify({ ...marks, expected, wrote }))
+          }
         }
       }
     }

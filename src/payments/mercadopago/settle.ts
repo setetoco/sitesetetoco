@@ -31,7 +31,12 @@ import { countLateCardRefusal } from '@/lib/rateLimit/cardRefusals'
 import { failedFields, safeErrorFields } from '@/lib/safeErrorFields'
 import { incStock, revalidateStock, type StockCollection } from '@/lib/stock/stockWrite'
 import type { Cart, Transaction } from '@/payload-types'
-import { OTHER_PIX_TASK, PAYMENT_QUEUE } from '@/payments/jobs/names'
+import {
+  CHARGEBACK_NOTICE_TASK,
+  OTHER_PIX_TASK,
+  PAYMENT_QUEUE,
+  READING_CASES,
+} from '@/payments/jobs/names'
 import { markPaymentWork } from '@/payments/jobs/queued'
 import {
   type OwnerAlertInput,
@@ -40,7 +45,7 @@ import {
 } from '@/payments/jobs/ownerAlert'
 
 import type { PaymentResponse } from './client'
-import { openTransaction, type TransactionWrite, writeAttempt } from './history'
+import { openTransaction, recordOrderMark, type TransactionWrite, writeAttempt } from './history'
 
 export type SettleResult =
   /** Pago agora, com o pedido criado aqui. */
@@ -299,6 +304,18 @@ const ISSUE_ALERT: Record<PaymentIssue, OwnerAlertKind> = {
   [PAYMENT_ISSUES.chargedBack]: 'contestado',
 }
 
+/**
+ * Qual marca vence no pedido (C4): estornado, depois contestado, depois estorno parcial. A mais
+ * fraca nunca troca a mais forte; o dinheiro todo devolvido é o fim.
+ */
+const ISSUE_RANK: Record<PaymentIssue, number> = {
+  [PAYMENT_ISSUES.refunded]: 3,
+  [PAYMENT_ISSUES.chargedBack]: 2,
+  [PAYMENT_ISSUES.partiallyRefunded]: 1,
+}
+const isPaymentIssue = (value: unknown): value is PaymentIssue =>
+  typeof value === 'string' && Object.hasOwn(ISSUE_RANK, value)
+
 /** Alerta de dinheiro: o pedido pago foi estornado ou contestado no MP (só ids, nunca o cliente). */
 const ISSUE_ON_ORDER =
   'ALERTA: pagamento com problema no Mercado Pago (estorno ou contestação): conferir o pedido'
@@ -448,12 +465,25 @@ async function applyIssue(
   try {
     // A troca condicional na tentativa serializa os avisos simultâneos: o 2º espera o 1º e não
     // acha mais o detalhe velho.
+    // A leitura do MP mais velha que a que gravou o detalhe não grava (C4): a data da última mudança
+    // da order vai junto, na mesma troca condicional. Sem a data, vale o detalhe, como sempre.
+    const readAt = isoDate(payment.date_last_updated)
+    const notOlder: Where[] = readAt
+      ? [
+          {
+            or: [
+              { 'mercadopago.issueReadAt': { exists: false } },
+              { 'mercadopago.issueReadAt': { less_than_equal: readAt } },
+            ],
+          },
+        ]
+      : []
     const written = repeated
       ? null
       : await writeAttempt(
           req,
-          newDetail,
-          { mercadopago: { statusDetail: detail } },
+          notOlder.length > 0 ? { and: [newDetail, ...notOlder] } : newDetail,
+          { mercadopago: { statusDetail: detail, ...(readAt ? { issueReadAt: readAt } : {}) } },
           payment.status,
         )
     const order = (await payload.db.findOne({
@@ -461,35 +491,77 @@ async function applyIssue(
       where: { id: { equals: orderID } },
       req,
     })) as { paymentIssue?: string | null } | null
-    // Estorno total não volta a parcial: a leitura velha do parcial que chega depois não o desfaz,
-    // nem regrava o detalhe da tentativa, nem avisa o dono (o aviso diria o contrário da marca).
-    if (
-      order?.paymentIssue === PAYMENT_ISSUES.refunded &&
-      issue === PAYMENT_ISSUES.partiallyRefunded
-    ) {
-      if (shouldCommit) await killTransaction(req)
-      return 'already-settled'
-    }
-    // Sem novidade (detalhe novo, ou a tentativa achada agora pela referência), a marca que o pedido
-    // já tem fica: a mesma leitura de novo não troca a marca nem avisa.
-    const marks = order?.paymentIssue !== issue && (!!written || recovered || !order?.paymentIssue)
-    if (marks) {
-      await payload.db.updateOne({
-        collection: 'orders',
-        where: { id: { equals: orderID } },
-        data: { paymentIssue: issue },
-        req,
-      })
-    }
-    // O aviso ao dono entra com a marca, na mesma transação: uma vez por marca nova ou detalhe
-    // novo da mesma marca (a contestação que anda: em análise, resolvida).
-    if (written || marks) {
+    const current = order?.paymentIssue
+    // A marca mais forte fica (C4). Depois do estorno total, a leitura mais fraca é velha (o
+    // dinheiro todo já voltou): não grava nem avisa. Depois da contestação, o estorno parcial é
+    // novidade: o detalhe fica gravado e o dono é avisado dele, com a marca de contestado mantida.
+    if (isPaymentIssue(current) && ISSUE_RANK[current] > ISSUE_RANK[issue]) {
+      if (current === PAYMENT_ISSUES.refunded || !written) {
+        if (shouldCommit) await killTransaction(req)
+        return 'already-settled'
+      }
       await queueOwnerAlert(req, {
         kind: ISSUE_ALERT[issue],
         order: orderID,
         transaction: transaction.id,
         payment: String(payment.id),
       })
+      if (shouldCommit) await commitTransaction(req)
+      payload.logger.error({ msg: ISSUE_ON_ORDER, transactionID: transaction.id, orderID, issue })
+      return 'issue-marked'
+    }
+    // Sem novidade (detalhe novo, ou a tentativa achada agora pela referência), a marca que o pedido
+    // já tem fica: a mesma leitura de novo não troca a marca nem avisa.
+    const marks = current !== issue && (!!written || recovered || !current)
+    if (marks) {
+      // Só sobre uma marca mais fraca: a leitura do pedido acima é sem trava, e outra leitura pode
+      // ter gravado uma mais forte no meio. Aí esta desiste: a mais forte, gravada, já vence.
+      const stronger = (Object.keys(ISSUE_RANK) as PaymentIssue[]).filter(
+        (other) => ISSUE_RANK[other] >= ISSUE_RANK[issue],
+      )
+      const marked = await payload.db.updateOne({
+        collection: 'orders',
+        where: {
+          and: [
+            { id: { equals: orderID } },
+            {
+              or: [{ paymentIssue: { exists: false } }, { paymentIssue: { not_in: stronger } }],
+            },
+          ],
+        },
+        data: { paymentIssue: issue },
+        options: { atomic: true },
+        req,
+      })
+      if (!marked) {
+        if (shouldCommit) await killTransaction(req)
+        return 'already-settled'
+      }
+      // A troca de uma marca por outra fica no histórico da tentativa (C4); a 1ª já está no evento
+      // do detalhe que a trouxe.
+      if (current) await recordOrderMark(req, written ?? transaction, payment.status)
+    }
+    // O aviso ao dono entra com a marca, na mesma transação: uma vez por marca nova ou detalhe
+    // novo da mesma marca. A contestação avisa só com a marca nova: o andamento dela (prazo,
+    // resultado) vem dos casos, que a fila lê na API de contestações (C2), e ela entra na fila com
+    // a mesma gravação, venha a leitura de onde vier. Dentro da própria tarefa, não entra de novo.
+    const chargedBack = issue === PAYMENT_ISSUES.chargedBack
+    if (chargedBack ? marks : written || marks) {
+      await queueOwnerAlert(req, {
+        kind: ISSUE_ALERT[issue],
+        order: orderID,
+        transaction: transaction.id,
+        payment: String(payment.id),
+      })
+    }
+    if (chargedBack && (written || marks) && !req.context?.[READING_CASES]) {
+      await req.payload.jobs.queue({
+        task: CHARGEBACK_NOTICE_TASK,
+        input: { order: String(payment.id) },
+        queue: PAYMENT_QUEUE,
+        req,
+      })
+      markPaymentWork(req)
     }
     if (shouldCommit) await commitTransaction(req)
     if (!written && !marks) return 'already-settled'
@@ -1045,6 +1117,9 @@ async function approve(
       // Só a leitura de antes, ainda aberta: outro a tomou, e não se sabe se com pedido.
       return SETTLED.has(now.status) ? 'already-settled' : 'ignored'
     }
+    // O alerta de fraude que chegou antes da aprovação (`runFraudAlert`) vai para o pedido, da
+    // linha travada: o alerta gravado depois da tomada espera o commit e acha o pedido.
+    const fraudAlertAt = (claimed as Transaction).fraudAlertAt ?? undefined
     // Pedido já criado para esta transação (uma gravação antiga a devolveu a `pending`):
     // não cria outro, só corrige a transação.
     stage = 'pedido'
@@ -1057,6 +1132,15 @@ async function approve(
       req,
     })
     if (existing[0]) {
+      if (fraudAlertAt) {
+        await payload.db.updateOne({
+          collection: 'orders',
+          where: { and: [{ id: { equals: existing[0].id } }, { fraudAlertAt: { exists: false } }] },
+          data: { fraudAlertAt },
+          options: { atomic: true },
+          req,
+        })
+      }
       stage = 'fechamento'
       await setTransaction({ order: existing[0].id, status: 'succeeded', mercadopago: approval })
       stage = 'aviso'
@@ -1113,6 +1197,7 @@ async function approve(
         status: 'processing',
         transactions: [transaction.id],
         ...(issue ? { stockIssue: issue } : {}),
+        ...(fraudAlertAt ? { fraudAlertAt } : {}),
       },
       req,
     })

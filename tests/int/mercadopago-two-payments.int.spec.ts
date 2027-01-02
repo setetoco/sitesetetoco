@@ -194,6 +194,24 @@ describe('um pagamento contestado e outro aprovado na mesma compra', () => {
     expect(after.paymentIssue ?? null).toBeNull()
   })
 
+  test('a contestação do outro pagamento, com a compra paga: o dono é avisado uma vez, com o valor dele (C5)', async () => {
+    const { old, wrong, notify } = await both()
+    const before = await queuedOwnerAlerts(payload)
+    for (const status_detail of ['in_process', 'settled']) {
+      Object.assign(wrong, { status_detail })
+      await notify(wrong)
+    }
+    const added = (await queuedOwnerAlerts(payload)).slice(before.length)
+    expect(added).toEqual([
+      {
+        kind: 'contestacao-outro-pagamento',
+        transaction: old.id,
+        payment: String(wrong.id),
+        paid: 9900,
+      },
+    ])
+  })
+
   test('a marca que sai não conta como uma leitura do pagamento do pedido', async () => {
     const { old, wrong, notify } = await both()
     Object.assign(wrong, REFUNDED)

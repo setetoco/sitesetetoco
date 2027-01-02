@@ -29,6 +29,8 @@ import { ParagraphFeatureClient as ParagraphFeatureClient_e70f5e05f09f93e00b997e
 import { IssueCell as IssueCell_a6b5a431cd12e2a406b5532fa5b7f800 } from '@/components/admin/IssueCell'
 import { StockIssueAlert as StockIssueAlert_6e21c52fd0b59fcc5a4298458f7b4896 } from '@/components/admin/StockIssueAlert'
 import { PaymentIssueAlert as PaymentIssueAlert_a5a55d8a055fddb304862e051d206479 } from '@/components/admin/PaymentIssueAlert'
+import { FraudAlertCell as FraudAlertCell_c330a3519b8c9565350f1051ce8476df } from '@/components/admin/FraudAlertCell'
+import { FraudAlert as FraudAlert_ae4fd1fc2b96e8935b262fa83c320d80 } from '@/components/admin/FraudAlert'
 import { WithdrawalAlert as WithdrawalAlert_28582ff71d5dfcf597814fda38fbfdaa } from '@/components/admin/WithdrawalAlert'
 import { CustomerCell as CustomerCell_a6259199ac4478ba422f8e4a3637bb57 } from '@/components/admin/CustomerCell'
 import { BeforeDashboard as BeforeDashboard_1a7510af427896d367a49dbf838d2de6 } from '@/components/BeforeDashboard'
@@ -70,6 +72,8 @@ export const importMap = {
   "@/components/admin/IssueCell#IssueCell": IssueCell_a6b5a431cd12e2a406b5532fa5b7f800,
   "@/components/admin/StockIssueAlert#StockIssueAlert": StockIssueAlert_6e21c52fd0b59fcc5a4298458f7b4896,
   "@/components/admin/PaymentIssueAlert#PaymentIssueAlert": PaymentIssueAlert_a5a55d8a055fddb304862e051d206479,
+  "@/components/admin/FraudAlertCell#FraudAlertCell": FraudAlertCell_c330a3519b8c9565350f1051ce8476df,
+  "@/components/admin/FraudAlert#FraudAlert": FraudAlert_ae4fd1fc2b96e8935b262fa83c320d80,
   "@/components/admin/WithdrawalAlert#WithdrawalAlert": WithdrawalAlert_28582ff71d5dfcf597814fda38fbfdaa,
   "@/components/admin/CustomerCell#CustomerCell": CustomerCell_a6259199ac4478ba422f8e4a3637bb57,
   "@/components/BeforeDashboard#BeforeDashboard": BeforeDashboard_1a7510af427896d367a49dbf838d2de6,

@@ -18,6 +18,7 @@ const field = vi.hoisted(() => ({
   method: undefined as string | undefined,
   detail: undefined as string | undefined,
   order: undefined as number | undefined,
+  outcome: undefined as string | undefined,
 }))
 vi.mock('@payloadcms/ui', () => ({
   useField: ({ path }: { path: string }) => ({
@@ -27,14 +28,20 @@ vi.mock('@payloadcms/ui', () => ({
       'mercadopago.statusDetail': field.detail,
       order: field.order,
       paymentIssue: field.value,
+      chargebackOutcome: field.outcome,
     }[path],
   }),
-  Banner: ({ children }: { children: React.ReactNode }) => <div role="alert">{children}</div>,
+  Banner: ({ children, type }: { children: React.ReactNode; type?: string }) => (
+    <div role="alert" data-type={type}>
+      {children}
+    </div>
+  ),
 }))
 afterEach(() => {
   cleanup()
   field.detail = undefined
   field.order = undefined
+  field.outcome = undefined
 })
 
 const renderAlert = (value: string | undefined, status?: string, method?: string) => {
@@ -65,6 +72,29 @@ describe('alerta de problema no pagamento do pedido', () => {
     const text = screen.getByRole('alert').textContent
     expect(text).toMatch(/^Atenção: pagamento contestado\. A cliente contestou/)
     expect(text).toMatch(/Não envie o pedido até conferir a contestação/)
+  })
+
+  test('contestação ganha (C2): a decisão fica registrada, sem o vermelho', () => {
+    field.outcome = 'ganha'
+    renderAlert(PAYMENT_ISSUES.chargedBack)
+    const alert = screen.getByRole('alert')
+    expect(alert.dataset.type).toBe('info')
+    expect(alert.textContent).toMatch(/^Contestação resolvida a favor da loja/)
+  })
+
+  test('contestação perdida (C2): vermelho, o dinheiro voltou à cliente, não enviar', () => {
+    field.outcome = 'perdida'
+    renderAlert(PAYMENT_ISSUES.chargedBack)
+    const alert = screen.getByRole('alert')
+    expect(alert.dataset.type).toBe('error')
+    expect(alert.textContent).toMatch(/^Atenção: contestação resolvida a favor da cliente/)
+    expect(alert.textContent).toMatch(/Não envie o pedido/)
+  })
+
+  test('contestação aberta: o alerta de sempre', () => {
+    field.outcome = 'aberta'
+    renderAlert(PAYMENT_ISSUES.chargedBack)
+    expect(screen.getByRole('alert').textContent).toMatch(/^Atenção: pagamento contestado\./)
   })
 
   test('sem problema: nenhum alerta', () => {

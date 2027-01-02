@@ -173,6 +173,8 @@ export interface Config {
       conferirPagamentos: TaskConferirPagamentos;
       confirmarDesistencia: TaskConfirmarDesistencia;
       limparLimites: TaskLimparLimites;
+      avisoDeContestacao: TaskAvisoDeContestacao;
+      alertaDeFraude: TaskAlertaDeFraude;
       inline: {
         input: unknown;
         output: unknown;
@@ -292,6 +294,15 @@ export interface Order {
   id: number;
   stockIssue?: string | null;
   paymentIssue?: ('estornado' | 'estorno parcial' | 'contestado') | null;
+  chargebackOutcome?: ('aberta' | 'ganha' | 'perdida') | null;
+  fraudAlertAt?: string | null;
+  /**
+   * Marque só depois de conferir o pagamento no painel do Mercado Pago. A marca do alerta fica no pedido.
+   */
+  fraudRelease?: boolean | null;
+  fraudReleasedAt?: string | null;
+  fraudReleasedAt_tz?: 'America/Sao_Paulo' | null;
+  fraudReleasedBy?: (number | null) | User;
   withdrawalRequestedAt?: string | null;
   withdrawalReason?: ('mudei-de-ideia' | 'comprei-errado' | 'achei-outro' | 'outro') | null;
   code?: string | null;
@@ -667,6 +678,7 @@ export interface Transaction {
     reference?: string | null;
     paymentMethodId?: string | null;
     statusDetail?: string | null;
+    issueReadAt?: string | null;
     installments?: number | null;
     paidAmount?: number | null;
     approvedAt?: string | null;
@@ -746,6 +758,17 @@ export interface Transaction {
   checkoutFingerprint?: string | null;
   checkoutClick?: string | null;
   paymentIssue?: ('aprovado sem pedido' | 'valor diferente' | 'análise longa' | 'cartão parado') | null;
+  fraudAlertAt?: string | null;
+  chargebackCases?:
+    | {
+        [k: string]: unknown;
+      }
+    | unknown[]
+    | string
+    | number
+    | boolean
+    | null;
+  chargebackCasesRevision?: number | null;
   /**
    * Cada mudança desta tentativa, da mais nova para a mais velha.
    */
@@ -1607,7 +1630,14 @@ export interface PayloadJob {
         executedAt: string;
         completedAt: string;
         taskSlug:
-          'inline' | 'outrosPix' | 'avisoAoDono' | 'conferirPagamentos' | 'confirmarDesistencia' | 'limparLimites';
+          | 'inline'
+          | 'outrosPix'
+          | 'avisoAoDono'
+          | 'conferirPagamentos'
+          | 'confirmarDesistencia'
+          | 'limparLimites'
+          | 'avisoDeContestacao'
+          | 'alertaDeFraude';
         taskID: string;
         input?:
           | {
@@ -1641,7 +1671,17 @@ export interface PayloadJob {
       }[]
     | null;
   taskSlug?:
-    ('inline' | 'outrosPix' | 'avisoAoDono' | 'conferirPagamentos' | 'confirmarDesistencia' | 'limparLimites') | null;
+    | (
+        | 'inline'
+        | 'outrosPix'
+        | 'avisoAoDono'
+        | 'conferirPagamentos'
+        | 'confirmarDesistencia'
+        | 'limparLimites'
+        | 'avisoDeContestacao'
+        | 'alertaDeFraude'
+      )
+    | null;
   queue?: string | null;
   waitUntil?: string | null;
   processing?: boolean | null;
@@ -2527,6 +2567,12 @@ export interface CartsSelect<T extends boolean = true> {
 export interface OrdersSelect<T extends boolean = true> {
   stockIssue?: T;
   paymentIssue?: T;
+  chargebackOutcome?: T;
+  fraudAlertAt?: T;
+  fraudRelease?: T;
+  fraudReleasedAt?: T;
+  fraudReleasedAt_tz?: T;
+  fraudReleasedBy?: T;
   withdrawalRequestedAt?: T;
   withdrawalReason?: T;
   code?: T;
@@ -2617,6 +2663,7 @@ export interface TransactionsSelect<T extends boolean = true> {
         reference?: T;
         paymentMethodId?: T;
         statusDetail?: T;
+        issueReadAt?: T;
         installments?: T;
         paidAmount?: T;
         approvedAt?: T;
@@ -2674,6 +2721,9 @@ export interface TransactionsSelect<T extends boolean = true> {
   checkoutFingerprint?: T;
   checkoutClick?: T;
   paymentIssue?: T;
+  fraudAlertAt?: T;
+  chargebackCases?: T;
+  chargebackCasesRevision?: T;
   history?: T;
   updatedAt?: T;
   createdAt?: T;
@@ -3365,6 +3415,17 @@ export interface TaskAvisoAoDono {
       | 'cartao-parado'
       | 'cartao-sem-conferencia'
       | 'pix-em-analise'
+      | 'alerta-de-fraude'
+      | 'alerta-de-fraude-de-novo'
+      | 'alerta-de-fraude-depois-de-liberar'
+      | 'alerta-de-fraude-sem-pedido'
+      | 'contestacao-sem-prazo'
+      | 'contestacao-outro-pagamento'
+      | 'contestacao-prazo'
+      | 'contestacao-prazo-nota'
+      | 'contestacao-ganha'
+      | 'contestacao-perdida'
+      | 'reclamacao'
       | 'desistencia'
       | 'desistencia-sem-email'
       | 'sem-ip'
@@ -3386,6 +3447,12 @@ export interface TaskAvisoAoDono {
     product?: number | null;
     variant?: number | null;
     payment?: string | null;
+    notification?: string | null;
+    claim?: string | null;
+    chargebackCase?: string | null;
+    deadline?: string | null;
+    deadlineCounted?: boolean | null;
+    deadlineUnknown?: boolean | null;
     amount?: number | null;
     paid?: number | null;
   };
@@ -3421,6 +3488,27 @@ export interface TaskLimparLimites {
   output: {
     deleted: number;
   };
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskAvisoDeContestacao".
+ */
+export interface TaskAvisoDeContestacao {
+  input: {
+    order: string;
+  };
+  output?: unknown;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "TaskAlertaDeFraude".
+ */
+export interface TaskAlertaDeFraude {
+  input: {
+    notification: string;
+    payment?: string | null;
+  };
+  output?: unknown;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

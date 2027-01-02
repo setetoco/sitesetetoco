@@ -10,7 +10,7 @@ export type FailedAlert = {
   /** Quando o aviso entrou na fila: "01/01/2027 às 01:12". */
   when: string
   links: AlertLink[]
-  /** A frase com o id do pagamento no Mercado Pago. */
+  /** Os números no Mercado Pago (pagamento, alerta, reclamação, caso, prazo), numa frase só. */
   payment: string | null
 }
 

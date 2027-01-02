@@ -649,6 +649,20 @@ describe('o pedido da cliente', () => {
     })
   })
 
+  test('alerta de fraude não liberado: "em análise" na lista e no pedido, sem o botão (D-0115)', async () => {
+    const order = await pixOrder(ana)
+    await payload.db.updateOne({
+      collection: 'orders',
+      where: { id: { equals: order.id } },
+      data: { fraudAlertAt: new Date().toISOString() },
+    })
+    const mine = await getMyOrder(payload, ana.id, order.code!)
+    expect(mine?.situation).toMatchObject({ key: 'inReview', canWithdraw: false })
+    const { pedidos } = await listMyOrders(payload, ana.id, 1, 50)
+    expect(pedidos.find((p) => p.ref === order.code)?.situation.key).toBe('inReview')
+    expect(JSON.stringify(mine)).not.toMatch(/fraud/i)
+  })
+
   test('tentativa de outro pedido não entra: a forma vem só da tentativa deste pedido', async () => {
     const order = await pixOrder(ana)
     const otherOrder = await pixOrder(bia)

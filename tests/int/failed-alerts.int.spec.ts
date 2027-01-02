@@ -171,6 +171,23 @@ describe('a lista do painel', () => {
     ])
   })
 
+  test('os números do Mercado Pago que o e-mail leva (alerta, reclamação, caso, prazo) também', async () => {
+    await failedJob({ kind: 'reclamacao', claim: '77' })
+    await failedJob({ kind: 'alerta-de-fraude-sem-pedido', notification: '55', payment: '9' })
+    await failedJob({
+      kind: 'contestacao-prazo',
+      order: 1,
+      payment: 'ORD9',
+      chargebackCase: '111',
+      deadline: '2027-01-12T03:59:59.000Z',
+    })
+    expect((await openAlerts()).map((a) => a.payment)).toEqual([
+      'Pagamento no Mercado Pago: ORD9 · Caso da contestação no Mercado Pago: 111 · Prazo das provas: 12/01/2027 às 00:59 (horário de Brasília)',
+      'Pagamento no Mercado Pago: 9 · Número do alerta no Mercado Pago: 55',
+      'Reclamação no Mercado Pago: 77',
+    ])
+  })
+
   test('fica de fora: o que ainda tenta, o cancelado pelo dono e a tarefa que não é e-mail', async () => {
     await failedJob({ kind: 'contestado', order: 1 }, { data: { hasError: false } })
     await failedJob(

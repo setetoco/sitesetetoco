@@ -749,7 +749,13 @@ describe('marcada "valor diferente" sem o id gravado (achada pela referência)',
       expect(await held()).toEqual(HELD)
       expect(await queuedOwnerAlerts(payload)).toEqual([
         { kind: 'valor-diferente', transaction: old.id, payment: String(list[0]!.id) },
-        { kind: 'estorno-sem-pedido', transaction: old.id, payment: String(list[1]!.id) },
+        // A contestação de outro pagamento da compra tem o texto dela, com o valor dele (C5).
+        {
+          kind: 'contestacao-outro-pagamento',
+          transaction: old.id,
+          payment: String(list[1]!.id),
+          paid: 100,
+        },
       ])
     })
 

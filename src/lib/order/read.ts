@@ -114,6 +114,8 @@ const SITUATION_FIELDS = {
   stockIssue: true,
   paymentIssue: true,
   withdrawalRequestedAt: true,
+  fraudAlertAt: true,
+  fraudReleasedAt: true,
 } as const
 
 const mine = (userId: number, more: Where[] = []): Where => ({

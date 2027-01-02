@@ -17,14 +17,16 @@ import type { Order } from '@/payload-types'
 /**
  * A mesma regra do botão (`orderSituation(...).canWithdraw`, decisão 1) escrita como condição do
  * banco: sem desistência, sem marca de problema interno nem de pagamento (estorno, contestação),
- * e o status pago, concluído ou ainda sem status. Conferida ao gravar, na mesma instrução: um
- * estorno gravado antes (mesmo no mesmo instante, porque o Postgres confere de novo a linha
- * depois da trava) barra a desistência. O teste compara as duas regras em toda combinação.
+ * sem alerta de fraude que o dono não liberou, e o status pago, concluído ou ainda sem status.
+ * Conferida ao gravar, na mesma instrução: um estorno gravado antes (mesmo no mesmo instante,
+ * porque o Postgres confere de novo a linha depois da trava) barra a desistência. O teste compara as duas regras em toda combinação.
  */
 const WITHDRAWABLE: Where[] = [
   { withdrawalRequestedAt: { exists: false } },
   { or: [{ stockIssue: { exists: false } }, { stockIssue: { equals: '' } }] },
   { paymentIssue: { exists: false } },
+  // O alerta de fraude ainda não liberado pelo dono (`fraudHeld`, D-0115).
+  { or: [{ fraudAlertAt: { exists: false } }, { fraudReleasedAt: { exists: true } }] },
   { or: [{ status: { in: ['processing', 'completed'] } }, { status: { exists: false } }] },
 ]
 
