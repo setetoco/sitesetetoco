@@ -333,6 +333,28 @@ describe('DeliveryForm: erros', () => {
     )
   })
 
+  // D-0114: longe do campo, a frase do emoji diz de qual nome é.
+  test('emoji no nome e em "Quem vai receber": nada vai adiante, e o resumo diz o campo do destinatário', async () => {
+    render(shop())
+    await chooseShipping()
+    fillValid()
+    change('Nome completo', 'Ana Silva🌿')
+    change('Quem vai receber (opcional)', 'João🌿 Souza')
+    await submit()
+    await waitFor(() =>
+      expect(summaryTexts()).toEqual([
+        'Digite o nome sem emoji.',
+        'Quem vai receber: digite o nome sem emoji.',
+      ]),
+    )
+    for (const label of ['Nome completo', 'Quem vai receber (opcional)']) {
+      expect(document.getElementById(`${field(label).id}-error`)?.textContent).toBe(
+        'Digite o nome sem emoji.',
+      )
+    }
+    expect(router.push).not.toHaveBeenCalled()
+  })
+
   test('UF: a opção vazia fica vazia na tela e tem nome para o leitor de tela ("Selecione")', () => {
     render(page())
     const empty = field('UF').querySelector('option')!

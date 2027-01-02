@@ -1320,6 +1320,16 @@ describe('Minha conta (passo 3.6.2)', () => {
         expect(patches()).toEqual([])
       },
     )
+
+    test('nome com emoji: o erro no campo, com a frase do emoji (D-0114), e nada sai', async () => {
+      openSettings()
+      const part = region(SETTINGS_COPY.nameTitle)
+      typeIn(part, SETTINGS_COPY.name, 'Ana Maria🌿')
+      await clickIn(part, SETTINGS_COPY.saveName)
+      expect(part.getByLabelText(SETTINGS_COPY.name).getAttribute('aria-invalid')).toBe('true')
+      expect(part.getAllByText('Digite o nome sem emoji.').length).toBeGreaterThan(0)
+      expect(patches()).toEqual([])
+    })
   })
 
   describe('senha', () => {

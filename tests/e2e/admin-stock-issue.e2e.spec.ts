@@ -17,6 +17,8 @@ const startedAt = new Date()
 const ids = {} as { issue: number; normal: number; attempt: number; customer: number }
 const PAYMENT_ID = `9${Date.now()}`
 const CUSTOMER_NAME = checkoutData().contact.name
+/** O nome da conta é outro: o teste prova que a coluna lê o do pedido, e não o da conta. */
+const ACCOUNT_NAME = 'Conta Sem Pressa'
 let orderCode = ''
 
 test.beforeAll(async () => {
@@ -45,7 +47,7 @@ test.beforeAll(async () => {
       data: {
         email: `lista-pedidos-${Date.now()}@exemplo.com.br`,
         password: 'senha-de-teste-123',
-        name: CUSTOMER_NAME,
+        name: ACCOUNT_NAME,
         roles: ['customer'],
       },
     })
@@ -133,8 +135,10 @@ test('no pedido, só o andamento e o endereço abrem; a tentativa e o carrinho, 
   await expect(page.locator('#action-save')).toHaveCount(0)
 })
 
-// O nome vem do próprio pedido. A célula do Payload carrega o da conta só quando a vê na tela:
-// no celular a coluna fica fora, à direita, e ela diz "<Nenhum(a) Cliente>" até lá.
+// O nome vem do próprio pedido, sem esperar a conta: a conta tem outro nome, e a coluna mostra o
+// do pedido nas duas larguras. A célula do Payload busca o da conta ao abrir, se a linha está na
+// altura da tela, e depois só quando a célula entra na tela: no celular, com a coluna fora, à
+// direita, a linha que abre abaixo da tela dizia "<Nenhum(a) Cliente>".
 test('a lista de pedidos mostra o nome da cliente, também no celular', async ({ page }) => {
   await login({ page, user: testUser })
   for (const size of [

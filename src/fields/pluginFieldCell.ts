@@ -10,6 +10,7 @@ export function withPluginFieldCell(fields: Field[], name: string, cell: string)
   const result = fields.map((field): Field => {
     if (!('name' in field) || field.name !== name) return field
     found = true
+    // `as Field`: é o mesmo campo, só com a célula trocada; o tipo da união não segue o espalhamento.
     return {
       ...field,
       admin: { ...field.admin, components: { ...field.admin?.components, Cell: cell } },

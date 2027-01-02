@@ -24,7 +24,7 @@ Só compra quem tem conta (D-0036).
 - O cartão do endereço abre com "Informe onde o pedido deve chegar."; "Você ainda não será cobrado nesta etapa." aparece uma vez só, ao lado do "Continuar".
 - O que é obrigatório é dito ao leitor de tela: os campos obrigatórios levam `aria-required` (o Número, só sem o "Sem número"; os opcionais dizem "(opcional)" no rótulo), e o grupo das opções de envio também, com `aria-invalid` enquanto o erro da escolha está na tela.
 - Nome completo: abre com o nome da conta, aberto para ela trocar; o que ela digitar ou apagar nesta compra vence o da conta. Nome e sobrenome, com 3 caracteres ou mais e ao menos uma letra em cada parte; senão, "Digite seu nome e sobrenome.". Com emoji, solto ou colado, "Digite o nome sem emoji." (D-0114): a etiqueta e a nota fiscal não o aceitam. Acima de 80 caracteres, "Use no máximo 80 caracteres.". É a mesma regra do cadastro e de "Minha conta" (`fullNameSchema` em `src/lib/nameRule.ts`).
-- Quem vai receber (opcional): vai à etiqueta como o nome, e com emoji, solto ou colado, mostra a mesma "Digite o nome sem emoji." (D-0114).
+- Quem vai receber (opcional): vai à etiqueta como o nome, e com emoji, solto ou colado, mostra a mesma "Digite o nome sem emoji." (D-0114); na lista de erros do topo, longe do campo, "Quem vai receber: digite o nome sem emoji." (`SUMMARY_TEXT` em `src/components/Checkout/DeliveryForm/deliveryFields.ts`).
 - Celular / WhatsApp: 11 números, com o DDD e o 9 na frente; senão, "Informe um celular com DDD e o 9 na frente, sem o +55. Exemplo: (11) 98765-4321.". O "+55" e o zero da frente do DDD saem sozinhos de um número colado (`mobilePhoneSchema` e `nationalMobile` em `src/lib/brFields.ts`).
 - CPF: 11 números com os dígitos de conferência certos; vazio, "Informe o CPF."; errado, "Informe um CPF válido (11 números)." (`cpfSchema` em `src/lib/brFields.ts`). Fica só na memória da página, nunca gravado no navegador.
 - Os textos que o esqueleto da página repete ficam num lugar só (`deliveryCopy.ts`).
@@ -56,7 +56,7 @@ Só compra quem tem conta (D-0036).
 #### Envio do formulário
 
 - Válido: grava o estado (Checkout 10) e vai ao Pagamento.
-- Com erro: resumo de erros no topo, com o foco (Formulários 4). O erro do limite de caracteres leva o rótulo do campo na frente, só no resumo ("Rua / Avenida: use no máximo 80 caracteres."; ao lado do campo fica o texto do contrato).
+- Com erro: resumo de erros no topo, com o foco (Formulários 4). O erro do limite de caracteres e o do emoji em "Quem vai receber" levam o rótulo do campo na frente, só no resumo ("Rua / Avenida: use no máximo 80 caracteres."; ao lado do campo fica o texto do contrato).
 - Sem frete escolhido: "Escolha uma forma de envio." no cartão e no resumo.
   - Esse erro é do envio feito com um CEP válido, que a rota não recusou, e sem opção marcada: fica até haver escolha. Trocar o CEP depois de um envio com escolha, ou digitar o CEP depois de um envio sem ele, não o traz (e o CEP válido digitado tira o "Informe o CEP." do campo e do resumo).
   - O link dele no resumo leva ao 1º rádio; consultando (sem rádios), ao erro no cartão (focável enquanto está na tela).

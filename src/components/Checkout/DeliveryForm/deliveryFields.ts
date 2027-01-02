@@ -8,6 +8,7 @@ import { cepSchema, cpfSchema } from '@/lib/brFields'
 import { cepMismatch } from '@/lib/checkout/address'
 import { contactSchema, deliverySchema } from '@/lib/checkout/contract'
 import { emailSchema } from '@/lib/emailRule'
+import { NAME_EMOJI } from '@/lib/nameRule'
 
 import type { CheckoutData } from '../CheckoutState'
 import { DELIVERY_COPY } from '../deliveryCopy'
@@ -175,15 +176,24 @@ const resolver: Resolver<Values, Validation, z.output<typeof schema>> = async (
 /** O código do erro do Zod (o `type` do erro no react-hook-form). */
 type IssueCode = z.core.$ZodIssue['code']
 
+/** O erro com o rótulo do campo na frente, para o resumo ("Número: use no máximo 10 caracteres."). */
+const withLabel = (name: Exclude<Name, 'postalCode'>, message: string): string =>
+  `${LABEL[name]}: ${message.charAt(0).toLowerCase()}${message.slice(1)}`
+
 /**
  * Textos só do resumo de erros: longe do campo, "Obrigatório." e "Selecione."
  * não dizem qual campo corrigir (WCAG 2.4.4). Ao lado do campo fica o texto do
- * contrato (o rótulo já diz qual é). Valem para o erro de campo vazio (`type`:
- * o código do Zod).
+ * contrato (o rótulo já diz qual é). Cada um vale só para o erro do `type` escrito
+ * (o código do Zod).
  */
 const SUMMARY_TEXT: Partial<Record<Name, { type: IssueCode; message: string }>> = {
   number: { type: 'too_small', message: 'Digite o número ou marque "Sem número".' },
   state: { type: 'invalid_value', message: 'Selecione a UF.' },
+  // O único erro próprio do destinatário é o emoji: no resumo, a frase diz de qual nome é (D-0114).
+  recipient: {
+    type: 'custom',
+    message: withLabel('recipient', NAME_EMOJI),
+  },
 }
 /** O limite de caracteres ("Use no máximo N caracteres."): no resumo, com o rótulo na frente. */
 const TOO_LONG: IssueCode = 'too_big'
@@ -194,7 +204,7 @@ function summaryText(name: Name, error: { type?: string | number; message?: stri
   if (own && own.type === error.type) return own.message
   const message = error.message ?? ''
   if (error.type !== TOO_LONG || name === 'postalCode') return message
-  return `${LABEL[name]}: ${message.charAt(0).toLowerCase()}${message.slice(1)}`
+  return withLabel(name, message)
 }
 
 /** O rádio marcado do grupo de opções de envio (achado pelo id da 1ª opção); `null` sem escolha. */
