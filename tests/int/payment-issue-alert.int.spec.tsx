@@ -190,7 +190,7 @@ describe('alerta da tentativa aprovada sem pedido (P-1129)', () => {
     field.detail = detail
     renderAlert(issue, 'expired')
     expect(screen.getByRole('alert').textContent).toBe(
-      'Atenção: pagamento sem pedido contestado pela cliente. Ela pode comprar normalmente. Acompanhe a contestação no painel do Mercado Pago antes de reembolsar. Se o pagamento voltar a aprovado, a loja avisa você por e-mail.',
+      'Atenção: pagamento sem pedido contestado no Mercado Pago. A cliente pode comprar normalmente. Acompanhe a contestação no painel do Mercado Pago antes de reembolsar. Se o pagamento voltar a aprovado, a loja avisa você por e-mail.',
     )
   })
 

@@ -35,14 +35,14 @@ const MESSAGE: Record<string, string> = {
   [ATTEMPT_ISSUES.amountMismatch]: `Atenção: pagamento com valor diferente. O Mercado Pago aprovou um valor ou moeda diferente desta tentativa, ou um valor que a loja não conseguiu ler (o e-mail do aviso diz qual), e a loja não criou o pedido. Confira o valor no painel do Mercado Pago antes de reembolsar. ${CHECKED_MONEY_ADVICE}`,
 }
 
-/** O dinheiro sem pedido que a cliente contestou: ela já pode comprar. Texto do dono (24/12/2026). */
+/** O dinheiro sem pedido contestado: a cliente já pode comprar. Texto do dono (24/12/2026; D-0117). */
 const DISPUTED =
-  'Atenção: pagamento sem pedido contestado pela cliente. Ela pode comprar normalmente. Acompanhe a contestação no painel do Mercado Pago antes de reembolsar. Se o pagamento voltar a aprovado, a loja avisa você por e-mail.'
+  'Atenção: pagamento sem pedido contestado no Mercado Pago. A cliente pode comprar normalmente. Acompanhe a contestação no painel do Mercado Pago antes de reembolsar. Se o pagamento voltar a aprovado, a loja avisa você por e-mail.'
 
 /**
  * O fim da contestação do pedido (C2, P-2080), como a fila o leu na API de contestações
  * (`chargebackOutcome`). A favor da loja, a decisão fica como registro, sem o vermelho; a favor da
- * cliente, o vermelho fica. Rascunhos para o dono aprovar (decisão 5 da lista dos avisos).
+ * cliente, o vermelho fica. Textos aprovados pelo dono (D-0117).
  */
 const CHARGEBACK_WON =
   'Contestação resolvida a favor da loja. Confira no painel do Mercado Pago se o valor está na conta da loja. Se ainda não enviou o pedido, envie só depois dessa conferência.'

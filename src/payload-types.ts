@@ -3424,6 +3424,7 @@ export interface TaskAvisoAoDono {
       | 'contestacao-prazo'
       | 'contestacao-prazo-nota'
       | 'contestacao-ganha'
+      | 'contestacao-sem-resultado'
       | 'contestacao-perdida'
       | 'reclamacao'
       | 'desistencia'

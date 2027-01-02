@@ -695,6 +695,9 @@ describe('contestação até o fim (C2, C3)', () => {
       paymentId: orderId,
       chargebackCase: '111',
     })
+    expect((await queuedOwnerAlerts(payload)).map((a) => a.kind)).toContain(
+      'contestacao-sem-resultado',
+    )
   })
 
   test('caso em processo e caso decidido na order: nenhum erro de resultado no log', async () => {
@@ -727,6 +730,34 @@ describe('contestação até o fim (C2, C3)', () => {
       JSON.stringify(fields).includes('não confirma o resultado'),
     )
     expect(mismatch).toHaveLength(2)
+    // O dono recebe o e-mail uma vez por caso, com o número da contestação.
+    const alerts = await queuedOwnerAlerts(payload)
+    // Sem o e-mail de prazo junto: os dois se contradiriam.
+    expect(alerts.map((a) => a.kind)).toEqual(['contestado', 'contestacao-sem-resultado'])
+    expect(alerts[1]).toMatchObject({ order, chargebackCase: '111' })
+  })
+
+  test('tentativa sem pedido com o caso sem resultado: nenhum e-mail de resultado', async () => {
+    const error = vi.spyOn(payload.logger, 'error')
+    const orderId = nextOrder()
+    const tx = await pendingAttempt(orderId)
+    payments.set(orderId, {
+      id: orderId,
+      transaction_amount: 50,
+      currency_id: 'BRL',
+      external_reference: tx.mercadopago!.reference!,
+    })
+    disputed(orderId, [['111', 'algo_novo']])
+    cases.set('111', won())
+    await run(orderId).catch(() => undefined)
+    expect((await readTx(tx.id)).status).not.toBe('succeeded')
+    // O caso foi lido e o desencontro, registrado: só o e-mail fica de fora.
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({ msg: expect.stringContaining('não confirma o resultado') }),
+    )
+    expect((await queuedOwnerAlerts(payload)).map((a) => a.kind)).not.toContain(
+      'contestacao-sem-resultado',
+    )
   })
 
   test('o caso já decidido não repete o erro de resultado no log', async () => {

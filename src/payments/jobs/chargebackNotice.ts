@@ -243,12 +243,15 @@ async function followCases(
 
   const next = [...before]
   const alerts: { kind: OwnerAlertKind; kase: StoredChargebackCase }[] = []
+  const unresolved: string[] = []
   for (const { caseId, kase } of read) {
     const at = next.findIndex((c) => c.caseId === caseId)
     const prev = at >= 0 ? next[at] : undefined
     const caseStatus = payment.chargebacks?.find((c) => c.caseId === caseId)?.status
-    // Fica aberto, com erro no log; o caso já decidido não volta a aberto, e não repete o erro.
+    // Fica aberto, com erro no log e um e-mail ao dono por caso; o caso já decidido não volta a
+    // aberto, e não repete o erro.
     if ((!prev || prev.outcome === 'aberta') && outcomeMismatch(kase, caseStatus)) {
+      unresolved.push(caseId)
       req.payload.logger.error({
         msg: 'Contestação: o status do caso na order não confirma o resultado da API',
         paymentId,
@@ -260,7 +263,7 @@ async function followCases(
     else next.push(stored)
     if (stored.outcome !== 'aberta' && stored.outcome !== prev?.outcome) {
       alerts.push({ kind: RESULT_ALERT[stored.outcome], kase: stored })
-    } else if (!prev && stored.outcome === 'aberta') {
+    } else if (!prev && stored.outcome === 'aberta' && !unresolved.includes(caseId)) {
       alerts.push({ kind: openedAlertOf(tx.amount), kase: stored })
     }
   }
@@ -319,6 +322,18 @@ async function followCases(
         ...(opening && kase.deadline ? { deadline: kase.deadline } : {}),
         ...(opening && kase.deadline && kase.deadlineCounted ? { deadlineCounted: true } : {}),
         ...(opening && !kase.deadline ? { deadlineUnknown: true } : {}),
+      })
+    }
+    // Uma vez por caso (a marca fica 30 dias): o dono confere o resultado no painel do Mercado Pago.
+    for (const caseId of unresolved) {
+      const key = `contestacao-sem-resultado:${paymentId}:${caseId}`
+      if (!(await firstInWindow(req, 'paymentAlert', key))) continue
+      await queueOwnerAlert(req, {
+        kind: 'contestacao-sem-resultado',
+        order,
+        transaction: tx.id,
+        payment: paymentId,
+        chargebackCase: caseId,
       })
     }
   })

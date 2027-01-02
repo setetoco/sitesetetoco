@@ -55,10 +55,10 @@ export const OWNER_ALERTS = {
     subject: 'pagamento contestado',
     body: 'O pagamento de um pedido foi contestado no Mercado Pago. Não envie o pedido até conferir a contestação no painel do Mercado Pago. Outro e-mail traz os detalhes (o prazo das provas ou o resultado), ou avisa se a loja não conseguir lê-los.',
   },
-  // Texto do dono (24/12/2026).
+  // Texto do dono (24/12/2026; D-0117).
   'estorno-sem-pedido': {
     subject: 'estorno ou contestação sem pedido',
-    body: 'Um pagamento que não tem pedido na loja foi devolvido, inteiro ou em parte, ou a cliente o contestou no cartão. Confira a tentativa e o pagamento no painel do Mercado Pago. Se só uma parte foi devolvida, a conta da cliente pode estar sem conseguir comprar: devolva o resto no Mercado Pago, e a loja libera sozinha. Se ela contestou, pode comprar normalmente; se o pagamento voltar a aprovado, a loja avisa você de novo.',
+    body: 'Um pagamento que não tem pedido na loja foi devolvido, inteiro ou em parte, ou foi contestado no Mercado Pago. Confira a tentativa e o pagamento no painel do Mercado Pago. Se só uma parte foi devolvida, a conta da cliente pode estar sem conseguir comprar: devolva o resto no Mercado Pago, e a loja libera sozinha. Se foi contestado, a cliente pode comprar normalmente; se o pagamento voltar a aprovado, a loja avisa você de novo.',
   },
   'aprovado-sem-pedido': {
     subject: 'pagamento aprovado sem pedido',
@@ -107,7 +107,7 @@ export const OWNER_ALERTS = {
     subject: 'Pix em análise há mais de 24 horas',
     body: 'Um Pix está em análise no Mercado Pago há mais de 24 horas. Confira no painel do Mercado Pago.',
   },
-  // Rascunhos para o dono aprovar (decisão 5 da lista dos avisos do Mercado Pago, 02/01/2027).
+  // Textos dos avisos do Mercado Pago, aprovados pelo dono (D-0117).
   // O alerta de fraude com a compra achada: o pedido tem a marca "não envie" no painel, ou nasce
   // com ela, se o pagamento ainda não foi aprovado.
   'alerta-de-fraude': {
@@ -153,6 +153,11 @@ export const OWNER_ALERTS = {
   'contestacao-ganha': {
     subject: 'contestação resolvida a favor da loja',
     body: 'A contestação do pagamento de um pedido terminou a favor da loja. Confira no painel do Mercado Pago se o valor está na conta da loja. Se ainda não enviou o pedido, envie só depois dessa conferência.',
+  },
+  // O caso que saiu de `in_process` sem resultado que a loja entenda (D-0117): o número vai abaixo.
+  'contestacao-sem-resultado': {
+    subject: 'contestação: confira a situação no painel',
+    body: 'A contestação do pagamento de um pedido mudou no Mercado Pago para uma situação que a loja não reconhece, ou as informações do Mercado Pago não batem entre si. A loja não marcou resultado no pedido. Confira a contestação no painel do Mercado Pago pelo número abaixo. Se ainda estiver em análise, não envie o pedido e mande as provas até o prazo que aparece lá. Se foi a favor da loja, confira se o valor está na conta da loja antes de enviar. Se foi contra, não envie; se o pedido não vai sair, devolva as unidades em "Ajustar estoque".',
   },
   'contestacao-perdida': {
     subject: 'contestação resolvida contra a loja',

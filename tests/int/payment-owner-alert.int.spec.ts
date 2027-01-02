@@ -203,10 +203,10 @@ describe('o e-mail do aviso', () => {
     expect(message.text).not.toMatch(/@/)
   })
 
-  // Texto do dono (24/12/2026).
+  // Texto do dono (24/12/2026; D-0117).
   test('estorno ou contestação sem pedido: diz quando a cliente está sem comprar e o que fazer', () => {
     expect(OWNER_ALERTS['estorno-sem-pedido'].body).toBe(
-      'Um pagamento que não tem pedido na loja foi devolvido, inteiro ou em parte, ou a cliente o contestou no cartão. Confira a tentativa e o pagamento no painel do Mercado Pago. Se só uma parte foi devolvida, a conta da cliente pode estar sem conseguir comprar: devolva o resto no Mercado Pago, e a loja libera sozinha. Se ela contestou, pode comprar normalmente; se o pagamento voltar a aprovado, a loja avisa você de novo.',
+      'Um pagamento que não tem pedido na loja foi devolvido, inteiro ou em parte, ou foi contestado no Mercado Pago. Confira a tentativa e o pagamento no painel do Mercado Pago. Se só uma parte foi devolvida, a conta da cliente pode estar sem conseguir comprar: devolva o resto no Mercado Pago, e a loja libera sozinha. Se foi contestado, a cliente pode comprar normalmente; se o pagamento voltar a aprovado, a loja avisa você de novo.',
     )
   })
 

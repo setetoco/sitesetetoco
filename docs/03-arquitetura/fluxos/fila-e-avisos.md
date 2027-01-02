@@ -100,7 +100,7 @@ A tarefa `conferirPagamentos` roda a cada 10 min (D-0037, P-1121; `runPaymentChe
 | Estornadas | Contestação com detalhe novo | O aviso `estorno-sem-pedido`, uma vez por detalhe (a leitura sem o detalhe: [abaixo](#a-contestação-ou-o-estorno-lido-sem-o-detalhe)) |
 | Com dinheiro sem pedido | Reembolsada inteira no MP (o aviso dele se perdeu) | O detalhe é gravado, e a conta da cliente volta a comprar. Com o id gravado, o dono recebe o `estorno-sem-pedido`, como no aviso do MP |
 | Com dinheiro sem pedido | Agora confere (o valor que a loja não sabia ler, depois do conserto) | Vira pedido, com baixa de estoque, como em qualquer leitura de um pagamento aprovado |
-| Com dinheiro sem pedido | Contestada pela cliente | O detalhe é gravado e o dono é avisado (`estorno-sem-pedido`); daí em diante, ela é lida com as estornadas |
+| Com dinheiro sem pedido | Contestada no Mercado Pago | O detalhe é gravado e o dono é avisado (`estorno-sem-pedido`); daí em diante, ela é lida com as estornadas |
 | Pagas | Estorno ou contestação | Marcam o pedido e avisam o dono (D-0038) |
 | Pagas | Com a marca `valor diferente` de outro pagamento da mesma compra | A marca sai quando todos os outros voltaram inteiros |
 
@@ -131,9 +131,10 @@ O alerta que pede ação do dono (de dinheiro, e o do frete que parou) vai tamb�
 | `produto-sem-medidas`, `variacao-sem-medidas` | Alguém tentou calcular o frete de um item publicado sem peso ou medidas: quem o tem no carrinho não consegue comprar. O e-mail diz o número e leva ao produto (e à variação) no painel. Só com a loja no ar; no máximo 1 por dia por produto ou variação (`alarmShipping`) |
 | `senhas-erradas` | Mais de 30 senhas erradas num mesmo e-mail numa hora, de vários IPs (com conta ou não); só avisa, nenhuma conta trava; no máximo 1 por hora (`src/lib/rateLimit/wrongPasswords.ts`, D-0057) |
 | `estornado`, `estorno-parcial` | Marca nova no pedido pago, ou detalhe novo do estorno (na mesma transação da marca) |
-| `contestado` | Marca nova de contestação no pedido pago (na mesma transação da marca). O andamento vem dos casos, nos 4 abaixo |
+| `contestado` | Marca nova de contestação no pedido pago (na mesma transação da marca). O andamento vem dos casos, nos 5 abaixo |
 | `contestacao-prazo`, `contestacao-prazo-nota` | Caso novo de contestação aberto num pedido pago: o número do caso, o prazo das provas (o do Mercado Pago, ou 7 dias corridos da abertura, dito no e-mail; sem nenhum dos dois, o e-mail manda conferir no painel) e o que juntar; a nota fiscal entra acima de R$ 450,00. Uma vez por caso (`avisoDeContestacao`) |
 | `contestacao-ganha`, `contestacao-perdida` | O caso decidido: o status dele na order (`reimbursed` ou `settled`) e o `coverage_applied` dizem o mesmo (P-2434); uma vez por resultado novo |
+| `contestacao-sem-resultado` | O caso saiu de `in_process` na order sem resultado que a loja entenda (a API não diz o mesmo, ou um status que ela não conhece): o número da contestação, para conferir no painel do Mercado Pago (D-0117), no lugar do e-mail de prazo do caso novo; uma vez por caso a cada 30 dias |
 | `contestacao-sem-prazo` | A leitura da contestação falhou de vez (o caso, ou a order sem o caso): o número da order, para conferir o prazo das provas no painel do Mercado Pago; uma vez por order a cada 30 dias |
 | `contestacao-outro-pagamento` | A contestação de outro pagamento da mesma compra, que não é o do pedido, com o valor dele; com a compra paga ou não; uma vez por pagamento |
 | `alerta-de-fraude`, `alerta-de-fraude-sem-pedido`, `alerta-de-fraude-de-novo`, `alerta-de-fraude-depois-de-liberar` | O aviso "Alertas de fraude": com a compra achada (o pedido ganha a marca "não envie"), só com os números para procurar no painel do Mercado Pago, ou outro alerta para um pagamento que já tinha um, antes ou depois de o dono liberar o pedido; uma vez por alerta |
