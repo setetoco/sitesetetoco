@@ -42,6 +42,7 @@ import {
 import { checkoutClickField } from '@/fields/checkoutClick'
 import { withCartServerFields } from '@/fields/cartServerFields'
 import { hidePluginField } from '@/fields/hidePluginField'
+import { withPluginFieldCell } from '@/fields/pluginFieldCell'
 import { withItemSnapshot } from '@/fields/itemSnapshot'
 import { withPriceValidation } from '@/fields/price'
 import { shippingFields, withShippingValidation } from '@/fields/shippingData'
@@ -316,10 +317,15 @@ export const plugins: Plugin[] = [
           // Nome, variação e preço da compra em cada item (src/fields/itemSnapshot.ts), copiados da transação.
           // Fora do painel, do plugin: o `shippingAddress` (o checkout grava o `delivery`) e o
           // `customerEmail` (o e-mail da cliente está na conta dela, no campo Cliente).
+          // Na lista, a cliente pelo nome gravado no pedido (src/components/admin/CustomerCell.tsx).
           ...withItemSnapshot(
-            hidePluginField(
-              hidePluginField(defaultCollection.fields, 'shippingAddress'),
-              'customerEmail',
+            withPluginFieldCell(
+              hidePluginField(
+                hidePluginField(defaultCollection.fields, 'shippingAddress'),
+                'customerEmail',
+              ),
+              'customer',
+              '@/components/admin/CustomerCell#CustomerCell',
             ),
           ),
           // Endereço, frete e contato copiados da transação por `settlePayment` (src/fields/checkoutData.ts).

@@ -30,6 +30,7 @@ import { IssueCell as IssueCell_a6b5a431cd12e2a406b5532fa5b7f800 } from '@/compo
 import { StockIssueAlert as StockIssueAlert_6e21c52fd0b59fcc5a4298458f7b4896 } from '@/components/admin/StockIssueAlert'
 import { PaymentIssueAlert as PaymentIssueAlert_a5a55d8a055fddb304862e051d206479 } from '@/components/admin/PaymentIssueAlert'
 import { WithdrawalAlert as WithdrawalAlert_28582ff71d5dfcf597814fda38fbfdaa } from '@/components/admin/WithdrawalAlert'
+import { CustomerCell as CustomerCell_a6259199ac4478ba422f8e4a3637bb57 } from '@/components/admin/CustomerCell'
 import { BeforeDashboard as BeforeDashboard_1a7510af427896d367a49dbf838d2de6 } from '@/components/BeforeDashboard'
 import { BeforeLogin as BeforeLogin_8a7ab0eb7ab5c511aba12e68480bfe5e } from '@/components/BeforeLogin'
 import { ForgotPasswordView as ForgotPasswordView_6a3eae263ded170bbe3c75f8fc905cef } from '@/components/admin/ForgotPasswordView'
@@ -70,6 +71,7 @@ export const importMap = {
   "@/components/admin/StockIssueAlert#StockIssueAlert": StockIssueAlert_6e21c52fd0b59fcc5a4298458f7b4896,
   "@/components/admin/PaymentIssueAlert#PaymentIssueAlert": PaymentIssueAlert_a5a55d8a055fddb304862e051d206479,
   "@/components/admin/WithdrawalAlert#WithdrawalAlert": WithdrawalAlert_28582ff71d5dfcf597814fda38fbfdaa,
+  "@/components/admin/CustomerCell#CustomerCell": CustomerCell_a6259199ac4478ba422f8e4a3637bb57,
   "@/components/BeforeDashboard#BeforeDashboard": BeforeDashboard_1a7510af427896d367a49dbf838d2de6,
   "@/components/BeforeLogin#BeforeLogin": BeforeLogin_8a7ab0eb7ab5c511aba12e68480bfe5e,
   "@/components/admin/ForgotPasswordView#ForgotPasswordView": ForgotPasswordView_6a3eae263ded170bbe3c75f8fc905cef,

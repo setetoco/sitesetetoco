@@ -13,14 +13,14 @@
 
 ## Resumo
 
-Contado em 01/01/2027. Fora da conta, no fim deste arquivo: 3 itens para depois da 1ª venda e 16 riscos aceitos. As etapas 11 e 11.1 (checkout) não têm nenhuma aberta: o que sobrou delas está na etapa que resolve.
+Contado em 02/01/2027. Fora da conta, no fim deste arquivo: 3 itens para depois da 1ª venda e 16 riscos aceitos. As etapas 11 e 11.1 (checkout) não têm nenhuma aberta: o que sobrou delas está na etapa que resolve.
 
 | Etapa | Abertas | Bloqueiam o lançamento |
 | --- | --- | --- |
 | 11.2 — Acertos | 68 | P-1740, P-2441 |
 | 12 — E-mails de pedido | 6 | P-1204, P-1220 |
 | 13 — Conta do cliente | 18 | P-1182 |
-| 14 — Admin: pedidos, estoque, clientes | 20 | P-1418, P-1419 |
+| 14 — Admin: pedidos, estoque, clientes | 21 | P-1418, P-1419 |
 | 15 — Estorno e reembolso | 10 | P-1510, P-1914 |
 | 16 — Migrações do banco | 6 | P-1601 |
 | 17 — Segurança | 11 | P-1183 |
@@ -34,7 +34,7 @@ Contado em 01/01/2027. Fora da conta, no fim deste arquivo: 3 itens para depois 
 | 25 — Lançamento | 4 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **287** | **55 itens** |
+| **Total em aberto** | **288** | **55 itens** |
 
 ## 11.2 — Acertos
 
@@ -169,6 +169,7 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 | P-2476 | Peso e medidas do produto sem mínimo nem teto no painel: um valor absurdo só aparece quando a cotação falha. Pede os limites oficiais dos Correios para PAC e SEDEX, ainda não conferidos | `src/fields/shippingData.ts` | revisão do item 3 da etapa 11 (29/12/2026) |
 | P-2477 | **Decisão do dono:** "dias para postar" igual a 0 promete postagem no mesmo dia, também fora do expediente e no fim de semana. Hoje o campo aceita de 0 a 30. Manter, ou subir o mínimo para 1 | `src/globals/Shipping.ts` | revisão do item 3 da etapa 11 (29/12/2026) |
 | P-2481 | **Texto do dono:** a dica do campo "Serviços" do painel "Frete" diz "Os que o carrinho cota e mostra ao cliente.", e a Entrega também cota. A dica dos dias para postar já foi acertada | `src/globals/Shipping.ts` | revisão do item 3 da etapa 11 (29/12/2026) |
+| P-2508 | No celular, as outras colunas do painel que apontam para outro registro (Cliente e Pedido em Pagamentos, Tentativa no histórico, quem ajustou no estoque) dizem "<Nenhum(a) …>" até o dono rolar a tabela para o lado: a célula do Payload só busca o nome quando a vê na tela. Na lista de pedidos o nome já vem do pedido (`CustomerCell`). Ver se a versão nova do Payload conserta, ou dar a mesma saída a elas | `src/plugins/index.ts`, `src/collections/PaymentEvents.ts`, `src/collections/StockMovements.ts` | teste de tudo junto da etapa 11 (02/01/2027) |
 
 ## 15 — Estorno e reembolso
 

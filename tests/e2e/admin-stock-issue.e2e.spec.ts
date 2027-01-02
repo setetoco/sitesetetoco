@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { getPayload } from 'payload'
 
 import config from '../../src/payload.config.js'
-import { storedCheckoutData } from '../helpers/checkoutData'
+import { checkoutData, storedCheckoutData } from '../helpers/checkoutData'
 import { deleteDocsCreatedSince } from '../helpers/cleanup'
 import { login } from '../helpers/login'
 import { cleanupTestUser, seedTestUser, testUser } from '../helpers/seedUser'
@@ -14,8 +14,10 @@ import { STORE_URL } from '../helpers/storeUrl'
  * do Mercado Pago: aparece na lista com status e ID do pagamento.
  */
 const startedAt = new Date()
-const ids = {} as { issue: number; normal: number; attempt: number }
+const ids = {} as { issue: number; normal: number; attempt: number; customer: number }
 const PAYMENT_ID = `9${Date.now()}`
+const CUSTOMER_NAME = checkoutData().contact.name
+let orderCode = ''
 
 test.beforeAll(async () => {
   // A 1ª chamada ao Payload neste processo sobe o schema: pode passar de 30 s.
@@ -37,6 +39,29 @@ test.beforeAll(async () => {
   ids.normal = (
     await payload.create({ collection: 'orders', data: { ...base, ...storedCheckoutData() } })
   ).id
+  ids.customer = (
+    await payload.create({
+      collection: 'users',
+      data: {
+        email: `lista-pedidos-${Date.now()}@exemplo.com.br`,
+        password: 'senha-de-teste-123',
+        name: CUSTOMER_NAME,
+        roles: ['customer'],
+      },
+    })
+  ).id
+  // Como a loja grava o pedido (src/payments/mercadopago/settle.ts): a cliente, sem o `customerEmail`.
+  const withCustomer = await payload.create({
+    collection: 'orders',
+    data: {
+      amount: base.amount,
+      currency: base.currency,
+      status: base.status,
+      customer: ids.customer,
+      ...storedCheckoutData(),
+    },
+  })
+  orderCode = withCustomer.code ?? ''
   ids.attempt = (
     await payload.create({
       collection: 'transactions',
@@ -106,6 +131,21 @@ test('no pedido, só o andamento e o endereço abrem; a tentativa e o carrinho, 
   await page.goto(`${STORE_URL}/admin/collections/transactions/${ids.attempt}`)
   await expect(page.locator('#field-mercadopago__paymentId')).toHaveValue(PAYMENT_ID)
   await expect(page.locator('#action-save')).toHaveCount(0)
+})
+
+// O nome vem do próprio pedido. A célula do Payload carrega o da conta só quando a vê na tela:
+// no celular a coluna fica fora, à direita, e ela diz "<Nenhum(a) Cliente>" até lá.
+test('a lista de pedidos mostra o nome da cliente, também no celular', async ({ page }) => {
+  await login({ page, user: testUser })
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 320, height: 700 },
+  ]) {
+    await page.setViewportSize(size)
+    await page.goto(`${STORE_URL}/admin/collections/orders`)
+    const row = page.getByRole('row').filter({ hasText: orderCode })
+    await expect(row.locator('.cell-customer')).toHaveText(CUSTOMER_NAME)
+  }
 })
 
 test('transação pendente do Mercado Pago aparece na lista com status e ID do pagamento', async ({
