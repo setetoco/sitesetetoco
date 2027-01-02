@@ -431,7 +431,7 @@ Os que a cliente sente na tela (resposta do pagamento, "Conferir", Pix sendo ger
 | Validade do Pix | 60 min | `PAYMENT.pixExpirationMinutes` em `src/lib/payment.ts` |
 | Desafio do 3DS (o Mercado Pago o vence); a tela o confere por mais 1 min | 40 min | `CHALLENGE_MINUTES` em `src/lib/checkout/challenge.ts`, `CHALLENGE_WAIT_MS` em `src/components/Checkout/CardPanel.tsx` |
 | Conferência periódica: intervalo; idade mínima da tentativa com id; da sem id | 10 min; 10 min; 60 min + folga | `CHECK_EVERY_MS`, `CHECK_AFTER_MS`, `CHECK_UNANSWERED_AFTER_MS` em `src/payments/jobs/paymentCheck.ts` |
-| Conferência periódica: até quando relê a fechada; a estornada; a paga | 7 dias, contados da última mudança; 120 dias, da criação (também a fechada com marca de dinheiro, se em disputa); 120 dias | `RECHECK_CLOSED_MS`, `RECHECK_REFUNDED_MS`, `RECHECK_PAID_MS` |
+| Conferência periódica: até quando relê a fechada; a estornada; a paga | 7 dias, contados da última mudança; 120 dias, da criação (também a fechada com marca de dinheiro, em disputa ou à espera do reembolso); 120 dias | `RECHECK_CLOSED_MS`, `RECHECK_REFUNDED_MS`, `RECHECK_PAID_MS` |
 | Cartão pendente (o desafio do 3DS ou a order `created`), numa situação desconhecida ou sem a referência, até a loja tentar cancelá-lo ou avisar o dono ("cartão parado") | 1 h | `CARD_OPEN_MAX_MS` |
 | Cartão em análise até a loja tentar cancelá-lo; se ele segue em análise, a marca "análise longa" e o aviso ao dono, e a cliente pode pagar de novo (D-0107) | 48 h | `LONG_REVIEW_MS` |
 | Pix em análise até virar "análise longa" e o aviso ao dono | 24 h | `PIX_LONG_REVIEW_MS` |

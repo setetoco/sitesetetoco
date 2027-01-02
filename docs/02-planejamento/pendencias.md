@@ -25,7 +25,7 @@ Contado em 01/01/2027. Fora da conta, no fim deste arquivo: 3 itens para depois 
 | 16 — Migrações do banco | 6 | P-1601 |
 | 17 — Segurança | 11 | P-1183 |
 | 18 — SEO técnico | 3 | — |
-| 19 — Sentry e PostHog | 16 | — |
+| 19 — Sentry e PostHog | 17 | — |
 | 20 — Testes E2E, CI e performance | 28 | — |
 | 21 — Políticas, LGPD, trocas | 12 | P-2110, P-2111, P-2113, P-2101, P-2108, P-2109, P-2112, P-2426 |
 | 22 — Produtos reais (dono da loja) | 10 | P-2208, P-2210, P-2211 |
@@ -34,7 +34,7 @@ Contado em 01/01/2027. Fora da conta, no fim deste arquivo: 3 itens para depois 
 | 25 — Lançamento | 4 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **286** | **55 itens** |
+| **Total em aberto** | **287** | **55 itens** |
 
 ## 11.2 — Acertos
 
@@ -244,6 +244,7 @@ A 1ª migração nasce do schema inteiro (`migrate:create`, D-0029): não há co
 | P-2488 | Pix numa situação do Mercado Pago que a loja não conhece prende o carrinho sem aviso ao dono: a conferência periódica põe no log, a cada rodada, e a tentativa fica aberta (a tela da cliente em "conferindo"; o "Pagar" do carrinho, 503). Depois de um prazo, marcar a tentativa uma vez e avisar o dono, como o Pix em análise longa. Rascunho do e-mail, para o OK do dono: assunto "Pix em situação desconhecida"; texto "Um Pix ficou numa situação que a loja não conhece no Mercado Pago, e a compra da cliente está parada. Confira o pagamento no painel do Mercado Pago: se foi pago, crie o pedido; se não, cancele." | `src/payments/jobs/paymentCheck.ts`, `OWNER_ALERTS` em `src/payments/jobs/ownerAlert.ts` | revisão de erro calado do item 4 da etapa 11 (30/12/2026) |
 | P-2489 | O anti-robô recusa todas as clientes quando a loja é aberta por outro endereço (o Turnstile devolve outro `hostname`; ligado à P-2321), e só o log fica sabendo: avisar o dono no máximo 1 vez por hora, como `sem-ip`; o formulário trocado (`action`) segue só no log. Rascunho do e-mail, para o OK do dono: assunto "anti-robô recusando clientes"; texto "O anti-robô está recusando clientes porque a loja foi aberta por um endereço diferente do cadastrado. Ninguém consegue pagar, criar conta nem mandar mensagem. Confira o endereço da loja na hospedagem e no Cloudflare." | `src/lib/turnstile.ts`, `OWNER_ALERTS` em `src/payments/jobs/ownerAlert.ts` | revisão de erro calado do item 4 da etapa 11 (30/12/2026) |
 | P-2490 | O erro inesperado ao gerar o Pix vira "Tente de novo" sem rastro (o `catch` tem o motivo escrito, e tentar de novo é seguro no Pix): registrá-lo no monitoramento do navegador quando ele existir | `src/components/Checkout/PixPanel.tsx` (o envio do "Gerar") | revisão de erro calado do item 4 da etapa 11 (30/12/2026) |
+| P-2507 | Ruído no log, sem risco de dinheiro: a tentativa fechada sem o id do pagamento e marcada "valor diferente", com um 2º pagamento aprovado na mesma referência, registra o mesmo erro ("Pagamento aprovado sem pedido") a cada leitura da conferência periódica, por até 120 dias. O e-mail ao dono sai no máximo 1 vez a cada 30 dias. Lido no código, não reproduzido. Ao ligar o Sentry: agrupar, ou registrar o erro só na 1ª vez (`firstInWindow`) | `settlePayment` em `src/payments/mercadopago/settle.ts`, grupo `held` em `src/payments/jobs/paymentCheck.ts` | revisão final do item 7 da etapa 11 (02/01/2027) |
 
 ## 20 — Testes E2E, CI e performance
 
