@@ -86,10 +86,11 @@ export function noticeOf(query: URLSearchParams, body: unknown): Notice {
   const bodyType = field(body, 'type')
   const type = query.get('type') ?? (typeof bodyType === 'string' ? bodyType : undefined)
   const data = field(body, 'data')
-  // O `ORD…` do corpo; sem ele, o do endereço, se tiver o formato (é o id assinado). Sempre em
-  // maiúsculas, como a API devolve: a mesma order é a mesma chave na fila.
+  // O `ORD…` do endereço, que é o id assinado; sem ele no formato (a página mostra o aviso sem o
+  // endereço, e o simulador manda outro número), o do corpo. Sempre em maiúsculas, como a API
+  // devolve: a mesma order é a mesma chave na fila.
   const chargebackOf = (): Notice => {
-    const order = idText(field(data, 'id'), ORDER_ID) ?? idText(dataId, ORDER_ID)
+    const order = idText(dataId, ORDER_ID) ?? idText(field(data, 'id'), ORDER_ID)
     return order
       ? { kind: 'chargeback', order: order.toUpperCase() }
       : { kind: 'chargeback-without-order' }

@@ -28,6 +28,7 @@ import {
   withoutMoneyIssue,
 } from '@/payments/mercadopago/settle'
 
+import { queueOpenChargebacks } from './chargebackNotice'
 import { PAYMENT_CHECK_TASK, PAYMENT_QUEUE } from './names'
 import { releaseStuckJobs } from './stuckJobs'
 
@@ -150,6 +151,16 @@ export async function runPaymentCheck(
   let failed = 0
   // A tentativa que a leitura muda de grupo (a contestada que volta a aprovada) não é lida 2 vezes.
   const seen = new Set<number>()
+  // Antes dos grupos: uma consulta e poucas entradas na fila, que a rodada sem tempo não pula. A
+  // falha dela não para a conferência das tentativas.
+  try {
+    await queueOpenChargebacks(req, { now, scope })
+  } catch (error) {
+    req.payload.logger.error({
+      msg: 'Contestação: falha na releitura diária',
+      ...safeErrorFields(error),
+    })
+  }
   for (const group of GROUPS) {
     const where = scope ? { and: [group.where(now), scope] } : group.where(now)
     const attempts = await rotatingPage(req, where, PER_RUN[group.name], now)

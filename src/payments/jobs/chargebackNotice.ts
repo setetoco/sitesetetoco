@@ -21,7 +21,7 @@ import { jobRequest, writeAttempt } from '@/payments/mercadopago/history'
 import { applyOrderNotice } from '@/payments/mercadopago/orderNotice'
 import { inTransaction, sameReference } from '@/payments/mercadopago/settle'
 
-import { CHARGEBACK_NOTICE_TASK, READING_CASES } from './names'
+import { CHARGEBACK_NOTICE_TASK, PAYMENT_QUEUE, READING_CASES } from './names'
 import { type OwnerAlertKind, queueOwnerAlert } from './ownerAlert'
 import { logFailure, tryRequest, willRetry } from './tries'
 
@@ -338,6 +338,70 @@ async function followCases(
     }
   })
   if (unread || retry) throw new Error(NOT_READ)
+}
+
+/** A contestação em aberto de um pedido mais velho que isso não volta à fila: passou do fim. */
+const REREAD_MAX_AGE_MS = 400 * 24 * 60 * 60_000
+/** Releituras postas na fila por rodada, no máximo. */
+const REREAD_PER_RUN = 50
+/** Contestações em aberto olhadas por rodada: as já relidas no dia não contam para as 50. */
+const REREAD_SCAN = 1000
+
+/**
+ * A releitura diária (D-0118): o pedido pago com a contestação em aberto volta à fila uma vez por
+ * dia, para o resultado chegar mesmo se um aviso do Mercado Pago se perder. O Mercado Pago avisa a
+ * cada mudança e repete o aviso sem resposta; isto é a rede de baixo. Até 400 dias do pedido: a
+ * contestação pode abrir meses depois da compra e levar até 6 meses. A falha de um vai ao log, só
+ * com o id, e não para os outros. `now` e `scope`: como na conferência periódica.
+ */
+export async function queueOpenChargebacks(
+  req: PayloadRequest,
+  { now = Date.now(), scope }: { now?: number; scope?: Where } = {},
+): Promise<number> {
+  const open: Where = {
+    and: [
+      { status: { equals: 'succeeded' } },
+      { paymentMethod: { equals: 'mercadopago' } },
+      { 'mercadopago.paymentId': { exists: true } },
+      { 'order.chargebackOutcome': { equals: 'aberta' } },
+      { createdAt: { greater_than: new Date(now - REREAD_MAX_AGE_MS).toISOString() } },
+    ],
+  }
+  const { docs } = await req.payload.find({
+    collection: 'transactions',
+    where: scope ? { and: [open, scope] } : open,
+    sort: 'createdAt',
+    depth: 0,
+    limit: REREAD_SCAN,
+    pagination: false,
+    overrideAccess: true,
+    req,
+  })
+  let queued = 0
+  for (const tx of docs) {
+    if (queued >= REREAD_PER_RUN) break
+    const order = tx.mercadopago?.paymentId
+    if (!order) continue
+    try {
+      await inTransaction(req, async () => {
+        if (!(await firstInWindow(req, 'chargebackReread', order))) return
+        await req.payload.jobs.queue({
+          task: CHARGEBACK_NOTICE_TASK,
+          input: { order },
+          queue: PAYMENT_QUEUE,
+          req,
+        })
+        queued++
+      })
+    } catch (error) {
+      req.payload.logger.error({
+        msg: 'Contestação: falha ao pôr na fila a releitura diária',
+        transactionID: tx.id,
+        ...safeErrorFields(error),
+      })
+    }
+  }
+  return queued
 }
 
 /** Tentativas da fila depois da 1ª. */

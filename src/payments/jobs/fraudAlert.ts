@@ -2,6 +2,7 @@ import { createLocalReq, type PayloadRequest, type TaskConfig } from 'payload'
 
 import { idOf } from '@/lib/product/stock'
 import { firstInWindow } from '@/lib/rateLimit'
+import { safeErrorFields } from '@/lib/safeErrorFields'
 import type { Transaction } from '@/payload-types'
 import { type DisputesClient, mercadoPagoDisputes } from '@/payments/mercadopago/disputes'
 import { jobRequest, writeAttempt } from '@/payments/mercadopago/history'
@@ -9,6 +10,7 @@ import { inTransaction } from '@/payments/mercadopago/settle'
 
 import { FRAUD_ALERT_TASK } from './names'
 import { queueOwnerAlert } from './ownerAlert'
+import { logFailure, tryRequest, willRetry } from './tries'
 
 /**
  * O alerta de fraude na fila: o id assinado da notificação e o número do pagamento do corpo (fora
@@ -31,6 +33,27 @@ const NOT_APPLIED = 'Alerta de fraude não aplicado: tentar de novo'
  * repete (a tarefa caiu depois de gravar) não manda outro.
  */
 export async function runFraudAlert(
+  req: PayloadRequest,
+  disputes: DisputesClient,
+  input: FraudAlertInput,
+): Promise<void> {
+  try {
+    await applyFraudAlert(req, disputes, input)
+  } catch (error) {
+    if (error instanceof Error && error.message === NOT_APPLIED) throw error
+    // A mensagem do banco repete os parâmetros da consulta, e a referência da tentativa é um deles:
+    // ao log e à fila vai só o que `safeErrorFields` deixa, com os números do alerta.
+    logFailure(req, {
+      msg: 'Alerta de fraude: falha ao aplicar',
+      notification: input.notification,
+      payment: input.payment,
+      ...safeErrorFields(error),
+    })
+    throw new Error(NOT_APPLIED)
+  }
+}
+
+async function applyFraudAlert(
   req: PayloadRequest,
   disputes: DisputesClient,
   input: FraudAlertInput,
@@ -141,8 +164,9 @@ export const fraudAlertTask = (
   ],
   // 5 tentativas, de 1 min em diante, dobrando: cobre o banco ou o MP fora por uma meia hora.
   retries: { attempts: FRAUD_ALERT_ATTEMPTS, backoff: { type: 'exponential', delay: 60_000 } },
-  handler: async ({ input, req }) => {
-    await runFraudAlert(req, disputes(), input as FraudAlertInput)
+  handler: async ({ input, job, req }) => {
+    const retried = willRetry(job, FRAUD_ALERT_TASK, FRAUD_ALERT_ATTEMPTS)
+    await runFraudAlert(tryRequest(req, { retried }), disputes(), input as FraudAlertInput)
     return { output: {} }
   },
   // A última falha: o alerta não marcou nada. O log avisa, e o e-mail com os números entra na

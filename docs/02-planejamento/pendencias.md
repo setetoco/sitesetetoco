@@ -17,7 +17,7 @@ Contado em 02/01/2027. Fora da conta, no fim deste arquivo: 3 itens para depois 
 
 | Etapa | Abertas | Bloqueiam o lançamento |
 | --- | --- | --- |
-| 11.2 — Acertos | 68 | P-1740, P-2441 |
+| 11.2 — Acertos | 69 | P-1740, P-2441 |
 | 12 — E-mails de pedido | 6 | P-1204, P-1220 |
 | 13 — Conta do cliente | 18 | P-1182 |
 | 14 — Admin: pedidos, estoque, clientes | 21 | P-1418, P-1419 |
@@ -34,7 +34,7 @@ Contado em 02/01/2027. Fora da conta, no fim deste arquivo: 3 itens para depois 
 | 25 — Lançamento | 4 | — |
 | Ao atualizar o Payload | 3 | — |
 | Só no [lançamento](lancamento.md) | 23 | P-2408, P-2409, P-2410, P-2411, P-2413, P-2415, P-2417, P-2418, P-2420, P-2424 |
-| **Total em aberto** | **288** | **55 itens** |
+| **Total em aberto** | **289** | **55 itens** |
 
 ## 11.2 — Acertos
 
@@ -110,6 +110,7 @@ Defeitos pequenos que a cliente encontra e testes que enfraquecem ou travam a CI
 | P-2485 | Sobras pequenas da correção do Pix, sem defeito à vista hoje: (1) `/checkout/tentativa` e `/checkout/anterior` leem a compra do carrinho (`purchaseReference`) sem o filtro da conta (o carrinho já é o dela, por `cartOfUser`); (2) o "Conferir" do pagamento anterior não faz nada se o carrinho ainda não foi lido; (3) `PixPanel.tsx` passou de 1.400 linhas: separar as esperas e o foco em arquivos próprios é tarefa própria; (4) a porta das rotas do checkout (`signedInGate`) gasta o IP antes da conta: uma conta barrada nos 20 dela ainda gasta os 120 do IP do Pix aberto; (5) no `next dev` (StrictMode), a recusa vista na volta ao Pix não é anunciada; (6) com o banco dos limites fora de vez, o aviso P-2079 não sai depois que ele volta, só o log; (7) o 404 do plugin no "Pagar" (o carrinho que não é o da conta logada, `code: 'conta'`) pede para atualizar a página, mas o botão é "Tentar de novo", que recebe o mesmo 404: decidir com o dono o botão ("Atualizar") ou a frase | `src/app/(app)/checkout/tentativa/route.ts`, `src/app/(app)/checkout/anterior/route.ts`, `src/components/Checkout/PixPanel.tsx`, `src/components/Checkout/paymentRefusal.ts` | correção do item 4 da etapa 11 (30/12/2026) |
 | P-2487 | **em parte** (30/12/2026: o Pix com a leitura do Mercado Pago falhando ou ainda no ar responde 503 no estado da compra, nunca `aguardando`, e a leitura sem o meio usa o gravado na tentativa). Falta, no Pix, o "não sei" que ainda sobra no servidor, sem cobrança em dobro (o servidor confere antes de cobrar de novo): (2) no Pix aberto, o descarte que começa depois do teto de 15 s não vai à fila, e o `keepPix` de um pedido atrasado pode apagar a marca de um descarte mais novo; (3) a troca para o cartão que recebe 503 `pix_cancelamento` deixa o QR à vista na aba do Pix, que a fila cancela por trás; (4) no estado da compra, a tentativa com o id gravado e sem o meio conta como cartão (vale o banco, nunca o "não sei"): o `initiatePayment` grava o meio na criação, mas a order do Pix sem código pode vir sem ele; conferir e decidir pelo meio só quando ele existe | `src/lib/checkout/status.ts`, `src/app/(app)/checkout/pix-aberto/route.ts`, `src/payments/mercadopago/initiate/previousAttempts.ts` | correção do item 4 da etapa 11 (30/12/2026) |
 | P-2509 | Sobras dos avisos do Mercado Pago (D-0115), sem defeito à vista hoje: (1) a leitura mais velha com o mesmo detalhe da gravada (detalhe X, depois Y, depois X de novo) passa pela data (`issueReadAt` só anda quando o detalhe muda); o conserto gravaria um registro a cada leitura igual; (2) a data do alerta de fraude na tentativa (painel) segue o fuso do computador; (3) o admin ainda libera vários alertas de uma vez pela API com `where` (o "Editar vários" do painel já não mostra a caixa); (4) o prazo das provas que o Mercado Pago só informa depois do 1º e-mail ("prazo não informado") fica guardado, mas não vai ao dono (decisão dele: um e-mail a mais); (5) o e-mail `contestacao-sem-prazo` leva só o número da order, sem o link do pedido, e também sai quando a última tentativa falha porque outra rodada mudou os casos, ou porque a API ficou fora para um caso cujo prazo já tinha sido mandado (o texto diz que o prazo não foi lido) | `src/payments/mercadopago/settle.ts` (`applyIssue`); `src/plugins/index.ts`; `src/lib/order/releaseFraudAlert.ts`; `src/payments/jobs/chargebackNotice.ts` |
+| P-2510 | Sobras das revisões de pagamento do PC nos avisos do Mercado Pago (02/01/2027), sem defeito à vista hoje: a contestação sem a tentativa da loja, ou com outra referência, volta sem log (`followCases`); a leitura do caso joga fora o status HTTP (um 401 fica igual a "fora do ar"); o `data.merchant_order` do alerta de fraude não vai ao e-mail "sem pedido" (texto do dono); os avisos seguintes da mesma reclamação em 30 dias não avisam de novo (decisão 4a); o alerta com resposta diferente de 200 e 404 espera as 5 tentativas (uns 31 min) antes do e-mail; a contestação do "Simular" do painel (`data.id` sem `ORD…`) responde 400 com erro no log. | `src/payments/jobs/chargebackNotice.ts`; `src/payments/mercadopago/disputes.ts`; `src/payments/mercadopago/notice.ts`; `src/payments/mercadopago/webhook.ts` |
 
 ## 12 — E-mails de pedido
 

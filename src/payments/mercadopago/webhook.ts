@@ -175,11 +175,15 @@ export const webhookEndpoint = (gateway: () => MercadoPagoGateway): Endpoint => 
       return json({ message: 'Tente de novo.' }, 500)
     }
 
-    const response = await answerNotice(req, gateway, url)
-    // A entrega que falhou não conta como vista: o reenvio com a mesma assinatura, dentro da
-    // janela, passa e é tratado de novo.
-    if (response.status >= 500) await forgetDelivery(req, v1)
-    return response
+    // A entrega que falhou, também por uma exceção, não conta como vista: o reenvio com a mesma
+    // assinatura, dentro da janela, passa e é tratado de novo.
+    let response: Response | undefined
+    try {
+      response = await answerNotice(req, gateway, url)
+      return response
+    } finally {
+      if (!response || response.status >= 500) await forgetDelivery(req, v1)
+    }
   },
 })
 

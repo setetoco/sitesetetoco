@@ -5,8 +5,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 
 import config from '@/payload.config'
 import { openedAlertOf, runChargebackNotice } from '@/payments/jobs/chargebackNotice'
-import { runFraudAlert, type FraudAlertInput } from '@/payments/jobs/fraudAlert'
+import { fraudAlertTask, runFraudAlert, type FraudAlertInput } from '@/payments/jobs/fraudAlert'
 import { CHARGEBACK_NOTICE_TASK, FRAUD_ALERT_TASK } from '@/payments/jobs/names'
+import { runPaymentCheck } from '@/payments/jobs/paymentCheck'
 import { tryRequest } from '@/payments/jobs/tries'
 import { mercadoPagoAdapter } from '@/payments/mercadopago/adapter'
 import type { MercadoPagoGateway, PaymentResponse } from '@/payments/mercadopago/client'
@@ -210,6 +211,22 @@ describe('a mesma entrega assinada (T1)', () => {
     expect(await again.json()).not.toEqual({ received: true, result: 'repeated' })
   })
 
+  test('a entrega que quebrou no meio (uma exceção) também passa de novo', async () => {
+    const orderId = nextOrder()
+    payments.set(orderId, { id: orderId, status: 'pending', external_reference: 'sem-tentativa' })
+    const { url, headers, body } = signedNotification(orderId, { secret: SECRET })
+    const broken = {
+      get type(): string {
+        throw new Error('corpo ilegível')
+      },
+    }
+    const delivery = async (data: unknown) =>
+      handler(Object.assign(await jobReq(), { url, headers: new Headers(headers), data }))
+    await expect(delivery(broken)).rejects.toThrow('corpo ilegível')
+    const again = await delivery(body)
+    expect(await again.json()).not.toEqual({ received: true, result: 'repeated' })
+  })
+
   test('assinatura com mais de um `v1`: recusada', async () => {
     const orderId = nextOrder()
     payments.set(orderId, { id: orderId, status: 'pending', external_reference: 'sem-tentativa' })
@@ -279,6 +296,13 @@ describe('contestação (C1)', () => {
       body: chargebackBody(lower.toLowerCase()),
     })
     expect(await queued(CHARGEBACK_NOTICE_TASK)).toEqual([{ order: orderId }, { order: lower }])
+  })
+
+  test('`ORD…` no endereço e outro no corpo: vale o do endereço, que é o assinado', async () => {
+    const signed = nextOrder()
+    const other = nextOrder()
+    await notify(signed, { type: 'topic_chargebacks_wh', body: chargebackBody(other) })
+    expect(await queued(CHARGEBACK_NOTICE_TASK)).toEqual([{ order: signed }])
   })
 
   test('`delivery_cancellation` não é alerta de fraude: ignorado, nada na fila', async () => {
@@ -775,6 +799,61 @@ describe('contestação até o fim (C2, C3)', () => {
     )
   })
 
+  test('a conferência periódica põe de novo na fila, uma vez por dia, a contestação em aberto; a decidida, não', async () => {
+    const openId = nextOrder()
+    const decidedId = nextOrder()
+    const { tx: openTx } = await paidOrder(openId)
+    const { tx: decidedTx } = await paidOrder(decidedId)
+    disputed(openId, ['111'])
+    cases.set('111', open())
+    await run(openId)
+    disputed(decidedId, [['222', 'reimbursed']])
+    cases.set('222', won())
+    await run(decidedId)
+    const scope = { id: { in: [openTx.id, decidedTx.id] } }
+    const reread = () => queued(CHARGEBACK_NOTICE_TASK)
+    expect(await reread()).toEqual([])
+
+    await runPaymentCheck(await jobReq(), gateway(), { scope })
+    expect(await reread()).toEqual([{ order: openId }])
+    // A mesma rodada no mesmo dia não põe outra.
+    await runPaymentCheck(await jobReq(), gateway(), { scope })
+    expect(await reread()).toEqual([{ order: openId }])
+  })
+
+  test('a releitura diária que falha não para a conferência: erro no log, e os grupos seguem', async () => {
+    const orderId = nextOrder()
+    const { tx } = await paidOrder(orderId)
+    const error = vi.spyOn(payload.logger, 'error')
+    const find = payload.find.bind(payload)
+    vi.spyOn(payload, 'find').mockImplementation((async (args: Parameters<typeof find>[0]) => {
+      if (JSON.stringify(args.where ?? {}).includes('chargebackOutcome'))
+        throw new Error('banco fora')
+      return find(args)
+    }) as typeof find)
+    const result = await runPaymentCheck(await jobReq(), gateway(), {
+      scope: { id: { equals: tx.id } },
+    })
+    expect(result.checked).toBe(1)
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({ msg: 'Contestação: falha na releitura diária' }),
+    )
+  })
+
+  test('a contestação em aberto de um pedido de mais de 400 dias não volta à fila', async () => {
+    const orderId = nextOrder()
+    const { tx } = await paidOrder(orderId)
+    disputed(orderId, ['333'])
+    cases.set('333', open())
+    await run(orderId)
+    const later = Date.now() + 401 * 24 * 60 * 60_000
+    await runPaymentCheck(await jobReq(), gateway(), {
+      scope: { id: { equals: tx.id } },
+      now: later,
+    })
+    expect(await queued(CHARGEBACK_NOTICE_TASK)).toEqual([])
+  })
+
   test('um caso decidido não volta a aberto por uma leitura atrasada', async () => {
     const orderId = nextOrder()
     const { order } = await paidOrder(orderId)
@@ -970,6 +1049,53 @@ describe('a tarefa do alerta de fraude (F6, F7)', () => {
   beforeEach(() => {
     references = new Map()
     referenceCalls = 0
+  })
+
+  test('falha do banco no meio: a fila tenta de novo, e a referência da tentativa não vai ao erro nem ao log', async () => {
+    const orderId = nextOrder()
+    const { tx } = await paidOrder(orderId)
+    const reference = tx.mercadopago!.reference!
+    const payment = nextNumber()
+    references.set(payment, { ok: true, value: reference })
+    const error = vi.spyOn(payload.logger, 'error')
+    const warn = vi.spyOn(payload.logger, 'warn')
+    const find = payload.find.bind(payload)
+    vi.spyOn(payload, 'find').mockImplementation((async (args: Parameters<typeof find>[0]) => {
+      if (args.collection === 'transactions') {
+        throw new Error(`falha na consulta: params: ${reference}`)
+      }
+      return find(args)
+    }) as typeof find)
+    const failure = await run({ notification: nextNumber(), payment }).catch((e: unknown) => e)
+    expect(failure).toBeInstanceOf(Error)
+    expect((failure as Error).message).toBe('Alerta de fraude não aplicado: tentar de novo')
+    const logged = JSON.stringify([...error.mock.calls, ...warn.mock.calls])
+    expect(logged).toContain('Alerta de fraude: falha ao aplicar')
+    expect(logged).not.toContain(reference)
+  })
+
+  test('a falha numa tentativa do meio vai ao log como aviso; o erro fica para a última', async () => {
+    const orderId = nextOrder()
+    const { tx } = await paidOrder(orderId)
+    const payment = nextNumber()
+    references.set(payment, { ok: true, value: tx.mercadopago!.reference! })
+    const error = vi.spyOn(payload.logger, 'error')
+    const warn = vi.spyOn(payload.logger, 'warn')
+    const find = payload.find.bind(payload)
+    vi.spyOn(payload, 'find').mockImplementation((async (args: Parameters<typeof find>[0]) => {
+      if (args.collection === 'transactions') throw new Error('banco fora')
+      return find(args)
+    }) as typeof find)
+    const { handler } = fraudAlertTask(disputes)
+    const call = (handler as unknown as (args: unknown) => Promise<unknown>)({
+      input: { notification: nextNumber(), payment },
+      job: { log: [] },
+      req: await jobReq(),
+    })
+    await expect(call).rejects.toThrow('Alerta de fraude não aplicado: tentar de novo')
+    const failed = { msg: 'Alerta de fraude: falha ao aplicar' }
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining(failed))
+    expect(error).not.toHaveBeenCalledWith(expect.objectContaining(failed))
   })
 
   test('pedido pago: marca o pedido e a tentativa e avisa o dono com os links, uma vez só', async () => {

@@ -124,6 +124,9 @@ export const LIMITS = {
   // opcionais do MP: o alerta de fraude e a reclamação, um por aviso. Janela longa: o mesmo
   // aviso do MP reenviado dias depois não avisa de novo; depois dela, a linha sai na limpeza.
   paymentAlert: { points: 1, duration: 30 * 24 * 60 * MINUTE },
+  // Não é limite de pedidos: a contestação em aberto volta à fila uma vez por dia (D-0118), para o
+  // resultado chegar mesmo se um aviso do Mercado Pago se perder (a chave é o número da order).
+  chargebackReread: { points: 1, duration: 24 * 60 * MINUTE },
   // Não é limite de pedidos: a assinatura de cada aviso do Mercado Pago já recebido (o `v1`; a
   // chave), para a mesma entrega repetida passar uma vez só (`firstInWindow`, no webhook). Duas
   // vezes a janela de 5 min do `ts`, que vale para trás e para a frente.

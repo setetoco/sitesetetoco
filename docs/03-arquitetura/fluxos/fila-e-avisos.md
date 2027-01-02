@@ -80,6 +80,8 @@ A tarefa `conferirPagamentos` roda a cada 10 min (D-0037, P-1121; `runPaymentChe
 | Com dinheiro sem pedido | Encerrada com marca de dinheiro que ainda está com a loja (aprovada, com estorno parcial ou sem o detalhe gravado), criada nos últimos 120 dias, com ou sem o id (P-2081) |
 | Pagas | `succeeded` dos últimos 120 dias |
 
+Antes dos grupos, a rodada põe de novo na fila `avisoDeContestacao` de cada pedido pago com a contestação em aberto, uma vez por dia (`chargebackReread`, na tabela dos limites) e até 400 dias do pedido, no máximo 50 na fila por rodada; as já relidas no dia não contam (`queueOpenChargebacks` em `chargebackNotice.ts`; D-0118). A falha dela vai ao log e não para a conferência. O caso que a loja não consegue ler, ou que terminou sem resultado que ela entenda, segue em aberto: o erro volta ao log a cada dia, e o e-mail dele, a cada 30 dias, como lembrete. O Mercado Pago avisa a cada mudança e repete o aviso sem resposta; isto garante o resultado mesmo se um aviso se perder.
+
 | Grupo | Caso | O que acontece |
 | --- | --- | --- |
 | Abertas com id | Aprovado (aviso perdido) | Vira pedido |
