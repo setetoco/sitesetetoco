@@ -97,6 +97,8 @@ type BrickLog = {
 type Drawn = { text: string; role: string | null }
 
 let browser: Browser
+/** Os avisos do Brick no console de cada página ("Bricks Customization: …"). */
+const brickWarnings = new WeakMap<Page, string[]>()
 let page: Page
 
 /**
@@ -132,6 +134,13 @@ async function openBrick({
   // O axe do Playwright pede a página de um contexto próprio.
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const page = await context.newPage()
+  const warnings: string[] = []
+  brickWarnings.set(page, warnings)
+  page.on('console', (message) => {
+    if (message.type() === 'warning' && message.text().startsWith('Bricks')) {
+      warnings.push(message.text())
+    }
+  })
   await page.route(`${ORIGIN}/`, (route) =>
     route.fulfill({ status: 200, contentType: 'text/html', body: PAGE }),
   )
@@ -248,6 +257,12 @@ async function screen(width: 1440 | 320, target = page) {
 }
 
 describe('Card Payment Brick real com o remendo', () => {
+  // O Brick lê cada medida pela unidade: um "0" sem ela dá "value '0' for property 'padding'
+  // is not valid" no console da tela do cartão.
+  test('a customization da loja não dá aviso do Brick no console', () => {
+    expect(brickWarnings.get(page)).toEqual([])
+  })
+
   test('sem o remendo, o axe acusa só as 4 falhas conhecidas (o Mercado Pago não mudou a marcação)', async () => {
     await screen(1440)
     const ids = [...new Set((await axeViolationsOf(page)).map((line) => line.split(':')[0]))].sort()

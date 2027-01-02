@@ -214,9 +214,10 @@ describe('CardPanel — o Brick montado', () => {
       fontSizeLarge: 'marcador--text-base',
     })
     // os campos com 3,5 passos da escala de espaço por dentro (toque ≥ 44 px), em px (os
-    // campos seguros não entendem `rem` nem `calc`); sem margem própria
+    // campos seguros não entendem `rem` nem `calc`); sem margem própria, com unidade: o Brick
+    // lê a medida pela unidade e avisa no console "value '0' for property 'padding' is not valid"
     expect(inputVerticalPadding).toBe('14px')
-    expect(formPadding).toBe('0')
+    expect(formPadding).toBe('0px')
   })
 
   test('token que falta na página fica de fora (o Brick usa o dele, nunca um valor vazio)', async () => {
@@ -225,7 +226,7 @@ describe('CardPanel — o Brick montado', () => {
     await choose('Cartão de crédito')
     expect(lastBrick().settings.customization.visual.style.customVariables).toEqual({
       textPrimaryColor: 'marcador',
-      formPadding: '0',
+      formPadding: '0px',
     })
   })
 

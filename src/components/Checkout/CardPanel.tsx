@@ -158,7 +158,8 @@ export function brickCustomization(
   )
   const spacing = rem.exec(read('--spacing'))
   if (spacing) customVariables.inputVerticalPadding = `${Number(spacing[1]) * rootPx * 3.5}px`
-  customVariables.formPadding = '0'
+  // Com unidade: o Brick lê a medida pela unidade e avisa no console quando ela falta.
+  customVariables.formPadding = '0px'
   return {
     paymentMethods: {
       maxInstallments: installmentPlan(totalCents)?.count ?? 1,
